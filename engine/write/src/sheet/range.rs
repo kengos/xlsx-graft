@@ -66,6 +66,17 @@ impl CellRange {
         self.first == self.last
     }
 
+    /// The smallest range that holds both ranges.
+    pub(crate) fn union(self, other: Self) -> Self {
+        // The first cell of each range is its smallest column and row and
+        // the last cell its greatest, so the corners of `Self::new` are the
+        // smallest and the greatest of the two ranges.
+        Self::new(
+            Self::new(self.first, other.first).first,
+            Self::new(self.last, other.last).last,
+        )
+    }
+
     /// Whether the two ranges share a cell; ranges that only touch at an
     /// edge do not.
     pub(crate) fn overlaps(self, other: Self) -> bool {

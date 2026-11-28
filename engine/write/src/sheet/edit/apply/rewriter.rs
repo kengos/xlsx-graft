@@ -4,6 +4,7 @@
 //! says, and every other byte as it was.
 
 use super::super::SheetEdit;
+use super::super::dimension;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::tag::{name_of, write_end};
@@ -72,7 +73,9 @@ impl SheetRewriter {
         match due.child {
             WorksheetChild::MergeCells if !due.found => edit.merges.write_new(out, prefix)?,
             WorksheetChild::Cols if !due.found => edit.columns.write_new(out, prefix)?,
-            WorksheetChild::SheetData if !due.found => edit.rows.write_new(out, prefix)?,
+            WorksheetChild::SheetData if !due.found => {
+                edit.rows.write_new(out, prefix, &edit.cells)?
+            }
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
             _ => {}
@@ -128,7 +131,10 @@ impl SheetRewriter {
                 self.covered = edit.columns.stream(rw, prefix, (start, opened), at)?;
                 Ok(())
             }
-            WorksheetChild::SheetData => edit.rows.stream(rw, prefix, (start, opened)),
+            WorksheetChild::SheetData => edit.rows.stream(rw, prefix, &edit.cells, (start, opened)),
+            WorksheetChild::Dimension => {
+                dimension::stream(rw, edit.cells.bounds(), (start, opened))
+            }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
             // The protection is written at its `Due`.
             _ => through(rw, usize::from(opened), false),

@@ -1,7 +1,7 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `panes`, `protection`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `protection`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
@@ -24,6 +24,7 @@ impl SheetEdit {
         self.merges.changed()
             || !self.columns.is_empty()
             || !self.rows.is_empty()
+            || !self.cells.is_empty()
             || self.panes.changed()
             || self.protection.changed()
     }
@@ -33,7 +34,11 @@ impl SheetEdit {
         let kinds = [
             (self.merges.changed(), WorksheetChild::MergeCells),
             (!self.columns.is_empty(), WorksheetChild::Cols),
-            (!self.rows.is_empty(), WorksheetChild::SheetData),
+            (!self.cells.is_empty(), WorksheetChild::Dimension),
+            (
+                !self.rows.is_empty() || !self.cells.is_empty(),
+                WorksheetChild::SheetData,
+            ),
             (self.panes.changed(), WorksheetChild::SheetViews),
             (self.protection.changed(), WorksheetChild::SheetProtection),
         ];
@@ -64,14 +69,29 @@ impl SheetEdit {
     /// already seen (rows out of order, or twice) and a `col` whose `min` or
     /// `max` is not a column are written as they are.
     ///
+    /// # The cells
+    ///
+    /// The cells that `set_cell` and `set_cell_style` wrote are written in
+    /// the `sheetData` (`edit/cells.rs`): a `c` the table has a value for is
+    /// replaced (only its `s` is kept, unless the call gave one) and one it
+    /// has a format for gets the new `s`; the cells and the rows the part
+    /// lacks are written in the order of their numbers. The `spans` of a
+    /// row that has a cell written is removed. The `ref` of the `dimension`
+    /// is widened to hold the cells written, when it reads as a range and is
+    /// narrower. A formula's cached values and the `calcChain` are not
+    /// corrected: the caller asks for a recalculation (`fullCalcOnLoad` and the removal of `calcChain`), and
+    /// `sharedStrings` is neither read nor written.
+    ///
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
-    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews` or `sheetProtection`,
-    /// only the ones this edit changes) is out of the schema's order (it
+    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
+    /// `dimension`, only the ones this edit changes: `dimension` when a cell
+    /// is written) is out of the schema's order (it
     /// comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
-    /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`; see
+    /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
+    /// `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads), so
@@ -102,9 +122,22 @@ impl SheetEdit {
     /// [`WriteError::PartMissing`] when the calls changed the part and it is
     /// not in `edit`: it was removed (`StructureEdit` deleted its sheet).
     /// While `edit` is written, [`WriteError::Invalid`] (an
-    /// `xml_schema_invalid` with `invalid_value` for `r`) when any
-    /// `set_row_height` call was made and a `row` has an `r` that is not 1 to
-    /// 1,048,576, or has no `r` and follows row 1,048,576.
+    /// `xml_schema_invalid` with `invalid_value` for `r`) in two cases.
+    /// The `r` of a `row` is checked in every `row` of the `sheetData` when
+    /// any `set_row_height`, `set_cell` or `set_cell_style` call was made:
+    /// an `r` that is not 1 to 1,048,576, or none after row 1,048,576. The
+    /// `r` of a `c` is checked when any cell was written (`set_cell` or
+    /// `set_cell_style`): in every `c` of each row up to the last row that
+    /// has a cell written, the `c` of the rows written (to place the cells)
+    /// and the `c` of the other rows (for the formula check below) alike,
+    /// but not in the rows after it. A `c` whose `r` cannot be read as a
+    /// cell, whose row is not the row it is in, or that has no `r` after
+    /// column XFD, is refused. A `row` whose number was already read is
+    /// written as it is, and its `c` are not checked.
+    ///
+    /// [`WriteError::CellInFormula`] (a call's mistake, not a diagnostic)
+    /// when a cell written with a value is owned by a formula of the part:
+    /// see [`SheetEdit::set_cell`].
     pub fn apply<'r, R: Read + Seek>(
         self,
         edit: &mut PackageEdit<'r, R>,

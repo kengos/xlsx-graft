@@ -29,7 +29,7 @@ enum Body {
 /// part whose root has a prefix and no default namespace
 /// (`<x:worksheet>`) writes the element with that prefix.
 ///
-/// When a later change adds a formula variant to [`CellValue`] (#27 PR 3),
+/// When a later change adds a variant of [`CellValue`] for a formula,
 /// `EncodedCell::new` takes it as well.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EncodedCell {

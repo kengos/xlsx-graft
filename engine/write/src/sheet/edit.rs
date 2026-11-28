@@ -1,21 +1,23 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
-//! and unmerge cells, set column widths and row heights, freeze panes and
-//! protect the sheet.
+//! and unmerge cells, set column widths and row heights, freeze panes,
+//! protect the sheet, and write the value and the format of cells.
 //!
 //! `open` reads the part once (`edit/open.rs`) and the tables of the sheet
 //! (`edit/tables.rs`); each call checks its arguments against what was read
 //! and the calls before, and changes nothing when it returns an error; `apply`
 //! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that
 //! streams the part and writes what the calls changed, each kind of element by its
-//! concern (`merges`, `columns`, `rows`, `panes`, `protection`), and every
-//! other byte as it was. An `mc:AlternateContent` is looked ahead to know
+//! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `protection`, and
+//! `dimension`, widened to hold the cells written), and every other byte as
+//! it was. An `mc:AlternateContent` is looked ahead to know
 //! the kind it wraps (`edit/wrapped.rs`). Call `StructureEdit::apply` before
 //! `SheetEdit::apply` ([`SheetEdit::apply`] says why).
 //!
 //! The calls are in the files of their concerns: `merge` and `unmerge` in
 //! `edit/merges.rs`, `set_column_width` in `edit/columns.rs`, `set_row_height`
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `protect` and
-//! `unprotect` in `edit/protection.rs`.
+//! `unprotect` in `edit/protection.rs`, `set_cell` and `set_cell_style` in
+//! `edit/cells.rs`.
 //!
 //! `set_column_width`, `set_row_height` and `freeze_panes` check their
 //! arguments with `ColumnWidth::new`, `RowHeight::new` and `FrozenPanes::new`,
@@ -24,7 +26,9 @@
 //! [`SheetProtection`], which was checked when it was made.
 
 mod apply;
+mod cells;
 mod columns;
+mod dimension;
 mod merges;
 mod name;
 mod open;
@@ -39,6 +43,7 @@ mod wrapped;
 
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
+use cells::CellOps;
 use columns::ColumnOps;
 use merges::Merges;
 use panes::PaneEdit;
@@ -57,10 +62,23 @@ use xlsx_graft_package::{Package, PartName};
 ///
 /// A part whose edited element (a kind a call changes) is out of the schema's
 /// order, wrapped in `mc:AlternateContent`, or a second element of a kind that
-/// does not repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`)
-/// cannot be edited: `apply` passes `PackageEdit::replace` a rewriter that
+/// does not repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
+/// and `dimension` when a cell is written: it is read to be widened) cannot be
+/// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
 /// writes nothing ([`apply`](Self::apply) says more).
+///
+/// The cells the calls write (`set_cell`, `set_cell_style`) are applied in
+/// the one stream of `sheetData`: the part's cells are not held, and a cell
+/// that has no call is written as it was. Writing the value of a cell does
+/// not correct what depends on it: the cached values of formulas and the
+/// `calcChain` stay as they were, so the caller that writes the cells of an
+/// existing sheet asks, in the same edit, for the recalculation the workbook
+/// part's `calcPr` says (a recalculation request: `fullCalcOnLoad` and the removal of `calcChain`); and `sharedStrings` is neither read nor
+/// written, so a `t="s"` cell that is overwritten leaves its `<si>` in the
+/// table and the `count` of the `sst` as it was. The memory of the edit is in
+/// proportion to the number of the cells written and the lengths of their
+/// strings.
 #[derive(Debug)]
 pub struct SheetEdit {
     part: PartName,
@@ -68,6 +86,7 @@ pub struct SheetEdit {
     merges: Merges,
     columns: ColumnOps,
     rows: RowOps,
+    cells: CellOps,
     panes: PaneEdit,
     protection: ProtectionEdit,
 }

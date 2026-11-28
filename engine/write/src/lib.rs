@@ -148,7 +148,7 @@ mod zip;
 pub use atomic::write_file_atomically;
 pub use deflate::{DeflateWriter, Deflated};
 pub use edit::{Link, LinkSource, PackageEdit};
-pub use error::WriteError;
+pub use error::{FormulaRange, WriteError};
 pub use limits::WriteLimits;
 pub use part::{PartRewriter, PartWriter};
 pub use rows::{Row, RowCell, RowsWriter, SpooledRows};

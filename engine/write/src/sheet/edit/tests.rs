@@ -1,13 +1,18 @@
 //! Tests for `SheetEdit`, on workbooks built in memory, opened with
 //! `SheetEdit::open`, changed through its calls and written by a
 //! `PackageEdit`: `open` covers what is read of the part and refused,
-//! `merges`, `columns`, `rows`, `panes` and `protection` what each concern
-//! writes (exact XML), `order` the order of the root's children, the prefix
+//! `merges`, `columns`, `rows`, `panes`, `protection`, `cells` (with
+//! `cells_rows` for the rows they are in, `cells_formula` for the cells a
+//! formula owns) and `dimension` what each concern writes (exact XML), `order` the order of the root's children, the prefix
 //! of the root and what is written as it was, `refuse` a part whose edited element is out of order or wrapped, `wrapped` the look-ahead into
 //! an `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
 
+mod cells;
+mod cells_formula;
+mod cells_rows;
 mod chain;
 mod columns;
+mod dimension;
 mod edges;
 mod merges;
 mod open;
@@ -21,8 +26,9 @@ mod wrapped;
 use super::SheetEdit;
 use crate::sheet::CellRange;
 use crate::tests::{Sink, stored};
-use crate::{PackageEdit, WriteLimits};
+use crate::{PackageEdit, WriteError, WriteLimits};
 use std::io::Cursor;
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_spool::MemorySpools;
@@ -48,6 +54,11 @@ pub(super) fn sheet(body: &str) -> String {
 /// The range of an A1 range.
 pub(super) fn r(text: &str) -> CellRange {
     CellRange::parse(text).unwrap()
+}
+
+/// The cell of an A1 reference.
+pub(super) fn at(text: &str) -> CellRef {
+    CellRef::parse(text).unwrap()
 }
 
 /// The name of the part `name`.
@@ -261,4 +272,26 @@ pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
         diagnostic.message(),
         at.unwrap_or_default()
     )
+}
+
+/// Opens the sheet `xml`, lets `act` call the edit, applies it and writes
+/// the package, which must fail: the [`WriteError`] `finish` returns.
+pub(super) fn failure(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> WriteError {
+    let mut package = package(zip(&[xml], &[]));
+    let limits = WriteLimits::default();
+    let mut diagnostics = Diagnostics::new();
+    let mut sheet = SheetEdit::open(&mut package, &part(SHEET), &limits, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    act(&mut sheet);
+    let mut edit = PackageEdit::new(package);
+    sheet.apply(&mut edit).unwrap();
+    let written = edit.finish(
+        Sink::default(),
+        &mut MemorySpools,
+        &limits,
+        &mut diagnostics,
+    );
+    assert!(diagnostics.records().is_empty());
+    written.err().unwrap()
 }

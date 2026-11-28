@@ -3,6 +3,7 @@
 //! `workbookViewId` 0 has a `pane`, and whether there is a
 //! `sheetProtection`.
 
+use super::cells::CellOps;
 use super::merges::{Entry, Merges};
 use super::name::is_main;
 use super::panes::PaneEdit;
@@ -168,6 +169,7 @@ impl SheetEdit {
             merges: Merges::new(scan.merges, tables),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
+            cells: CellOps::default(),
             panes: PaneEdit::new(scan.has_pane),
             protection: ProtectionEdit::new(scan.has_protection),
         }))
