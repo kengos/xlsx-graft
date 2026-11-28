@@ -238,9 +238,14 @@
 #                               workbook made from it by the create procedure:
 #                               a first sheet Sheet1 with values, a second
 #                               sheet Data), blank-font.xlsx (the same with the
-#                               font Yu Gothic 11, which Excel is to show with
-#                               rows 15 points high) and blank-row-height.xlsx
-#                               (Yu Gothic 11 and the row height 20) into
+#                               font Yu Gothic 11 and no sheetFormatPr, so
+#                               Excel computes the row height from the font),
+#                               blank-row-height.xlsx (Yu Gothic 11 and the
+#                               row height 20), blank-styled.xlsx (a styles
+#                               part of StylesEdit::blank as xl/styles2.xml
+#                               with a cell format, and core properties dates)
+#                               and blank-modified.xlsx (that workbook with its
+#                               modified date written anew) into
 #                               fixtures/generated/blank/ (gitignored); then,
 #                               on a Mac, make excel:check
 #                               F='fixtures/generated/blank/*' tells whether

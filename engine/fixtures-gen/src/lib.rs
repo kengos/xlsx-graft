@@ -56,10 +56,14 @@
 //! workbook of `xlsx-graft-write` as it is), `blank-created.xlsx` (a workbook
 //! made from it by the create procedure: a first sheet `Sheet1` with values
 //! and a second sheet `Data`), `blank-font.xlsx` (the same with the font Yu
-//! Gothic 11, and `customHeight="1"` on the default row height 15, which
-//! Excel is to show as 15 points) and `blank-row-height.xlsx` (the same with
-//! Yu Gothic 11 and the row height 20), to see whether Excel opens what the
-//! writer makes.
+//! Gothic 11 and no `sheetFormatPr`, so Excel computes the row height from
+//! the font), `blank-row-height.xlsx` (the same with Yu Gothic 11 and the row
+//! height 20), `blank-styled.xlsx` (the create procedure with a styles part
+//! of `StylesEdit::blank` with a cell format, added as `xl/styles2.xml` in
+//! place of the built-in one, and a `docProps/core.xml` with created and
+//! modified dates) and
+//! `blank-modified.xlsx` (that workbook with its modified date written anew
+//! by `set_core_dates`), to see whether Excel opens what the writer makes.
 //!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by

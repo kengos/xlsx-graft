@@ -199,6 +199,17 @@ pub enum WriteError {
         /// The kind of the formula.
         formula: FormulaRange,
     },
+    /// The package has a core properties relationship whose target is
+    /// outside the package (`TargetMode="External"`) and none whose target
+    /// is a part inside it, so `set_core_dates` has no part to write the
+    /// dates to. A package has at most one core properties relationship
+    /// (ECMA-376-2:2021 §8.2), so the call does not add a second one beside
+    /// it.
+    #[error("the package's core properties relationship targets {target}, outside the package")]
+    CorePropertiesExternal {
+        /// The `Target` of the relationship, as the package has it.
+        target: String,
+    },
     /// A rewriter or writer refused the content of a part. The diagnostic
     /// says why, and `PackageEdit::finish` pushes it at the part and returns
     /// `Ok(None)`.

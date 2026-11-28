@@ -30,7 +30,7 @@ impl PartRewriter for StylesEdit {
 ///   [`StylesEdit::cell_format`] returns them, never `rewrite`, and no
 ///   [`WriteError`] fits them: they are not a problem of the workbook, so
 ///   not `Invalid`.
-fn write_error(error: StyleError) -> WriteError {
+pub(super) fn write_error(error: StyleError) -> WriteError {
     match error {
         StyleError::Invalid(diagnostic) => WriteError::Invalid(diagnostic),
         StyleError::Io(error) => WriteError::from(error),

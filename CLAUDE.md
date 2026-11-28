@@ -80,10 +80,14 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   either: it writes the built-in blank workbook of engine/write's `blank` as
   it is (`blank.xlsx`) and workbooks made from it by the create procedure
   (`blank-created.xlsx`: a first sheet `Sheet1` with values, a second sheet
-  `Data`; `blank-font.xlsx`: the same with the font Yu Gothic 11, whose rows
-  Excel is to show 15 points high; `blank-row-height.xlsx`: Yu Gothic 11 and
-  the row height 20) (engine/fixtures-gen, in Docker) into
-  `fixtures/generated/blank/`, for
+  `Data`; `blank-font.xlsx`: the same with the font Yu Gothic 11 and no
+  `sheetFormatPr`, so Excel computes the row height from the font;
+  `blank-row-height.xlsx`: Yu Gothic 11 and the row height 20;
+  `blank-styled.xlsx`: the built-in styles part replaced by one of
+  `StylesEdit::blank` with a cell format, added as `xl/styles2.xml`, and a
+  `docProps/core.xml` with created and modified dates; `blank-modified.xlsx`:
+  that workbook with its modified date written anew) (engine/fixtures-gen, in
+  Docker) into `fixtures/generated/blank/`, for
   `make excel:check F='fixtures/generated/blank/*'` to open on a Mac.
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on

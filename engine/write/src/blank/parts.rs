@@ -79,7 +79,8 @@ pub(super) fn styles(font: &DefaultFont) -> String {
     )
 }
 
-/// The worksheet part: no cell, and the `sheetFormatPr` of `defaults`.
+/// The worksheet part: no cell, and the `sheetFormatPr` of `defaults` when
+/// it has one.
 fn sheet(defaults: &Defaults) -> Result<Vec<u8>, WriteError> {
     let mut out = Vec::new();
     out.extend_from_slice(
@@ -90,7 +91,9 @@ fn sheet(defaults: &Defaults) -> Result<Vec<u8>, WriteError> {
         )
         .as_bytes(),
     );
-    defaults.sheet_format().write(&mut out, "")?;
+    if let Some(format) = defaults.sheet_format() {
+        format.write(&mut out, "")?;
+    }
     out.extend_from_slice(b"<sheetData/></worksheet>");
     Ok(out)
 }

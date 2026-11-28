@@ -90,6 +90,16 @@
 //! built-in sheet is deleted, with the built-in sheet renamed first when the
 //! caller's first sheet has its name, letter case aside.
 //!
+//! # Dates of a workbook
+//!
+//! [`core_properties::set_core_dates`] gives a package the dates it was
+//! created and last modified (`docProps/core.xml`, ECMA-376-2:2021 §8): the
+//! part is added when the package has none, and when it has one only its
+//! `dcterms:modified` is written anew, so its `dcterms:created` and every
+//! other property stay as they were. The dates are given by the caller
+//! ([`core_properties::CoreDates`], whole seconds in UTC), since the engine
+//! reads no clock.
+//!
 //! # The zip it writes
 //!
 //! The same input gives the same bytes, and nothing in the zip comes from
@@ -133,6 +143,7 @@
 #[cfg(not(target_family = "wasm"))]
 mod atomic;
 pub mod blank;
+pub mod core_properties;
 mod deflate;
 mod edit;
 mod error;

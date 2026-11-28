@@ -2,14 +2,17 @@
 //! without repeating an item it has, and the part written again with what was
 //! added. It is made of `scan` (reading the part), `list` (the items read and
 //! added), `assign` (`cell_format`) and `rewrite` (writing). `part` makes a
-//! `StylesEdit` a [`PartRewriter`](xlsx_graft_write::PartRewriter).
+//! `StylesEdit` a [`PartRewriter`](xlsx_graft_write::PartRewriter). `blank`
+//! makes the styles part of a workbook that has none.
 
 mod assign;
+mod blank;
 mod list;
 mod part;
 mod rewrite;
 mod scan;
 
+pub use blank::{BlankStyles, STYLES_CONTENT_TYPE, STYLES_RELATIONSHIP_TYPE};
 use scan::{Scan, scan};
 use std::io::{self, BufRead, Write};
 use thiserror::Error;
