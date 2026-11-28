@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/kengos/xlsx-graft/blob/main/docs/rows-json.schema.json",
+  "title": "A batch of rows",
+  "description": "One batch of rows of a worksheet: what xlsx_graft_host::rows::RowsBatch::decode reads. Described in docs/rows-json.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["rows"],
+  "properties": {
+    "columns": {
+      "description": "The element i declares column i + 1. Fewer than the cells of a row is allowed: a column not declared is auto, with no cell format.",
+      "type": "array",
+      "maxItems": 16384,
+      "items": { "$ref": "#/$defs/column" }
+    },
+    "rows": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/row" }
+    }
+  },
+  "$defs": {
+    "style": {
+      "description": "The name of a cell format the caller declared.",
+      "type": "string"
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "How the column's plain values are read; auto when absent.",
+          "enum": ["auto", "string", "number", "bool", "date", "time", "datetime", "duration"]
+        },
+        "style": { "$ref": "#/$defs/style" }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["row", "cells"],
+      "properties": {
+        "row": { "type": "integer", "minimum": 1, "maximum": 1048576 },
+        "cells": {
+          "description": "The element i is the cell of column i + 1; null writes no cell.",
+          "type": "array",
+          "maxItems": 16384,
+          "items": { "$ref": "#/$defs/cell" }
+        }
+      }
+    },
+    "cell": {
+      "oneOf": [
+        { "type": "null" },
+        { "type": "string" },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/taggedCell" }
+      ]
+    },
+    "taggedCell": {
+      "description": "At most one tag besides style. With no tag, the cell has no value and only the cell format.",
+      "type": "object",
+      "properties": {
+        "style": { "$ref": "#/$defs/style" },
+        "value": { "description": "A value read by the column's type; null is an empty cell.", "type": ["string", "number", "boolean", "null"] },
+        "string": { "type": "string" },
+        "number": { "type": "number" },
+        "bool": { "type": "boolean" },
+        "date": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "time": { "type": "string", "pattern": "^[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$" },
+        "datetime": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$" },
+        "duration": { "type": "string", "pattern": "^[0-9]{1,8}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$" },
+        "error": {
+          "enum": ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"]
+        }
+      },
+      "additionalProperties": false,
+      "maxProperties": 2,
+      "oneOf": [
+        { "not": { "anyOf": [
+          { "required": ["value"] }, { "required": ["string"] }, { "required": ["number"] },
+          { "required": ["bool"] }, { "required": ["date"] }, { "required": ["time"] },
+          { "required": ["datetime"] }, { "required": ["duration"] }, { "required": ["error"] }
+        ] } },
+        { "required": ["value"] }, { "required": ["string"] }, { "required": ["number"] },
+        { "required": ["bool"] }, { "required": ["date"] }, { "required": ["time"] },
+        { "required": ["datetime"] }, { "required": ["duration"] }, { "required": ["error"] }
+      ]
+    }
+  }
+}

@@ -20,6 +20,9 @@ xlsx-graft-diagnostics = { workspace = true }
 # The package a tree of the workbook is read from: its parts and the
 # relationships between them.
 xlsx-graft-package = { workspace = true }
+# The `CellValue` of a cell read from JSON, with the ISO 8601 and elapsed time
+# text and the error value text it is read from.
+xlsx-graft-cell = { workspace = true }
 # The limits a workbook's cells are read under, which `read_limits` makes, and
 # the sheet's rows `describe_sheet` reads.
 xlsx-graft-read = { workspace = true }
@@ -28,6 +31,9 @@ xlsx-graft-read = { workspace = true }
 xlsx-graft-spool = { workspace = true }
 # The check itself, and the limits and rules it runs under.
 xlsx-graft-verify = { workspace = true }
+# The `Row` and `RowCell` values a batch of rows read from JSON is made of, and
+# the `RowsWriter` the integration test pushes them into.
+xlsx-graft-write = { workspace = true }
 
 [dev-dependencies]
 # A directory of its own for the setting file a test writes.
