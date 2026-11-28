@@ -44,6 +44,13 @@
 //! [`Report`], with the keys of what it shows after them. A view has no
 //! `failOn` and no `counts`; see [`View`] for what decides its `ok`.
 //!
+//! # Rows
+//!
+//! [`rows::RowsBatch`] reads one batch of rows from JSON (`columns`, the
+//! column types and cell formats, and `rows`, each with its number and cells)
+//! into the `Row` values a `RowsWriter` takes, and checks all of it before it
+//! returns any. The JSON's shape is in `docs/rows-json.md`.
+//!
 //! # Functions
 //!
 //! [`describe_function`] looks up a function by the name a formula writes
@@ -60,6 +67,7 @@ mod open;
 mod policy;
 mod prepare;
 mod report;
+pub mod rows;
 mod rules;
 mod sheet;
 #[cfg(test)]

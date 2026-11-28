@@ -66,6 +66,11 @@
 //! taken, rounded to the millisecond as a serial is; a time of day rounded
 //! to midnight wraps, as a time format drops the day.
 //!
+//! An elapsed time has no ISO 8601 form in a cell; [`Elapsed::from_clock_text`]
+//! reads the text of a `[h]:mm:ss` format (`36:15:00`), rounding the seconds
+//! to the millisecond as the paragraph above does, with the hours allowed to
+//! be 24 or more.
+//!
 //! # Writing a cell
 //!
 //! [`write_cell`] writes what the value is and guesses nothing about it:

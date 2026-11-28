@@ -7,7 +7,8 @@ use thiserror::Error;
 /// Why text is not the value it stands for: a cell's ISO 8601 date, time or
 /// date-time ([`Date::from_iso`](crate::Date::from_iso),
 /// [`Time::from_iso`](crate::Time::from_iso),
-/// [`DateTime::from_iso`](crate::DateTime::from_iso)) or its reference
+/// [`DateTime::from_iso`](crate::DateTime::from_iso)), its elapsed time
+/// ([`Elapsed::from_clock_text`](crate::Elapsed::from_clock_text)) or its reference
 /// ([`CellRef::parse`](crate::CellRef::parse)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum ValueError {
