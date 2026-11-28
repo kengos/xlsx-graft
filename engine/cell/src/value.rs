@@ -64,6 +64,26 @@ pub enum ErrorValue {
 }
 
 impl ErrorValue {
+    /// Every error value, in the order of the enum.
+    const ALL: [Self; 8] = [
+        Self::Null,
+        Self::DivZero,
+        Self::Value,
+        Self::Ref,
+        Self::Name,
+        Self::Num,
+        Self::NotAvailable,
+        Self::GettingData,
+    ];
+
+    /// The error value whose text is exactly `text` (`#N/A`, `#DIV/0!`, …,
+    /// as a cell's `<v>` holds it, in upper case); `None` for any other
+    /// text.
+    #[must_use]
+    pub fn from_text(text: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|error| error.text() == text)
+    }
+
     /// The text of the error value, as a cell's `<v>` holds it.
     pub(crate) fn text(self) -> &'static str {
         match self {
@@ -78,3 +98,6 @@ impl ErrorValue {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

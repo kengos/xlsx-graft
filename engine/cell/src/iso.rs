@@ -2,7 +2,7 @@
 //! allows: a calendar date, a time of day, or both joined by `T`.
 
 use crate::ValueError;
-use crate::clock::{DAY_MS, Date, DateTime, Time};
+use crate::clock::{DAY_MS, Date, DateTime, Elapsed, Time};
 
 impl Date {
     /// The date of ISO 8601 text `YYYY-MM-DD`.
@@ -30,6 +30,43 @@ impl Time {
     /// (hour 24, second 60).
     pub fn from_iso(text: &str) -> Result<Self, ValueError> {
         Time::from_ms(clock(text.as_bytes())?).ok_or(ValueError::Range)
+    }
+}
+
+impl Elapsed {
+    /// The elapsed time of the text `h…:mm`, `h…:mm:ss` or `h…:mm:ss.s…`,
+    /// the form of a `[h]:mm:ss` format: the hours are 1 to 8 digits and
+    /// may be 24 or more (`36:15:00` is a day and 12 hours 15 minutes), the
+    /// minutes and seconds are two digits each. The seconds are rounded to
+    /// the millisecond, half up, as [`Time::from_iso`] does.
+    ///
+    /// # Errors
+    ///
+    /// [`ValueError::Form`] for text not in one of those forms (a sign, a
+    /// time zone, 9 or more hour digits, no hours); [`ValueError::Range`]
+    /// for minutes or seconds past 59.
+    pub fn from_clock_text(text: &str) -> Result<Self, ValueError> {
+        let (whole, fraction) = split_fraction(text.as_bytes());
+        let colon = whole
+            .iter()
+            .position(|&b| b == b':')
+            .ok_or(ValueError::Form)?;
+        let (hours, rest) = whole.split_at(colon);
+        if hours.is_empty() || hours.len() > 8 {
+            return Err(ValueError::Form);
+        }
+        let hour = number(hours)?;
+        let (minute, second) = match *rest {
+            [b':', m1, m2] if fraction.is_none() => (number(&[m1, m2])?, 0),
+            [b':', m1, m2, b':', s1, s2] => (number(&[m1, m2])?, number(&[s1, s2])?),
+            _ => return Err(ValueError::Form),
+        };
+        if minute > 59 || second > 59 {
+            return Err(ValueError::Range);
+        }
+        // At most 8 digits of hours, so far inside an i64 of milliseconds.
+        let ms = ((hour * 60 + minute) * 60 + second) * 1000 + fraction_ms(fraction)?;
+        Elapsed::from_ms(ms).ok_or(ValueError::Range)
     }
 }
 
@@ -72,13 +109,7 @@ fn day(bytes: &[u8]) -> Result<i64, ValueError> {
 /// `hh:mm:ss.s…`, rounded half up at the fourth decimal of the second:
 /// 23:59:59.9995 is a day.
 fn clock(bytes: &[u8]) -> Result<i64, ValueError> {
-    let (whole, fraction) = match bytes.iter().position(|&b| b == b'.') {
-        Some(dot) => (
-            bytes.get(..dot).unwrap_or_default(),
-            Some(bytes.get(dot + 1..).unwrap_or_default()),
-        ),
-        None => (bytes, None),
-    };
+    let (whole, fraction) = split_fraction(bytes);
     let (hour, minute, second) = match *whole {
         [h1, h2, b':', m1, m2] if fraction.is_none() => (number(&[h1, h2])?, number(&[m1, m2])?, 0),
         [h1, h2, b':', m1, m2, b':', s1, s2] => {
@@ -89,11 +120,27 @@ fn clock(bytes: &[u8]) -> Result<i64, ValueError> {
     if hour > 23 || minute > 59 || second > 59 {
         return Err(ValueError::Range);
     }
-    let ms = match fraction {
-        Some(digits) => thousandths(digits)?,
-        None => 0,
-    };
-    Ok(((hour * 60 + minute) * 60 + second) * 1000 + ms)
+    Ok(((hour * 60 + minute) * 60 + second) * 1000 + fraction_ms(fraction)?)
+}
+
+/// `bytes` split at its first `.`: the text before it, and the text after
+/// it (`None` without a `.`).
+fn split_fraction(bytes: &[u8]) -> (&[u8], Option<&[u8]>) {
+    match bytes.iter().position(|&b| b == b'.') {
+        Some(dot) => (
+            bytes.get(..dot).unwrap_or_default(),
+            Some(bytes.get(dot + 1..).unwrap_or_default()),
+        ),
+        None => (bytes, None),
+    }
+}
+
+/// The milliseconds of the decimals after a second's `.`, 0 without them.
+fn fraction_ms(fraction: Option<&[u8]>) -> Result<i64, ValueError> {
+    match fraction {
+        Some(digits) => thousandths(digits),
+        None => Ok(0),
+    }
 }
 
 /// The decimals of a second as whole milliseconds, rounded half up: 0 to
