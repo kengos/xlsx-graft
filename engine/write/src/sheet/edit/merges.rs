@@ -4,6 +4,7 @@
 
 mod stream;
 
+use super::SheetEdit;
 use crate::sheet::{CellRange, MergedCells, SheetError};
 use std::io::{self, Write};
 
@@ -111,5 +112,41 @@ impl Merges {
         added
             .into_iter()
             .try_for_each(|ranges| ranges.write(out, prefix))
+    }
+}
+
+impl SheetEdit {
+    /// Merges the cells of `range`.
+    ///
+    /// The check is O(n) in the ranges the sheet holds, so a caller that
+    /// merges many ranges into a sheet that holds many pays O(k(n + k)); a
+    /// `merge_all` that finds an overlap with `first_overlap` in
+    /// O((n + k) log (n + k)) can serve it later.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::MergeSingleCell`] for a range of one cell;
+    /// [`SheetError::TooManyMerges`] when the sheet would hold more than
+    /// 262,144 ranges (`count` is the number it would hold);
+    /// [`SheetError::MergeOverlap`] when `range` shares a cell with a range
+    /// the sheet holds now (`other`: the part's that were not unmerged, then
+    /// the ranges that `merge` added to this `SheetEdit`; two ranges of the
+    /// part that overlap each other are not looked at);
+    /// [`SheetError::MergeTable`] when it shares a cell with the `ref` of a
+    /// table of the sheet. Nothing changes.
+    pub fn merge(&mut self, range: CellRange) -> Result<(), SheetError> {
+        self.merges.merge(range)
+    }
+
+    /// Unmerges `range`: every range of the sheet with the same corners, the
+    /// part's and the ranges that `merge` added to this `SheetEdit`, is
+    /// removed. A `mergeCells` left with no range is not written.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::MergeMissing`] when the sheet holds no such range.
+    /// Nothing changes.
+    pub fn unmerge(&mut self, range: CellRange) -> Result<(), SheetError> {
+        self.merges.unmerge(range)
     }
 }

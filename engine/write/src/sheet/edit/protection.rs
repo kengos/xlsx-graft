@@ -2,6 +2,7 @@
 //! has a `sheetProtection`. A `sheetProtection` of the part is replaced
 //! (written at its `Due`), never edited.
 
+use super::SheetEdit;
 use crate::sheet::SheetProtection;
 use std::io::{self, Write};
 
@@ -40,5 +41,19 @@ impl ProtectionEdit {
     /// Writes the `sheetProtection` of `protect`, nothing for `unprotect`.
     pub(super) fn write_new(&self, out: &mut dyn Write, prefix: &str) -> io::Result<()> {
         (self.request.iter().flatten()).try_for_each(|protection| protection.write(out, prefix))
+    }
+}
+
+impl SheetEdit {
+    /// Protects the sheet: its `sheetProtection` is written as
+    /// `protection` says, in place of the one the part has. There is no error
+    /// to return: the value was checked when it was made.
+    pub fn protect(&mut self, protection: SheetProtection) {
+        self.protection.protect(protection);
+    }
+
+    /// Removes the sheet's `sheetProtection`.
+    pub fn unprotect(&mut self) {
+        self.protection.unprotect();
     }
 }

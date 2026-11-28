@@ -4,6 +4,7 @@
 
 mod stream;
 
+use super::SheetEdit;
 use crate::sheet::{RowHeight, SheetError, write_attributes};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -49,5 +50,20 @@ impl RowOps {
             out.write_all(b"/>")?;
         }
         write!(out, "</{prefix}sheetData>")
+    }
+}
+
+impl SheetEdit {
+    /// Sets the height of `row` (1 is the first), in points, or removes it
+    /// (`None`: no `ht` and no `customHeight`). A later call for the row
+    /// overrides the earlier ones. A row the part lacks is written when it has a height.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::RowRange`] or [`SheetError::RowHeight`], as
+    /// [`RowHeight::new`](crate::sheet::RowHeight::new) says (a `None` height is
+    /// checked as 0). Nothing changes.
+    pub fn set_row_height(&mut self, row: u32, height: Option<f64>) -> Result<(), SheetError> {
+        self.rows.set(row, height)
     }
 }
