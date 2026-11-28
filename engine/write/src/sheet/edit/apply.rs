@@ -1,22 +1,18 @@
-//! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`: the
-//! worksheet is read once, and written with each root child that a call
-//! changed written by its concern (`merges`, `columns`, `rows`, `panes`,
-//! `protection`), the kinds the part lacks written where `ChildPlacer` says,
-//! and every other byte as it was.
+//! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
+//! (`apply/rewriter.rs`): the worksheet is read once, and written with each
+//! root child that a call changed written by its concern (`merges`,
+//! `columns`, `rows`, `cells`, `panes`, `protection`, `dimension`), the kinds the part lacks
+//! written where `ChildPlacer` says, and every other byte as it was.
+
+mod rewriter;
 
 use super::SheetEdit;
-use super::pass::{copy, through};
-use super::refuse::refuse;
-use super::tag::{name_of, write_end};
-use super::wrapped::classify;
+use crate::PackageEdit;
 use crate::error::WriteError;
-use crate::part::PartRewriter;
-use crate::sheet::{ChildPlacer, Due, RootChild, Slot, WorksheetChild};
-use crate::{PackageEdit, WriteLimits};
-use std::collections::BTreeSet;
+use crate::sheet::WorksheetChild;
+use rewriter::SheetRewriter;
 use std::io::{BufRead, Read, Seek, Write};
 use xlsx_graft_xml::XmlRewriter;
-use xlsx_graft_xml::events::{BytesStart, Event};
 
 /// The rewriter every concern writes through: the part's input and output
 /// as trait objects.
@@ -28,6 +24,7 @@ impl SheetEdit {
         self.merges.changed()
             || !self.columns.is_empty()
             || !self.rows.is_empty()
+            || !self.cells.is_empty()
             || self.panes.changed()
             || self.protection.changed()
     }
@@ -37,7 +34,11 @@ impl SheetEdit {
         let kinds = [
             (self.merges.changed(), WorksheetChild::MergeCells),
             (!self.columns.is_empty(), WorksheetChild::Cols),
-            (!self.rows.is_empty(), WorksheetChild::SheetData),
+            (!self.cells.is_empty(), WorksheetChild::Dimension),
+            (
+                !self.rows.is_empty() || !self.cells.is_empty(),
+                WorksheetChild::SheetData,
+            ),
             (self.panes.changed(), WorksheetChild::SheetViews),
             (self.protection.changed(), WorksheetChild::SheetProtection),
         ];
@@ -68,14 +69,29 @@ impl SheetEdit {
     /// already seen (rows out of order, or twice) and a `col` whose `min` or
     /// `max` is not a column are written as they are.
     ///
+    /// # The cells
+    ///
+    /// The cells that `set_cell` and `set_cell_style` wrote are written in
+    /// the `sheetData` (`edit/cells.rs`): a `c` the table has a value for is
+    /// replaced (only its `s` is kept, unless the call gave one) and one it
+    /// has a format for gets the new `s`; the cells and the rows the part
+    /// lacks are written in the order of their numbers. The `spans` of a
+    /// row that has a cell written is removed. The `ref` of the `dimension`
+    /// is widened to hold the cells written, when it reads as a range and is
+    /// narrower. A formula's cached values and the `calcChain` are not
+    /// corrected: the caller asks for a recalculation (`fullCalcOnLoad` and the removal of `calcChain`), and
+    /// `sharedStrings` is neither read nor written.
+    ///
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
-    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews` or `sheetProtection`,
-    /// only the ones this edit changes) is out of the schema's order (it
+    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
+    /// `dimension`, only the ones this edit changes: `dimension` when a cell
+    /// is written) is out of the schema's order (it
     /// comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
-    /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`; see
+    /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
+    /// `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads), so
@@ -106,9 +122,22 @@ impl SheetEdit {
     /// [`WriteError::PartMissing`] when the calls changed the part and it is
     /// not in `edit`: it was removed (`StructureEdit` deleted its sheet).
     /// While `edit` is written, [`WriteError::Invalid`] (an
-    /// `xml_schema_invalid` with `invalid_value` for `r`) when any
-    /// `set_row_height` call was made and a `row` has an `r` that is not 1 to
-    /// 1,048,576, or has no `r` and follows row 1,048,576.
+    /// `xml_schema_invalid` with `invalid_value` for `r`) in two cases.
+    /// The `r` of a `row` is checked in every `row` of the `sheetData` when
+    /// any `set_row_height`, `set_cell` or `set_cell_style` call was made:
+    /// an `r` that is not 1 to 1,048,576, or none after row 1,048,576. The
+    /// `r` of a `c` is checked when any cell was written (`set_cell` or
+    /// `set_cell_style`): in every `c` of each row up to the last row that
+    /// has a cell written, the `c` of the rows written (to place the cells)
+    /// and the `c` of the other rows (for the formula check below) alike,
+    /// but not in the rows after it. A `c` whose `r` cannot be read as a
+    /// cell, whose row is not the row it is in, or that has no `r` after
+    /// column XFD, is refused. A `row` whose number was already read is
+    /// written as it is, and its `c` are not checked.
+    ///
+    /// [`WriteError::CellInFormula`] (a call's mistake, not a diagnostic)
+    /// when a cell written with a value is owned by a formula of the part:
+    /// see [`SheetEdit::set_cell`].
     pub fn apply<'r, R: Read + Seek>(
         self,
         edit: &mut PackageEdit<'r, R>,
@@ -118,161 +147,5 @@ impl SheetEdit {
         }
         let part = self.part.clone();
         edit.replace(&part, Box::new(SheetRewriter::new(self)))
-    }
-}
-
-/// Writes the part again with the edit's changes.
-struct SheetRewriter {
-    edit: SheetEdit,
-    placer: ChildPlacer,
-    /// The root's prefix and `:`, or `""`, for the elements written new.
-    prefix: String,
-    /// The kinds that do not repeat of which an element came so far.
-    seen: BTreeSet<WorksheetChild>,
-    /// How many `cols` came so far.
-    col_elements: usize,
-    /// The last column a `col` read covers (0 before the first).
-    covered: u16,
-}
-
-impl SheetRewriter {
-    fn new(edit: SheetEdit) -> Self {
-        Self {
-            placer: ChildPlacer::new(edit.wanted()),
-            edit,
-            prefix: String::new(),
-            seen: BTreeSet::new(),
-            col_elements: 0,
-            covered: 0,
-        }
-    }
-
-    /// The limits the part is read under.
-    fn limits(&self) -> WriteLimits {
-        self.edit.limits
-    }
-
-    /// Notes the root's prefix.
-    fn root(&mut self, root: &BytesStart<'_>) {
-        let name = name_of(root);
-        self.prefix =
-            (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));
-    }
-
-    /// The root ends (or is empty): writes what is due last.
-    fn finish(&mut self, rw: &mut Rw<'_>) -> Result<(), WriteError> {
-        for due in self.placer.finish() {
-            self.write_due(rw, due)?;
-        }
-        Ok(())
-    }
-
-    /// Writes the kind `due.child` as a new element, when the part had none
-    /// (and the kind is not edited where it stands).
-    fn write_due(&self, rw: &mut Rw<'_>, due: Due) -> Result<(), WriteError> {
-        let (edit, prefix) = (&self.edit, self.prefix.as_str());
-        let out = rw.output_mut();
-        match due.child {
-            WorksheetChild::MergeCells if !due.found => edit.merges.write_new(out, prefix)?,
-            WorksheetChild::Cols if !due.found => edit.columns.write_new(out, prefix)?,
-            WorksheetChild::SheetData if !due.found => edit.rows.write_new(out, prefix)?,
-            WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
-            WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
-            _ => {}
-        }
-        Ok(())
-    }
-
-    /// A child of the root: the element `start`, with an end tag of its own
-    /// when `opened`.
-    fn child(
-        &mut self,
-        rw: &mut Rw<'_>,
-        start: BytesStart<'static>,
-        opened: bool,
-    ) -> Result<(), WriteError> {
-        let offset = rw.offset();
-        let (child, held) = classify(rw, &start, opened)?;
-        let placement = self.placer.start(child);
-        for due in placement.due {
-            self.write_due(rw, due)?;
-        }
-        match (placement.slot, child) {
-            (Slot::Wanted, RootChild::Table(kind)) => {
-                // The placer gives `Wanted` to each of the elements of a kind
-                // that come one after another.
-                if !kind.repeats() && !self.seen.insert(kind) {
-                    return Err(refuse(offset, kind));
-                }
-                self.wanted(rw, kind, start, opened)
-            }
-            (Slot::Late | Slot::Wrapped, RootChild::Table(kind) | RootChild::Wrapped(kind)) => {
-                Err(refuse(offset, kind))
-            }
-            _ => copy(rw, start, opened, held),
-        }
-    }
-
-    /// The element `start` of the wanted kind `kind`.
-    fn wanted(
-        &mut self,
-        rw: &mut Rw<'_>,
-        kind: WorksheetChild,
-        start: BytesStart<'static>,
-        opened: bool,
-    ) -> Result<(), WriteError> {
-        let (edit, prefix) = (&self.edit, self.prefix.as_str());
-        match kind {
-            WorksheetChild::MergeCells => edit.merges.stream(rw, prefix, (start, opened)),
-            WorksheetChild::Cols => {
-                let index = self.col_elements;
-                self.col_elements += 1;
-                let at = (index, self.covered);
-                self.covered = edit.columns.stream(rw, prefix, (start, opened), at)?;
-                Ok(())
-            }
-            WorksheetChild::SheetData => edit.rows.stream(rw, prefix, (start, opened)),
-            WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
-            // The protection is written at its `Due`.
-            _ => through(rw, usize::from(opened), false),
-        }
-    }
-}
-
-impl PartRewriter for SheetRewriter {
-    fn rewrite(
-        &mut self,
-        original: &mut dyn BufRead,
-        out: &mut dyn Write,
-    ) -> Result<(), WriteError> {
-        let mut rw: Rw<'_> = XmlRewriter::new(original, out, &self.limits().xml);
-        let mut buf = Vec::new();
-        // 0 outside the root, 1 inside it.
-        let mut depth = 0;
-        while let Some(event) = rw.next(&mut buf)? {
-            match (depth, event) {
-                (0, Event::Start(root)) => {
-                    self.root(&root);
-                    rw.write(Event::Start(root))?;
-                    depth = 1;
-                }
-                (0, Event::Empty(root)) => {
-                    self.root(&root);
-                    let name = name_of(&root);
-                    rw.write(Event::Start(root))?;
-                    self.finish(&mut rw)?;
-                    write_end(&mut rw, &name)?;
-                }
-                (1, Event::Start(child)) => self.child(&mut rw, child.into_owned(), true)?,
-                (1, Event::Empty(child)) => self.child(&mut rw, child.into_owned(), false)?,
-                (1, Event::End(root)) => {
-                    self.finish(&mut rw)?;
-                    rw.write(Event::End(root))?;
-                    depth = 0;
-                }
-                (_, other) => rw.write(other)?,
-            }
-        }
-        Ok(())
     }
 }

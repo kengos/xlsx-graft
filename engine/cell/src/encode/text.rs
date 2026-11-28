@@ -5,7 +5,7 @@
 
 use super::Written;
 use crate::{CellError, escape, xml_text};
-use std::io::Write;
+use std::io::{self, Write};
 
 /// The most UTF-16 code units Excel for Mac keeps in a string: it asks to
 /// repair a workbook with a longer one and cuts it there
@@ -37,17 +37,21 @@ fn preserve(text: &str) -> bool {
 
 /// Writes `text`, already cut by [`truncate`], as a `<t>` element.
 pub(super) fn write_t(out: &mut dyn Write, text: &str) -> Result<(), CellError> {
-    let open: &[u8] = if preserve(text) {
-        br#"<t xml:space="preserve">"#
+    Ok(write_t_in(out, "", text)?)
+}
+
+/// Writes `text`, already cut by [`truncate`], as a `<t>` element whose name
+/// is `prefix` (the root's prefix and `:`, or `""`) and `t`.
+pub(super) fn write_t_in(out: &mut dyn Write, prefix: &str, text: &str) -> io::Result<()> {
+    if preserve(text) {
+        write!(out, r#"<{prefix}t xml:space="preserve">"#)?;
     } else {
-        b"<t>"
-    };
-    out.write_all(open)?;
+        write!(out, "<{prefix}t>")?;
+    }
     escape(text, |piece| {
         xml_text(piece, |xml| out.write_all(xml.as_bytes()))
     })?;
-    out.write_all(b"</t>")?;
-    Ok(())
+    write!(out, "</{prefix}t>")
 }
 
 #[cfg(test)]

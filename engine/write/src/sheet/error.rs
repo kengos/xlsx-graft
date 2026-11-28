@@ -2,6 +2,7 @@
 
 use super::CellRange;
 use thiserror::Error;
+use xlsx_graft_cell::CellRef;
 
 /// A value for a worksheet that Excel cannot hold: the caller's mistake,
 /// refused when the value is made, so any value `new` returned can be
@@ -110,4 +111,32 @@ pub enum SheetError {
         /// The spin count as the caller gave it.
         spin_count: u32,
     },
+    /// A value that a cell cannot hold, given to
+    /// [`SheetEdit::set_cell`](crate::sheet::SheetEdit::set_cell).
+    #[error("the value of the cell {at} is refused: {reason}")]
+    CellValue {
+        /// The cell the value was given for.
+        at: CellRef,
+        /// Why the value was refused.
+        reason: CellValueReason,
+    },
+}
+
+/// Why [`SheetEdit::set_cell`](crate::sheet::SheetEdit::set_cell) refused a
+/// value: the reasons of `xlsx_graft_cell::CellError` that come from the value
+/// alone (the writing of the value is done later, by `apply`). A reason can
+/// be added later, so a `match` needs a wildcard arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[non_exhaustive]
+pub enum CellValueReason {
+    /// A number that is not finite (NaN or an infinity).
+    #[error("the number is not finite")]
+    NotFinite,
+    /// An integer whose absolute value is past 2^53.
+    #[error("the integer is past 2^53")]
+    InexactInteger,
+    /// A date, date-time or elapsed time that has no serial date-time in the
+    /// date system.
+    #[error("the date or time has no serial date-time in the date system")]
+    DateOutOfRange,
 }

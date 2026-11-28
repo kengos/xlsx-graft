@@ -16,3 +16,14 @@ pub(super) fn refuse(offset: u64, kind: WorksheetChild) -> WriteError {
         name: Echo::new(kind.local_name()),
     })
 }
+
+/// The error that refuses the part for a `row` or a `c` whose `r` is not
+/// the number or the reference of a row or a cell in its place, at `offset`:
+/// `xml_schema_invalid`, `invalid_value`, `r`.
+pub(super) fn invalid_ref(offset: u64) -> WriteError {
+    WriteError::Invalid(Diagnostic::XmlSchemaInvalid {
+        offset,
+        reason: SchemaReason::InvalidValue,
+        name: Echo::new("r"),
+    })
+}

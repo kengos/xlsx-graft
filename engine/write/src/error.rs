@@ -1,6 +1,8 @@
 //! [`WriteError`]: the failures that writing a zip or editing a package can
 //! end in.
 
+use crate::sheet::CellRange;
+use std::fmt;
 use std::io;
 use thiserror::Error;
 use xlsx_graft_cell::{CellError, CellRef};
@@ -8,6 +10,30 @@ use xlsx_graft_diagnostics::Diagnostic;
 use xlsx_graft_package::PackageError;
 use xlsx_graft_spool::SpoolError;
 use xlsx_graft_xml::XmlStreamError;
+
+/// The kind of a formula that owns the value of the cells in its `ref`
+/// (`f@t`, ECMA-376-1:2016 §18.3.1.40). A kind can be added later, so a
+/// `match` needs a wildcard arm.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FormulaRange {
+    /// A shared formula (`t="shared"`): the cell that has its `ref`.
+    Shared,
+    /// An array formula (`t="array"`): its `ref`.
+    Array,
+    /// A data table (`t="dataTable"`): its `ref`.
+    DataTable,
+}
+
+impl fmt::Display for FormulaRange {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Shared => "shared",
+            Self::Array => "array",
+            Self::DataTable => "data table",
+        })
+    }
+}
 
 /// A failure of the host, a name that no zip can hold, a call that cannot be
 /// carried out on the package it is made on, or the content a rewriter
@@ -156,6 +182,23 @@ pub enum WriteError {
     /// caller.
     #[error("the built-in blank workbook could not be opened")]
     BlankUnreadable,
+    /// [`SheetEdit::apply`](crate::sheet::SheetEdit::apply) was given a value
+    /// for a cell that a formula of the part owns: the cell of a shared
+    /// formula that has the `ref` (the cell that holds the formula's text), a
+    /// cell of an array formula's `ref` other than its top-left cell, or a
+    /// cell of a data table's `ref`. The cell's value is the formula's result,
+    /// so writing it would break the formula. A new format for such a cell
+    /// (`set_cell_style`) is not refused. The caller made a mistake: the
+    /// workbook is not damaged, so this is not a diagnostic.
+    #[error("the cell {cell} is in the {formula} formula of {range}, which owns its value")]
+    CellInFormula {
+        /// The cell that was given a value.
+        cell: CellRef,
+        /// The `ref` of the formula.
+        range: CellRange,
+        /// The kind of the formula.
+        formula: FormulaRange,
+    },
     /// A rewriter or writer refused the content of a part. The diagnostic
     /// says why, and `PackageEdit::finish` pushes it at the part and returns
     /// `Ok(None)`.

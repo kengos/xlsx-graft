@@ -145,7 +145,7 @@ use xlsx_graft_cell::xml_attribute;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::SheetEdit;
-pub use error::SheetError;
+pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
 pub use merges::MergedCells;
 pub use panes::FrozenPanes;

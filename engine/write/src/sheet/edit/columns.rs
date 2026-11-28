@@ -5,6 +5,7 @@
 
 mod stream;
 
+use super::SheetEdit;
 use crate::sheet::{ColumnWidth, Columns, SheetError};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -131,5 +132,28 @@ impl ColumnOps {
         // returns `Ok`; an `Err` would write nothing.
         let columns = Columns::new(widths);
         (columns.into_iter()).try_for_each(|columns| columns.write(out, prefix))
+    }
+}
+
+impl SheetEdit {
+    /// Sets the width of the columns `first` to `last` (1 is A), in
+    /// characters, or removes the width (`None`: no `width` and no
+    /// `customWidth` in them). A later call overrides the columns of an
+    /// earlier one that it overlaps. A `col` of the part that the columns
+    /// cover in part is cut, and each run keeps the other attributes of the
+    /// `col`.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::ColumnRange`] or [`SheetError::ColumnWidth`], as
+    /// [`ColumnWidth::new`](crate::sheet::ColumnWidth::new) says (a `None` width is
+    /// checked as 0). Nothing changes.
+    pub fn set_column_width(
+        &mut self,
+        first: u16,
+        last: u16,
+        width: Option<f64>,
+    ) -> Result<(), SheetError> {
+        self.columns.set(first, last, width)
     }
 }

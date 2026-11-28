@@ -3,6 +3,7 @@
 
 mod stream;
 
+use super::SheetEdit;
 use crate::sheet::{FrozenPanes, SheetError};
 use std::io::{self, Write};
 
@@ -45,5 +46,20 @@ impl PaneEdit {
             .request
             .filter(|panes| panes.pane_attributes().is_some());
         (frozen.iter()).try_for_each(|panes| panes.write_sheet_views(out, prefix))
+    }
+}
+
+impl SheetEdit {
+    /// Freezes the top `rows` rows and the left `columns` columns in the
+    /// first `sheetView` of `workbookViewId` 0, writing its `pane` and
+    /// `selection` and removing the ones it had; 0 and 0 unfreeze it. A
+    /// `sheetView` that is not there is added.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::FreezeRange`], as
+    /// [`FrozenPanes::new`](crate::sheet::FrozenPanes::new) says. Nothing changes.
+    pub fn freeze_panes(&mut self, rows: u32, columns: u16) -> Result<(), SheetError> {
+        self.panes.freeze(rows, columns)
     }
 }

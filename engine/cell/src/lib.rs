@@ -130,7 +130,7 @@ mod xml;
 
 pub use clock::{Date, DateTime, Elapsed, Time};
 pub use date_system::DateSystem;
-pub use encode::{SharedStringsWriter, Written, number_text, write_cell};
+pub use encode::{EncodedCell, SharedStringsWriter, Written, number_text, write_cell};
 pub use error::{CellError, ValueError};
 pub use escape::{Xstring, escape, unescape};
 pub use reference::CellRef;
