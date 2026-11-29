@@ -19,6 +19,9 @@ xlsx-graft-diagnostics = { workspace = true }
 # The zip an entry is copied from, and the package that says which parts
 # there are.
 xlsx-graft-package = { workspace = true }
+# The table that says how Excel writes each function's name in a file, which
+# `formula::prepare` puts on a formula's functions.
+xlsx-graft-compat = { workspace = true }
 # The prefixes a formula reads as a function, which no defined name may
 # start with (`structure`); the property tests also read back with it the
 # prefix `sheet_prefix` writes.

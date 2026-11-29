@@ -82,6 +82,16 @@
 //!   to `</sheetData>` and after, is written by the caller:
 //!   `write_sheet_data` writes the rows only.
 //!
+//! # Preparing a formula
+//!
+//! [`formula::prepare`] takes a formula as a workbook saves it (no leading
+//! `=`) and returns the text to write: the prefixes of the compat table put
+//! on its functions (`_xlfn.`, `_xlws.`) and `_xlpm.` on the names of LET and
+//! LAMBDA parameters, or a [`formula::FormulaError`] for a form Excel does
+//! not save (`#`, `@`, a function whose prefix is unknown, a formula past
+//! 8,192 UTF-16 code units). [`formula::Prepared::spills`] says whether it
+//! calls a function that needs dynamic arrays.
+//!
 //! # Starting from a blank workbook
 //!
 //! [`blank`] holds a built-in workbook of one empty worksheet and the
@@ -147,6 +157,7 @@ pub mod core_properties;
 mod deflate;
 mod edit;
 mod error;
+pub mod formula;
 mod inflate;
 mod limits;
 mod part;
