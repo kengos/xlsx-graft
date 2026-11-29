@@ -105,6 +105,17 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   workbook and saves it as .xlsx, and the target then prints the `<f>` of each
   cell of the saved `xl/worksheets/sheet1.xml` as JSON (scripts/excel-formulas, on the
   host), to fill the prefixes of the compat table with the form Excel saves.
+- `make fixtures:cells-edit` is not a gate and not a member of `make verify`
+  either: it writes each workbook of `fixtures/` with engine/write's
+  `SheetEdit` on its first worksheet (the first five cells that hold a value
+  and no formula written over, `AA2000` to `AE2000` and `AA500` written, row
+  500 sized, `AA1000:AB1001` merged and its hidden values cleared, the
+  merged ranges of the sheet that hold no formula cleared, three rows
+  appended at the end; no value is written over a formula's cell, no cell in
+  the range of a table is written over or cleared, and no recalculation is
+  asked for) (engine/fixtures-gen, in Docker) into
+  `fixtures/generated/cells-edit/`, for
+  `make excel:check F='fixtures/generated/cells-edit/*'` to open on a Mac.
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on
   `shared-100000.xlsx` and `shared-1000000.xlsx` (bench/ruby/compare.rb,

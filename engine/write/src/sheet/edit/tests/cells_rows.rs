@@ -38,7 +38,7 @@ fn a_row_the_part_lacks_is_written_in_the_order_of_the_rows_with_its_cells() {
     let got = text(&xml, |edit| {
         put(edit, "B5", 5);
         put(edit, "A1", 1);
-        edit.set_cell_style(at("C3"), 2);
+        edit.set_cell_style(at("C3"), 2).unwrap();
         put(edit, "A3", 3);
     });
     let expected = sheet(

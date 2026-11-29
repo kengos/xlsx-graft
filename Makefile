@@ -268,6 +268,24 @@
 #                               F='fixtures/generated/rows/*' tells whether
 #                               Excel opens the workbook without a repair
 #                               (engine/fixtures-gen rows)
+#     make fixtures:cells-edit  write each workbook of fixtures/ with engine/
+#                               write's SheetEdit on its first sheet (values
+#                               written over cells, cells and a row it lacks,
+#                               a merged range with its hidden values cleared,
+#                               three rows appended at the end) into
+#                               fixtures/generated/cells-edit/ (gitignored);
+#                               no value is written over a formula's cell, and
+#                               no cell in the range of a table is written
+#                               over or cleared; prints the edits that
+#                               were not made as said (fewer than five cells
+#                               to write over, no cell format 0 because A1 is
+#                               in a table, the tables not known, a merge
+#                               made at the second range or at none); then,
+#                               on a
+#                               Mac, make excel:check
+#                               F='fixtures/generated/cells-edit/*' tells
+#                               whether Excel opens them without a repair
+#                               (engine/fixtures-gen cells-edit)
 #
 #   Benchmarks (in Docker; not a gate, not in verify: the result changes with
 #   the machine and the day; the one exception is bench:memory, a gate in

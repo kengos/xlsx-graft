@@ -1,8 +1,11 @@
 //! The cells a `SheetEdit` writes: a table by row and column, where a later
-//! call for a cell overrides the earlier ones. The cells of the part are not
-//! held; `cells/stream.rs` applies the table to them as they are read, and
-//! `cells/formula.rs` refuses a value for a cell a formula owns.
+//! call for a cell overrides the earlier ones, and the merged ranges whose
+//! hidden values are cleared (`cells/clear.rs`). The cells of the part are not
+//! held; `cells/stream.rs` applies the table and the ranges to them as they
+//! are read, and `cells/formula.rs` refuses a value or a clear for a cell a
+//! formula owns.
 
+mod clear;
 mod formula;
 mod stream;
 
@@ -30,23 +33,41 @@ enum CellOp {
     /// The cell format only: the value and the formula are written as they
     /// were.
     Style(u32),
+    /// No value and no formula, and the cell format: the cell is written as
+    /// `<c r="A1" s="n"/>`. `CellOps::clear` makes it, and `set_style` for a
+    /// cell a range clears.
+    Blank(StyleOp),
 }
 
 impl CellOp {
     /// What the cell's `s` becomes.
     fn style(&self) -> StyleOp {
         match self {
-            Self::Value(_, style) => *style,
+            Self::Value(_, style) | Self::Blank(style) => *style,
             Self::Style(style) => StyleOp::Set(*style),
         }
     }
+
+    /// Whether the cell is written with a value (an empty one included): the
+    /// formula of the cell is not kept.
+    fn has_value(&self) -> bool {
+        !matches!(self, Self::Style(_))
+    }
 }
 
-/// The cells to write, by row and column. The table holds the text of each
-/// value, so its memory is in proportion to the calls made and the lengths
-/// of the strings.
+/// The cells to write, by row and column, and the merged ranges to clear.
+/// The table holds the text of each value, so its memory is in proportion to
+/// the calls made and the lengths of the strings; a range cleared is held as
+/// its corners, whatever its size.
 #[derive(Debug, Default)]
-pub(super) struct CellOps(BTreeMap<(u32, u16), CellOp>);
+pub(super) struct CellOps {
+    ops: BTreeMap<(u32, u16), CellOp>,
+    /// The ranges whose cells other than the top-left one are cleared, once
+    /// each, in the order of the calls.
+    cleared: Vec<CellRange>,
+    /// The last row of the ranges in `cleared`, 0 for none.
+    cleared_row: u32,
+}
 
 /// The reason of the [`CellError`] that `EncodedCell::new` returns.
 fn reason_of(error: &CellError) -> CellValueReason {
@@ -64,8 +85,15 @@ fn reason_of(error: &CellError) -> CellValueReason {
 }
 
 impl CellOps {
+    /// Whether no call made a cell to write or a range to clear.
     pub(super) fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.ops.is_empty() && self.cleared.is_empty()
+    }
+
+    /// Whether a call made a cell to write: a range cleared writes no cell
+    /// the part lacks.
+    pub(super) fn has_cells(&self) -> bool {
+        !self.ops.is_empty()
     }
 
     /// Sets the value and the format of `at`, as `SheetEdit::set_cell` says.
@@ -81,40 +109,51 @@ impl CellOps {
             SheetError::CellValue { at, reason }
         })?;
         let key = (at.row(), at.column());
-        let kept = self.0.get(&key).map_or(StyleOp::Keep, CellOp::style);
+        let kept = self.ops.get(&key).map_or(StyleOp::Keep, CellOp::style);
         let style = style.map_or(kept, StyleOp::Set);
-        self.0.insert(key, CellOp::Value(cell, style));
+        self.ops.insert(key, CellOp::Value(cell, style));
         Ok(written)
     }
 
-    /// Sets the format of `at` and keeps the value the table has for it.
+    /// Sets the format of `at` and keeps the value the table has for it; a
+    /// cell a clear empties stays empty.
     fn set_style(&mut self, at: CellRef, style: u32) {
         let key = (at.row(), at.column());
-        let op = match self.0.remove(&key) {
+        let cleared = self.clears(at);
+        let op = match self.ops.remove(&key) {
             Some(CellOp::Value(cell, _)) => CellOp::Value(cell, StyleOp::Set(style)),
+            // A cell that has a `Blank` is one a range clears.
+            _ if cleared => CellOp::Blank(StyleOp::Set(style)),
             _ => CellOp::Style(style),
         };
-        self.0.insert(key, op);
+        self.ops.insert(key, op);
     }
 
     /// The numbers of the rows in `rows` that have a cell to write, in
     /// order; a row comes once for each of its cells.
     pub(super) fn rows(&self, rows: Range<u32>) -> impl Iterator<Item = u32> {
-        let cells = self.0.range((rows.start, 0)..(rows.end, 0));
+        let cells = self.ops.range((rows.start, 0)..(rows.end, 0));
         cells.map(|(&(row, _), _)| row)
     }
 
     /// The last row that has a cell to write, 0 for none.
-    pub(in crate::sheet::edit) fn last_row(&self) -> u32 {
-        self.0.last_key_value().map_or(0, |((row, _), _)| *row)
+    fn last_cell_row(&self) -> u32 {
+        self.ops.last_key_value().map_or(0, |((row, _), _)| *row)
     }
 
-    /// The smallest range that holds every cell to write.
+    /// The last row that has a cell to write or is the last row of a range
+    /// cleared, 0 for none: the rows up to it are read cell by cell.
+    pub(in crate::sheet::edit) fn last_row(&self) -> u32 {
+        self.last_cell_row().max(self.cleared_row)
+    }
+
+    /// The smallest range that holds every cell to write (a range cleared
+    /// adds none).
     pub(super) fn bounds(&self) -> Option<CellRange> {
-        let top = self.0.first_key_value()?.0.0;
-        let columns = self.0.keys().map(|&(_, column)| column);
+        let top = self.ops.first_key_value()?.0.0;
+        let columns = self.ops.keys().map(|&(_, column)| column);
         let first = CellRef::new(columns.clone().min()?, top)?;
-        let last = CellRef::new(columns.max()?, self.last_row())?;
+        let last = CellRef::new(columns.max()?, self.last_cell_row())?;
         Some(CellRange::new(first, last))
     }
 }
@@ -155,11 +194,24 @@ impl SheetEdit {
     /// the text of each value, so its memory is in proportion
     /// to the number of the cells written and the lengths of their strings.
     ///
+    /// When this call writes a value other than the string that is the `name`
+    /// of the table's `tableColumn` in a cell of a table's header row, Excel
+    /// 16.115 repairs the table when it opens the workbook. `SheetEdit` reads
+    /// the `ref` of each table (for [`merge`](Self::merge)) but not the
+    /// `name` of its `tableColumn`s or its `headerRowCount`, so it does not
+    /// refuse such a cell; the caller that reads the table parts does not call
+    /// `set_cell` for such a cell, or writes the column's name.
+    ///
+    /// After a [`clear_merged_values`](Self::clear_merged_values) for the
+    /// cell, the value is the one this call sets.
+    ///
     /// # Errors
     ///
     /// [`SheetError::CellValue`] for a number that is not finite, an
     /// integer past 2^53 and a date that has no serial date-time in
-    /// `system`, as `xlsx_graft_cell::CellError` says. Nothing changes.
+    /// `system`, as `xlsx_graft_cell::CellError` says;
+    /// [`SheetError::RowInAppended`] for a cell in the rows
+    /// [`append_rows`](Self::append_rows) took. Nothing changes.
     ///
     /// The [`Written`] says whether a string was cut at 32,767 UTF-16 code
     /// units.
@@ -170,6 +222,7 @@ impl SheetEdit {
         style: Option<u32>,
         system: DateSystem,
     ) -> Result<Written, SheetError> {
+        self.check_row(at.row())?;
         self.cells.set(at, value, style, system)
     }
 
@@ -179,8 +232,18 @@ impl SheetEdit {
     /// lacks is written as `<c r="A1" s="n"/>`. A formula's cell is not
     /// refused: the format is not part of what the formula owns. After a
     /// [`set_cell`](Self::set_cell) for the cell (also with `None`), the
-    /// value is the one that call set.
-    pub fn set_cell_style(&mut self, at: CellRef, style: u32) {
+    /// value is the one that call set. After a
+    /// [`clear_merged_values`](Self::clear_merged_values) that clears the
+    /// cell, the cell is written with this format and no value, also when the
+    /// part lacks it.
+    ///
+    /// # Errors
+    ///
+    /// [`SheetError::RowInAppended`] for a cell in the rows
+    /// [`append_rows`](Self::append_rows) took. Nothing changes.
+    pub fn set_cell_style(&mut self, at: CellRef, style: u32) -> Result<(), SheetError> {
+        self.check_row(at.row())?;
         self.cells.set_style(at, style);
+        Ok(())
     }
 }

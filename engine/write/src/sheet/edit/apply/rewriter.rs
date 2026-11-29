@@ -4,6 +4,7 @@
 //! says, and every other byte as it was.
 
 use super::super::SheetEdit;
+use super::super::append::Appended;
 use super::super::dimension;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
@@ -67,14 +68,15 @@ impl SheetRewriter {
 
     /// Writes the kind `due.child` as a new element, when the part had none
     /// (and the kind is not edited where it stands).
-    fn write_due(&self, rw: &mut Rw<'_>, due: Due) -> Result<(), WriteError> {
-        let (edit, prefix) = (&self.edit, self.prefix.as_str());
+    fn write_due(&mut self, rw: &mut Rw<'_>, due: Due) -> Result<(), WriteError> {
+        let (edit, prefix) = (&mut self.edit, self.prefix.as_str());
         let out = rw.output_mut();
         match due.child {
             WorksheetChild::MergeCells if !due.found => edit.merges.write_new(out, prefix)?,
             WorksheetChild::Cols if !due.found => edit.columns.write_new(out, prefix)?,
             WorksheetChild::SheetData if !due.found => {
-                edit.rows.write_new(out, prefix, &edit.cells)?
+                let appended = Appended::pending(&mut edit.appended);
+                edit.rows.write_new(out, prefix, (&edit.cells, appended))?
             }
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
@@ -121,7 +123,7 @@ impl SheetRewriter {
         start: BytesStart<'static>,
         opened: bool,
     ) -> Result<(), WriteError> {
-        let (edit, prefix) = (&self.edit, self.prefix.as_str());
+        let (edit, prefix) = (&mut self.edit, self.prefix.as_str());
         match kind {
             WorksheetChild::MergeCells => edit.merges.stream(rw, prefix, (start, opened)),
             WorksheetChild::Cols => {
@@ -131,10 +133,12 @@ impl SheetRewriter {
                 self.covered = edit.columns.stream(rw, prefix, (start, opened), at)?;
                 Ok(())
             }
-            WorksheetChild::SheetData => edit.rows.stream(rw, prefix, &edit.cells, (start, opened)),
-            WorksheetChild::Dimension => {
-                dimension::stream(rw, edit.cells.bounds(), (start, opened))
+            WorksheetChild::SheetData => {
+                let appended = Appended::pending(&mut edit.appended);
+                edit.rows
+                    .stream(rw, prefix, (&edit.cells, appended), (start, opened))
             }
+            WorksheetChild::Dimension => dimension::stream(rw, edit.bounds(), (start, opened)),
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
             // The protection is written at its `Due`.
             _ => through(rw, usize::from(opened), false),

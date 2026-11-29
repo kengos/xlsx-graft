@@ -1,8 +1,10 @@
-//! `SheetEdit::set_cell` and `set_cell_style` on the first worksheet of every
-//! workbook of `fixtures/`, read back: the result is checked by
-//! `xlsx-graft-verify` (the error diagnostics it reports are the ones it
-//! reports for the workbook before the edit), and `xlsx-graft-read` reads the
-//! values written in the places the edit gave them.
+//! `SheetEdit::set_cell`, `set_cell_style`, `clear_merged_values` and
+//! `append_rows` on the first worksheet of every workbook of `fixtures/`, read
+//! back: the result is checked by `xlsx-graft-verify` (the error diagnostics
+//! it reports are the ones it reports for the workbook before the edit), and
+//! `xlsx-graft-read` reads the values written in the places the edit gave
+//! them, the cells of a merged range that were cleared as empty, and the rows
+//! appended.
 //!
 //! The test is here and not in the unit tests of `xlsx-graft-write` because
 //! it reads the results with the verifier and the reader, and the workbooks
@@ -22,9 +24,8 @@ use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_read::{Book, ReadLimits, Row, SheetKind, Value, Workbook, WorkbookPart};
 use xlsx_graft_spool::MemorySpools;
 use xlsx_graft_verify::{DefaultFunctions, Rules, Targets};
-use xlsx_graft_write::PackageEdit;
-use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::SheetEdit;
+use xlsx_graft_write::sheet::{CellRange, SheetEdit};
+use xlsx_graft_write::{PackageEdit, RowCell, RowsWriter, WriteLimits};
 
 /// The repository's `fixtures/` folder.
 fn folder() -> PathBuf {
@@ -94,7 +95,10 @@ fn at(text: &str) -> CellRef {
 /// Writes the cells of this test in `edit`: a number, a string, a boolean, an
 /// error value and a date far from the cells the workbooks have (AA2000 to
 /// AE2000), a number and a format alone in the first row, in columns the
-/// workbooks leave empty (CV and CW), and the format 0 over A1.
+/// workbooks leave empty (CV and CW), and the format 0 over A1; a range
+/// AA3000:AC3001 that is merged, with a number in its top-left cell and
+/// values in two other cells, whose values are then cleared; and, two rows
+/// after the last row, a number and a string in two rows appended.
 fn write(edit: &mut SheetEdit, system: DateSystem) {
     let date = Date::from_iso("2024-01-01").unwrap();
     let values = [
@@ -109,8 +113,31 @@ fn write(edit: &mut SheetEdit, system: DateSystem) {
         let style = (cell == "CV1").then_some(0);
         let _ = edit.set_cell(at(cell), &value, style, system).unwrap();
     }
-    edit.set_cell_style(at("CW1"), 0);
-    edit.set_cell_style(at("A1"), 0);
+    edit.set_cell_style(at("CW1"), 0).unwrap();
+    edit.set_cell_style(at("A1"), 0).unwrap();
+    let merged = CellRange::parse("AA3000:AC3001").unwrap();
+    edit.merge(merged).unwrap();
+    for (cell, value) in [
+        ("AA3000", CellValue::Number(9.0)),
+        ("AB3000", CellValue::String("hidden")),
+        ("AC3001", CellValue::Integer(5)),
+    ] {
+        let _ = edit.set_cell(at(cell), &value, None, system).unwrap();
+    }
+    edit.clear_merged_values(merged).unwrap();
+    let mut spools = MemorySpools;
+    let mut writer = RowsWriter::new(&mut spools, 1 << 20, system);
+    let first = edit.last_row() + 2;
+    let cells = [
+        [RowCell::new(1, None, CellValue::Number(3.5))],
+        [RowCell::new(1, None, CellValue::String("appended"))],
+    ];
+    for (row, cells) in (first..).zip(&cells) {
+        writer
+            .push(&xlsx_graft_write::Row::new(row, cells))
+            .unwrap();
+    }
+    edit.append_rows(writer.finish().unwrap()).unwrap();
 }
 
 /// The workbook `original` with `write`'s cells written in its first sheet:
@@ -132,8 +159,8 @@ fn edited(original: &[u8]) -> Option<Vec<u8>> {
         .unwrap()
 }
 
-/// The rows 1 and 2000 of the first sheet of the workbook `bytes`, and its
-/// date system.
+/// The rows 1, 2000, 3000, 3001, 3003 and 3004 of the first sheet of the
+/// workbook `bytes`, and its date system.
 fn rows_read(bytes: &[u8]) -> (DateSystem, Vec<Row>) {
     let mut diagnostics = Diagnostics::new();
     let book = Book::open(
@@ -148,7 +175,7 @@ fn rows_read(bytes: &[u8]) -> (DateSystem, Vec<Row>) {
     let mut rows = book.rows(0).unwrap();
     let (mut row, mut found) = (Row::new(), Vec::new());
     while rows.next_row(&mut row, &mut diagnostics).unwrap() {
-        if matches!(row.number(), 1 | 2000) {
+        if matches!(row.number(), 1 | 2000 | 3000 | 3001 | 3003 | 3004) {
             found.push(row.clone());
         }
     }
@@ -193,6 +220,15 @@ fn the_cells_written_in_the_first_sheet_of_each_workbook_of_fixtures_verify_and_
         assert!(far.values().take(26).all(|value| value == Value::Empty));
         let written: Vec<Value<'_>> = far.values().skip(26).collect();
         assert_eq!(written, expected, "{label}");
+        // The top-left cell of the merged range keeps its number, and the
+        // cells of the range that had values read as empty.
+        let row = |number: u32| rows.iter().find(|row| row.number() == number).unwrap();
+        assert_eq!(row(3000).get(26), Some(Value::Number(9.0)), "{label}");
+        assert_eq!(row(3000).get(27), Some(Value::Empty), "{label}");
+        assert_eq!(row(3001).get(28), Some(Value::Empty), "{label}");
+        // The rows appended, two rows after the last row written (3001).
+        assert_eq!(row(3003).get(0), Some(Value::Number(3.5)), "{label}");
+        assert_eq!(row(3004).get(0), Some(Value::String("appended")), "{label}");
     }
     assert!(done >= 10, "{done}");
 }

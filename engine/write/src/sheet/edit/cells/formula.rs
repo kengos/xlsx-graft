@@ -1,5 +1,5 @@
-//! The check that a value to write is not for a cell a formula owns: the
-//! cell of a shared formula that has the `ref`, a cell of an array
+//! The check that a value to write, or a clear, is not for a cell a formula
+//! owns: the cell of a shared formula that has the `ref`, a cell of an array
 //! formula's `ref` other than its top-left one, and a cell of a data table's
 //! `ref`. The check reads the start tag of each `f` of the cells it passes
 //! (the formulas are not held: a part may have a formula in each of its
@@ -7,12 +7,13 @@
 //!
 //! The check assumes that the cell that holds a formula with a `ref` is the
 //! top-left cell of that range. It reads a formula only in the rows up to the
-//! last row that has a cell written. The limit applies when the cell that
-//! holds the formula is in a row below the top-left cell of its range, and
-//! that row is after the last row written. In that case a value written for
-//! a cell of the range is not refused. In such a part, the check allows a
-//! value for the top-left cell of an array formula's range, though that cell
-//! does not hold the formula, and refuses one for the cell that holds it.
+//! last row that has a cell written or is the last row of a range cleared.
+//! The limit applies when the cell that holds the formula is in a row below
+//! the top-left cell of its range, and that row is after that last row. In
+//! that case a value written for a cell of the range, or a clear of one, is
+//! not refused. In such a part, the check allows a value for the top-left cell
+//! of an array formula's range, though that cell does not hold the formula,
+//! and refuses one for the cell that holds it.
 
 use super::{CellOp, CellOps};
 use crate::error::{FormulaRange, WriteError};
@@ -34,28 +35,32 @@ fn kind(f: &BytesStart<'_>) -> Option<FormulaRange> {
 }
 
 impl CellOps {
-    /// The first cell, in row order, that has a value to write and that the
-    /// formula of `kind` in the cell `at` owns, with the formula's `range`.
+    /// The first cell, in row order, that has a value to write or is cleared
+    /// and that the formula of `kind` in the cell `at` owns, with the
+    /// formula's `range`.
     fn owned(&self, kind: FormulaRange, at: CellRef, range: CellRange) -> Option<CellRef> {
+        if matches!(kind, FormulaRange::Shared) {
+            return self.has_value(at).then_some(at);
+        }
         let (first, last) = (range.first(), range.last());
         let rows = (first.row(), 0)..=(last.row(), u16::MAX);
-        let mut values = (self
-            .0
-            .range(rows)
-            .filter(|(_, op)| matches!(op, CellOp::Value(..))))
-        .filter(|((_, column), _)| (first.column()..=last.column()).contains(column))
-        .filter_map(|(&(row, column), _)| CellRef::new(column, row));
-        match kind {
-            FormulaRange::Shared => self.has_value(at).then_some(at),
-            FormulaRange::Array => values.find(|&cell| cell != first),
-            _ => values.next(),
-        }
+        // The top-left cell of an array formula's range holds the formula.
+        let skip = matches!(kind, FormulaRange::Array).then_some(first);
+        let value = (self.ops.range(rows))
+            .filter(|(_, op)| op.has_value())
+            .filter(|((_, column), _)| (first.column()..=last.column()).contains(column))
+            .filter_map(|(&(row, column), _)| CellRef::new(column, row))
+            .find(|&cell| Some(cell) != skip);
+        let cleared = self.cleared_in(range, skip);
+        let found = [value, cleared].into_iter().flatten();
+        found.min_by_key(|cell| (cell.row(), cell.column()))
     }
 
-    /// Whether the table has a value to write for the cell `at`.
+    /// Whether the table has a value to write for the cell `at`, or a range
+    /// cleared clears it.
     fn has_value(&self, at: CellRef) -> bool {
-        let op = self.0.get(&(at.row(), at.column()));
-        matches!(op, Some(CellOp::Value(..)))
+        let op = self.ops.get(&(at.row(), at.column()));
+        op.is_some_and(CellOp::has_value) || self.clears(at)
     }
 
     /// Refuses the formula `f` of the cell `at` when it owns a cell that has a

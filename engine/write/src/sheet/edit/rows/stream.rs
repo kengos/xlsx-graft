@@ -1,14 +1,17 @@
 //! Writes the `sheetData` of the part with the `row`s that have a height or a
 //! cell in the tables: the height of a row that is there set or removed, a
 //! row that is not there written in its place, and the cells of the rows
-//! written by `cells/stream.rs`. The start tags of the `row`s are read; the
-//! cells are read only in the rows up to the last one that has a cell to
-//! write (for the formulas that own cells), and are written as they were but
-//! for the cells the tables change.
+//! written by `cells/stream.rs`, and the rows appended after the last of them.
+//! The start tags of the `row`s are read; the cells are read only in the rows
+//! up to the last one that has a cell to write or is the last row of a range
+//! cleared (for the formulas that own cells), and are written as they were
+//! but for the cells the tables change.
 
 use super::{END_ROW, RowOps};
+use crate::SpooledRows;
 use crate::error::WriteError;
 use crate::sheet::RowHeight;
+use crate::sheet::edit::append;
 use crate::sheet::edit::apply::Rw;
 use crate::sheet::edit::cells::CellOps;
 use crate::sheet::edit::name::is_main;
@@ -111,7 +114,8 @@ impl RowOps {
     }
 
     /// Writes the `sheetData` `start` (`opened`: it has an end tag) with the
-    /// heights of the table and the cells of `cells`.
+    /// heights of the table and the cells of `cells`, then the rows
+    /// `appended` before its end tag (or in it, when it is empty).
     ///
     /// # Errors
     ///
@@ -123,16 +127,19 @@ impl RowOps {
         &self,
         rw: &mut Rw<'_>,
         prefix: &str,
-        cells: &CellOps,
+        (cells, mut appended): (&CellOps, Option<&mut SpooledRows>),
         (start, opened): (BytesStart<'static>, bool),
     ) -> Result<(), WriteError> {
         if !opened {
-            if !self.has_heights() && cells.is_empty() {
+            if self.adds_nothing(cells, appended.is_some()) {
                 return Ok(rw.write(Event::Empty(start))?);
             }
             let name = name_of(&start);
             rw.write(Event::Start(start))?;
             self.insert(rw, prefix, cells, 1..END_ROW)?;
+            if let Some(rows) = appended {
+                append::write_rows(rows, rw.output_mut(), prefix)?;
+            }
             return write_end(rw, &name);
         }
         rw.write(Event::Start(start))?;
@@ -155,6 +162,9 @@ impl RowOps {
                 }
                 Event::End(end) => {
                     self.insert(rw, prefix, cells, walk.done + 1..END_ROW)?;
+                    if let Some(rows) = appended.take() {
+                        append::write_rows(rows, rw.output_mut(), prefix)?;
+                    }
                     rw.write(Event::End(end))?;
                     break;
                 }

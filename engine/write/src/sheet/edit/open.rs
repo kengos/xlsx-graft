@@ -1,7 +1,7 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
-//! `workbookViewId` 0 has a `pane`, and whether there is a
-//! `sheetProtection`.
+//! `workbookViewId` 0 has a `pane`, whether there is a `sheetProtection`, and
+//! the greatest row number of the `sheetData`'s rows.
 
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
@@ -13,7 +13,7 @@ use super::tag::attribute;
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
-use crate::sheet::CellRange;
+use crate::sheet::{CellRange, RowHeight};
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, PartName, Presence};
@@ -24,6 +24,7 @@ use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
     MergeCells,
+    SheetData,
     SheetViews,
 }
 
@@ -41,6 +42,10 @@ struct Scan {
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
+    /// The number of the last `row` read, 0 before the first.
+    previous_row: u32,
+    /// The greatest number of the rows read.
+    last_row: u32,
 }
 
 impl Scan {
@@ -59,6 +64,7 @@ impl Scan {
                 self.section = opened.then_some(Section::MergeCells);
             }
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
+            1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("sheetProtection") => self.has_protection = true,
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
@@ -66,6 +72,7 @@ impl Scan {
                     attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok());
                 self.merges.push(Entry::new(range));
             }
+            2 if self.section == Some(Section::SheetData) && is("row") => self.row(start),
             2 if self.section == Some(Section::SheetViews) && is("sheetView") => {
                 let id = attribute(start, "workbookViewId");
                 let first =
@@ -77,6 +84,19 @@ impl Scan {
             _ => {}
         }
         Ok(())
+    }
+
+    /// Counts the `row` `start` of the `sheetData`: its `r`, or the number
+    /// after the row before it when that is not a number (as `apply` reads
+    /// it, which refuses an `r` that is not a row of the sheet; such a row is
+    /// not counted).
+    fn row(&mut self, start: &BytesStart<'_>) {
+        let number = attribute(start, "r").and_then(|text| text.trim().parse::<u32>().ok());
+        let number = number.or(self.previous_row.checked_add(1));
+        if let Some(number) = number.filter(|&number| RowHeight::new(number, 0.0).is_ok()) {
+            self.previous_row = number;
+            self.last_row = self.last_row.max(number);
+        }
     }
 
     /// An end tag closes an element.
@@ -172,6 +192,8 @@ impl SheetEdit {
             cells: CellOps::default(),
             panes: PaneEdit::new(scan.has_pane),
             protection: ProtectionEdit::new(scan.has_protection),
+            appended: None,
+            part_last_row: scan.last_row,
         }))
     }
 }

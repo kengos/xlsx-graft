@@ -5,7 +5,10 @@
 mod stream;
 
 use super::SheetEdit;
+use super::append;
 use super::cells::CellOps;
+use crate::SpooledRows;
+use crate::error::WriteError;
 use crate::sheet::{RowHeight, SheetError, write_attributes};
 use std::collections::BTreeMap;
 use std::io::{self, Write};
@@ -31,11 +34,14 @@ impl RowOps {
         self.0.is_empty()
     }
 
-    /// Sets the height of `row`, as `SheetEdit::set_row_height` says.
-    pub(super) fn set(&mut self, row: u32, height: Option<f64>) -> Result<(), SheetError> {
-        let checked = RowHeight::new(row, height.unwrap_or(0.0))?;
-        self.0.insert(row, height.map(|_| checked));
-        Ok(())
+    /// Sets the height of `row`: `height` is `None` to remove it.
+    fn set(&mut self, row: u32, height: Option<RowHeight>) {
+        self.0.insert(row, height);
+    }
+
+    /// The last row that has a height set or removed, 0 for none.
+    pub(super) fn last_row(&self) -> u32 {
+        self.0.last_key_value().map_or(0, |(row, _)| *row)
     }
 
     /// Whether any row has a height to set.
@@ -43,20 +49,35 @@ impl RowOps {
         self.0.values().any(Option::is_some)
     }
 
+    /// Whether there is no row to write that the part lacks: no height to
+    /// set, no cell to write (a range cleared writes none) and no rows
+    /// appended (`appended` is whether there are).
+    fn adds_nothing(&self, cells: &CellOps, appended: bool) -> bool {
+        !self.has_heights() && !cells.has_cells() && !appended
+    }
+
     /// Writes a new `sheetData` of the rows with a height or a cell to set,
-    /// for a part that has none; nothing when no row has one.
+    /// then the rows appended, for a part that has none; nothing when no row
+    /// has one and none is appended.
+    ///
+    /// # Errors
+    ///
+    /// The error of the writer, and that of reading `appended`.
     pub(super) fn write_new(
         &self,
         out: &mut dyn Write,
         prefix: &str,
-        cells: &CellOps,
-    ) -> io::Result<()> {
-        if !self.has_heights() && cells.is_empty() {
+        (cells, appended): (&CellOps, Option<&mut SpooledRows>),
+    ) -> Result<(), WriteError> {
+        if self.adds_nothing(cells, appended.is_some()) {
             return Ok(());
         }
         write!(out, "<{prefix}sheetData>")?;
         self.write_rows(out, prefix, cells, 1..END_ROW)?;
-        write!(out, "</{prefix}sheetData>")
+        if let Some(rows) = appended {
+            append::write_rows(rows, out, prefix)?;
+        }
+        Ok(write!(out, "</{prefix}sheetData>")?)
     }
 
     /// Writes the rows of `rows` that the part lacks and that have a height
@@ -97,12 +118,19 @@ impl SheetEdit {
     /// (`None`: no `ht` and no `customHeight`). A later call for the row
     /// overrides the earlier ones. A row the part lacks is written when it has a height.
     ///
+    /// The row counts in [`last_row`](Self::last_row), also when its height
+    /// is removed.
+    ///
     /// # Errors
     ///
     /// [`SheetError::RowRange`] or [`SheetError::RowHeight`], as
     /// [`RowHeight::new`](crate::sheet::RowHeight::new) says (a `None` height is
-    /// checked as 0). Nothing changes.
+    /// checked as 0); [`SheetError::RowInAppended`] for a row of the rows
+    /// [`append_rows`](Self::append_rows) took. Nothing changes.
     pub fn set_row_height(&mut self, row: u32, height: Option<f64>) -> Result<(), SheetError> {
-        self.rows.set(row, height)
+        let checked = RowHeight::new(row, height.unwrap_or(0.0))?;
+        self.check_row(row)?;
+        self.rows.set(row, height.map(|_| checked));
+        Ok(())
     }
 }

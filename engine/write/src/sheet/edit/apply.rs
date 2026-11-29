@@ -25,6 +25,7 @@ impl SheetEdit {
             || !self.columns.is_empty()
             || !self.rows.is_empty()
             || !self.cells.is_empty()
+            || self.has_appended()
             || self.panes.changed()
             || self.protection.changed()
     }
@@ -34,9 +35,10 @@ impl SheetEdit {
         let kinds = [
             (self.merges.changed(), WorksheetChild::MergeCells),
             (!self.columns.is_empty(), WorksheetChild::Cols),
-            (!self.cells.is_empty(), WorksheetChild::Dimension),
+            // A range cleared adds no cell, so it does not widen `dimension`.
+            (self.bounds().is_some(), WorksheetChild::Dimension),
             (
-                !self.rows.is_empty() || !self.cells.is_empty(),
+                !self.rows.is_empty() || !self.cells.is_empty() || self.has_appended(),
                 WorksheetChild::SheetData,
             ),
             (self.panes.changed(), WorksheetChild::SheetViews),
@@ -82,13 +84,24 @@ impl SheetEdit {
     /// corrected: the caller asks for a recalculation (`fullCalcOnLoad` and the removal of `calcChain`), and
     /// `sharedStrings` is neither read nor written.
     ///
+    /// # The cleared values and the appended rows
+    ///
+    /// A cell of a range that `clear_merged_values` cleared (not its top-left
+    /// cell) that the part has is written as `<c r s/>`: its `s` is kept, and
+    /// its value, formula and other attributes are not. No cell or row is added
+    /// for a clear, and the `spans` of its rows and the `dimension` are left
+    /// as they are. The rows that `append_rows` took are written at the end
+    /// of `sheetData` (in a new `sheetData` for a part with an empty one or
+    /// none), after the rows written for the heights and the cells, and the
+    /// `dimension` is widened to hold their cells.
+    ///
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
-    /// is written) is out of the schema's order (it
-    /// comes after the place its kind was written), is wrapped in
+    /// is written or the appended rows have one) is out of the schema's order
+    /// (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
     /// `dimension`; see
@@ -124,11 +137,13 @@ impl SheetEdit {
     /// While `edit` is written, [`WriteError::Invalid`] (an
     /// `xml_schema_invalid` with `invalid_value` for `r`) in two cases.
     /// The `r` of a `row` is checked in every `row` of the `sheetData` when
-    /// any `set_row_height`, `set_cell` or `set_cell_style` call was made:
+    /// any `set_row_height`, `set_cell`, `set_cell_style` or
+    /// `clear_merged_values` call was made, or rows with a cell were appended:
     /// an `r` that is not 1 to 1,048,576, or none after row 1,048,576. The
     /// `r` of a `c` is checked when any cell was written (`set_cell` or
-    /// `set_cell_style`): in every `c` of each row up to the last row that
-    /// has a cell written, the `c` of the rows written (to place the cells)
+    /// `set_cell_style`) or cleared (`clear_merged_values`): in every `c` of
+    /// each row up to the last row that has a cell written or is the last
+    /// row of a range cleared, the `c` of the rows written (to place the cells)
     /// and the `c` of the other rows (for the formula check below) alike,
     /// but not in the rows after it. A `c` whose `r` cannot be read as a
     /// cell, whose row is not the row it is in, or that has no `r` after
@@ -136,8 +151,9 @@ impl SheetEdit {
     /// written as it is, and its `c` are not checked.
     ///
     /// [`WriteError::CellInFormula`] (a call's mistake, not a diagnostic)
-    /// when a cell written with a value is owned by a formula of the part:
-    /// see [`SheetEdit::set_cell`].
+    /// when a cell written with a value, or cleared, is owned by a formula of
+    /// the part: see [`SheetEdit::set_cell`] and
+    /// [`SheetEdit::clear_merged_values`].
     pub fn apply<'r, R: Read + Seek>(
         self,
         edit: &mut PackageEdit<'r, R>,

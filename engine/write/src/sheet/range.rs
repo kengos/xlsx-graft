@@ -77,6 +77,12 @@ impl CellRange {
         )
     }
 
+    /// Whether `cell` is in the range.
+    pub(crate) fn contains(self, cell: CellRef) -> bool {
+        (self.first.column()..=self.last.column()).contains(&cell.column())
+            && (self.first.row()..=self.last.row()).contains(&cell.row())
+    }
+
     /// Whether the two ranges share a cell; ranges that only touch at an
     /// edge do not.
     pub(crate) fn overlaps(self, other: Self) -> bool {
