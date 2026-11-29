@@ -153,7 +153,7 @@ fn a_key_the_tool_does_not_take_is_invalid_params() {
 fn each_state_is_the_hosts_json_as_structured_content_and_as_text_and_is_not_an_error() {
     let names = [
         "SEQUENCE",
-        "XMATCH",
+        "ENCODEURL",
         "SUM",
         "ANCHORARRAY",
         "WEBSERVICE",
@@ -176,7 +176,7 @@ fn each_state_is_the_hosts_json_as_structured_content_and_as_text_and_is_not_an_
         .map(|name| described(name)["structuredContent"]["known"].to_string())
         .collect();
     assert_eq!(known, ["\"versioned\"", "\"baseline\"", "\"unknown\""]);
-    let null_prefix = &described("XMATCH")["structuredContent"];
+    let null_prefix = &described("ENCODEURL")["structuredContent"];
     assert_eq!(null_prefix["prefix"], Value::Null);
     assert_eq!(null_prefix["fileName"], Value::Null);
 }

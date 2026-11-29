@@ -44,9 +44,9 @@
 //! `dangerous` or `unreviewed`; `safety.danger` names the kind of danger of a
 //! dangerous function and is `null` otherwise. A baseline function ECMA-376
 //! defines has `prefix` `""` and `sources` `["ECMA-376-1:2016 §18.17.7"]`.
-//! A baseline function ECMA-376 does not define (ANCHORARRAY, SINGLE, CALL,
-//! COPILOT, REGISTER.ID) has `prefix` and `fileName` `null` and `sources`
-//! `[]`.
+//! A baseline function ECMA-376 does not define has `sources` `[]`.
+//! ANCHORARRAY and SINGLE have `prefix` `"_xlfn."`; CALL, COPILOT and
+//! REGISTER.ID have `prefix` and `fileName` `null`.
 //!
 //! The keys and their types are the contract; a key may be added, never
 //! renamed or retyped.

@@ -172,6 +172,11 @@
 #                               the displayed text of CELLS, close the copy
 #                               without saving, and print JSON
 #                               (scripts/excel-check)
+#     make excel:save-formulas FORMULAS=<file> [OUT=<file>]
+#                               have Excel set each `<cell> <formula>` line of
+#                               the file in a new workbook, save it as .xlsx,
+#                               and print the saved <f> of each cell as JSON
+#                               (scripts/excel-formulas)
 #     make fixtures:scrub F='<xlsx>...'
 #                               remove the account's name and the local paths
 #                               Excel saves in each workbook, in place, before

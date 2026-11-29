@@ -46,6 +46,44 @@ excel\:check: ## Open F='<xlsx>...' in Excel for Mac and print the dialogs and C
 	if [ -n "$$EXCEL_CHECK_OUT" ]; then set -- --out="$$EXCEL_CHECK_OUT" "$$@"; fi; \
 	exec python3 -I scripts/excel-check "$$@"
 
+# excel:save-formulas — Excel for Mac sets the formulas of FORMULAS in a new
+# workbook (the `formula2` of each cell, Excel's dynamic-array form) and saves
+# it as .xlsx; the target then prints the <f> of each cell in the saved
+# xl/worksheets/sheet1.xml as JSON (scripts/excel-formulas, which says what the JSON holds), to see how
+# Excel writes each function (its _xlfn. prefix, its t and ref attributes).
+# Not a gate and not a member of `make verify`: it runs on the host, only on
+# macOS with Microsoft Excel installed, and CI never runs it. make exits 0 when
+# every cell has an <f>, and 2 otherwise (make's "Error N" line gives the
+# script's status: 1 when a cell has none, a formula could not be set, the save
+# failed, the saved file could not be read or the script could not close its
+# own workbook, 2 when the script cannot run: FORMULAS unreadable or with a
+# line of the wrong form, not macOS, no Excel, Excel not answering, the new
+# workbook not told from the others, or the Automation permission for Excel
+# not given).
+#
+#   FORMULAS  a UTF-8 text file with a line `<cell> <formula>` for each formula
+#             (`A1 =SEQUENCE(1,3)`); a blank line and a line that starts
+#             with # are skipped
+#   OUT       a file to write the JSON to instead of standard output
+#
+# FORMULAS and OUT are passed to the recipe as the environment variables
+# EXCEL_FORMULAS_FILE and EXCEL_FORMULAS_OUT, unexpanded by make ($(value ...)).
+
+FORMULAS :=
+
+.PHONY: excel\:save-formulas
+
+excel\:save-formulas: export EXCEL_FORMULAS_FILE = $(value FORMULAS)
+excel\:save-formulas: export EXCEL_FORMULAS_OUT = $(value OUT)
+excel\:save-formulas: ## Have Excel for Mac save FORMULAS=<file> (lines `A1 =FORMULA`) in a new workbook and print the saved <f> of each cell as JSON (OUT=<file>; macOS only, not in verify)
+	@if [ -z "$$EXCEL_FORMULAS_FILE" ]; then \
+		echo "usage: make excel:save-formulas FORMULAS=<file> [OUT=<file>]" >&2; \
+		exit 2; \
+	fi; \
+	set -- -- "$$EXCEL_FORMULAS_FILE"; \
+	if [ -n "$$EXCEL_FORMULAS_OUT" ]; then set -- --out="$$EXCEL_FORMULAS_OUT" "$$@"; fi; \
+	exec python3 -I scripts/excel-formulas "$$@"
+
 # fixtures:scrub — removes from each workbook in F the account's name and the
 # local paths Excel for Mac saves in it, in place (scripts/fixtures-scrub),
 # before it goes into fixtures/. The paths in F are not expanded as a shell

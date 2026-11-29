@@ -70,32 +70,49 @@ fn a_function_ecma_376_defines_is_baseline_with_a_bare_prefix_and_its_source() {
 }
 
 #[test]
-fn a_function_ecma_376_does_not_define_is_baseline_with_an_unknown_prefix_and_no_source() {
-    let lookup = look_up("ANCHORARRAY");
-    let Known::Baseline { baseline, safety } = lookup.known else {
-        panic!("ANCHORARRAY is not baseline");
-    };
-    assert_eq!(
-        baseline,
-        Baseline {
-            prefix: Prefix::Unknown,
-            sources: &[],
-        }
-    );
-    assert!(matches!(safety, Safety::ReviewedSafe(_)));
+fn anchorarray_and_single_are_baseline_with_an_xlfn_prefix_and_no_source() {
+    for written in ["ANCHORARRAY", "_xlfn.single"] {
+        let Known::Baseline { baseline, safety } = look_up(written).known else {
+            panic!("{written} is not baseline");
+        };
+        assert_eq!(
+            baseline,
+            Baseline {
+                prefix: Prefix::Xlfn,
+                sources: &[],
+            },
+            "{written}"
+        );
+        assert!(matches!(safety, Safety::ReviewedSafe(_)), "{written}");
+    }
+}
 
-    let lookup = look_up("_xlfn.call");
-    assert_eq!(lookup.name, "CALL");
-    assert!(matches!(
-        lookup.known,
-        Known::Baseline {
-            safety: Safety::Dangerous(Dangerous {
-                danger: Danger::ExternalCode,
-                ..
-            }),
-            ..
-        }
-    ));
+#[test]
+fn call_copilot_and_register_id_are_baseline_with_an_unknown_prefix_and_no_source() {
+    for (written, danger) in [
+        ("_xlfn.call", Danger::ExternalCode),
+        ("COPILOT", Danger::Network),
+        ("register.id", Danger::ExternalCode),
+    ] {
+        let Known::Baseline { baseline, safety } = look_up(written).known else {
+            panic!("{written} is not baseline");
+        };
+        assert_eq!(
+            baseline,
+            Baseline {
+                prefix: Prefix::Unknown,
+                sources: &[],
+            },
+            "{written}"
+        );
+        assert!(
+            matches!(
+                safety,
+                Safety::Dangerous(Dangerous { danger: d, .. }) if d == danger
+            ),
+            "{written}"
+        );
+    }
 }
 
 #[test]

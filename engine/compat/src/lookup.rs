@@ -32,8 +32,9 @@ pub enum Known {
     },
     /// The table gives the function a safety but no row of versions. The
     /// functions ECMA-376-1:2016 §18.17.7 defines are written without a
-    /// prefix and cite [`ECMA_FUNCTIONS`]; the others (ANCHORARRAY, SINGLE,
-    /// CALL, COPILOT and REGISTER.ID) have an unknown prefix and no source.
+    /// prefix and cite [`ECMA_FUNCTIONS`]; the others have no source.
+    /// Excel saves ANCHORARRAY and SINGLE after `_xlfn.`; CALL, COPILOT and
+    /// REGISTER.ID have an unknown prefix.
     Baseline {
         /// What the table says of the function besides its safety.
         baseline: Baseline,
@@ -50,8 +51,9 @@ pub enum Known {
 #[non_exhaustive]
 pub struct Baseline {
     /// How Excel writes the function's name in a file: [`Prefix::Bare`] for
-    /// a function ECMA-376-1:2016 §18.17.7 defines, [`Prefix::Unknown`]
-    /// for one it does not.
+    /// a function ECMA-376-1:2016 §18.17.7 defines; for one it does not,
+    /// [`Prefix::Xlfn`] (ANCHORARRAY and SINGLE) or [`Prefix::Unknown`]
+    /// (CALL, COPILOT and REGISTER.ID).
     pub prefix: Prefix,
     /// The specification that defines the function: [`ECMA_FUNCTIONS`], or
     /// none for a function ECMA-376-1:2016 §18.17.7 does not define.
@@ -111,16 +113,15 @@ pub fn look_up(name: &str) -> Lookup {
 /// The baseline entry of `name`, an upper-case name the table gives a safety
 /// but no row.
 fn baseline(name: &str) -> Baseline {
-    if UNDEFINED.contains(&name) {
-        Baseline {
-            prefix: Prefix::Unknown,
+    match UNDEFINED.iter().find(|(undefined, _)| *undefined == name) {
+        Some((_, prefix)) => Baseline {
+            prefix: *prefix,
             sources: &[],
-        }
-    } else {
-        Baseline {
+        },
+        None => Baseline {
             prefix: Prefix::Bare,
             sources: &[ECMA_FUNCTIONS],
-        }
+        },
     }
 }
 

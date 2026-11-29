@@ -69,11 +69,21 @@ fn a_function_with_a_row_and_a_required_feature_has_every_key() {
 
 #[test]
 fn a_function_whose_prefix_is_not_known_has_a_null_prefix_and_file_name() {
-    // GROUPBY: LibreOffice never has it, Google Sheets' column is unknown.
-    let value = described("GROUPBY");
+    // ENCODEURL: Excel for Mac saved it without a prefix and computed #NAME?,
+    // so the prefix Excel saves is not known.
+    let value = described("ENCODEURL");
     assert_eq!(value["known"], "versioned");
     assert_eq!(value["prefix"], Value::Null);
     assert_eq!(value["fileName"], Value::Null);
+}
+
+#[test]
+fn a_function_saved_by_excel_for_mac_after_xlfn_has_that_prefix_and_file_name_and_its_support() {
+    // GROUPBY: LibreOffice never has it, Google Sheets' column is unknown.
+    let value = described("GROUPBY");
+    assert_eq!(value["known"], "versioned");
+    assert_eq!(value["prefix"], "_xlfn.");
+    assert_eq!(value["fileName"], "_xlfn.GROUPBY");
     assert_eq!(
         value["support"]["libreoffice"],
         cell(json!(false), None, None)
@@ -128,15 +138,28 @@ fn a_baseline_function_ecma_376_defines_has_no_support_and_no_requires() {
 }
 
 #[test]
-fn a_baseline_function_ecma_376_does_not_define_has_a_null_prefix_and_no_source() {
+fn a_baseline_function_ecma_376_does_not_define_has_the_prefix_the_table_gives_and_no_source() {
+    // ANCHORARRAY: Excel for Mac saved it after `_xlfn.`.
     assert_eq!(
         described("ANCHORARRAY"),
         json!({
             "name": "ANCHORARRAY",
             "known": "baseline",
+            "fileName": "_xlfn.ANCHORARRAY",
+            "prefix": "_xlfn.",
+            "safety": {"class": "reviewed_safe", "danger": null},
+            "sources": [],
+        })
+    );
+    // CALL: no source tells the prefix Excel saves.
+    assert_eq!(
+        described("CALL"),
+        json!({
+            "name": "CALL",
+            "known": "baseline",
             "fileName": null,
             "prefix": null,
-            "safety": {"class": "reviewed_safe", "danger": null},
+            "safety": {"class": "dangerous", "danger": "external_code"},
             "sources": [],
         })
     );

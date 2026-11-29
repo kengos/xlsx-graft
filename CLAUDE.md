@@ -89,6 +89,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   that workbook with its modified date written anew) (engine/fixtures-gen, in
   Docker) into `fixtures/generated/blank/`, for
   `make excel:check F='fixtures/generated/blank/*'` to open on a Mac.
+- `make excel:save-formulas FORMULAS=<file>` is not a gate and not a member
+  of `make verify` either: on a Mac, Excel for Mac sets the formulas of the
+  file (a line `<cell> <formula>` each, such as `A1 =SEQUENCE(1,3)`) in a new
+  workbook and saves it as .xlsx, and the target then prints the `<f>` of each
+  cell of the saved `xl/worksheets/sheet1.xml` as JSON (scripts/excel-formulas, on the
+  host), to fill the prefixes of the compat table with the form Excel saves.
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on
   `shared-100000.xlsx` and `shared-1000000.xlsx` (bench/ruby/compare.rb,
