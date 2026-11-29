@@ -37,10 +37,16 @@
 //! gives encoding the URL WEBSERVICE requests as its only use.
 //!
 //! The prefix column is read from [MS-XLSX] 2.2.3 Functions (`MS_XLSX_FN`,
-//! the page last updated 2024-02-20); a function [MS-XLSX] 2.2.3 does not
-//! list has the prefix `Unknown`. Where 2.2.2 Formulas' grammar (last updated 2023-06-16)
-//! disagrees with 2.2.3, the row follows 2.2.3, the page the rows cite, and
-//! a comment above the row says so.
+//! the page last updated 2024-02-20). The prefix of a function [MS-XLSX]
+//! 2.2.3 does not list is read from a workbook Excel for Mac saved (`make
+//! excel:save-formulas`); the comment above its row says the version and
+//! the day, and for ANCHORARRAY and SINGLE the comment at the start of the
+//! `undefined` block does. A function whose prefix neither [MS-XLSX] 2.2.3
+//! nor such a workbook shows (ENCODEURL, and CALL, COPILOT and REGISTER.ID,
+//! which ECMA-376-1:2016 §18.17.7 does not define) has the prefix
+//! `Unknown`. Where 2.2.2 Formulas' grammar (last updated 2023-06-16)
+//! disagrees with 2.2.3, the row follows 2.2.3, the page the
+//! rows cite, and a comment above the row says so.
 //!
 //! The columns are excel, excel-mac, libreoffice, google-sheets, numbers,
 //! onlyoffice. A cell no cited source
@@ -271,7 +277,11 @@ functions! {
     // ENCODEURL encodes the text of the URL that WEBSERVICE requests, and
     // WEBSERVICE is Danger::Network. A function whose only use its page gives
     // is to build an argument of a dangerous function stays unreviewed.
-    // [MS-XLSX] 2.2.3 does not list it.
+    // [MS-XLSX] 2.2.3 does not list it. Excel for Mac 16.115.2, which lacks
+    // ENCODEURL, saved `ENCODEURL("a b")` without a prefix on 2026-11-29
+    // (make excel:save-formulas) and computed #NAME?; the prefix that an
+    // Excel with the function (Excel for Windows) saves is not known, so the
+    // row stays Unknown.
     "ENCODEURL" => E2013.with_excel_mac(MAC_WINDOWS_ONLY), prefix: Unknown, requires: [], sources: &[MS_FN, MS_XLSX_FN, MS_XLFN, MS_ENCODEURL, LO_HELP, GS_LIST, OO_CL, OO_SRC], safety: unreviewed();
     // Unreviewed: its page says it relies on features of the Windows operating
     // system to read the XML, and does not say whether that reading fetches a
@@ -332,8 +342,9 @@ functions! {
     "SWITCH" => s(xl(X::V2019).note(SWITCH_2016), xl(M::V2019), on(L::V24_2), YES, le(N::V14_4), on(O::V8_0)), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_SWITCH, MS_XLSX_FN, MS_XLFN, LO_HELP, GS_LIST, NUM_FEATURES, OO_CL], safety: reviewed(&[MS_SWITCH]);
     "TEXTJOIN" => s(xl(X::V2019), xl(M::V2019), on(L::V24_2), YES, le(N::V14_4), on(O::V8_0)), prefix: Xlfn, requires: [], sources: S2019, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/textjoin-function"]);
     // Excel 2021.
-    // [MS-XLSX] 2.2.3 does not list it.
-    "ARRAYTOTEXT" => s(xl(X::V2021), xl(M::V2021), unk(), unk(), unk(), on(O::V8_0)), prefix: Unknown, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN, OO_CL], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/arraytotext-function"]);
+    // Excel for Mac 16.115.2 saved it after `_xlfn.` on 2026-11-29
+    // (make excel:save-formulas).
+    "ARRAYTOTEXT" => s(xl(X::V2021), xl(M::V2021), unk(), unk(), unk(), on(O::V8_0)), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN, OO_CL], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/arraytotext-function"]);
     "FILTER" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, on(N::V14_4), on(O::V8_0)), prefix: XlfnXlws, requires: [DynamicArray], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/filter-function"]);
     "LET" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, on(N::V14_4), unk()), prefix: Xlfn, requires: [], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/let-function"]);
     "RANDARRAY" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, unk(), on(O::V8_0)), prefix: Xlfn, requires: [DynamicArray], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/randarray-function"]);
@@ -341,11 +352,13 @@ functions! {
     "SORT" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, on(N::V14_4), on(O::V8_0)), prefix: XlfnXlws, requires: [DynamicArray], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/sort-function"]);
     "SORTBY" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), unk(), unk(), le(O::V10_0)), prefix: Xlfn, requires: [DynamicArray], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/sortby-function"]);
     "UNIQUE" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, on(N::V14_4), on(O::V8_0)), prefix: Xlfn, requires: [DynamicArray], sources: S2021, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/unique-function"]);
-    // [MS-XLSX] 2.2.3 does not list it.
-    "VALUETOTEXT" => s(xl(X::V2021), xl(M::V2021), unk(), unk(), unk(), unk()), prefix: Unknown, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/valuetotext-function"]);
+    // Excel for Mac 16.115.2 saved it after `_xlfn.` on 2026-11-29
+    // (make excel:save-formulas).
+    "VALUETOTEXT" => s(xl(X::V2021), xl(M::V2021), unk(), unk(), unk(), unk()), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/valuetotext-function"]);
     "XLOOKUP" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, le(N::V14_4).note(NUMBERS_ICLOUD), on(O::V8_0)), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLSX_FN, MS_XLFN, LO_HELP, GS_LIST, NUM_ICLOUD, NUM_XLOOKUP, OO_CL], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/xlookup-function"]);
-    // [MS-XLSX] 2.2.3 does not list it.
-    "XMATCH" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, le(N::V14_4).note(NUMBERS_ICLOUD), on(O::V8_0)), prefix: Unknown, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN, LO_HELP, GS_XMATCH, NUM_ICLOUD, NUM_XMATCH, OO_CL], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/xmatch-function"]);
+    // Excel for Mac 16.115.2 saved it after `_xlfn.` on 2026-11-29
+    // (make excel:save-formulas).
+    "XMATCH" => s(xl(X::V2021), xl(M::V2021), on(L::V24_8), YES, le(N::V14_4).note(NUMBERS_ICLOUD), on(O::V8_0)), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_NEW_2021, MS_XLFN, LO_HELP, GS_XMATCH, NUM_ICLOUD, NUM_XMATCH, OO_CL], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/xmatch-function"]);
     // Excel 2024.
     "BYCOL" => E2024_LAMBDA, prefix: Xlfn, requires: [DynamicArray], sources: S2024_LAMBDA, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/bycol-function"]);
     "BYROW" => E2024_LAMBDA, prefix: Xlfn, requires: [DynamicArray], sources: S2024_LAMBDA, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/byrow-function"]);
@@ -354,8 +367,9 @@ functions! {
     "DROP" => E2024_ARRAY.with_google_sheets(unk()), prefix: Xlfn, requires: [DynamicArray], sources: S2024, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/drop-function"]);
     "EXPAND" => E2024_ARRAY.with_google_sheets(unk()), prefix: Xlfn, requires: [DynamicArray], sources: S2024, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/expand-function"]);
     "HSTACK" => E2024_ARRAY, prefix: Xlfn, requires: [DynamicArray], sources: S2024, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/hstack-function"]);
-    // [MS-XLSX] 2.2.3 does not list it.
-    "IMAGE" => s(xl(X::V2024), xl(M::V2024), no(), YES.partial("its arguments differ from Excel's"), unk(), unk()), prefix: Unknown, requires: [], sources: &[MS_FN, MS_IMAGE, MS_NEW_2024, MS_XLFN, LO_HELP, GS_LIST], safety: dangerous(Danger::Network);
+    // Excel for Mac 16.115.2 saved it after `_xlfn.` on 2026-11-29
+    // (make excel:save-formulas).
+    "IMAGE" => s(xl(X::V2024), xl(M::V2024), no(), YES.partial("its arguments differ from Excel's"), unk(), unk()), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_IMAGE, MS_NEW_2024, MS_XLFN, LO_HELP, GS_LIST], safety: dangerous(Danger::Network);
     "ISOMITTED" => s(xl(X::V2024), xl(M::V2024), unk(), unk(), unk(), unk()), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_NEW_2024, MS_XLSX_FN, MS_XLFN], safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/isomitted-function"]);
     "LAMBDA" => E2024_LAMBDA.with_libreoffice(no().note("a workbook with LAMBDA is reported to show Err:508")).with_numbers(on(N::V14_4)), prefix: Xlfn, requires: [], sources: S2024_LAMBDA, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/lambda-function"]);
     "MAKEARRAY" => E2024_LAMBDA, prefix: Xlfn, requires: [DynamicArray], sources: S2024_LAMBDA, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/makearray-function"]);
@@ -372,25 +386,28 @@ functions! {
     "WRAPCOLS" => E2024_ARRAY, prefix: Xlfn, requires: [DynamicArray], sources: S2024, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/wrapcols-function"]);
     "WRAPROWS" => E2024_ARRAY, prefix: Xlfn, requires: [DynamicArray], sources: S2024, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/wraprows-function"]);
     // Microsoft 365 only.
-    // [MS-XLSX] 2.2.3 does not list it.
-    "DETECTLANGUAGE" => E365_ONLY.with_google_sheets(YES.note("a function of the name is in the list; its results were not compared with Excel's")), prefix: Unknown, requires: [], sources: &[MS_FN, MS_XLFN, GS_LIST], safety: dangerous(Danger::Network);
+    // Excel for Mac 16.115.2 saved it after `_xlfn.` on 2026-11-29
+    // (make excel:save-formulas).
+    "DETECTLANGUAGE" => E365_ONLY.with_google_sheets(YES.note("a function of the name is in the list; its results were not compared with Excel's")), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_XLFN, GS_LIST], safety: dangerous(Danger::Network);
     // Unreviewed: it returns a field of a linked data type (Stocks, Geography),
     // as its page says (https://support.microsoft.com/en-us/excel/functions/fieldvalue-function);
     // the page does not say whether Excel fetches the field from the online
     // source of the linked data type when it computes the formula.
     "FIELDVALUE" => E365_ONLY.with_excel_mac(unk()), prefix: Xlfn, requires: [], sources: &[MS_FN, MS_XLSX_FN, MS_XLFN], safety: unreviewed();
-    // [MS-XLSX] 2.2.3 does not list these 3 functions (through PIVOTBY).
-    "GROUPBY" => E365, prefix: Unknown, requires: [DynamicArray], sources: S365, safety: reviewed(&[MS_GROUPBY]);
-    "PERCENTOF" => E365, prefix: Unknown, requires: [], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/percentof-function"]);
-    "PIVOTBY" => E365, prefix: Unknown, requires: [DynamicArray], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/pivotby-function"]);
+    // Excel for Mac 16.115.2 saved these 3 functions (through PIVOTBY) after
+    // `_xlfn.` on 2026-11-29 (make excel:save-formulas).
+    "GROUPBY" => E365, prefix: Xlfn, requires: [DynamicArray], sources: S365, safety: reviewed(&[MS_GROUPBY]);
+    "PERCENTOF" => E365, prefix: Xlfn, requires: [], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/percentof-function"]);
+    "PIVOTBY" => E365, prefix: Xlfn, requires: [DynamicArray], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/pivotby-function"]);
     "PY" => E365_ONLY.with_excel_mac(unk()), prefix: XlfnXlws, requires: [], sources: &[MS_FN, MS_XLSX_FN, MS_XLFN], safety: dangerous(Danger::Network);
-    // [MS-XLSX] 2.2.3 does not list these 6 functions (through TRIMRANGE).
-    "REGEXEXTRACT" => E365.with_libreoffice(LO_OWN_REGEX).with_google_sheets(GS_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Unknown, requires: [], sources: S365_REGEX, safety: reviewed(&[MS_REGEXEXTRACT]);
-    "REGEXREPLACE" => E365.with_libreoffice(LO_OWN_REGEX).with_google_sheets(GS_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Unknown, requires: [], sources: S365_REGEX, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/regexreplace-function"]);
-    "REGEXTEST" => E365.with_libreoffice(LO_OWN_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Unknown, requires: [], sources: S365_REGEX, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/regextest-function"]);
-    "STOCKHISTORY" => E365_ONLY, prefix: Unknown, requires: [DynamicArray], sources: &[MS_FN, MS_XLFN], safety: dangerous(Danger::Network);
-    "TRANSLATE" => E365_ONLY, prefix: Unknown, requires: [], sources: &[MS_FN, MS_XLFN], safety: dangerous(Danger::Network);
-    "TRIMRANGE" => E365, prefix: Unknown, requires: [DynamicArray], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/trimrange-function"]);
+    // Excel for Mac 16.115.2 saved these 6 functions (through TRIMRANGE) after
+    // `_xlfn.` on 2026-11-29 (make excel:save-formulas).
+    "REGEXEXTRACT" => E365.with_libreoffice(LO_OWN_REGEX).with_google_sheets(GS_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Xlfn, requires: [], sources: S365_REGEX, safety: reviewed(&[MS_REGEXEXTRACT]);
+    "REGEXREPLACE" => E365.with_libreoffice(LO_OWN_REGEX).with_google_sheets(GS_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Xlfn, requires: [], sources: S365_REGEX, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/regexreplace-function"]);
+    "REGEXTEST" => E365.with_libreoffice(LO_OWN_REGEX).with_onlyoffice(on(O::V9_3)), prefix: Xlfn, requires: [], sources: S365_REGEX, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/regextest-function"]);
+    "STOCKHISTORY" => E365_ONLY, prefix: Xlfn, requires: [DynamicArray], sources: &[MS_FN, MS_XLFN], safety: dangerous(Danger::Network);
+    "TRANSLATE" => E365_ONLY, prefix: Xlfn, requires: [], sources: &[MS_FN, MS_XLFN], safety: dangerous(Danger::Network);
+    "TRIMRANGE" => E365, prefix: Xlfn, requires: [DynamicArray], sources: S365, safety: reviewed(&["https://support.microsoft.com/en-us/excel/functions/trimrange-function"]);
     unchecked {
         // The functions of ECMA-376-1:2016 §18.17.7 in its order, but for
         // ISO.CEILING, NETWORKDAYS.INTL and WORKDAY.INTL, which Excel added
@@ -794,14 +811,18 @@ functions! {
         // formula that also spills (`=A1:A10+@A1:A10` is saved with
         // `_xlfn.SINGLE(A1:A10)`, as the page on the implicit intersection
         // operator says); the dynamic_array feature's row covers their
-        // versions. CALL and REGISTER.ID are older than every version the
-        // table lists. COPILOT was a preview function of Excel for Microsoft
-        // 365, which removed it on 2026-09-14, as COPILOT's page says; a
-        // workbook saved before that day may still call it, and verify
-        // denies it. `look_up` gives every function of this block
-        // `Prefix::Unknown`, because [MS-XLSX] 2.2.3 does not list them;
-        // ANCHORARRAY and SINGLE get it too, although Excel saves them after
-        // `_xlfn.`.
+        // versions. Excel for Mac 16.115.2 saved both after `_xlfn.` on
+        // 2026-11-29 (make excel:save-formulas): `=A1#` as
+        // `_xlfn.ANCHORARRAY(A1)` and `=A1:C1+@A1:C1` as
+        // `A1:C1+_xlfn.SINGLE(A1:C1)`, so their prefix is Xlfn. CALL and
+        // REGISTER.ID are older than every version the table lists. COPILOT
+        // was a preview function of Excel for Microsoft 365, which removed it
+        // on 2026-09-14, as COPILOT's page says; a workbook saved before that
+        // day may still call it, and verify denies it. CALL, COPILOT and
+        // REGISTER.ID were not tried with make excel:save-formulas: CALL and
+        // REGISTER.ID run code outside the workbook, and COPILOT is no longer
+        // in Excel. The table has no source that shows their prefix, so they
+        // are Unknown.
 
         // Neither a specification nor a page at Microsoft that defines
         // ANCHORARRAY was found on REVIEWED_ON. That Excel saves the spilled
@@ -819,13 +840,13 @@ functions! {
         // seen to read anything outside the workbook. A reference to another
         // workbook as the argument was not tried; verify judges such a
         // reference, as Safety::ReviewedSafe says.
-        "ANCHORARRAY" => safety: reviewed(&["https://support.microsoft.com/en-us/excel/spilled-range-operator"]);
-        "SINGLE" => safety: reviewed(&["https://support.microsoft.com/en-us/excel/implicit-intersection-operator"]);
+        "ANCHORARRAY" => prefix: Xlfn, safety: reviewed(&["https://support.microsoft.com/en-us/excel/spilled-range-operator"]);
+        "SINGLE" => prefix: Xlfn, safety: reviewed(&["https://support.microsoft.com/en-us/excel/implicit-intersection-operator"]);
         // https://support.microsoft.com/en-us/office/call-function-32d58445-e646-4ffd-8d5e-b45077a5e995
-        "CALL" => safety: dangerous(Danger::ExternalCode);
+        "CALL" => prefix: Unknown, safety: dangerous(Danger::ExternalCode);
         // https://support.microsoft.com/en-us/excel/functions/copilot-function
-        "COPILOT" => safety: dangerous(Danger::Network);
+        "COPILOT" => prefix: Unknown, safety: dangerous(Danger::Network);
         // https://support.microsoft.com/en-us/excel/functions/register-id-function
-        "REGISTER.ID" => safety: dangerous(Danger::ExternalCode);
+        "REGISTER.ID" => prefix: Unknown, safety: dangerous(Danger::ExternalCode);
     }
 }

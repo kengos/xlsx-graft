@@ -15,8 +15,8 @@ pub struct Row {
     /// ([`Feature::as_str`]).
     pub name: &'static str,
     /// How Excel writes a function's name in a file, per [MS-XLSX] 2.2.3
-    /// Functions. A feature's row, which no formula names, has
-    /// [`Prefix::Bare`].
+    /// Functions or a workbook Excel for Mac saved. A feature's row, which
+    /// no formula names, has [`Prefix::Bare`].
     pub prefix: Prefix,
     /// How each application supports it.
     pub support: Support,

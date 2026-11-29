@@ -236,12 +236,36 @@ fn the_helpers_build_the_cells_they_name() {
     assert_eq!(support.onlyoffice, Entry::added(OnlyOffice::V9_3));
 }
 
+/// The functions [MS-XLSX] 2.2.3 does not list whose prefix is read from a
+/// workbook Excel for Mac 16.115.2 saved on 2026-11-29: each was saved after
+/// `_xlfn.` (`_xlfn.XMATCH(2,A1:C1)`).
+const SAVED_BY_EXCEL_MAC: &[&str] = &[
+    "ARRAYTOTEXT",
+    "VALUETOTEXT",
+    "XMATCH",
+    "IMAGE",
+    "DETECTLANGUAGE",
+    "GROUPBY",
+    "PERCENTOF",
+    "PIVOTBY",
+    "REGEXEXTRACT",
+    "REGEXREPLACE",
+    "REGEXTEST",
+    "STOCKHISTORY",
+    "TRANSLATE",
+    "TRIMRANGE",
+];
+
 #[test]
-fn every_function_with_a_known_prefix_cites_ms_xlsx_functions() {
+fn every_function_with_a_known_prefix_cites_ms_xlsx_functions_or_was_saved_by_excel_for_mac() {
     for row in FUNCTIONS {
-        if row.prefix != Prefix::Unknown {
+        if row.prefix != Prefix::Unknown && !SAVED_BY_EXCEL_MAC.contains(&row.name) {
             assert!(row.sources.contains(&MS_XLSX_FN), "{}", row.name);
         }
+    }
+    for name in SAVED_BY_EXCEL_MAC {
+        let row = FUNCTIONS.iter().find(|row| row.name == *name);
+        assert_eq!(row.map(|row| row.prefix), Some(Prefix::Xlfn), "{name}");
     }
 }
 
@@ -249,18 +273,28 @@ fn every_function_with_a_known_prefix_cites_ms_xlsx_functions() {
 fn the_functions_prefixes_are_counted_by_kind() {
     let count = |prefix| FUNCTIONS.iter().filter(|row| row.prefix == prefix).count();
     assert_eq!(count(Prefix::Bare), 3);
-    assert_eq!(count(Prefix::Xlfn), 147);
+    assert_eq!(count(Prefix::Xlfn), 161);
     assert_eq!(count(Prefix::XlfnXlws), 3);
-    assert_eq!(count(Prefix::Unknown), 15);
+    assert_eq!(count(Prefix::Unknown), 1);
 }
 
 #[test]
-fn a_function_has_the_prefix_ms_xlsx_lists_for_it() {
+fn a_function_has_the_prefix_ms_xlsx_or_a_workbook_saved_by_excel_for_mac_gives_it() {
     let prefix = |name: &str| crate::function(name).map(|row| row.prefix);
     assert_eq!(prefix("XLOOKUP"), Some(Prefix::Xlfn));
     assert_eq!(prefix("SORT"), Some(Prefix::XlfnXlws));
     assert_eq!(prefix("ISO.CEILING"), Some(Prefix::Bare));
-    assert_eq!(prefix("XMATCH"), Some(Prefix::Unknown));
+    assert_eq!(prefix("XMATCH"), Some(Prefix::Xlfn));
+}
+
+#[test]
+fn encodeurl_has_an_unknown_prefix_because_excel_for_mac_lacks_it() {
+    // Excel for Mac 16.115.2 saved `ENCODEURL("a b")` without a prefix and
+    // computed #NAME?, so the prefix Excel saves for the function is not known.
+    assert_eq!(
+        crate::function("ENCODEURL").map(|row| row.prefix),
+        Some(Prefix::Unknown)
+    );
 }
 
 #[test]
@@ -271,9 +305,15 @@ fn every_feature_row_is_bare() {
 }
 
 #[test]
-fn the_undefined_block_names_the_five_functions_ecma_376_does_not_define() {
+fn the_undefined_block_gives_the_five_functions_ecma_376_does_not_define_their_prefixes() {
     assert_eq!(
         UNDEFINED,
-        ["ANCHORARRAY", "SINGLE", "CALL", "COPILOT", "REGISTER.ID"]
+        [
+            ("ANCHORARRAY", Prefix::Xlfn),
+            ("SINGLE", Prefix::Xlfn),
+            ("CALL", Prefix::Unknown),
+            ("COPILOT", Prefix::Unknown),
+            ("REGISTER.ID", Prefix::Unknown),
+        ]
     );
 }

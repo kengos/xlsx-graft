@@ -115,16 +115,18 @@ fn the_result_for_each_kind_of_row_conforms_to_the_output_schema() {
     let names = [
         // A versioned function with a required feature.
         "SEQUENCE",
-        // A versioned function with no known prefix.
-        "XMATCH",
+        // A versioned function with no known prefix and one with `_xlfn.`.
+        "ENCODEURL",
         "GROUPBY",
         // `added` is `<=` a version, a range of versions and `false`.
         "XLOOKUP",
         "AGGREGATE",
         "FILTERXML",
-        // A baseline function ECMA-376 defines and one it does not.
+        // A baseline function ECMA-376 defines, and two it does not define:
+        // one with `_xlfn.` and one with no known prefix.
         "SUM",
         "ANCHORARRAY",
+        "CALL",
         // A dangerous function.
         "WEBSERVICE",
         // A name the table does not list.

@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Have Excel for Mac save formulas in a new workbook and print the saved <f> elements as JSON.
+
+    python3 -I scripts/excel-formulas [--out FILE] FORMULAS_FILE
+
+FORMULAS_FILE is UTF-8 text with one `<cell> <formula>` on a line, split at
+the first space (`A1 =SEQUENCE(1,3)`, `B3 =A1#`). A blank line and a line
+that starts with `#` are skipped. A cell is an A1 reference on Sheet1.
+
+The script
+  1. lists the workbooks open in Excel, makes a new workbook, and lists them
+     again; the one new workbook is the script's (any other number is exit
+     status 2, nothing is closed and the message names the new ones),
+  2. sets each formula, in English as written, as the `formula2` of its cell
+     in that workbook (Excel.sdef's property of range, with the dynamic-array
+     meaning where `formula` has the older implicit-intersection one),
+  3. saves it as an Open XML workbook (.xlsx) into a new folder under Excel's
+     sandbox container (~/Library/Containers/com.microsoft.Excel/Data/tmp/),
+     where Excel saves without asking macOS for access to a folder; the
+     workbook is named formulas.xlsx from then on,
+  4. closes that workbook without saving again, and nothing else,
+  5. reads xl/worksheets/sheet1.xml of the saved file with zipfile and
+     xml.etree, and deletes the folder.
+
+The JSON is one object:
+  excel_version     the version of Excel that saved the workbook
+  saved_on          the date the workbook was saved, YYYY-MM-DD; null when
+                    the saved file could not be read
+  cells             one object for each line of FORMULAS_FILE, in its order:
+                    cell, input (the formula as written), c_attributes (the
+                    attributes of its <c>, such as cm), f (the text of its
+                    <f>; "" when it shares another cell's formula, t="shared";
+                    null with no <f>), f_attributes (the attributes of the <f>,
+                    such as t and ref) and v (the text of its <v>, or null)
+  error             why the workbook could not be made, saved or read, or
+                    a formula could not be set, reasons joined by "; "; null
+                    when nothing failed
+
+The exit status is 0 when every cell has an <f>; 1 when a cell has none, a
+formula could not be set, the workbook could not be saved or its file read,
+or the script could not close its own workbook; and 2 when the script cannot
+run: FORMULAS_FILE unreadable or with a line not of the form above, not
+macOS, no Excel, Excel not answering, the new workbook not told from the
+others, or the Automation permission for Excel not given (System Settings >
+Privacy & Security > Automation, which macOS asks for on the first run).
+
+Other workbooks may be open in Excel; the script does not touch them. Do
+not open one while it runs; it leaves Excel running. A cell on two lines is
+set to the later formula, and both lines get its <f>. It is not part of
+`make verify` and CI never runs it; run it through `make excel:save-formulas`.
+"""
+
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import zipfile
+from xml.etree import ElementTree
+
+EXCEL = "Microsoft Excel"
+SANDBOX_TMP = os.path.expanduser("~/Library/Containers/com.microsoft.Excel/Data/tmp")
+SAVE_SECONDS = 120
+CELL = re.compile(r"[A-Z]{1,3}[1-9][0-9]{0,6}\Z")
+MAIN = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+
+# Prints [[name, full name], ...] of the open workbooks as JSON; name() and
+# fullName() return null, not an empty list, when no workbook is open.
+WORKBOOKS = '''function run() {
+  var books = Application("Microsoft Excel").workbooks;
+  var names = books.name() || [], paths = books.fullName() || [];
+  return JSON.stringify(names.map(function (n, i) { return [n, paths[i]]; }));
+}'''
+
+ADD = 'tell application "Microsoft Excel" to make new workbook'
+
+# argv: workbook name, then a cell and its formula for each cell. Sets formula2
+# of each cell (the dynamic-array meaning) and prints "cell TAB message" for
+# each cell that failed, without stopping at one.
+FILL = '''on run argv
+  set out to ""
+  tell application "Microsoft Excel"
+    repeat with i from 2 to (count of argv) by 2
+      try
+        set formula2 of range (item i of argv) of worksheet 1 of workbook (item 1 of argv) to (item (i + 1) of argv)
+      on error msg
+        set out to out & (item i of argv) & tab & msg & linefeed
+      end try
+    end repeat
+  end tell
+  return out
+end run'''
+
+# argv: workbook name, the path to save to. The workbook is named after the
+# saved file from then on.
+SAVE = '''on run argv
+  tell application "Microsoft Excel"
+    save workbook as workbook (item 1 of argv) filename (item 2 of argv) file format Excel XML file format
+  end tell
+end run'''
+
+CLOSE = '''on run argv
+  tell application "Microsoft Excel" to close workbook (item 1 of argv) saving no
+end run'''
+
+
+class CannotRun(Exception):
+    """The script cannot run on this machine (the message says what is missing)."""
+
+
+def osa(script, args=(), language="AppleScript", timeout=30):
+    """Run a script with osascript; args are passed as argv to its run handler.
+
+    Returns (stdout, stderr); when osascript does not finish within timeout
+    seconds, stdout is empty and stderr says so. Raises CannotRun when macOS
+    refuses the permission to send Apple events to Excel.
+    """
+    cmd = ["osascript", "-l", language, "-e", script, *args]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return "", f"osascript did not finish within {timeout} seconds"
+    # -1743: the application that runs this script is not allowed to send
+    # Apple events to Excel
+    if "-1743" in r.stderr:
+        raise CannotRun(
+            "macOS refused to let this script control Excel: allow it under "
+            "System Settings > Privacy & Security > Automation")
+    return r.stdout.strip(), r.stderr.strip()
+
+
+def add_error(errors, message):
+    if message not in errors:
+        errors.append(message)
+
+
+def open_workbooks(timeout=30):
+    """[(name, full name)] of the workbooks open in Excel, or (None, why) when Excel did not answer."""
+    out, err = osa(WORKBOOKS, language="JavaScript", timeout=timeout)
+    try:
+        books = None if err else json.loads(out)
+    except ValueError:
+        books, err = None, f"Excel returned {out!r}"
+    if not isinstance(books, list):
+        return None, f"cannot list the workbooks open in Excel: {err}"
+    return [(b[0], b[1]) for b in books if isinstance(b, list) and len(b) == 2], None
+
+
+def excel_version():
+    if sys.platform != "darwin":
+        raise CannotRun(f"excel-formulas runs only on macOS (this is {sys.platform})")
+    if subprocess.run(["open", "-Ra", EXCEL], capture_output=True).returncode != 0:
+        raise CannotRun("Microsoft Excel is not installed (open -Ra 'Microsoft Excel' failed)")
+    out, err = osa(f'get version of application "{EXCEL}"')
+    if not out:
+        raise CannotRun(f"cannot ask Microsoft Excel for its version: {err}")
+    # Listing the workbooks starts Excel and waits for the Automation permission.
+    books, err = open_workbooks(timeout=120)
+    if books is None:
+        raise CannotRun(err)
+    return out
+
+
+def read_formulas(path):
+    """[(cell, formula)] of the lines of path, in order; ValueError names a line that is not `<cell> <formula>`."""
+    pairs = []
+    with open(path, encoding="utf-8") as f:
+        for number, line in enumerate(f, 1):
+            line = line.rstrip("\r\n")
+            if not line.strip() or line.startswith("#"):
+                continue
+            cell, _, formula = line.partition(" ")
+            if not CELL.match(cell) or not formula.strip():
+                raise ValueError(f"{path}:{number}: not of the form `A1 =FORMULA`")
+            pairs.append((cell, formula))
+    return pairs
+
+
+def saved_cells(xlsx, pairs):
+    """The records of the cells in pairs, read from xl/worksheets/sheet1.xml of xlsx."""
+    with zipfile.ZipFile(xlsx) as z:
+        root = ElementTree.fromstring(z.read("xl/worksheets/sheet1.xml"))
+    found = {c.get("r"): c for c in root.iter(MAIN + "c")}
+    records = []
+    for cell, formula in pairs:
+        c = found.get(cell)
+        f = c.find(MAIN + "f") if c is not None else None
+        v = c.find(MAIN + "v") if c is not None else None
+        records.append({
+            "cell": cell, "input": formula,
+            "c_attributes": {k: x for k, x in c.attrib.items() if k != "r"} if c is not None else {},
+            "f": (f.text or "") if f is not None else None,
+            "f_attributes": dict(f.attrib) if f is not None else {},
+            "v": v.text if v is not None else None})
+    return records
+
+
+def close_mine(name, before, folder, errors):
+    """Close the workbook the script made, found by its name before the save or its file in folder after it."""
+    books, err = open_workbooks()
+    if books is None:
+        add_error(errors, f"{err}; close the workbook made by this script without saving")
+        return
+    mine = [n for n, full in books if (n, full) not in before and (
+        n == name or os.path.dirname(os.path.realpath(full)) == os.path.realpath(folder))]
+    for n in mine:
+        _, err = osa(CLOSE, [n])
+        if err:
+            add_error(errors, f"closing {n} failed: {err}; close it without saving")
+
+
+def save_formulas(pairs, errors):
+    """Make a workbook with the formulas in Excel, save it, and return the records of its cells, or None when the saved file could not be read."""
+    os.makedirs(SANDBOX_TMP, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="excel-formulas-", dir=SANDBOX_TMP)
+    name, before = None, []
+    try:
+        before, err = open_workbooks()
+        if before is None:
+            raise CannotRun(err)
+        _, err = osa(ADD)
+        after, err2 = open_workbooks()
+        if after is None:
+            raise CannotRun(f"{err2}; a new workbook may be open: close it without saving")
+        new = [b for b in after if b not in before]
+        if len(new) != 1:
+            why = f" ({err})" if err else ""
+            if not new:
+                raise CannotRun(f"Excel shows no new workbook{why}")
+            names = ", ".join(n for n, _ in new)
+            raise CannotRun(
+                f"Excel shows {len(new)} new workbooks{why}: {names}. One of them may be "
+                "the workbook this script made, the others another program's. This "
+                "script closes none of them: close only the one it made, without saving")
+        name = new[0][0]
+        out, err = osa(FILL, [name, *[x for pair in pairs for x in pair]], timeout=SAVE_SECONDS)
+        if err:
+            add_error(errors, f"setting the formulas failed: {err}")
+        for line in out.splitlines():
+            add_error(errors, "formula2 failed: " + line.replace("\t", ": ", 1))
+        path = os.path.join(folder, "formulas.xlsx")
+        _, err = osa(SAVE, [name, path], timeout=SAVE_SECONDS)
+        if err:
+            add_error(errors, f"saving the workbook failed: {err}")
+        if not os.path.isfile(path):
+            add_error(errors, "Excel saved no file")
+            return None
+        return saved_cells(path, pairs)
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile, ElementTree.ParseError) as e:
+        add_error(errors, f"{type(e).__name__}: {e}")
+        return None
+    finally:
+        try:
+            if name:
+                close_mine(name, before, folder, errors)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="excel-formulas", description=__doc__.splitlines()[0])
+    parser.add_argument("--out", metavar="FILE",
+                        help="write the JSON to FILE instead of standard output")
+    parser.add_argument("formulas", metavar="FORMULAS_FILE", help="lines of `<cell> <formula>`")
+    args = parser.parse_args()
+    if args.out and (os.path.isdir(args.out)
+                     or not os.path.isdir(os.path.dirname(os.path.abspath(args.out)))):
+        parser.error(f"--out {args.out}: not a file in an existing folder")
+    try:
+        pairs = read_formulas(args.formulas)
+    except (OSError, ValueError) as e:
+        parser.error(str(e))
+    errors, result = [], {"excel_version": None, "saved_on": None, "cells": [], "error": None}
+    try:
+        result["excel_version"] = excel_version()
+        cells = save_formulas(pairs, errors)
+        if cells is not None:
+            result["cells"] = cells
+            result["saved_on"] = datetime.date.today().isoformat()
+    except CannotRun as e:
+        print(f"excel-formulas: {e}", file=sys.stderr)
+        return 2
+    result["error"] = "; ".join(errors) or None
+    text = json.dumps(result, ensure_ascii=False, indent=2) + "\n"
+    if args.out:
+        with open(args.out, "w", encoding="utf-8") as f:
+            f.write(text)
+    else:
+        sys.stdout.write(text)
+    ok = not errors and len(result["cells"]) == len(pairs) and all(
+        c["f"] is not None for c in result["cells"])
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

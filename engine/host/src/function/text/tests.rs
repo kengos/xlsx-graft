@@ -44,7 +44,8 @@ fn a_cell_says_no_a_bound_a_range_and_its_note() {
 
 #[test]
 fn a_function_whose_prefix_is_not_known_says_so_and_a_dangerous_one_names_its_danger() {
-    assert!(text("GROUPBY").contains("  file name: not known\n"));
+    assert!(text("ENCODEURL").contains("  file name: not known\n"));
+    assert!(text("GROUPBY").contains("  file name: _xlfn.GROUPBY\n"));
     assert!(text("webservice").contains("  safety: dangerous (network)\n"));
 }
 
@@ -56,8 +57,9 @@ fn a_baseline_function_lists_its_file_name_safety_and_source() {
     );
     assert_eq!(
         text("ANCHORARRAY"),
-        "ANCHORARRAY — baseline\n  file name: not known\n  safety: reviewed_safe\n  sources: none\n"
+        "ANCHORARRAY — baseline\n  file name: _xlfn.ANCHORARRAY\n  safety: reviewed_safe\n  sources: none\n"
     );
+    assert!(text("CALL").contains("  file name: not known\n"));
 }
 
 #[test]
