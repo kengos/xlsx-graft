@@ -101,6 +101,16 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   cut, numbers, booleans, error values, dates, times, date-times, elapsed
   times and a format-only cell, with column widths, a frozen row, merged
   cells and a protection). Its second sheet `Empty` has no rows.
+- `make fixtures:row-height` is not a gate and not a member of `make verify`
+  either: it writes ten workbooks (engine/fixtures-gen, in Docker) into
+  `fixtures/generated/row-height/`, for
+  `make excel:check F='fixtures/generated/row-height/*' ROWS='Sheet1!1,2,3,100'`
+  to open on a Mac and print the row heights Excel shows. Each has the same
+  two rows of `Sheet1` (row 2 with a height) under a different combination of
+  the Normal style's font, `sheetFormatPr` and `x14ac:dyDescent`, and is made
+  from the built-in blank workbook with its worksheet part replaced in every
+  workbook, its styles part also replaced in three (6, 7 and 10), and a theme
+  part added (not replaced) in one (10).
 - `make excel:save-formulas FORMULAS=<file>` is not a gate and not a member
   of `make verify` either: on a Mac, Excel for Mac sets the formulas of the
   file (a line `<cell> <formula>` each, such as `A1 =SEQUENCE(1,3)`) in a new

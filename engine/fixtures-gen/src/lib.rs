@@ -75,7 +75,18 @@
 //! cell with a format and no value). Its second sheet `Empty` has no
 //! rows.
 //!
-//! `xlsx-graft-fixtures-gen cells-edit <fixtures-dir> <dir>` is the ninth
+//! `xlsx-graft-fixtures-gen row-height <dir>` is the ninth command
+//! (`make fixtures:row-height`): it writes ten workbooks into `<dir>` whose
+//! first sheet `Sheet1` has the same two rows (row 1 with no height, row 2
+//! with the height `ht` and `customHeight="1"`) under different fonts of the
+//! Normal cell style, `sheetFormatPr` and `x14ac:dyDescent`, to see what row
+//! height Excel for Mac shows for each (`make excel:check ... ROWS=...`).
+//! Each is made from the built-in blank workbook with its worksheet part
+//! replaced in every workbook, its styles part also replaced in three (6, 7
+//! and 10), and a theme part added (not replaced) in one (10); no engine
+//! writer changes.
+//!
+//! `xlsx-graft-fixtures-gen cells-edit <fixtures-dir> <dir>` is the tenth
 //! command (`make fixtures:cells-edit`): it writes each workbook of
 //! `<fixtures-dir>` again with the engine's `SheetEdit` on its first sheet:
 //! values written over cells the sheet has, cells and a row that the sheet
@@ -86,7 +97,7 @@
 //! on the sheet `Data` changed, and the pivot cache that reads it set to be
 //! refreshed when Excel opens the workbook (`PivotRefresh`).
 //!
-//! `xlsx-graft-fixtures-gen write-shared <dir> shared-<n>` is the tenth
+//! `xlsx-graft-fixtures-gen write-shared <dir> shared-<n>` is the eleventh
 //! command (`make bench:memory` runs it): it writes `shared-<n>.xlsx` into
 //! `<dir>` with the engine's writer, the values of [`write_shared_book`] in
 //! one sheet `Data` of a `NewWorksheet` whose rows are streamed with a
@@ -97,8 +108,8 @@
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout` or `cells-edit` is not followed by two
-//! directories, when `cells`, `blank` or `rows` is not followed by one
-//! directory, or when `write-shared` is not followed by a directory and a
+//! directories, when `cells`, `blank`, `rows` or `row-height` is not followed
+//! by one directory, or when `write-shared` is not followed by a directory and a
 //! `shared-<n>` book, and 1 when a workbook cannot be written or its path
 //! cannot be printed ([`FixturesGenError::exit_status`]).
 
@@ -109,6 +120,7 @@ mod cells_edit;
 mod error;
 mod layout;
 mod repack;
+mod row_height;
 mod rows;
 mod shared;
 mod spec;
@@ -144,12 +156,12 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// `cells-edit`, the command is that one's instead: two directories follow
 /// it, and a directory named `repack`, `styles`, `structure`, `layout` or
 /// `cells-edit` is written `./repack`, `./styles`, `./structure`,
-/// `./layout` or `./cells-edit`. When the first argument is `cells`, `blank`
-/// or `rows`, one directory follows it, and a directory named `cells`,
-/// `blank` or `rows` is written `./cells`, `./blank` or `./rows`. When the
-/// first argument is `write-shared`, a directory and a book `shared-<n>`
-/// follow it, and a directory named `write-shared` is written
-/// `./write-shared`.
+/// `./layout` or `./cells-edit`. When the first argument is `cells`, `blank`,
+/// `rows` or `row-height`, one directory follows it, and a directory named
+/// `cells`, `blank`, `rows` or `row-height` is written `./cells`, `./blank`,
+/// `./rows` or `./row-height`. When the first argument is `write-shared`, a
+/// directory and a book `shared-<n>` follow it, and a directory named
+/// `write-shared` is written `./write-shared`.
 ///
 /// # Errors
 ///
@@ -169,6 +181,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "rows" {
             return rows::run(rest, out);
+        }
+        if command == "row-height" {
+            return row_height::run(rest, out);
         }
         if command == "styles" {
             return styles::run(rest, out);

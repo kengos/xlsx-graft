@@ -155,7 +155,7 @@ fn write_book(path: &Path, book: &Book) -> Result<(), Box<dyn Error>> {
 
 /// Writes the package `edit` makes to `path`, replacing the file there only
 /// once the whole workbook is written.
-fn write_edit<R: Read + Seek>(
+pub(crate) fn write_edit<R: Read + Seek>(
     path: &Path,
     edit: PackageEdit<'_, R>,
     limits: &WriteLimits,

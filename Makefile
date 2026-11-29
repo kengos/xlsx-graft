@@ -166,10 +166,12 @@
 #
 #   Open in Excel for Mac (on the host, not in Docker; not a gate, not in
 #   verify, never in CI)
-#     make excel:check F='<xlsx>...' [CELLS='Sheet1!A1:C3'] [OUT=<file>]
+#     make excel:check F='<xlsx>...' [CELLS='Sheet1!A1:C3']
+#                      [ROWS='Sheet1!1,2,3,100'] [OUT=<file>]
 #                               open a copy of each workbook in Excel, record
-#                               every dialog (a repair prompt included) and
-#                               the displayed text of CELLS, close the copy
+#                               every dialog (a repair prompt included), the
+#                               displayed text of CELLS and the height in
+#                               points of the ROWS rows, close the copy
 #                               without saving, and print JSON
 #                               (scripts/excel-check)
 #     make excel:save-formulas FORMULAS=<file> [OUT=<file>]
@@ -268,6 +270,16 @@
 #                               F='fixtures/generated/rows/*' tells whether
 #                               Excel opens the workbook without a repair
 #                               (engine/fixtures-gen rows)
+#     make fixtures:row-height  write ten workbooks into
+#                               fixtures/generated/row-height/ (gitignored):
+#                               the same two rows of Sheet1 (row 2 with a
+#                               height) under different fonts, sheetFormatPr
+#                               and x14ac:dyDescent. Then, on a Mac,
+#                               make excel:check
+#                               F='fixtures/generated/row-height/*'
+#                               ROWS='Sheet1!1,2,3,100' prints the row
+#                               heights Excel shows
+#                               (engine/fixtures-gen row-height)
 #     make fixtures:cells-edit  write each workbook of fixtures/ with engine/
 #                               write's SheetEdit on its first sheet (values
 #                               written over cells, cells and a row it lacks,
