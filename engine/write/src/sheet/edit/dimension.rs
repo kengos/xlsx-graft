@@ -8,6 +8,7 @@ use super::pass::through;
 use super::tag::{attribute, retag};
 use crate::error::WriteError;
 use crate::sheet::CellRange;
+use crate::sheet::dimension::dimension_ref;
 use xlsx_graft_xml::events::{BytesStart, Event};
 
 /// Writes the `dimension` `start` (`opened`: it has an end tag) with its `ref`
@@ -28,7 +29,10 @@ pub(super) fn stream(
         .map(|(current, bounds)| current.union(bounds))
         .filter(|wider| Some(*wider) != current);
     let start = match wider {
-        Some(range) => retag(&start, &[("ref", Some(range.to_string()))]),
+        Some(range) => {
+            let reference = dimension_ref(Some((range.first(), range.last())));
+            retag(&start, &[("ref", Some(reference))])
+        }
         None => start,
     };
     if opened {
