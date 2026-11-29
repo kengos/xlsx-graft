@@ -40,10 +40,11 @@
 //!   place of the prefix and its operand.
 
 use super::change::{Change, Deleted, SheetIds, Side};
-use super::state::{NameEntry, State, Text, escaped};
+use super::state::{NameEntry, State, Text};
 use crate::structure::sheet_prefix;
+use crate::xstring::escaped;
 use std::sync::Arc;
-use xlsx_graft_formula::{Formula, SheetPrefix, Span, analyze};
+use xlsx_graft_formula::{Formula, SheetPrefix, Span, Splice, analyze};
 
 impl State<'_> {
     /// Rewrites each defined name's formula for `change`, setting
@@ -122,29 +123,25 @@ pub(super) fn rewrite_text(formula: &Formula, change: &Change, ids: &SheetIds) -
         return none;
     }
     found.sort_by_key(|(span, _)| span.start);
-    let mut text = String::new();
-    let mut at = 0;
+    let mut splice = Splice::new(&formula.text);
     let mut ref_written = false;
     let mut replaced = false;
     let mut unresolved = false;
     for (span, new) in &found {
         // A prefix inside an operand already replaced is gone with it.
-        if span.start < at {
+        if splice.covers(*span) {
             continue;
         }
         let Some(new) = new else {
             unresolved = true;
             continue;
         };
-        text.push_str(formula.text.get(at..span.start).unwrap_or_default());
-        text.push_str(new);
+        splice.replace(*span, new);
         ref_written |= new == "#REF!";
         replaced = true;
-        at = span.end;
     }
-    text.push_str(formula.text.get(at..).unwrap_or_default());
     Rewrite {
-        written: replaced.then_some((text, ref_written)),
+        written: replaced.then(|| (splice.finish(), ref_written)),
         unresolved,
     }
 }

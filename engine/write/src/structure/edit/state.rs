@@ -13,9 +13,7 @@ use super::change::{Change, SheetIds};
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
 use std::collections::BTreeSet;
-use std::convert::Infallible;
 use std::sync::Arc;
-use xlsx_graft_cell::escape;
 
 /// Where a sheet's part is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -239,16 +237,4 @@ pub(super) fn pointer(value: Option<u32>, len: usize) -> Pointer {
         .ok()
         .filter(|&index| index < len);
     index.map_or(Pointer::Raw, Pointer::Key)
-}
-
-/// `text` as an ST_Xstring value: its `_xHHHH_` escapes made, the form a
-/// defined name's `name` and text are compared and written in.
-pub(super) fn escaped(text: &str) -> String {
-    let mut out = String::new();
-    escape::<Infallible>(text, |piece| {
-        out.push_str(piece);
-        Ok(())
-    })
-    .unwrap_or_default();
-    out
 }

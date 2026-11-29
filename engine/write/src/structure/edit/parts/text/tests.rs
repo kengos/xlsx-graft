@@ -5,8 +5,8 @@
 use super::{Context, Judged};
 use crate::structure::edit::change::Change;
 use crate::structure::edit::formula::rewrite_text;
-use crate::structure::edit::state::escaped;
 use crate::structure::edit::tests::open;
+use crate::xstring::escaped;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use xlsx_graft_formula::analyze;

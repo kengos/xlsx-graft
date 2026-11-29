@@ -153,6 +153,7 @@ mod part;
 mod rows;
 pub mod sheet;
 pub mod structure;
+mod xstring;
 mod zip;
 
 #[cfg(not(target_family = "wasm"))]

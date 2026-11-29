@@ -3,8 +3,9 @@
 use super::names::NameOut;
 use super::{Plan, SheetOut, ViewOut};
 use crate::structure::edit::state::ViewEntry;
-use crate::structure::edit::state::{Origin, Pointer, Scope, State, Text, escaped};
+use crate::structure::edit::state::{Origin, Pointer, Scope, State, Text};
 use crate::structure::model::{BookView, SheetState, Workbook};
+use crate::xstring::escaped;
 use std::collections::{BTreeMap, BTreeSet};
 
 impl Plan {

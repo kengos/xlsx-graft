@@ -49,6 +49,10 @@
 //! [`function_prefix`] gives the prefixes the reader takes off a word before
 //! reading it as a function or a LAMBDA parameter.
 //!
+//! [`Splice`] puts replacements for spans of a formula's text together in
+//! one pass: the caller gives them in ascending order, and one that starts
+//! inside a span already replaced is skipped.
+//!
 //! # Failing closed
 //!
 //! A misread must make a formula look more dangerous, never less.
@@ -84,6 +88,7 @@ mod facts;
 mod lexer;
 mod net;
 pub mod places;
+mod splice;
 mod token;
 mod unescape;
 
@@ -92,6 +97,7 @@ pub use facts::{
     Reference, ReferenceKind, SheetPrefix, UnseenCall,
 };
 pub use lexer::MAX_BRACKET_DEPTH;
+pub use splice::Splice;
 pub use token::{Span, Token, TokenKind};
 
 /// A formula, read: its decoded text, its tokens and what they state.
