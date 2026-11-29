@@ -277,3 +277,26 @@ fixtures\:layout: ## Write each workbook of fixtures/ with its first sheet's cel
 fixtures\:blank: ## Write the built-in blank workbook and five workbooks made from it (fonts, row heights, a styles part of its own, core properties dates) into fixtures/generated/blank/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- blank fixtures/generated/blank'
+
+# fixtures:rows — writes one workbook, rows-added.xlsx, made from the engine's
+# built-in blank workbook (engine/write's `blank` module) by the create
+# procedure of that module into fixtures/generated/rows/, which git ignores,
+# for `make excel:check` to open on a Mac and show that Excel accepts a sheet
+# written by engine/write's NewWorksheet. Its first sheet `Rows` has 5,000 rows
+# streamed with a RowsWriter whose rows go to scratch files past 64 KiB:
+# strings that need _xHHHH_ escapes, a line break or are cut at 32,767 UTF-16
+# code units, integers, decimals, negative and large numbers, booleans, error
+# values, dates, times, date-times and elapsed times (with cell formats added
+# by engine/style's StylesEdit) and a cell with a format and no value; also the
+# sheetFormatPr of the defaults, column widths, the first row frozen, the
+# merged cells AA1:AB2 and a protection with no password, and a dimension of
+# A1:N5000. Its second sheet `Empty` has no rows (dimension A1). Runs in the
+# toolchain image like fixtures:blank, and is not a gate and not a member of
+# verify: it prints the release build's output and the path of the workbook
+# written, and checks nothing. A workbook already there is replaced.
+
+.PHONY: fixtures\:rows
+
+fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWorksheet, and an empty sheet) into fixtures/generated/rows/ (gitignored), for make excel:check
+	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
+		--release --locked $(CARGO_JOBS) -- rows fixtures/generated/rows'

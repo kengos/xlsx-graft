@@ -25,9 +25,9 @@
 //!   `set_core_dates` of the dates 2026-12-01T00:00:00Z: only its `modified`
 //!   changes, since the part exists.
 //!
-//! The first sheet written by the procedure has the `sheetFormatPr` of the
-//! defaults when they have one; the sheet `Data` is the empty worksheet
-//! `StructureEdit` writes.
+//! The first sheet written by the procedure is a `NewWorksheet` with the
+//! `sheetFormatPr` of the defaults when they have one and a `dimension` of
+//! `A1:B4`; the sheet `Data` is the empty worksheet `StructureEdit` writes.
 
 mod styled;
 #[cfg(test)]
@@ -43,7 +43,7 @@ use xlsx_graft_cell::{CellValue, DateSystem};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_spool::MemorySpools;
 use xlsx_graft_write::blank::{self, DefaultFont, DefaultFontError, Defaults};
-use xlsx_graft_write::sheet::SheetFormat;
+use xlsx_graft_write::sheet::NewWorksheet;
 use xlsx_graft_write::structure::{StructureEdit, StructureError, check_sheet_name};
 use xlsx_graft_write::{
     PackageEdit, PartWriter, Row, RowCell, RowsWriter, WriteError, WriteLimits,
@@ -177,59 +177,60 @@ fn create(
     defaults: &Defaults,
     first: &str,
     style: Option<u32>,
-) -> Result<(), StructureError> {
+) -> Result<(), Box<dyn Error>> {
+    let content = first_sheet(structure.strict(), defaults, style)?;
+    procedure(structure, (first, content), ("Data", None))
+}
+
+/// The create procedure: adds the sheet named `first` with the worksheet
+/// `content` in place of the built-in sheet, then the sheet named `second`
+/// with the worksheet `more` (the empty worksheet `StructureEdit` writes when
+/// `None`). When `first` is the built-in sheet's name, letter case aside
+/// (`check_sheet_name` returns `SheetNameTaken`), the built-in sheet is
+/// renamed `Sheet2` before `first` is added. The built-in sheet is deleted
+/// after `first` is added. The `rows` command (`crate::rows`) also calls this
+/// function.
+pub(crate) fn procedure(
+    structure: &mut StructureEdit<'_>,
+    (first, content): (&str, NewWorksheet),
+    (second, more): (&str, Option<NewWorksheet>),
+) -> Result<(), Box<dyn Error>> {
     let mut built_in = blank::SHEET;
     if let Err(StructureError::SheetNameTaken { .. }) = check_sheet_name(first, [blank::SHEET]) {
         structure.rename_sheet(blank::SHEET, "Sheet2")?;
         built_in = "Sheet2";
     }
-    let content = Content {
-        format: defaults.sheet_format(),
-        style,
-    };
     structure.add_sheet(first, None, Some(Box::new(content)))?;
     structure.delete_sheet(built_in)?;
-    structure.add_sheet("Data", None, None)
+    let more = more.map(|sheet| Box::new(sheet) as Box<dyn PartWriter>);
+    structure.add_sheet(second, None, more)?;
+    Ok(())
 }
 
-/// The first sheet: the `sheetFormatPr` of the defaults (none when `format` is
-/// `None`) and a header row and rows of a string, a number and a boolean, the
+/// The first sheet: the `sheetFormatPr` of the defaults (none when they have
+/// none) and a header row and rows of a string, a number and a boolean, the
 /// cells of the last two rows with the cell format `style`.
-struct Content {
-    format: Option<SheetFormat>,
+fn first_sheet(
+    strict: bool,
+    defaults: &Defaults,
     style: Option<u32>,
-}
-
-impl PartWriter for Content {
-    fn write(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
-        let mut spools = MemorySpools;
-        let mut rows = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Compatibility1900);
-        let cells = |style, name, value| {
-            [
-                RowCell::new(1, style, CellValue::String(name)),
-                RowCell::new(2, style, value),
-            ]
-        };
-        let plain = |name, value| cells(None, name, value);
-        let styled = |name, value| cells(self.style, name, value);
-        rows.push(&Row::new(1, &plain("name", CellValue::String("value"))))?;
-        rows.push(&Row::new(2, &plain("a string", CellValue::String("text"))))?;
-        rows.push(&Row::new(3, &styled("a number", CellValue::Number(12.5))))?;
-        rows.push(&Row::new(4, &styled("a boolean", CellValue::Bool(true))))?;
-        let mut rows = rows.finish()?;
-        out.write_all(
-            concat!(
-                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
-                "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">",
-            )
-            .as_bytes(),
-        )?;
-        if let Some(format) = self.format {
-            format.write(out, "")?;
-        }
-        out.write_all(b"<sheetData>")?;
-        rows.write_sheet_data(out)?;
-        out.write_all(b"</sheetData></worksheet>")?;
-        Ok(())
-    }
+) -> Result<NewWorksheet, WriteError> {
+    let mut spools = MemorySpools;
+    let mut rows = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Compatibility1900);
+    let cells = |style, name, value| {
+        [
+            RowCell::new(1, style, CellValue::String(name)),
+            RowCell::new(2, style, value),
+        ]
+    };
+    let plain = |name, value| cells(None, name, value);
+    let styled = |name, value| cells(style, name, value);
+    rows.push(&Row::new(1, &plain("name", CellValue::String("value"))))?;
+    rows.push(&Row::new(2, &plain("a string", CellValue::String("text"))))?;
+    rows.push(&Row::new(3, &styled("a number", CellValue::Number(12.5))))?;
+    rows.push(&Row::new(4, &styled("a boolean", CellValue::Bool(true))))?;
+    let mut sheet = NewWorksheet::new(strict);
+    sheet.rows = Some(rows.finish()?);
+    sheet.format = defaults.sheet_format();
+    Ok(sheet)
 }

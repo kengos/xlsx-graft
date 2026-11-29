@@ -186,6 +186,28 @@ fn each_workbook_has_the_sheet_format_pr_of_its_defaults_on_its_first_worksheet_
 }
 
 #[test]
+fn the_first_sheet_of_each_created_workbook_has_a_dimension_of_its_cells() {
+    let dir = tempfile::tempdir().unwrap();
+    write_books(dir.path());
+    for (name, element) in &BOOKS[1..] {
+        let (_, sheets) = entries(&dir.path().join(name));
+        let dimensions: Vec<&String> = (sheets.iter())
+            .filter(|s| s.contains(r#"<dimension ref="A1:B4"/>"#))
+            .collect();
+        assert_eq!(dimensions.len(), 1, "{name}: {sheets:?}");
+        // The `dimension` comes before the `sheetFormatPr` when the
+        // defaults have one (ECMA-376-1:2016 §18.3.1.99).
+        let format = dimensions[0].find("<sheetFormatPr");
+        assert_eq!(format.is_some(), element.is_some(), "{name}");
+        let dimension = dimensions[0].find("<dimension");
+        assert!(
+            format.is_none_or(|format| dimension < Some(format)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn run_without_exactly_one_directory_returns_the_usage_error() {
     let mut out = Vec::new();
     for words in [

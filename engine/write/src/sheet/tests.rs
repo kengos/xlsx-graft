@@ -8,6 +8,7 @@
 
 mod base64;
 mod child;
+mod dimension;
 mod password;
 mod placer;
 mod range;

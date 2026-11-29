@@ -38,85 +38,51 @@
 //!   [`StructureEdit::apply`](crate::structure::StructureEdit::apply) before
 //!   [`SheetEdit::apply`].
 //!
+//! - **A new worksheet** (`new.rs`, `dimension.rs`): a [`NewWorksheet`] is the
+//!   [`PartWriter`](crate::PartWriter) of a sheet added with
+//!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
+//!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
+//!   `dimension` made from the extent of their cells, and the values of
+//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells` and
+//!   `SheetProtection`, each at the place [`ChildPlacer`] gives it.
+//!
 //! # Examples
 //!
-//! A [`PartWriter`](crate::PartWriter) for a new sheet writes each element at
-//! the [`Due`] the [`ChildPlacer`] returns:
+//! A [`NewWorksheet`] writes the elements it is given in the order of the
+//! schema, with a `dimension` of the cells of its rows:
 //!
 //! ```
-//! use std::io::Write;
+//! use xlsx_graft_cell::{CellValue, DateSystem};
+//! use xlsx_graft_spool::MemorySpools;
 //! use xlsx_graft_write::sheet::{
-//!     CellRange, ChildPlacer, ColumnWidth, Columns, Due, FrozenPanes, MergedCells,
-//!     PasswordHash, RootChild, RowHeight, SheetProtection, WorksheetChild,
+//!     CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet, PasswordHash,
+//!     SheetProtection,
 //! };
-//! use xlsx_graft_write::{PartWriter, WriteError};
-//!
-//! struct NewSheet {
-//!     columns: Columns,
-//!     panes: FrozenPanes,
-//!     merges: MergedCells,
-//!     protection: SheetProtection,
-//!     row: RowHeight,
-//! }
-//!
-//! impl NewSheet {
-//!     fn write_due(&self, out: &mut dyn Write, due: Due) -> Result<(), WriteError> {
-//!         match due.child {
-//!             WorksheetChild::SheetViews => self.panes.write_sheet_views(out, "")?,
-//!             WorksheetChild::Cols => self.columns.write(out, "")?,
-//!             WorksheetChild::MergeCells => self.merges.write(out, "")?,
-//!             WorksheetChild::SheetProtection => self.protection.write(out, "")?,
-//!             _ => {}
-//!         }
-//!         Ok(())
-//!     }
-//! }
-//!
-//! const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-//!
-//! impl PartWriter for NewSheet {
-//!     fn write(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
-//!         let kinds = [
-//!             WorksheetChild::SheetViews,
-//!             WorksheetChild::Cols,
-//!             WorksheetChild::MergeCells,
-//!             WorksheetChild::SheetProtection,
-//!         ];
-//!         let mut placer = ChildPlacer::new(kinds);
-//!         out.write_all(br#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#)?;
-//!         write!(out, r#"<worksheet xmlns="{MAIN}">"#)?;
-//!         for due in placer.start(RootChild::Table(WorksheetChild::SheetData)).due {
-//!             self.write_due(out, due)?;
-//!         }
-//!         write!(out, r#"<sheetData><row r="{}""#, self.row.row())?;
-//!         for (name, value) in self.row.attributes() {
-//!             write!(out, r#" {name}="{value}""#)?;
-//!         }
-//!         out.write_all(b"/></sheetData>")?;
-//!         for due in placer.finish() {
-//!             self.write_due(out, due)?;
-//!         }
-//!         out.write_all(b"</worksheet>")?;
-//!         Ok(())
-//!     }
-//! }
+//! use xlsx_graft_write::{PartWriter, Row, RowCell, RowsWriter};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! let mut sheet = NewSheet {
-//!     columns: Columns::new(vec![ColumnWidth::new(1, 2, 12.5)?])?,
-//!     panes: FrozenPanes::new(1, 0)?,
-//!     merges: MergedCells::new(vec![CellRange::parse("A1:B2")?])?,
-//!     protection: SheetProtection {
-//!         password: Some(PasswordHash::sha512("secret", [7; 16], 100_000)?),
-//!         ..SheetProtection::default()
-//!     },
-//!     row: RowHeight::new(3, 30.0)?,
-//! };
+//! let mut spools = MemorySpools;
+//! let mut writer = RowsWriter::new(&mut spools, 1 << 20, DateSystem::Base1900);
+//! let cells = [RowCell::new(2, None, CellValue::Integer(7))];
+//! writer.push(&Row::new(3, &cells))?;
+//!
+//! let mut sheet = NewWorksheet::new(false);
+//! sheet.rows = Some(writer.finish()?);
+//! sheet.columns = Some(Columns::new(vec![ColumnWidth::new(1, 2, 12.5)?])?);
+//! sheet.panes = Some(FrozenPanes::new(1, 0)?);
+//! sheet.merges = Some(MergedCells::new(vec![CellRange::parse("A1:B2")?])?);
+//! sheet.protection = Some(SheetProtection {
+//!     password: Some(PasswordHash::sha512("secret", [7; 16], 100_000)?),
+//!     ..SheetProtection::default()
+//! });
 //! let mut bytes = Vec::new();
 //! sheet.write(&mut bytes)?;
 //! let xml = String::from_utf8(bytes)?;
 //! let at = |name| xml.find(name).ok_or(name);
+//! assert!(xml.contains(r#"<dimension ref="B3"/>"#));
+//! assert!(xml.contains(r#"<row r="3"><c r="B3"><v>7</v></c></row>"#));
 //! // The order of ECMA-376-1:2016 §18.3.1.99.
+//! assert!(at("<dimension")? < at("<sheetViews>")?);
 //! assert!(at("<sheetViews>")? < at("<cols>")?);
 //! assert!(at("<cols>")? < at("<sheetData>")?);
 //! assert!(at("</sheetData>")? < at("<sheetProtection")?);
@@ -128,10 +94,12 @@
 mod base64;
 mod child;
 mod columns;
+mod dimension;
 mod edit;
 mod error;
 mod format;
 mod merges;
+mod new;
 mod panes;
 mod password;
 mod placer;
@@ -148,6 +116,7 @@ pub use edit::SheetEdit;
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
 pub use merges::MergedCells;
+pub use new::NewWorksheet;
 pub use panes::FrozenPanes;
 pub use password::PasswordHash;
 pub use placer::{ChildPlacer, Due, Placement, RootChild, Slot};

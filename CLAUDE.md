@@ -89,6 +89,16 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   that workbook with its modified date written anew) (engine/fixtures-gen, in
   Docker) into `fixtures/generated/blank/`, for
   `make excel:check F='fixtures/generated/blank/*'` to open on a Mac.
+- `make fixtures:rows` is not a gate and not a member of `make verify`
+  either: it writes `rows-added.xlsx` (engine/fixtures-gen, in Docker) into
+  `fixtures/generated/rows/`, for
+  `make excel:check F='fixtures/generated/rows/*'` to open on a Mac. The
+  workbook is made from the built-in blank workbook by the create procedure.
+  Its first sheet `Rows` is an engine/write `NewWorksheet` of 5,000 rows
+  streamed with a `RowsWriter` (strings that need `_xHHHH_` escapes or are
+  cut, numbers, booleans, error values, dates, times, date-times, elapsed
+  times and a format-only cell, with column widths, a frozen row, merged
+  cells and a protection). Its second sheet `Empty` has no rows.
 - `make excel:save-formulas FORMULAS=<file>` is not a gate and not a member
   of `make verify` either: on a Mac, Excel for Mac sets the formulas of the
   file (a line `<cell> <formula>` each, such as `A1 =SEQUENCE(1,3)`) in a new

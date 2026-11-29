@@ -50,6 +50,7 @@ mod prefix;
 mod report;
 
 pub use edit::StructureEdit;
+pub(crate) use edit::ns::{MAIN, RELATIONSHIPS, flavor};
 pub use error::{DefinedNameFault, SheetNameFault, StructureError};
 use names::builtin_spelling;
 pub use names::{check_defined_name, check_sheet_name};

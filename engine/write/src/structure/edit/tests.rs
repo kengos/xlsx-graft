@@ -13,6 +13,7 @@ mod cleanup;
 mod formula;
 mod limits;
 mod names;
+mod new_worksheet;
 mod operand;
 mod parts;
 mod rewrite;
