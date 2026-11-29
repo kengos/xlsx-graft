@@ -51,7 +51,7 @@ fn a_value_for_the_cell_of_a_shared_formula_that_has_the_ref_is_refused() {
 fn a_shared_formulas_other_cells_and_its_format_are_not_refused() {
     let got = text(&with(SHARED), |edit| {
         put(edit, "B3");
-        edit.set_cell_style(at("B2"), 4);
+        edit.set_cell_style(at("B2"), 4).unwrap();
     });
     let expected = with(r#"<f t="shared" ref="B2:B4" si="0">A2</f>"#)
         .replace(r#"<c r="B2">"#, r#"<c r="B2" s="4">"#)
@@ -106,7 +106,7 @@ fn a_format_alone_is_not_refused_in_any_formula() {
     for f in [SHARED, ARRAY, TABLE] {
         let got = text(&with(f), |edit| {
             for cell in ["B2", "C2", "B3", "C3"] {
-                edit.set_cell_style(at(cell), 2);
+                edit.set_cell_style(at(cell), 2).unwrap();
             }
         });
         assert!(

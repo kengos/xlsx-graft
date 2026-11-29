@@ -1,6 +1,7 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
 //! and unmerge cells, set column widths and row heights, freeze panes,
-//! protect the sheet, and write the value and the format of cells.
+//! protect the sheet, write the value and the format of cells, clear the
+//! values a merged range hides, and append rows at the end of the sheet.
 //!
 //! `open` reads the part once (`edit/open.rs`) and the tables of the sheet
 //! (`edit/tables.rs`); each call checks its arguments against what was read
@@ -17,7 +18,8 @@
 //! `edit/merges.rs`, `set_column_width` in `edit/columns.rs`, `set_row_height`
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `protect` and
 //! `unprotect` in `edit/protection.rs`, `set_cell` and `set_cell_style` in
-//! `edit/cells.rs`.
+//! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`, and
+//! `append_rows` and `last_row` in `edit/append.rs`.
 //!
 //! `set_column_width`, `set_row_height` and `freeze_panes` check their
 //! arguments with `ColumnWidth::new`, `RowHeight::new` and `FrozenPanes::new`,
@@ -25,6 +27,7 @@
 //! a [`SheetError`] what Excel cannot hold. `protect` takes a
 //! [`SheetProtection`], which was checked when it was made.
 
+mod append;
 mod apply;
 mod cells;
 mod columns;
@@ -43,6 +46,7 @@ mod wrapped;
 
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
+use append::Appended;
 use cells::CellOps;
 use columns::ColumnOps;
 use merges::Merges;
@@ -68,8 +72,9 @@ use xlsx_graft_package::{Package, PartName};
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
 /// writes nothing ([`apply`](Self::apply) says more).
 ///
-/// The cells the calls write (`set_cell`, `set_cell_style`) are applied in
-/// the one stream of `sheetData`: the part's cells are not held, and a cell
+/// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
+/// `clear_merged_values` clears and the rows `append_rows` appends are applied
+/// in the one stream of `sheetData`: the part's cells are not held, and a cell
 /// that has no call is written as it was. Writing the value of a cell does
 /// not correct what depends on it: the cached values of formulas and the
 /// `calcChain` stay as they were, so the caller that writes the cells of an
@@ -77,8 +82,10 @@ use xlsx_graft_package::{Package, PartName};
 /// part's `calcPr` says (a recalculation request: `fullCalcOnLoad` and the removal of `calcChain`); and `sharedStrings` is neither read nor
 /// written, so a `t="s"` cell that is overwritten leaves its `<si>` in the
 /// table and the `count` of the `sst` as it was. The memory of the edit is in
-/// proportion to the number of the cells written and the lengths of their
-/// strings.
+/// proportion to the number of the cells written, the lengths of their
+/// strings and the number of ranges cleared (a range is held as its corners);
+/// the appended rows are held deflated, in memory or in a spool, as the
+/// `RowsWriter` that made them held them.
 #[derive(Debug)]
 pub struct SheetEdit {
     part: PartName,
@@ -89,6 +96,9 @@ pub struct SheetEdit {
     cells: CellOps,
     panes: PaneEdit,
     protection: ProtectionEdit,
+    appended: Option<Appended>,
+    /// The greatest `r` of the part's rows, 0 for none.
+    part_last_row: u32,
 }
 
 impl SheetEdit {

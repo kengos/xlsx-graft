@@ -226,8 +226,9 @@ fixtures\:structure: ## Write each workbook of fixtures/ with a sheet renamed, a
 # fixtures/generated/layout/, which git ignores, for `make excel:check` to
 # open on a Mac and show that Excel accepts what the edits write. On the first
 # sheet, when it is a worksheet: cells AA1000:AB1001 merged (AD2000:AE2001 for
-# a sheet that has a range or a table over a cell of the first), columns B to
-# D 20 wide and F 30 wide (a `col` of the sheet that covers them is cut), row
+# a sheet that has a merged range or a table over a cell of AA1000:AB1001),
+# columns B to D 20 wide and F 30 wide (a `col` of the sheet that covers them is
+# cut), row
 # 1 30 points high and row 500 24 points high (a row the sheet lacks is
 # written), the first row and the first column frozen, and the sheet
 # protected with the password `xlsx-graft` (SHA-512, the salt bytes 0 to 15,
@@ -300,3 +301,45 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWorksheet, and an empty sheet) into fixtures/generated/rows/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- rows fixtures/generated/rows'
+
+# fixtures:cells-edit — writes each workbook of fixtures/ again with cells of
+# its first sheet written, the hidden values of merged ranges cleared and rows
+# appended by the engine (engine/write's SheetEdit) into
+# fixtures/generated/cells-edit/, which git ignores, for `make excel:check` to
+# open on a Mac and show that Excel accepts what the edits write. On the first
+# sheet, when it is a worksheet: the first five cells that hold a value and no
+# formula (and are not in the range of an array formula, a data table or a
+# table) get a number, a string, a date, a boolean and an error value, and the
+# sixth (A1 when there is none and A1 is not in a table) the cell format 0;
+# AA2000 to AE2000, which no workbook has, get a number, a string, a boolean,
+# an error value and a date; row 500 is 24 points high with a number in AA500;
+# AA1000:AB1001 is merged (AD3000:AE3001 when the sheet has a merged range or a
+# table over a cell of AA1000:AB1001), a string is written in its cell AB1000
+# and the values of the range are cleared, as are those of each merged range of
+# the sheet that holds no formula, shares no cell with a table and holds none
+# of the cells written; and three rows (a number, a string, a date) are
+# appended two rows after the last row. No value is written over a cell that
+# holds a formula (A1 gets the cell format 0 even when it holds one), and no
+# recalculation is asked for (the cached values of the formulas that refer to a
+# cell written stay as they were). No cell in the range of a table is written
+# over or cleared (Excel repairs a table whose header cell does not hold the
+# string that is the `name` of its `tableColumn`); when the tables of the sheet
+# are not known (a table part cannot be read, or the sheet's relationships are
+# not all known), no value and no cell format 0 is written over a cell the
+# sheet has and no merged range the sheet already had is cleared (the merge the
+# command makes is still cleared). The name and the extension are the
+# workbook's own. Standard output has the path of each workbook written and an
+# indented line for each edit that was not made as said (fewer than five cells
+# to write over, no cell format 0 because A1 is in a table, the tables not
+# known, a merge made at the second range or at none); a workbook the engine
+# refuses or cannot read is skipped, with `skipped`, its path and why on a
+# line, and the others are written. Runs in the toolchain image like
+# fixtures:layout, and is not a gate and not a member of verify: it prints the
+# release build's output, and proves nothing. A workbook already there under
+# the same name is replaced.
+
+.PHONY: fixtures\:cells-edit
+
+fixtures\:cells-edit: ## Write each workbook of fixtures/ with cells written in its first sheet, the hidden values of merged ranges cleared and rows appended, into fixtures/generated/cells-edit/ (gitignored), for make excel:check
+	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
+		--release --locked $(CARGO_JOBS) -- cells-edit fixtures fixtures/generated/cells-edit'

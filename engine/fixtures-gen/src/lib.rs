@@ -75,17 +75,27 @@
 //! cell with a format and no value). Its second sheet `Empty` has no
 //! rows.
 //!
+//! `xlsx-graft-fixtures-gen cells-edit <fixtures-dir> <dir>` is the ninth
+//! command (`make fixtures:cells-edit`): it writes each workbook of
+//! `<fixtures-dir>` again with the engine's `SheetEdit` on its first sheet:
+//! values written over cells the sheet has, cells and a row that the sheet
+//! lacks, the hidden values of merged ranges cleared, and rows appended at the
+//! end of the sheet, to see whether Excel opens what it writes. It says which
+//! edits the engine refused for a workbook and so were not made.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
-//! `styles`, `structure` or `layout` is not followed by two directories, or
-//! when `cells`, `blank` or `rows` is not followed by one directory, and 1
-//! when a workbook cannot be written or its path cannot be printed
+//! `styles`, `structure`, `layout` or `cells-edit` is not followed by two
+//! directories, or when `cells`, `blank` or `rows` is not followed by one
+//! directory, and 1 when a workbook cannot be written or its path cannot be
+//! printed
 //! ([`FixturesGenError::exit_status`]).
 
 mod blank;
 mod book;
 mod cells;
+mod cells_edit;
 mod error;
 mod layout;
 mod repack;
@@ -119,12 +129,13 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// workbook already under that name as it was. Once renamed, the
 /// workbook's path is written to `out` as a line.
 ///
-/// When the first argument is `repack`, `styles`, `structure` or `layout`, the
-/// command is that one's instead: two directories follow it, and a directory
-/// named `repack`, `styles`, `structure` or `layout` is written `./repack`,
-/// `./styles`, `./structure` or `./layout`. When it is `cells`, `blank` or
-/// `rows`, one directory follows it, and a directory named `cells`, `blank` or
-/// `rows` is written `./cells`, `./blank` or `./rows`.
+/// When the first argument is `repack`, `styles`, `structure`, `layout` or
+/// `cells-edit`, the command is that one's instead: two directories follow it,
+/// and a directory named `repack`, `styles`, `structure`, `layout` or
+/// `cells-edit` is written `./repack`, `./styles`, `./structure`, `./layout`
+/// or `./cells-edit`. When it is `cells`, `blank` or `rows`, one directory
+/// follows it, and a directory named `cells`, `blank` or `rows` is written
+/// `./cells`, `./blank` or `./rows`.
 ///
 /// # Errors
 ///
@@ -153,6 +164,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "layout" {
             return layout::run(rest, out);
+        }
+        if command == "cells-edit" {
+            return cells_edit::run(rest, out);
         }
     }
     let (dir, books) = parse(args)?;

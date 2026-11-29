@@ -95,7 +95,7 @@ fn a_lower_case_or_one_cell_ref_is_widened_only_when_a_cell_is_outside() {
 fn the_ref_is_widened_to_the_smallest_range_of_the_cells_written_with_a_format_alone_included() {
     let got = after(r#"<dimension ref="B2:C3"/>"#, |edit| {
         put(edit, "D2");
-        edit.set_cell_style(at("A5"), 1);
+        edit.set_cell_style(at("A5"), 1).unwrap();
         put(edit, "C4");
     });
     assert_eq!(got, r#"<dimension ref="A2:D5"/>"#);

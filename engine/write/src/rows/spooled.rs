@@ -25,7 +25,14 @@ pub struct SpooledRows {
 impl SpooledRows {
     /// Writes the `<row>` elements, inflated, to `out`: every row that had
     /// a cell, in ascending order, and nothing else. The `<sheetData>` tags
-    /// are not written. Every call writes the same bytes.
+    /// are not written. Every call writes the same bytes. Every `<` written
+    /// starts a start tag, an end tag or an empty-element tag: the text of a
+    /// `<t>` is written with `<` as `&lt;`, the content of a `<v>` (a number,
+    /// a boolean's `0` or `1`, an error value or a shared string index) and
+    /// the attribute values (`r`, `s`, `t`, `xml:space`) hold no `<`, and no
+    /// comment, CDATA section or processing instruction is written.
+    /// `SheetEdit::append_rows` relies on this to give each element the prefix
+    /// of the part's root.
     ///
     /// # Errors
     ///

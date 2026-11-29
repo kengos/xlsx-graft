@@ -3,14 +3,19 @@
 //! `PackageEdit`: `open` covers what is read of the part and refused,
 //! `merges`, `columns`, `rows`, `panes`, `protection`, `cells` (with
 //! `cells_rows` for the rows they are in, `cells_formula` for the cells a
-//! formula owns) and `dimension` what each concern writes (exact XML), `order` the order of the root's children, the prefix
-//! of the root and what is written as it was, `refuse` a part whose edited element is out of order or wrapped, `wrapped` the look-ahead into
+//! formula owns), `append` (the rows added at the end and `last_row`),
+//! `clear` (the values of merged ranges cleared) and `dimension` what each
+//! concern writes (exact XML), `order` the order of the root's children, the
+//! prefix of the root and what is written as it was, `refuse` a part whose
+//! edited element is out of order or wrapped, `wrapped` the look-ahead into
 //! an `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
 
+mod append;
 mod cells;
 mod cells_formula;
 mod cells_rows;
 mod chain;
+mod clear;
 mod columns;
 mod dimension;
 mod edges;

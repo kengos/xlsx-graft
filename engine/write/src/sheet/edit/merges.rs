@@ -89,9 +89,14 @@ impl Merges {
         Ok(())
     }
 
+    /// Whether the sheet holds a range with the corners of `range` now.
+    pub(super) fn holds(&self, range: CellRange) -> bool {
+        self.current().any(|current| current == range)
+    }
+
     /// Removes every range equal to `range`, as `SheetEdit::unmerge` says.
     pub(super) fn unmerge(&mut self, range: CellRange) -> Result<(), SheetError> {
-        if !self.current().any(|current| current == range) {
+        if !self.holds(range) {
             return Err(SheetError::MergeMissing { range });
         }
         for entry in self.entries.iter_mut() {
@@ -141,6 +146,13 @@ impl SheetEdit {
     /// Unmerges `range`: every range of the sheet with the same corners, the
     /// part's and the ranges that `merge` added to this `SheetEdit`, is
     /// removed. A `mergeCells` left with no range is not written.
+    ///
+    /// The cells of the range keep what they hold. A
+    /// [`clear_merged_values`](Self::clear_merged_values) made for the range
+    /// before is not undone: the values it clears are cleared in cells that
+    /// are no longer merged. A caller that wants those values calls `unmerge`
+    /// first, after which `clear_merged_values` refuses the range
+    /// ([`SheetError::MergeMissing`]).
     ///
     /// # Errors
     ///

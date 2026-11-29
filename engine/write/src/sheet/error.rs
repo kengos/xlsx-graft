@@ -120,6 +120,32 @@ pub enum SheetError {
         /// Why the value was refused.
         reason: CellValueReason,
     },
+    /// A second call to
+    /// [`SheetEdit::append_rows`](crate::sheet::SheetEdit::append_rows): a
+    /// `SheetEdit` takes one append, also when the rows of the first had no
+    /// cell.
+    #[error("the rows are already appended")]
+    RowsAppended,
+    /// Rows to append that do not start after the last row of the sheet
+    /// ([`SheetEdit::last_row`](crate::sheet::SheetEdit::last_row)).
+    #[error("the appended rows start at row {first}, which is not after row {last}")]
+    AppendOverlap {
+        /// The first row of the rows that have a cell.
+        first: u32,
+        /// The last row of the sheet when `append_rows` was called.
+        last: u32,
+    },
+    /// A call that touches a row of the appended rows (the first of them or
+    /// any after it): the appended rows are written as they were made.
+    #[error("the row {row} is in the appended rows, which start at row {first}")]
+    RowInAppended {
+        /// The row the call touches: for
+        /// [`SheetEdit::clear_merged_values`](crate::sheet::SheetEdit::clear_merged_values),
+        /// the last row of its range.
+        row: u32,
+        /// The first row of the appended rows that have a cell.
+        first: u32,
+    },
 }
 
 /// Why [`SheetEdit::set_cell`](crate::sheet::SheetEdit::set_cell) refused a

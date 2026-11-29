@@ -220,20 +220,22 @@ fn the_format_alone_changes_the_s_and_nothing_else_of_the_cell() {
         (0, r#"<c r="A1" t="s" cm="1"><f>B1</f><v>0</v></c>"#),
     ];
     for (style, expected) in cases {
-        let got = text(&one(cell), |edit| edit.set_cell_style(at("A1"), style));
+        let got = text(&one(cell), |edit| {
+            edit.set_cell_style(at("A1"), style).unwrap();
+        });
         assert_eq!(got, one(expected), "{style}");
     }
     let got = text(&one(r#"<c r="A1" t="b"><v>1</v></c>"#), |edit| {
-        edit.set_cell_style(at("A1"), 4);
+        edit.set_cell_style(at("A1"), 4).unwrap();
     });
     assert_eq!(got, one(r#"<c r="A1" t="b" s="4"><v>1</v></c>"#));
     let got = text(&one(r#"<c r="A1" s="2"/>"#), |edit| {
-        edit.set_cell_style(at("A1"), 4);
+        edit.set_cell_style(at("A1"), 4).unwrap();
     });
     assert_eq!(got, one(r#"<c r="A1" s="4"/>"#));
     // A cell with children.
     let got = text(&one(r#"<c r="A1"></c>"#), |edit| {
-        edit.set_cell_style(at("A1"), 4)
+        edit.set_cell_style(at("A1"), 4).unwrap();
     });
     assert_eq!(got, one(r#"<c r="A1" s="4"></c>"#));
 }
@@ -242,8 +244,8 @@ fn the_format_alone_changes_the_s_and_nothing_else_of_the_cell() {
 fn a_cell_the_part_lacks_is_written_with_the_format_alone() {
     let xml = sheet(r#"<sheetData><row r="1"><c r="A1"/></row></sheetData>"#);
     let got = text(&xml, |edit| {
-        edit.set_cell_style(at("B1"), 6);
-        edit.set_cell_style(at("C1"), 0);
+        edit.set_cell_style(at("B1"), 6).unwrap();
+        edit.set_cell_style(at("C1"), 0).unwrap();
     });
     let expected =
         sheet(r#"<sheetData><row r="1"><c r="A1"/><c r="B1" s="6"/><c r="C1"/></row></sheetData>"#);
@@ -258,12 +260,12 @@ fn a_later_call_for_a_cell_overrides_the_earlier_ones_and_keeps_its_format_when_
         let _ = edit
             .set_cell(at("A1"), &CellValue::Integer(1), Some(2), SYSTEM)
             .unwrap();
-        edit.set_cell_style(at("A1"), 9);
+        edit.set_cell_style(at("A1"), 9).unwrap();
     });
     assert_eq!(got, one(r#"<c r="A1" s="9"><v>1</v></c>"#));
     // A format, then a value with no format: the format of the first call.
     let got = one_cell(|edit| {
-        edit.set_cell_style(at("A1"), 9);
+        edit.set_cell_style(at("A1"), 9).unwrap();
         let _ = edit
             .set_cell(at("A1"), &CellValue::Integer(2), None, SYSTEM)
             .unwrap();
@@ -271,7 +273,7 @@ fn a_later_call_for_a_cell_overrides_the_earlier_ones_and_keeps_its_format_when_
     assert_eq!(got, one(r#"<c r="A1" s="9"><v>2</v></c>"#));
     // A format 0, then a value with no format: no `s`.
     let got = one_cell(|edit| {
-        edit.set_cell_style(at("A1"), 0);
+        edit.set_cell_style(at("A1"), 0).unwrap();
         let _ = edit
             .set_cell(at("A1"), &CellValue::Integer(2), None, SYSTEM)
             .unwrap();
@@ -317,11 +319,11 @@ fn a_root_with_a_prefix_gets_the_cells_with_the_prefix() {
         let _ = edit
             .set_cell(at("B1"), &CellValue::Bool(false), Some(2), SYSTEM)
             .unwrap();
-        edit.set_cell_style(at("C1"), 3);
+        edit.set_cell_style(at("C1"), 3).unwrap();
         let _ = edit
             .set_cell(at("A2"), &CellValue::Integer(5), None, SYSTEM)
             .unwrap();
-        edit.set_cell_style(at("B2"), 4);
+        edit.set_cell_style(at("B2"), 4).unwrap();
     });
     let expected = format!(
         r#"<x:worksheet xmlns:x="{ns}"><x:sheetData><x:row r="1"><x:c r="A1" t="inlineStr"><x:is><x:t>a</x:t></x:is></x:c><x:c r="B1" s="2" t="b"><x:v>0</x:v></x:c><x:c r="C1" s="3"/></x:row><x:row r="2"><x:c r="A2"><x:v>5</x:v></x:c><x:c r="B2" s="4"/></x:row></x:sheetData></x:worksheet>"#
