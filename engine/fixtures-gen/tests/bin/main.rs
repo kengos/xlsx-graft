@@ -111,6 +111,8 @@ fn the_binary_writes_the_blank_workbooks_and_prints_each_path_written() {
         "blank-created.xlsx",
         "blank-font.xlsx",
         "blank-row-height.xlsx",
+        "blank-styled.xlsx",
+        "blank-modified.xlsx",
     ]
     .iter()
     .map(|name| format!("{}\n", dir.path().join(name).display()))

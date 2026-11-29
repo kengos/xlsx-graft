@@ -3,6 +3,7 @@
 //! (`rewrite`). This file holds the parts they edit and the helpers.
 
 mod assign;
+mod blank;
 mod rewrite;
 mod scan;
 

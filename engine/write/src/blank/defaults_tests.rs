@@ -69,30 +69,31 @@ fn defaults_follow_the_three_rules_for_the_font_and_the_row_height_given() {
     let none = Defaults::new(None, None).unwrap();
     assert_eq!(none, Defaults::default());
     assert_eq!(none.font(), &DefaultFont::default());
-    assert_eq!(none.sheet_format(), SheetFormat::new(15.0).unwrap());
-    assert!(!none.sheet_format().custom_height());
+    let blank = none.sheet_format().unwrap();
+    assert_eq!(blank, SheetFormat::new(15.0).unwrap());
+    assert!(!blank.custom_height());
 
     let font_only = Defaults::new(Some(gothic()), None).unwrap();
     assert_eq!(font_only.font(), &gothic());
-    assert_eq!(font_only.sheet_format(), SheetFormat::custom(15.0).unwrap());
+    assert_eq!(font_only.sheet_format(), None);
 
     let calibri_only = Defaults::new(Some(DefaultFont::default()), None).unwrap();
     assert_eq!(calibri_only.font(), &DefaultFont::default());
-    assert_eq!(
-        calibri_only.sheet_format(),
-        SheetFormat::custom(15.0).unwrap()
-    );
+    assert_eq!(calibri_only.sheet_format(), None);
 
     let height_only = Defaults::new(None, Some(20.0)).unwrap();
     assert_eq!(height_only.font(), &DefaultFont::default());
     assert_eq!(
         height_only.sheet_format(),
-        SheetFormat::custom(20.0).unwrap()
+        Some(SheetFormat::custom(20.0).unwrap())
     );
 
     let both = Defaults::new(Some(gothic()), Some(20.0)).unwrap();
     assert_eq!(both.font(), &gothic());
-    assert_eq!(both.sheet_format(), SheetFormat::custom(20.0).unwrap());
+    assert_eq!(
+        both.sheet_format(),
+        Some(SheetFormat::custom(20.0).unwrap())
+    );
 }
 
 #[test]

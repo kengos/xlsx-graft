@@ -55,6 +55,16 @@
 //! returns, are never returned by the rewriter
 //! ([`StylesEdit::rewrite`]).
 //!
+//! # A workbook that has no styles part
+//!
+//! [`StylesEdit::blank`] makes the styles part of a workbook that has none, as
+//! a [`BlankStyles`]: the built-in workbook's styles text, read as a
+//! [`StylesEdit`] that [`BlankStyles::edit_mut`] gives, and written as a
+//! `PartWriter` with the cell formats added. The caller adds it to the
+//! package (`PackageEdit::add` with [`STYLES_CONTENT_TYPE`] and a `Link` of
+//! type [`STYLES_RELATIONSHIP_TYPE`] from the workbook part); the text is
+//! Transitional, so it does not belong in a Strict workbook.
+//!
 //! # What a [`Style`] promises
 //!
 //! A [`Style`] is laid over a base cell format, the one a cell has already,
@@ -141,7 +151,10 @@ mod value;
 mod canonical;
 mod edit;
 
-pub use edit::{StyleError, StyleKind, StyleLimits, StylesEdit};
+pub use edit::{
+    BlankStyles, STYLES_CONTENT_TYPE, STYLES_RELATIONSHIP_TYPE, StyleError, StyleKind, StyleLimits,
+    StylesEdit,
+};
 pub use number_format::{DATE, DATE_TIME, ELAPSED, TIME};
 pub use value::{
     Alignment, Border, BorderSide, BorderStyle, Color, Fill, Font, HorizontalAlignment,

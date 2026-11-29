@@ -119,16 +119,13 @@ fn the_built_in_workbook_has_one_sheet_named_sheet1_and_the_styles_and_sheet_for
 }
 
 #[test]
-fn the_worksheet_always_has_the_sheet_format_pr_of_the_defaults_and_custom_height_only_when_set() {
+fn the_worksheet_has_the_sheet_format_pr_of_the_defaults_with_custom_height_only_when_a_row_height_is_given_and_no_sheet_format_pr_for_a_font_alone()
+ {
     let yu_gothic = || DefaultFont::new("Yu Gothic", 11.0).unwrap();
     let cases = [
         (
             Defaults::default(),
             r#"<sheetFormatPr defaultRowHeight="15"/>"#,
-        ),
-        (
-            Defaults::new(Some(yu_gothic()), None).unwrap(),
-            r#"<sheetFormatPr defaultRowHeight="15" customHeight="1"/>"#,
         ),
         (
             Defaults::new(Some(yu_gothic()), Some(20.5)).unwrap(),
@@ -146,6 +143,15 @@ fn the_worksheet_always_has_the_sheet_format_pr_of_the_defaults_and_custom_heigh
             "{sheet}"
         );
         assert_eq!(sheet.matches("sheetFormatPr").count(), 1, "{sheet}");
+    }
+    for font in [yu_gothic(), DefaultFont::default()] {
+        let defaults = Defaults::new(Some(font), None).unwrap();
+        let sheet = entry_text(bytes(&defaults).unwrap(), 4);
+        assert!(
+            sheet.ends_with(r#"relationships"><sheetData/></worksheet>"#),
+            "{sheet}"
+        );
+        assert!(!sheet.contains("sheetFormatPr"), "{sheet}");
     }
 }
 

@@ -1,4 +1,4 @@
-//! `blank`: four workbooks made from the built-in blank workbook of
+//! `blank`: six workbooks made from the built-in blank workbook of
 //! `xlsx-graft-write`'s `blank` module, for Excel to open
 //! (`make excel:check`).
 //!
@@ -9,14 +9,27 @@
 //!   the built-in sheet is renamed first) with a header row and rows of a
 //!   string, a number and a boolean, then a second sheet `Data`, empty.
 //! - `blank-font.xlsx`: the same procedure with the font Yu Gothic 11 alone:
-//!   `defaultRowHeight="15" customHeight="1"`, which Excel is to show as rows
-//!   15 points high rather than the height it computes from the font.
+//!   no `sheetFormatPr` in its worksheets, so Excel computes the row height
+//!   from the font.
 //! - `blank-row-height.xlsx`: the same procedure with Yu Gothic 11 and the row
 //!   height 20: `defaultRowHeight="20" customHeight="1"`.
+//! - `blank-styled.xlsx`: the same procedure with the default font, in a
+//!   workbook whose built-in styles part is removed and replaced by
+//!   `StylesEdit::blank` with one cell format (bold, a solid fill, the number
+//!   format `0.00`) added as `xl/styles2.xml`, which the cells of rows 3 and 4
+//!   of the first sheet use, and with core properties of the dates
+//!   2026-01-01T00:00:00Z (created) and 2026-11-28T12:34:56Z (modified). The
+//!   module `styled` (`blank/styled.rs`) writes this workbook and
+//!   `blank-modified.xlsx`.
+//! - `blank-modified.xlsx`: `blank-styled.xlsx` opened again and written with
+//!   `set_core_dates` of the dates 2026-12-01T00:00:00Z: only its `modified`
+//!   changes, since the part exists.
 //!
 //! The first sheet written by the procedure has the `sheetFormatPr` of the
-//! defaults; the sheet `Data` is the empty worksheet `StructureEdit` writes.
+//! defaults when they have one; the sheet `Data` is the empty worksheet
+//! `StructureEdit` writes.
 
+mod styled;
 #[cfg(test)]
 mod tests;
 
@@ -24,7 +37,7 @@ use crate::FixturesGenError;
 use std::error::Error;
 use std::ffi::OsString;
 use std::fs;
-use std::io::Write;
+use std::io::{Read, Seek, Write};
 use std::path::Path;
 use xlsx_graft_cell::{CellValue, DateSystem};
 use xlsx_graft_diagnostics::Diagnostics;
@@ -88,14 +101,33 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
     })?;
     for book in BOOKS {
         let path = dir.join(book.name);
-        let written = write_book(&path, &book);
-        written.map_err(|error| FixturesGenError::Blank {
-            path: path.clone(),
-            detail: error.to_string(),
-        })?;
-        writeln!(out, "{}", path.display()).map_err(FixturesGenError::Output)?;
+        report(&path, write_book(&path, &book), out)?;
     }
-    Ok(())
+    let styled = dir.join(STYLED);
+    report(&styled, styled::write_styled(&styled), out)?;
+    let modified = dir.join(MODIFIED);
+    report(&modified, styled::write_modified(&styled, &modified), out)
+}
+
+/// The file name of the workbook with a styles part of its own.
+const STYLED: &str = "blank-styled.xlsx";
+
+/// The file name of the workbook made from [`STYLED`] by `set_core_dates`.
+const MODIFIED: &str = "blank-modified.xlsx";
+
+/// Writes `path` as one line of `out` when `written` is `Ok`, and returns
+/// the [`FixturesGenError::Blank`] that has `path` as its path and the
+/// message of the error when it is an `Err`.
+fn report(
+    path: &Path,
+    written: Result<(), Box<dyn Error>>,
+    out: &mut dyn Write,
+) -> Result<(), FixturesGenError> {
+    written.map_err(|error| FixturesGenError::Blank {
+        path: path.to_owned(),
+        detail: error.to_string(),
+    })?;
+    writeln!(out, "{}", path.display()).map_err(FixturesGenError::Output)
 }
 
 /// The font of `name` and `size`.
@@ -114,12 +146,23 @@ fn write_book(path: &Path, book: &Book) -> Result<(), Box<dyn Error>> {
     let mut structure = StructureEdit::open(&mut package, &limits, &mut diagnostics)?
         .ok_or("the built-in workbook is not read")?;
     if book.created {
-        create(&mut structure, &defaults, "Sheet1")?;
+        create(&mut structure, &defaults, "Sheet1", None)?;
     }
     let mut edit = PackageEdit::new(package);
     structure.apply(&mut edit)?;
+    write_edit(path, edit, &limits, &mut diagnostics)
+}
+
+/// Writes the package `edit` makes to `path`, replacing the file there only
+/// once the whole workbook is written.
+fn write_edit<R: Read + Seek>(
+    path: &Path,
+    edit: PackageEdit<'_, R>,
+    limits: &WriteLimits,
+    diagnostics: &mut Diagnostics,
+) -> Result<(), Box<dyn Error>> {
     let written = write_file_atomically(path, |file| {
-        let finished = edit.finish(file, &mut MemorySpools, &limits, &mut diagnostics);
+        let finished = edit.finish(file, &mut MemorySpools, limits, diagnostics);
         Ok(finished?.map(|_| ()))
     })?;
     written.ok_or("the workbook is not written")?;
@@ -127,11 +170,13 @@ fn write_book(path: &Path, book: &Book) -> Result<(), Box<dyn Error>> {
 }
 
 /// The create procedure of `blank`'s module documentation, for the first
-/// sheet `first` and a further sheet `Data`.
+/// sheet `first`, whose cells of rows 3 and 4 have the cell format `style`
+/// (none for the cell format 0), and a further sheet `Data`.
 fn create(
     structure: &mut StructureEdit<'_>,
     defaults: &Defaults,
     first: &str,
+    style: Option<u32>,
 ) -> Result<(), StructureError> {
     let mut built_in = blank::SHEET;
     if let Err(StructureError::SheetNameTaken { .. }) = check_sheet_name(first, [blank::SHEET]) {
@@ -140,32 +185,37 @@ fn create(
     }
     let content = Content {
         format: defaults.sheet_format(),
+        style,
     };
     structure.add_sheet(first, None, Some(Box::new(content)))?;
     structure.delete_sheet(built_in)?;
     structure.add_sheet("Data", None, None)
 }
 
-/// The first sheet: the `sheetFormatPr` of the defaults and a header row and
-/// rows of a string, a number and a boolean.
+/// The first sheet: the `sheetFormatPr` of the defaults (none when `format` is
+/// `None`) and a header row and rows of a string, a number and a boolean, the
+/// cells of the last two rows with the cell format `style`.
 struct Content {
-    format: SheetFormat,
+    format: Option<SheetFormat>,
+    style: Option<u32>,
 }
 
 impl PartWriter for Content {
     fn write(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
         let mut spools = MemorySpools;
         let mut rows = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Compatibility1900);
-        let cells = |name, value| {
+        let cells = |style, name, value| {
             [
-                RowCell::new(1, None, CellValue::String(name)),
-                RowCell::new(2, None, value),
+                RowCell::new(1, style, CellValue::String(name)),
+                RowCell::new(2, style, value),
             ]
         };
-        rows.push(&Row::new(1, &cells("name", CellValue::String("value"))))?;
-        rows.push(&Row::new(2, &cells("a string", CellValue::String("text"))))?;
-        rows.push(&Row::new(3, &cells("a number", CellValue::Number(12.5))))?;
-        rows.push(&Row::new(4, &cells("a boolean", CellValue::Bool(true))))?;
+        let plain = |name, value| cells(None, name, value);
+        let styled = |name, value| cells(self.style, name, value);
+        rows.push(&Row::new(1, &plain("name", CellValue::String("value"))))?;
+        rows.push(&Row::new(2, &plain("a string", CellValue::String("text"))))?;
+        rows.push(&Row::new(3, &styled("a number", CellValue::Number(12.5))))?;
+        rows.push(&Row::new(4, &styled("a boolean", CellValue::Bool(true))))?;
         let mut rows = rows.finish()?;
         out.write_all(
             concat!(
@@ -174,7 +224,9 @@ impl PartWriter for Content {
             )
             .as_bytes(),
         )?;
-        self.format.write(out, "")?;
+        if let Some(format) = self.format {
+            format.write(out, "")?;
+        }
         out.write_all(b"<sheetData>")?;
         rows.write_sheet_data(out)?;
         out.write_all(b"</sheetData></worksheet>")?;

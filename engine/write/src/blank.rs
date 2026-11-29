@@ -9,11 +9,12 @@
 //! it), `_rels/.rels`, `xl/workbook.xml`, `xl/_rels/workbook.xml.rels`,
 //! `xl/worksheets/sheet1.xml` and `xl/styles.xml`: no shared strings, no
 //! theme and no `docProps`. The worksheet has an empty `sheetData` and a
-//! `sheetFormatPr` from [`Defaults::sheet_format`]: 15 points for the default
-//! Calibri 11, or the height the caller gave, or 15 points for a font given
-//! alone (Calibri 11 included), the last two with `customHeight="1"` since
-//! Excel otherwise computes the default row height from the Normal font
-//! again. [`styles`] is the text of the styles part.
+//! `sheetFormatPr` from [`Defaults::sheet_format`] when there is one:
+//! `defaultRowHeight="15"` for the default Calibri 11, or the height the
+//! caller gave with `customHeight="1"`. For a font given alone (Calibri 11
+//! included) the worksheet has no `sheetFormatPr`, and Excel computes the row
+//! height from the font of the Normal cell style. [`styles`] is the text of
+//! the styles part.
 //!
 //! # The create procedure
 //!
@@ -94,7 +95,7 @@ pub fn styles(font: &DefaultFont) -> String {
 }
 
 /// The built-in blank workbook with the font and the `sheetFormatPr` of
-/// `defaults`, opened as a package.
+/// `defaults` (when it has one), opened as a package.
 ///
 /// # Errors
 ///
