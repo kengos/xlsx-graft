@@ -83,14 +83,21 @@
 //! end of the sheet, to see whether Excel opens what it writes. It says which
 //! edits the engine refused for a workbook and so were not made.
 //!
+//! `xlsx-graft-fixtures-gen write-shared <dir> shared-<n>` is the tenth
+//! command (`make bench:memory` runs it): it writes `shared-<n>.xlsx` into
+//! `<dir>` with the engine's writer, the values of [`write_shared_book`] in
+//! one sheet `Data` of a `NewWorksheet` whose rows are streamed with a
+//! `RowsWriter`, so that the benchmark measures the writer's memory on the
+//! same rows the reader's benchmarks read.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout` or `cells-edit` is not followed by two
-//! directories, or when `cells`, `blank` or `rows` is not followed by one
-//! directory, and 1 when a workbook cannot be written or its path cannot be
-//! printed
-//! ([`FixturesGenError::exit_status`]).
+//! directories, when `cells`, `blank` or `rows` is not followed by one
+//! directory, or when `write-shared` is not followed by a directory and a
+//! `shared-<n>` book, and 1 when a workbook cannot be written or its path
+//! cannot be printed ([`FixturesGenError::exit_status`]).
 
 mod blank;
 mod book;
@@ -104,6 +111,7 @@ mod shared;
 mod spec;
 mod structure;
 mod styles;
+mod write_shared;
 
 pub use book::{ROWS_HEADER, write_rows_book};
 pub use error::FixturesGenError;
@@ -130,12 +138,15 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// workbook's path is written to `out` as a line.
 ///
 /// When the first argument is `repack`, `styles`, `structure`, `layout` or
-/// `cells-edit`, the command is that one's instead: two directories follow it,
-/// and a directory named `repack`, `styles`, `structure`, `layout` or
-/// `cells-edit` is written `./repack`, `./styles`, `./structure`, `./layout`
-/// or `./cells-edit`. When it is `cells`, `blank` or `rows`, one directory
-/// follows it, and a directory named `cells`, `blank` or `rows` is written
-/// `./cells`, `./blank` or `./rows`.
+/// `cells-edit`, the command is that one's instead: two directories follow
+/// it, and a directory named `repack`, `styles`, `structure`, `layout` or
+/// `cells-edit` is written `./repack`, `./styles`, `./structure`,
+/// `./layout` or `./cells-edit`. When the first argument is `cells`, `blank`
+/// or `rows`, one directory follows it, and a directory named `cells`,
+/// `blank` or `rows` is written `./cells`, `./blank` or `./rows`. When the
+/// first argument is `write-shared`, a directory and a book `shared-<n>`
+/// follow it, and a directory named `write-shared` is written
+/// `./write-shared`.
 ///
 /// # Errors
 ///
@@ -167,6 +178,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "cells-edit" {
             return cells_edit::run(rest, out);
+        }
+        if command == "write-shared" {
+            return write_shared::run(rest, out);
         }
     }
     let (dir, books) = parse(args)?;

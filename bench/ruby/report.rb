@@ -37,24 +37,27 @@ module Bench
       [
         "# xlsx-graft benchmark\n",
         conditions(data["conditions"]),
-        "## Reading and verifying\n",
+        "## Reading, verifying and writing\n",
         "Peak memory (in brackets: what it adds to the reader's loading alone) and median time of " \
         "#{data["runs"]} runs, each allowed #{duration(data["timeout_seconds"])} " \
         "and #{data["memory_limit_gib"]} GiB.#{output_note(readers)}\n",
         readings(data, books, readers),
         "## Loading alone\n",
-        "Peak memory and median time of loading the reader's library (the CLI: `--version`).\n",
+        "Peak memory and median time of loading the reader's library (the CLI: `--version`; the engine's write: writing one row).\n",
         loading(data)
       ].join("\n")
     end
 
-    # What the readings print, as a sentence; the Ruby readers' part only when a
-    # Ruby reader is in the table.
+    # What the readings print, as sentences: the CLI's read always; the Ruby
+    # readers' part only when a Ruby reader is in the table, and the write's
+    # only when engine_write is.
     def output_note(readers)
+      ruby = readers.any? { |r| Plan::RUBY_READERS.key?(r) }
       note = " The CLI's read writes every row as a JSON line to a file"
-      return "#{note}." unless readers.any? { |r| !r.start_with?("cli_") }
-
-      "#{note}; the Ruby readers print only the counts."
+      note += "; the Ruby readers print only the counts" if ruby
+      note += "."
+      note += " The engine's write writes a workbook of the rows of a shared-<rows> book." if readers.include?("engine_write")
+      note
     end
 
     # Minutes when the seconds are a whole number of minutes, else seconds.

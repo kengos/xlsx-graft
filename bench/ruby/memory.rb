@@ -1,14 +1,16 @@
 # frozen_string_literal: true
 
 # The check of `make bench:memory`: reads the JSON compare.rb wrote (the shape
-# is in report.rb's header) and checks the CLI's peak memory against two
-# promises, for each of cli_read and cli_verify:
+# is in report.rb's header) and checks the peak memory of the CLI and the
+# engine's writer against two promises, for each of cli_read, cli_verify and
+# engine_write:
 #
-# 1. the peak on shared-1000000 is at most --peak-mib MiB;
+# 1. the peak on shared-1000000 is at most --peak-mib MiB (cli_read and
+#    cli_verify) or --write-peak-mib MiB (engine_write);
 # 2. the peak on shared-1000000 is at most the peak on shared-100000 plus
 #    --growth-mib MiB.
 #
-#   ruby memory.rb <compare.json> --peak-mib N --growth-mib M
+#   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --growth-mib M
 #
 # A reading that is missing, whose status is not "ok" or that has no
 # rss_max_kib fails the check, naming the book, the reader and the status.
@@ -19,18 +21,19 @@ require "json"
 
 module Bench
   module Memory
-    READERS = %w[cli_read cli_verify].freeze
+    READERS = %w[cli_read cli_verify engine_write].freeze
     SMALL = "shared-100000"
     LARGE = "shared-1000000"
-    USAGE = "usage: memory.rb <compare.json> --peak-mib N --growth-mib M"
+    USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --growth-mib M"
+    OPTIONS = %w[--growth-mib --peak-mib --write-peak-mib].freeze
 
     module_function
 
     def parse(argv)
       path, *rest = argv
-      abort USAGE unless path && rest.size == 4 && rest.each_slice(2).to_h.keys.sort == %w[--growth-mib --peak-mib]
+      abort USAGE unless path && rest.size == 6 && rest.each_slice(2).to_h.keys.sort == OPTIONS
       limits = rest.each_slice(2).to_h
-      values = limits.values_at("--peak-mib", "--growth-mib")
+      values = limits.values_at("--peak-mib", "--write-peak-mib", "--growth-mib")
       abort USAGE unless values.all? { |v| v.match?(/\A\d+\z/) }
       [path, *values.map { |v| Integer(v, 10) }]
     end
@@ -69,9 +72,11 @@ module Bench
     end
 
     def run(argv)
-      path, peak_mib, growth_mib = parse(argv)
+      path, peak_mib, write_peak_mib, growth_mib = parse(argv)
       results = JSON.parse(File.read(path)).fetch("results")
-      checks = READERS.map { |reader| check(results, reader, peak_mib, growth_mib) }
+      checks = READERS.map do |reader|
+        check(results, reader, reader == "engine_write" ? write_peak_mib : peak_mib, growth_mib)
+      end
       checks.each { |line, _| puts line }
       exit(1) unless checks.all? { |_, ok| ok }
     end

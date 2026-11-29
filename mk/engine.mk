@@ -4,7 +4,7 @@
 # (private, carrying the recipe).
 
 .PHONY: _engine-budget _engine-capi-abi _engine-capi-lib _engine-cli-bin _engine-clippy _engine-coverage \
-        _engine-doctest _engine-fmt _engine-lint _engine-napi _engine-test _engine-toolchain _engine-verify \
+        _engine-doctest _engine-fixtures-gen-bin _engine-fmt _engine-lint _engine-napi _engine-test _engine-toolchain _engine-verify \
         engine\:budget engine\:capi-abi engine\:capi-lib engine\:cli-bin engine\:clippy \
         engine\:coverage engine\:coverage-why engine\:fmt engine\:format engine\:lint \
         engine\:lock engine\:napi engine\:test engine\:update engine\:verify
@@ -212,6 +212,26 @@ _engine-cli-bin:
 		[ "$$have" = "$$want" ] \
 			|| { echo "cli-bin: --version --format json printed $$json, but engine/Cargo.toml says $$want" >&2; exit 1; }; \
 		echo "cli binary: $(CLI_LOCAL)/xlsx-graft"'
+
+# The fixtures-gen binary in release mode, for bench:memory to measure the
+# writer's memory. Private, as it is not a gate: it prints no PASS/FAIL line.
+# The binary is built before the run begins, so that the build is not part of
+# what is measured. One workbook of one row is written as a check that the
+# binary runs.
+FIXTURES_GEN_LOCAL := dist/fixtures-gen/local
+
+_engine-fixtures-gen-bin:
+	@echo "== fixtures-gen binary (release, Docker host arch) =="
+	$(CARGO_IN_DOCKER) 'out=/repo/$(FIXTURES_GEN_LOCAL); rm -rf "$$out"; mkdir -p "$$out"; \
+		cargo build -p xlsx-graft-fixtures-gen --bin xlsx-graft-fixtures-gen --release --locked $(CARGO_JOBS); \
+		cp target/release/xlsx-graft-fixtures-gen "$$out/"; \
+		tmp=$$(mktemp -d); \
+		"$$out/xlsx-graft-fixtures-gen" write-shared "$$tmp" shared-1 >/dev/null \
+			|| { echo "fixtures-gen-bin: write-shared shared-1 failed" >&2; exit 1; }; \
+		[ -s "$$tmp/shared-1.xlsx" ] \
+			|| { echo "fixtures-gen-bin: write-shared wrote no shared-1.xlsx" >&2; exit 1; }; \
+		rm -rf "$$tmp"; \
+		echo "fixtures-gen binary: $(FIXTURES_GEN_LOCAL)/xlsx-graft-fixtures-gen"'
 
 ## ---- coverage ----------------------------------------------------------
 
