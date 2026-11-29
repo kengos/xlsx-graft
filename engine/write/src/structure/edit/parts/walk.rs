@@ -54,10 +54,10 @@
 //! `definedName <name>`, each cut at `MAX_AT_BYTES`.
 
 use super::super::rewrite::text_of;
-use super::super::state::escaped;
 use super::keeper::Keeper;
 use super::text::{Context, attribute, clipped, defined_at};
 use crate::structure::KeptReason;
+use crate::xstring::escaped;
 use held::{Held, Open};
 use std::io::{BufRead, Write};
 use std::sync::Arc;

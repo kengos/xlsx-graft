@@ -4,9 +4,10 @@
 //! aside, among the names of the same scope. Like the sheet calls, each
 //! checks everything before it changes the state.
 
-use super::state::{NameEntry, Scope, State, Text, escaped};
+use super::state::{NameEntry, Scope, State, Text};
 use crate::structure::model::MAX_DEFINED_NAMES;
 use crate::structure::{StructureError, builtin_spelling, check_defined_name};
+use crate::xstring::escaped;
 use xlsx_graft_formula::analyze;
 
 impl State<'_> {

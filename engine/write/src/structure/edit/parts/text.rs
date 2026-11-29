@@ -16,8 +16,8 @@
 
 use super::super::change::{Change, SheetIds};
 use super::super::formula::rewrite_text;
-use super::super::state::escaped;
 use crate::structure::report::MAX_AT_BYTES;
+use crate::xstring::escaped;
 use std::collections::BTreeMap;
 use std::convert::Infallible;
 use std::sync::Arc;

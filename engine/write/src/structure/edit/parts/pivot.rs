@@ -8,8 +8,8 @@
 use super::super::change::Change;
 use super::super::ns::RELATIONSHIPS;
 use super::super::rewrite::with_attributes;
-use super::super::state::escaped;
 use super::text::{Context, attribute, unescaped};
+use crate::xstring::escaped;
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use xlsx_graft_xml::XmlRewriter;

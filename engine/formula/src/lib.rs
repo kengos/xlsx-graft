@@ -49,6 +49,14 @@
 //! [`function_prefix`] gives the prefixes the reader takes off a word before
 //! reading it as a function or a LAMBDA parameter.
 //!
+//! [`Splice`] makes replacements for spans of a formula's text and returns
+//! the text: the caller gives them in ascending order of their start, and
+//! one that starts inside a span already replaced is skipped.
+//!
+//! [`unprefixed_params`] gives the words of a LET or LAMBDA call that name
+//! a parameter and have no `_xlpm.` in front: the parameter's own name and
+//! the words in its scope that name it.
+//!
 //! # Failing closed
 //!
 //! A misread must make a formula look more dangerous, never less.
@@ -76,14 +84,19 @@
 //!
 //! # Bounds
 //!
-//! Work is linear in the text and nothing recurses. The text's length is
-//! bounded by the caller (an XML event is at most `max_event_bytes`); there
-//! are no more tokens than bytes, and no more facts than tokens.
+//! Nothing recurses. [`analyze`] and [`Splice`] take time linear in the text.
+//! [`unprefixed_params`] takes O(n log n) in the number of tokens: one pass
+//! over the tokens, then a sort of the scopes of each name and a binary
+//! search for each word. The text's length is bounded by the caller (an XML
+//! event is at most `max_event_bytes`); there are no more tokens than bytes,
+//! and no more facts than tokens.
 
 mod facts;
 mod lexer;
 mod net;
+mod params;
 pub mod places;
+mod splice;
 mod token;
 mod unescape;
 
@@ -92,6 +105,8 @@ pub use facts::{
     Reference, ReferenceKind, SheetPrefix, UnseenCall,
 };
 pub use lexer::MAX_BRACKET_DEPTH;
+pub use params::unprefixed_params;
+pub use splice::Splice;
 pub use token::{Span, Token, TokenKind};
 
 /// A formula, read: its decoded text, its tokens and what they state.
