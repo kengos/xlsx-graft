@@ -34,7 +34,7 @@ fn cell(value: &Value) -> String {
 /// What reading the workbook at `path` gives: its date system, each
 /// sheet's name, each row of each sheet as `<sheet>!<row>: <cell> | ...`,
 /// then a line per diagnostic.
-fn read_back(path: &Path) -> Vec<String> {
+pub(crate) fn read_back(path: &Path) -> Vec<String> {
     let bytes = std::fs::read(path).unwrap();
     let mut diagnostics = Diagnostics::new();
     let book = Book::open(
@@ -266,7 +266,7 @@ fn run_refuses_a_command_line_without_a_directory() {
     assert_eq!(err.exit_status(), 2);
     assert_eq!(
         err.to_string(),
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
     );
 }
 

@@ -12,10 +12,11 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum FixturesGenError {
     /// The command line gives no directory, `repack`, `styles`, `structure`,
-    /// `layout` or `cells-edit` is not followed by two directories, or
-    /// `cells`, `blank` or `rows` is not followed by exactly one directory.
+    /// `layout` or `cells-edit` is not followed by two directories, `cells`,
+    /// `blank` or `rows` is not followed by exactly one directory, or
+    /// `write-shared` is not followed by exactly a directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with
@@ -81,6 +82,21 @@ pub enum FixturesGenError {
         /// The error, as text.
         detail: String,
     },
+    /// `write-shared` was given a book that is not `shared-<n>` with `<n>` a
+    /// decimal number from 1 to [`MAX_ROWS`]; the field is the argument as
+    /// given.
+    #[error("{0:?} is not shared-<n> with <n> from 1 to {MAX_ROWS}")]
+    WriteSharedBook(String),
+    /// `write-shared` could not write the workbook at `path`: the built-in
+    /// workbook could not be edited, the `RowsWriter` refused a row, or the zip
+    /// or the file could not be written. `detail` says which.
+    #[error("{}: {detail}", path.display())]
+    WriteShared {
+        /// The workbook that was being written.
+        path: PathBuf,
+        /// The error, as text.
+        detail: String,
+    },
     /// Writing the line that names a written workbook to `out` (standard
     /// output in the binary) failed.
     #[error("writing to the output failed: {0}")]
@@ -89,18 +105,20 @@ pub enum FixturesGenError {
 
 impl FixturesGenError {
     /// The binary's exit status for this error: 2 for a command line it
-    /// cannot read ([`Usage`](Self::Usage), [`Book`](Self::Book)),
+    /// cannot read ([`Usage`](Self::Usage), [`Book`](Self::Book),
+    /// [`WriteSharedBook`](Self::WriteSharedBook)),
     /// 1 for a workbook it could not write or report.
     #[must_use]
     pub fn exit_status(&self) -> u8 {
         match self {
-            Self::Usage | Self::Book(_) => 2,
+            Self::Usage | Self::Book(_) | Self::WriteSharedBook(_) => 2,
             Self::Io { .. }
             | Self::Xlsx { .. }
             | Self::Repack { .. }
             | Self::Cells { .. }
             | Self::Blank { .. }
             | Self::Rows { .. }
+            | Self::WriteShared { .. }
             | Self::Output(_) => 1,
         }
     }

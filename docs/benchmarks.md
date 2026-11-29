@@ -1,8 +1,8 @@
 # Benchmarks
 
-What reading and verifying a large workbook costs in memory, measured
-against the Ruby xlsx gems, and the limits `make bench:memory` holds the
-engine to.
+What reading, verifying and writing a large workbook costs in memory,
+measured against the Ruby xlsx gems, and the limits `make bench:memory`
+holds the engine to.
 
 ## The claim
 
@@ -14,6 +14,13 @@ The reader keeps its text and its offsets in memory up to 32 MiB
 and keeps a write buffer of half that size for each in memory. A workbook
 whose table passes 32 MiB therefore costs up to about 32 MiB more than a
 small one, and no more as it grows.
+
+Writing a sheet's rows holds the same promise: the writer deflates each
+row as it is given and keeps the deflated bytes in memory up to 8 MiB
+(`part_spill_bytes`) in each of two places (the rows writer and the
+package's writer of the zip), and past that moves them to a temporary
+file. Writing 1,000,000 rows therefore costs at most about 16 MiB more
+than writing 100,000.
 
 ## The workbooks
 
@@ -48,6 +55,13 @@ string that repeats in many cells once, and these strings never repeat. `engine/
   CLI's `read --format json` writes each row as a JSON line to a file; the
   Ruby readers count the rows and values and print the counts. A run
   counts only when the counts are the workbook's.
+- The engine's write reads no workbook. `write-shared`, a command of
+  `engine/fixtures-gen`, makes the rows of `shared-<n>` itself (a header
+  row, then a number and two strings that differ in every row, each string
+  inline in its cell, in a sheet of the built-in blank workbook) and
+  writes the zip to `fixtures/generated/written/`; a run lasts until the
+  file is written. In the tables its rows under `rows-*` are `-`, and
+  its loading alone is a run that writes one row.
 - Every run is in a container of 8 GiB without swap, and is stopped after
   30 minutes. A reader that needs more memory is killed and shown as
   `killed past 8 GiB`.
@@ -58,10 +72,9 @@ the same entry point the gate measures.
 
 ## Results
 
-Measured on 2026-11-18 12:57 UTC with the measuring code of [#181](https://github.com/kengos/xlsx-graft/pull/181), the
-pull request that added the shared workbooks and `bench/ruby` (at a
-commit before it was rebased, whose measuring code differs from what was
-merged only in the report's wording):
+Measured on 2026-11-29 16:02 UTC at commit 447beb4 of
+[#233](https://github.com/kengos/xlsx-graft/pull/233), the one before this
+page was updated:
 
 - Machine: Apple M3 Pro, 12 cores, 36 GB
 - Docker Desktop 29.8.0, given 6 CPUs and 17.5 GiB; the container is
@@ -73,43 +86,48 @@ merged only in the report's wording):
 
 | Reader | rows-100000 | rows-1000000 | shared-100000 | shared-1000000 |
 | --- | --- | --- | --- | --- |
-| rubyXL | 1250 MiB (+1219) · 14.1 s | killed past 8 GiB | 983 MiB (+952) · 11.6 s | killed past 8 GiB |
-| Roo | 105 MiB (+68) · 4.9 s | 109 MiB (+72) · 49.2 s | 300 MiB (+263) · 3.8 s | 2024 MiB (+1987) · 57.9 s |
-| Creek | 457 MiB (+428) · 3.3 s | 4179 MiB (+4150) · 33.3 s | 376 MiB (+347) · 4.7 s | 4169 MiB (+4140) · 61.1 s |
-| Xsv | 36 MiB (+12) · 3.6 s | 38 MiB (+14) · 35.4 s | 114 MiB (+90) · 3.4 s | 380 MiB (+356) · 45.6 s |
-| simple_xlsx_reader | 31 MiB (+4) · 2.0 s | 31 MiB (+4) · 19.2 s | 117 MiB (+90) · 1.8 s | 525 MiB (+498) · 20.3 s |
-| xlsx-graft Ruby SDK, read | 26 MiB (+4) · 1.0 s | 26 MiB (+4) · 9.8 s | 36 MiB (+14) · 0.9 s | 55 MiB (+33) · 9.7 s |
-| xlsx-graft Ruby SDK, verify | 23 MiB (+1) · 0.5 s | 23 MiB (+1) · 4.0 s | 23 MiB (+1) · 0.5 s | 23 MiB (+1) · 4.0 s |
-| xlsx-graft CLI, read | 3 MiB (+0) · 0.4 s | 3 MiB (+0) · 4.1 s | 13 MiB (+10) · 0.3 s | 35 MiB (+32) · 4.4 s |
-| xlsx-graft CLI, verify | 4 MiB (+1) · 0.4 s | 4 MiB (+1) · 4.2 s | 4 MiB (+1) · 0.4 s | 4 MiB (+1) · 4.0 s |
+| rubyXL | 1250 MiB (+1219) · 20.0 s | killed past 8 GiB | 993 MiB (+962) · 15.2 s | killed past 8 GiB |
+| Roo | 105 MiB (+68) · 6.8 s | 109 MiB (+72) · 63.1 s | 300 MiB (+263) · 4.5 s | 2024 MiB (+1987) · 79.5 s |
+| Creek | 457 MiB (+428) · 5.4 s | 4179 MiB (+4150) · 47.7 s | 376 MiB (+347) · 6.5 s | 4057 MiB (+4028) · 87.7 s |
+| Xsv | 36 MiB (+12) · 4.2 s | 38 MiB (+14) · 47.5 s | 115 MiB (+91) · 4.0 s | 378 MiB (+354) · 62.0 s |
+| simple_xlsx_reader | 31 MiB (+4) · 2.1 s | 31 MiB (+4) · 23.9 s | 118 MiB (+91) · 2.6 s | 517 MiB (+490) · 26.0 s |
+| xlsx-graft Ruby SDK, read | 27 MiB (+5) · 1.5 s | 26 MiB (+4) · 11.8 s | 36 MiB (+14) · 1.3 s | 55 MiB (+33) · 12.4 s |
+| xlsx-graft Ruby SDK, verify | 23 MiB (+1) · 0.6 s | 23 MiB (+1) · 4.7 s | 23 MiB (+1) · 0.5 s | 23 MiB (+1) · 4.8 s |
+| xlsx-graft CLI, read | 3 MiB (+0) · 0.5 s | 3 MiB (+0) · 4.6 s | 13 MiB (+10) · 0.4 s | 35 MiB (+32) · 5.3 s |
+| xlsx-graft CLI, verify | 4 MiB (+1) · 0.5 s | 4 MiB (+1) · 4.4 s | 4 MiB (+1) · 0.5 s | 4 MiB (+1) · 4.7 s |
+| xlsx-graft engine, write | - | - | 8 MiB (+4) · 0.4 s | 18 MiB (+14) · 3.3 s |
 
-| Library | Loading alone |
+| Library | Loading |
 | --- | --- |
-| rubyXL | 31 MiB · 0.1 s |
-| Roo | 37 MiB · 0.1 s |
-| Creek | 29 MiB · 0.1 s |
-| Xsv | 24 MiB · 0.1 s |
-| simple_xlsx_reader | 27 MiB · 0.1 s |
-| xlsx-graft Ruby SDK | 22 MiB · 0.1 s |
+| rubyXL | 31 MiB · 0.3 s |
+| Roo | 37 MiB · 0.3 s |
+| Creek | 29 MiB · 0.2 s |
+| Xsv | 24 MiB · 0.2 s |
+| simple_xlsx_reader | 27 MiB · 0.2 s |
+| xlsx-graft Ruby SDK | 22 MiB · 0.2 s |
 | xlsx-graft CLI | 3 MiB · 0.0 s |
+| xlsx-graft engine, write (one row) | 4 MiB · 0.0 s |
 
 Verify has no column for the gems: none of them verifies a workbook.
 The gems' figures move by up to a few hundred MiB between runs on the
 same machine (their garbage collector decides when memory goes back); the
 xlsx-graft figures move by a few MiB.
 
-On GitHub's `ubuntu-latest` runner (x86_64, the image of 2026-11-11), the
-CLI's `read` took 4, 4, 14 and 36 MiB on the four workbooks, and `verify`
-4 MiB on each. CI's runners vary in speed, so its times are not shown.
+On GitHub's `ubuntu-latest` runner (x86_64, 2026-11-29), the CLI's `read`
+took 14 and 36 MiB on `shared-100000` and `shared-1000000`, and `verify`
+5 and 4 MiB. The engine's write took 9 and 19 MiB on the same two, and 6
+MiB for one row. CI's runners vary in speed, so its times are not shown.
 
 ## The gate: `make bench:memory`
 
 `make bench:memory` is a member of `make verify` and a job of CI. It
 runs the CLI's `read` and `verify` on `shared-100000.xlsx` and
-`shared-1000000.xlsx`, three runs each, in the same container and with
-the same yardstick as the table, and checks peak memory, never time (a
-run that fails or reads the wrong number of rows fails it too). For each
-of `read` and `verify`:
+`shared-1000000.xlsx`, and the engine's write of the same rows (`write-shared`
+of 100,000 and of 1,000,000 rows), three runs each, in the same container
+and with the same yardstick as the table, and checks peak memory, never
+time (a run that fails, that reads the wrong number of rows, or that does
+not print the path of the workbook it wrote fails it too). For each of
+`read` and `verify`:
 
 1. The peak on `shared-1000000.xlsx` is at most **64 MiB**.
 2. The peak on `shared-1000000.xlsx` is at most the peak on
@@ -117,14 +135,28 @@ of `read` and `verify`:
    table may reach before it moves to a temporary file. Ten times the rows
    may not cost ten times the memory.
 
+For the engine's write:
+
+1. The peak on 1,000,000 rows is at most **32 MiB**.
+2. The peak on 1,000,000 rows is at most the peak on 100,000 rows plus
+   **32 MiB**.
+
 How the limits were chosen:
 
 - 64 MiB: the larger of the CLI's `read` on `shared-1000000.xlsx` here
   (35 MiB) and on CI (36 MiB), times 1.5, rounded up to a multiple of
   16 MiB. The 1.5 absorbs what moves between machines (glibc's malloc
   arenas follow the core count).
-- 32 MiB: the default `sharedStringsSpillBytes`. Today the growth is
-  22 MiB for `read` and none for `verify`.
+- 32 MiB for the growth: the default `sharedStringsSpillBytes`. Today the
+  growth is 22 MiB for `read` and none for `verify`.
+- 32 MiB for the write's peak: the larger of the engine's write on
+  `shared-1000000` here (18 MiB) and on CI (19 MiB), times 1.5 (28.5),
+  rounded up to a multiple of 16 MiB, the way the 64 MiB was.
+- 32 MiB for the write's growth, the same limit as the read's: the rows
+  writer and the zip writer each keep up to `part_spill_bytes` (8 MiB) of
+  deflated bytes in memory before they move to a temporary file, so 16
+  MiB is what the rows may add, and 32 MiB leaves room as it does for
+  the read. Today the growth is 10 MiB.
 
 The gate does not cover the Ruby SDK or the other SDKs (the value
 conversion of each language), the gems, or time. A limit changes only
@@ -137,7 +169,8 @@ All three run in Docker; none needs Ruby or Rust on the host.
 
 1. `make fixtures:generate` writes the four workbooks (about 15 seconds;
    the targets below run it first themselves).
-2. `make bench:compare` measures every reader on every workbook and
+2. `make bench:compare` measures every reader on every workbook, and the
+   engine's write of the rows of the two shared workbooks, and
    writes `dist/bench/compare.md` (the tables above) and
    `dist/bench/compare.json` (every run). It takes about half an hour,
    most of it the gems on 1,000,000 rows. It is not a gate: its figures
@@ -145,5 +178,6 @@ All three run in Docker; none needs Ruby or Rust on the host.
 3. `make bench:memory` runs the gate: one PASS or FAIL line, the figures
    in `dist/bench/memory.md` and, without `V=1`, `.make-logs/bench_memory.log`.
 
-`make bench:cli` measures the CLI alone on the four workbooks, for a
-machine where the gems are not wanted.
+`make bench:cli` measures the CLI alone on the four workbooks, and the
+engine's write of the rows of the two shared workbooks, for a machine
+where the gems are not wanted.

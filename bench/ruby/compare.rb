@@ -8,6 +8,7 @@
 # <prefix>.json holds the conditions and, for each book and reader, the runs
 # (status, peak memory, time), the status of the pair, the largest peak memory
 # and the median time; <prefix>.md the same as tables (report.rb).
+# `--only cli` keeps the readers that run a program of the engine, with no Ruby.
 # `make bench:compare` and `make bench:cli` run it in the image bench/ruby builds.
 #
 # Each pair of a book (fixtures/generated/) and a reader (plan.rb) runs RUNS
@@ -68,10 +69,13 @@ module Bench
       end
     end
 
+    # The pairs a reader runs on (Plan.applies?); the others have no result,
+    # and the report shows them as "-".
     def readings
-      @books.product(@readers).map do |book, reader|
+      pairs = @books.product(@readers).select { |book, reader| Plan.applies?(reader, book) }
+      pairs.map do |book, reader|
         path = Plan.book_path(@options[:book_dir], book)
-        measure(book, reader, Plan.command(reader, path), Plan.check(reader, book))
+        measure(book, reader, Plan.command(reader, path, book), Plan.check(reader, book))
       end
     end
 
@@ -138,7 +142,7 @@ end
 options = { runs: Bench::RUNS, timeout: Bench::TIMEOUT_SECONDS, book_dir: "fixtures/generated" }
 OptionParser.new do |parser|
   parser.banner = "usage: compare.rb [--only cli] --out <prefix>"
-  parser.on("--only cli", %w[cli], "the CLI's pairs alone") { options[:only_cli] = true }
+  parser.on("--only cli", %w[cli], "the pairs of the engine's programs (the CLI and the writer) alone") { options[:only_cli] = true }
   parser.on("--out PREFIX", "write PREFIX.json and PREFIX.md") { |v| options[:out] = v }
   parser.on("--books LIST") { |v| options[:books] = v.split(",") }
   parser.on("--readers LIST") { |v| options[:readers] = v.split(",") }

@@ -93,7 +93,7 @@ fn write_book(path: &Path) -> Result<(), Box<dyn Error>> {
     first.merges = Some(MergedCells::new(vec![CellRange::parse("AA1:AB2")?])?);
     first.protection = Some(SheetProtection::default());
     let second = NewWorksheet::new(structure.strict());
-    crate::blank::procedure(&mut structure, (FIRST, first), (SECOND, Some(second)))?;
+    crate::blank::procedure(&mut structure, (FIRST, first), Some((SECOND, Some(second))))?;
     let mut edit = PackageEdit::new(package);
     structure.apply(&mut edit)?;
     edit.replace(&styles_name, Box::new(styles))?;

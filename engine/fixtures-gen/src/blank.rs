@@ -179,21 +179,23 @@ fn create(
     style: Option<u32>,
 ) -> Result<(), Box<dyn Error>> {
     let content = first_sheet(structure.strict(), defaults, style)?;
-    procedure(structure, (first, content), ("Data", None))
+    procedure(structure, (first, content), Some(("Data", None)))
 }
 
 /// The create procedure: adds the sheet named `first` with the worksheet
-/// `content` in place of the built-in sheet, then the sheet named `second`
-/// with the worksheet `more` (the empty worksheet `StructureEdit` writes when
-/// `None`). When `first` is the built-in sheet's name, letter case aside
-/// (`check_sheet_name` returns `SheetNameTaken`), the built-in sheet is
-/// renamed `Sheet2` before `first` is added. The built-in sheet is deleted
-/// after `first` is added. The `rows` command (`crate::rows`) also calls this
-/// function.
+/// `content` in place of the built-in sheet, then, when `second` is
+/// `Some((name, more))`, the sheet `name` with the worksheet `more` (the
+/// empty worksheet `StructureEdit` writes when `more` is `None`); when
+/// `second` is `None`, no sheet is added after `first`. When `first` is the
+/// built-in sheet's name, letter case aside (`check_sheet_name` returns
+/// `SheetNameTaken`), the built-in sheet is renamed `Sheet2` before `first`
+/// is added. The built-in sheet is deleted after `first` is added. The
+/// `rows` and `write-shared` commands (`crate::rows`,
+/// `crate::write_shared`) also call this function.
 pub(crate) fn procedure(
     structure: &mut StructureEdit<'_>,
     (first, content): (&str, NewWorksheet),
-    (second, more): (&str, Option<NewWorksheet>),
+    second: Option<(&str, Option<NewWorksheet>)>,
 ) -> Result<(), Box<dyn Error>> {
     let mut built_in = blank::SHEET;
     if let Err(StructureError::SheetNameTaken { .. }) = check_sheet_name(first, [blank::SHEET]) {
@@ -202,8 +204,10 @@ pub(crate) fn procedure(
     }
     structure.add_sheet(first, None, Some(Box::new(content)))?;
     structure.delete_sheet(built_in)?;
-    let more = more.map(|sheet| Box::new(sheet) as Box<dyn PartWriter>);
-    structure.add_sheet(second, None, more)?;
+    if let Some((name, more)) = second {
+        let more = more.map(|sheet| Box::new(sheet) as Box<dyn PartWriter>);
+        structure.add_sheet(name, None, more)?;
+    }
     Ok(())
 }
 

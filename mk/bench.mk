@@ -39,6 +39,7 @@ BENCH_IN_DOCKER = $(GATE_LOCK) docker run --rm --init --pull never \
 	-v "$(CURDIR):/repo" -w /repo \
 	-e XLSX_GRAFT_LIBRARY=/repo/$(CAPI_LOCAL)/libxlsx_graft_capi.so \
 	-e XLSX_GRAFT_CLI=/repo/$(CLI_LOCAL)/xlsx-graft \
+	-e XLSX_GRAFT_FIXTURES_GEN=/repo/$(FIXTURES_GEN_LOCAL)/xlsx-graft-fixtures-gen \
 	-e "BENCH_COMMIT=$$(git rev-parse --short HEAD)$$(test -z "$$(git status --porcelain)" || echo -dirty)" \
 	-e "BENCH_HOST=$$(scripts/bench-host.sh)" \
 	$(BENCH_IMAGE)
@@ -64,11 +65,12 @@ _bench-image:
 # every Ruby reader and the CLI, three runs each: peak memory and time, with the cost of loading the reader
 # subtracted. Takes hours when a reader needs the 30 minutes it is allowed on a
 # book of 1,000,000 rows.
-bench\:compare: fixtures\:generate _engine-capi-lib _engine-cli-bin _bench-image ## Compare xlsx-graft with rubyXL, Roo, Creek, Xsv and simple_xlsx_reader on the generated workbooks; writes dist/bench/compare.json and .md (not in verify)
+bench\:compare: fixtures\:generate _engine-capi-lib _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Compare xlsx-graft with rubyXL, Roo, Creek, Xsv and simple_xlsx_reader on the generated workbooks; writes dist/bench/compare.json and .md (not in verify)
 	@echo "== bench:compare =="
 	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --out dist/bench/compare
 
-# The CLI alone, for a machine with no Ruby comparison to make (CI's runner).
-bench\:cli: fixtures\:generate _engine-cli-bin _bench-image ## Measure the CLI's read and verify on the generated workbooks; writes dist/bench/cli.json and .md (not in verify)
+# The engine's programs alone (the CLI, and the fixtures-gen binary that writes),
+# for a machine with no Ruby comparison to make (CI's runner).
+bench\:cli: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Measure the CLI's read and verify and the engine's write on the generated workbooks; writes dist/bench/cli.json and .md (not in verify)
 	@echo "== bench:cli =="
 	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --out dist/bench/cli

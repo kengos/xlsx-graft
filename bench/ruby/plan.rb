@@ -6,7 +6,9 @@
 # A book is named <kind>-<rows>, as `make fixtures:generate` writes it
 # (fixtures/generated/<name>.xlsx): "rows" has 5 columns of values in every
 # row, "shared" 3, and each has one header row, so <rows> + 1 rows hold
-# 5 * (<rows> + 1) and 3 * (<rows> + 1) values.
+# 5 * (<rows> + 1) and 3 * (<rows> + 1) values. A reader that reads a book
+# reads that file; engine_write writes a "shared" book of the same name into
+# WRITE_DIR instead.
 
 require "json"
 
@@ -28,9 +30,12 @@ module Bench
       "xlsx_graft" => ["xlsx-graft Ruby SDK, read", "xlsx_graft"],
       "xlsx_graft_verify" => ["xlsx-graft Ruby SDK, verify", "xlsx_graft"]
     }.freeze
+    # The readers that run a program of the engine and no Ruby (`--only cli`):
+    # the CLI's read and verify, and the fixtures-gen binary's write.
     CLI_READERS = {
       "cli_read" => ["xlsx-graft CLI, read", "cli"],
-      "cli_verify" => ["xlsx-graft CLI, verify", "cli"]
+      "cli_verify" => ["xlsx-graft CLI, verify", "cli"],
+      "engine_write" => ["xlsx-graft engine, write", "fixtures_gen"]
     }.freeze
     READERS = RUBY_READERS.merge(CLI_READERS).freeze
 
@@ -38,8 +43,13 @@ module Bench
     STARTUPS = {
       "rubyxl" => "rubyXL", "roo" => "Roo", "creek" => "Creek", "xsv" => "Xsv",
       "simple_xlsx_reader" => "simple_xlsx_reader",
-      "xlsx_graft" => "xlsx-graft Ruby SDK", "cli" => "xlsx-graft CLI"
+      "xlsx_graft" => "xlsx-graft Ruby SDK", "cli" => "xlsx-graft CLI",
+      "fixtures_gen" => "xlsx-graft engine, write (one row)"
     }.freeze
+
+    # Where engine_write puts the workbooks it writes: in fixtures/generated/,
+    # which git ignores, apart from the books the readers read.
+    WRITE_DIR = "fixtures/generated/written"
 
     module_function
 
@@ -47,6 +57,17 @@ module Bench
     # so that the path is written in one place).
     def cli
       ENV.fetch("XLSX_GRAFT_CLI") { abort "XLSX_GRAFT_CLI is not set: it names the xlsx-graft CLI that cli_read, cli_verify and the run that measures the CLI's loading start" }
+    end
+
+    # The fixtures-gen binary's path, from XLSX_GRAFT_FIXTURES_GEN (mk/bench.mk
+    # sets it from FIXTURES_GEN_LOCAL).
+    def fixtures_gen
+      ENV.fetch("XLSX_GRAFT_FIXTURES_GEN") { abort "XLSX_GRAFT_FIXTURES_GEN is not set: it names the xlsx-graft-fixtures-gen binary that engine_write and the run that measures its loading start" }
+    end
+
+    # Whether `reader` runs on `book`: engine_write writes "shared" books only.
+    def applies?(reader, book)
+      reader != "engine_write" || book.start_with?("shared-")
     end
 
     def label(reader)
@@ -70,10 +91,13 @@ module Bench
     end
 
     # The command of one run: a reading of `path`, or the loading alone when
-    # `path` is nil (the startup name goes in `reader`).
-    def command(reader, path)
+    # `path` is nil (the startup name goes in `reader`). engine_write writes
+    # `book` and reads no path.
+    def command(reader, path, book = nil)
       case reader
       when "cli" then [cli, "--version"]
+      when "fixtures_gen" then [fixtures_gen, "write-shared", WRITE_DIR, "shared-1"]
+      when "engine_write" then [fixtures_gen, "write-shared", WRITE_DIR, book]
       when "cli_read" then [cli, "--format", "json", "read", path]
       when "cli_verify" then [cli, "--format", "json", "verify", path]
       else [RbConfig.ruby, "-rbundler/setup", READ_SCRIPT, reader, path || "--require-only"]
@@ -85,6 +109,7 @@ module Bench
     def check(reader, book)
       rows, cells = book && expected_counts(book)
       case reader
+      when "engine_write" then ->(line) { line == File.join(WRITE_DIR, "#{book}.xlsx") }
       when "xlsx_graft_verify", "cli_verify" then ->(line) { json(line)["ok"] == true }
       when "cli_read" then ->(line) { json(line).values_at("ok", "rows") == [true, rows] }
       when "xlsx_graft" then ->(line) { json(line).values_at("ok", "rows", "cells") == [true, rows, cells] }

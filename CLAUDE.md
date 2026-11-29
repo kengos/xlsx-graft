@@ -42,8 +42,10 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `sdk:format:js` / `sdk:format:php` / `sdk:format:go`) print their raw output.
 - `make bench:compare` and `make bench:cli` are not gates and not members of
   `make verify` (the result changes with the machine and the day): they read
-  the four workbooks `make fixtures:generate` writes with the Ruby xlsx gems and the CLI
-  (bench/ruby, in Docker, 8 GiB) and write the peak memory and time to
+  the four workbooks `make fixtures:generate` writes with the Ruby xlsx gems
+  (`bench:compare` only) and the CLI, write the rows of the two shared
+  workbooks with the engine (fixtures-gen's `write-shared`) (bench/ruby, in
+  Docker, 8 GiB), and write the peak memory and time to
   `dist/bench/compare.{json,md}` / `dist/bench/cli.{json,md}`.
 - `make fixtures:repack` is not a gate and not a member of `make verify`: it
   writes each workbook of `fixtures/` again with the engine's writer
@@ -118,10 +120,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `make excel:check F='fixtures/generated/cells-edit/*'` to open on a Mac.
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on
-  `shared-100000.xlsx` and `shared-1000000.xlsx` (bench/ruby/compare.rb,
-  then bench/ruby/memory.rb) and fails when the peak RSS on 1,000,000 rows
-  passes `BENCH_MEMORY_PEAK_MIB` (64) or the one on 100,000 rows plus
-  `BENCH_MEMORY_GROWTH_MIB` (32). It checks no time. The limits and how they
+  `shared-100000.xlsx` and `shared-1000000.xlsx`, and the engine's write of
+  the same rows (fixtures-gen's `write-shared`, in place of the CLI until it
+  writes rows) (bench/ruby/compare.rb, then bench/ruby/memory.rb), and fails
+  when the peak RSS on 1,000,000 rows passes `BENCH_MEMORY_PEAK_MIB` (64;
+  `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for the write) or the one on 100,000
+  rows plus `BENCH_MEMORY_GROWTH_MIB` (32). It checks no time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.
 - **Never wrap a gate** in a pipe (`| tail`), in `; echo $?`, or in `make -n`.
