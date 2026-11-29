@@ -128,17 +128,24 @@ pub struct SheetPrefix {
     pub last: Option<String>,
     /// The operand the prefix qualifies, from its first token to its last,
     /// with nothing but whitespace between the `!` and its start: a cell, a
-    /// range of cells (`A1:B2`, and `A1:Sheet1!B2` when the second cell has
-    /// a prefix of its own, whose operand is then that cell and what follows
-    /// it in the range), of columns or of rows, a table reference, a name, an
-    /// error value, or a call up to its closing `)` (with each call of the
-    /// value a call returns, when its `(` follows the `)` with no whitespace
-    /// between them, `MyFn(1)(2)`), and the spill operator `#` when it
-    /// follows the operand directly. `None` when the token after the prefix
-    /// is none of those (a number, a string, `TRUE`, a parenthesis, a
+    /// range of cells (`A1:B2`), of columns or of rows, a table reference, a
+    /// name, an error value, or a call up to its closing `)` (with each call
+    /// of the value a call returns, when its `(` follows the `)` with no
+    /// whitespace between them, `MyFn(1)(2)`), and the spill operator `#`
+    /// when it follows the operand directly. `None` when the token after the
+    /// prefix is none of those (a number, a string, `TRUE`, a parenthesis, a
     /// function name with no `(` after it (`_xlfn.X`), a call of a LAMBDA
     /// parameter (`_xlpm.x(1)`), a call whose `(` is never closed), and when
     /// nothing follows the prefix.
+    ///
+    /// When the second cell of a range has a prefix of its own, the operand
+    /// of the first prefix holds that second prefix, and the operand of the
+    /// second prefix is that cell and what follows it in the range:
+    /// `A1:Sheet1!B2` and `B2` in `Sheet1!A1:Sheet1!B2`, `A1:S3!B2:C3` and
+    /// `B2:C3` in `Sheet1!A1:S3!B2:C3`. A range made so is not extended to
+    /// a third cell with a prefix of its own: in
+    /// `Sheet1!A1:Sheet1!B2:Sheet1!C3` the operands are `A1:Sheet1!B2`, `B2`
+    /// and `C3`.
     pub operand: Option<Span>,
 }
 
