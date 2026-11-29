@@ -13,10 +13,10 @@ use thiserror::Error;
 pub enum FixturesGenError {
     /// The command line gives no directory, `repack`, `styles`, `structure`,
     /// `layout` or `cells-edit` is not followed by two directories, `cells`,
-    /// `blank` or `rows` is not followed by exactly one directory, or
+    /// `blank`, `rows` or `row-height` is not followed by exactly one directory, or
     /// `write-shared` is not followed by exactly a directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with
@@ -97,6 +97,16 @@ pub enum FixturesGenError {
         /// The error, as text.
         detail: String,
     },
+    /// `row-height` could not write the workbook at `path`: its defaults were
+    /// refused, the built-in workbook could not be edited, or the zip or the
+    /// file could not be written. `detail` says which.
+    #[error("{}: {detail}", path.display())]
+    RowHeight {
+        /// The workbook that was being written.
+        path: PathBuf,
+        /// The error, as text.
+        detail: String,
+    },
     /// Writing the line that names a written workbook to `out` (standard
     /// output in the binary) failed.
     #[error("writing to the output failed: {0}")]
@@ -118,6 +128,7 @@ impl FixturesGenError {
             | Self::Cells { .. }
             | Self::Blank { .. }
             | Self::Rows { .. }
+            | Self::RowHeight { .. }
             | Self::WriteShared { .. }
             | Self::Output(_) => 1,
         }

@@ -20,29 +20,36 @@
 #   CELLS  one range whose displayed text is read from every workbook, such
 #          as Sheet1!A1:C3 or 'a b'!A1; run the script directly to read more
 #          than one range
+#   ROWS   one sheet and row numbers, such as 'Sheet1!1,2,3,100', whose
+#          height in points (Excel's `row height`) is read from every
+#          workbook; run the script directly to read more than one spec
 #   OUT    a file to write the JSON to instead of standard output
 #
-# F, CELLS and OUT are passed to the recipe as the environment variables
-# EXCEL_CHECK_F, EXCEL_CHECK_CELLS and EXCEL_CHECK_OUT, unexpanded by make
+# F, CELLS, ROWS and OUT are passed to the recipe as the environment variables
+# EXCEL_CHECK_F, EXCEL_CHECK_CELLS, EXCEL_CHECK_ROWS and EXCEL_CHECK_OUT,
+# unexpanded by make
 # ($(value ...)), so a quote or a `$` in them needs no escaping. F is defined
 # (empty) in mk/engine.mk, which uses it for engine:test.
 
 CELLS :=
+ROWS :=
 OUT :=
 
 .PHONY: excel\:check
 
 excel\:check: export EXCEL_CHECK_F = $(value F)
 excel\:check: export EXCEL_CHECK_CELLS = $(value CELLS)
+excel\:check: export EXCEL_CHECK_ROWS = $(value ROWS)
 excel\:check: export EXCEL_CHECK_OUT = $(value OUT)
-excel\:check: ## Open F='<xlsx>...' in Excel for Mac and print the dialogs and CELLS='Sheet1!A1:C3' as JSON (OUT=<file>; macOS only, not in verify)
+excel\:check: ## Open F='<xlsx>...' in Excel for Mac and print the dialogs, CELLS='Sheet1!A1:C3' and the row heights of ROWS='Sheet1!1,2,3,100' as JSON (OUT=<file>; macOS only, not in verify)
 	@set -- $$EXCEL_CHECK_F; \
 	if [ $$# -eq 0 ]; then \
-		echo "usage: make excel:check F='<xlsx>...' [CELLS='Sheet1!A1:C3'] [OUT=<file>]" >&2; \
+		echo "usage: make excel:check F='<xlsx>...' [CELLS='Sheet1!A1:C3'] [ROWS='Sheet1!1,2,3,100'] [OUT=<file>]" >&2; \
 		exit 2; \
 	fi; \
 	set -- -- "$$@"; \
 	if [ -n "$$EXCEL_CHECK_CELLS" ]; then set -- --cells="$$EXCEL_CHECK_CELLS" "$$@"; fi; \
+	if [ -n "$$EXCEL_CHECK_ROWS" ]; then set -- --rows="$$EXCEL_CHECK_ROWS" "$$@"; fi; \
 	if [ -n "$$EXCEL_CHECK_OUT" ]; then set -- --out="$$EXCEL_CHECK_OUT" "$$@"; fi; \
 	exec python3 -I scripts/excel-check "$$@"
 
@@ -301,6 +308,30 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWorksheet, and an empty sheet) into fixtures/generated/rows/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- rows fixtures/generated/rows'
+
+# fixtures:row-height — writes ten workbooks into fixtures/generated/row-height/,
+# which git ignores, for `make excel:check F='fixtures/generated/row-height/*'
+# ROWS='Sheet1!1,2,3,100'` to open on a Mac and print the row heights Excel
+# shows. Each has the same first sheet `Sheet1` (row 1 with no height, row 2
+# with the height H and customHeight) and is made from the engine's built-in
+# blank workbook with its worksheet part replaced in every workbook, its
+# styles part also replaced in 06, 07 and 10, and a theme part added (not
+# replaced) in 10 (engine/fixtures-gen, row-height; no engine writer
+# changes): 01-auto (Yu Gothic 11, no sheetFormatPr, H 20), 02-default-15
+# (defaultRowHeight 15, H 15), 03-custom-20 (defaultRowHeight 20
+# customHeight, H 20), 04-custom-30 (30, H 30), 05-dy-descent (03 and x14ac:dyDescent), 06-known-fonts (05 and
+# x14ac:knownFonts in the styles), 07-calibri-cell-font (Calibri 11 Normal, A1
+# in Yu Gothic 11), 08-ms-gothic, 09-arial-10, and 10-theme (font scheme minor
+# and a theme whose fonts are Yu Gothic). Runs in the toolchain image like
+# fixtures:rows, and is not a gate and not a member of verify: it prints the
+# release build's output and the path of each workbook written, and checks
+# nothing. A workbook already there is replaced.
+
+.PHONY: fixtures\:row-height
+
+fixtures\:row-height: ## Write ten workbooks of two rows under different fonts and row heights into fixtures/generated/row-height/ (gitignored), for make excel:check ROWS=
+	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
+		--release --locked $(CARGO_JOBS) -- row-height fixtures/generated/row-height'
 
 # fixtures:cells-edit — writes each workbook of fixtures/ again with cells of
 # its first sheet written, the hidden values of merged ranges cleared and rows
