@@ -1,8 +1,13 @@
-//! `rows`: one workbook, `rows-added.xlsx`, whose first sheet `Rows` is a
-//! `NewWorksheet` of 5,000 rows streamed with a `RowsWriter` (the
-//! `RowsWriter` moves the deflated rows to a scratch file once they pass
-//! 64 KiB, so this sheet also tests rows held in a scratch file), for Excel
-//! to open (`make excel:check`).
+//! `rows`: two workbooks, `rows-added.xlsx` and `rows-replaced.xlsx`, for
+//! Excel to open (`make excel:check`). Both have rows of 14 columns streamed
+//! with a `RowsWriter` (the `RowsWriter` moves the deflated rows to a scratch
+//! file once they pass 64 KiB, so they also test rows held in a scratch
+//! file), and every 500th row is 30 points high.
+//!
+//! `rows-replaced.xlsx` is `chart.xlsx` of the fixtures folder with the rows of
+//! its first sheet replaced (`replaced.rs` says how). The rest of this
+//! description is of `rows-added.xlsx`, whose first sheet `Rows` is a
+//! `NewWorksheet` of 5,000 rows.
 //!
 //! The workbook is made from the built-in blank workbook by the create
 //! procedure of [`crate::blank`]: the sheet `Rows`, then a second sheet
@@ -18,6 +23,7 @@
 //! shared strings part, and the strings are inline.
 
 mod data;
+mod replaced;
 #[cfg(test)]
 mod tests;
 
@@ -47,23 +53,35 @@ const FIRST: &str = "Rows";
 /// The name of the second sheet.
 const SECOND: &str = "Empty";
 
-/// Runs `rows` for `args`, the one directory that follows it, created if it
-/// does not exist. The workbook written is a line of `out`.
+/// Runs `rows` for `args`, the two directories that follow it: the one
+/// `chart.xlsx` is read from (the fixtures folder) and the one the workbooks
+/// are written to, created if it does not exist. Each workbook written is a
+/// line of `out`.
 pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
-    let [dir] = args else {
+    let [from, to] = args else {
         return Err(FixturesGenError::Usage);
     };
-    let dir = Path::new(dir);
-    fs::create_dir_all(dir).map_err(|source| FixturesGenError::Io {
-        path: dir.to_owned(),
+    let to = Path::new(to);
+    fs::create_dir_all(to).map_err(|source| FixturesGenError::Io {
+        path: to.to_owned(),
         source,
     })?;
-    let path = dir.join(BOOK);
-    write_book(&path).map_err(|error| FixturesGenError::Rows {
-        path: path.clone(),
+    let added = to.join(BOOK);
+    write_book(&added).map_err(rows_error(&added))?;
+    writeln!(out, "{}", added.display()).map_err(FixturesGenError::Output)?;
+    let source = Path::new(from).join(replaced::SOURCE);
+    let replaced = to.join(replaced::BOOK);
+    replaced::write(&source, &replaced).map_err(rows_error(&replaced))?;
+    writeln!(out, "{}", replaced.display()).map_err(FixturesGenError::Output)
+}
+
+/// The error `run` returns for the workbook at `path` that could not be
+/// written.
+fn rows_error(path: &Path) -> impl Fn(Box<dyn Error>) -> FixturesGenError + '_ {
+    |error| FixturesGenError::Rows {
+        path: path.to_owned(),
         detail: error.to_string(),
-    })?;
-    writeln!(out, "{}", path.display()).map_err(FixturesGenError::Output)
+    }
 }
 
 /// Writes the workbook to `path`, replacing the file there only once the
@@ -85,7 +103,7 @@ fn write_book(path: &Path) -> Result<(), Box<dyn Error>> {
     let mut structure = StructureEdit::open(&mut package, &limits, &mut diagnostics)?
         .ok_or("the built-in workbook is not read")?;
     let mut first = NewWorksheet::new(structure.strict());
-    first.rows = Some(rows(&mut TempFiles::new(), &formats)?);
+    first.rows = Some(rows(&mut TempFiles::new(), &formats, false)?);
     first.format = defaults.sheet_format();
     let widths = vec![ColumnWidth::new(1, 4, 18.0)?, ColumnWidth::new(6, 6, 24.0)?];
     first.columns = Some(Columns::new(widths)?);

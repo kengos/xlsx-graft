@@ -106,6 +106,7 @@ fn stored(bytes: &[u8]) -> SpooledRows {
     buffer.append(bytes).unwrap();
     SpooledRows {
         buffer,
+        written: None,
         extent: None,
         truncated: 0,
     }

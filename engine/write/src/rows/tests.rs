@@ -4,9 +4,11 @@
 //! strings. `order` covers which error `push` returns when a row breaks two
 //! rules (the order `push` documents), and the date system a date cell is
 //! written in;
+//! `height` covers `Row::height`;
 //! `storage` covers the deflated bytes held (spilled or not, a failing spool,
 //! a corrupt stream).
 
+mod height;
 mod order;
 mod storage;
 

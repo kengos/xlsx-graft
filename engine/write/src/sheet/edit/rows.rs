@@ -123,11 +123,14 @@ impl SheetEdit {
     ///
     /// # Errors
     ///
+    /// [`SheetError::RowsReplaced`] after
+    /// [`replace_rows`](Self::replace_rows), before the arguments are checked;
     /// [`SheetError::RowRange`] or [`SheetError::RowHeight`], as
     /// [`RowHeight::new`](crate::sheet::RowHeight::new) says (a `None` height is
     /// checked as 0); [`SheetError::RowInAppended`] for a row of the rows
     /// [`append_rows`](Self::append_rows) took. Nothing changes.
     pub fn set_row_height(&mut self, row: u32, height: Option<f64>) -> Result<(), SheetError> {
+        self.check_not_replaced()?;
         let checked = RowHeight::new(row, height.unwrap_or(0.0))?;
         self.check_row(row)?;
         self.rows.set(row, height.map(|_| checked));

@@ -92,15 +92,20 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   Docker) into `fixtures/generated/blank/`, for
   `make excel:check F='fixtures/generated/blank/*'` to open on a Mac.
 - `make fixtures:rows` is not a gate and not a member of `make verify`
-  either: it writes `rows-added.xlsx` (engine/fixtures-gen, in Docker) into
-  `fixtures/generated/rows/`, for
-  `make excel:check F='fixtures/generated/rows/*'` to open on a Mac. The
-  workbook is made from the built-in blank workbook by the create procedure.
-  Its first sheet `Rows` is an engine/write `NewWorksheet` of 5,000 rows
-  streamed with a `RowsWriter` (strings that need `_xHHHH_` escapes or are
-  cut, numbers, booleans, error values, dates, times, date-times, elapsed
-  times and a format-only cell, with column widths, a frozen row, merged
-  cells and a protection). Its second sheet `Empty` has no rows.
+  either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
+  (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for
+  `make excel:check F='fixtures/generated/rows/*'` to open on a Mac.
+  `rows-added.xlsx` is made from the built-in blank workbook by the create
+  procedure. Its first sheet `Rows` is an engine/write `NewWorksheet` of
+  5,000 rows streamed with a `RowsWriter` (strings that need `_xHHHH_`
+  escapes or are cut, numbers, booleans, error values, dates, times,
+  date-times, elapsed times and a format-only cell, every 500th row 30 points
+  high, with column widths, a frozen row, merged cells and a protection). Its
+  second sheet `Empty` has no rows. `rows-replaced.xlsx` is
+  `fixtures/chart.xlsx` with the rows of its first sheet replaced by
+  `SheetEdit::replace_rows` with the same 5,000 rows and a last row 5,002
+  that has a height and no cell, with column widths and a frozen row set by
+  the same `SheetEdit`.
 - `make fixtures:row-height` is not a gate and not a member of `make verify`
   either: it writes ten workbooks (engine/fixtures-gen, in Docker) into
   `fixtures/generated/row-height/`, for

@@ -193,6 +193,7 @@ impl SheetEdit {
             panes: PaneEdit::new(scan.has_pane),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
+            replaced: None,
             part_last_row: scan.last_row,
         }))
     }

@@ -8,15 +8,17 @@ mod tests;
 
 use crate::deflate::DeflateWriter;
 use crate::error::WriteError;
+use crate::sheet::RowHeight;
 use extent::Extent;
 use std::io::Write;
-use xlsx_graft_cell::{CellRef, CellValue, DateSystem, Written, write_cell};
+use xlsx_graft_cell::{CellRef, CellValue, DateSystem, Written, number_text, write_cell};
 use xlsx_graft_spool::SpoolFactory;
 
 pub use spooled::SpooledRows;
 
-/// A row to write: the row number and its cells, in ascending column order.
-/// Made with [`Row::new`].
+/// A row to write: the row number, its cells in ascending column order, and
+/// its height. Made with [`Row::new`], which gives the row no height; the
+/// height is set by assigning the field.
 #[derive(Debug, Clone, Copy)]
 #[non_exhaustive]
 pub struct Row<'a> {
@@ -24,13 +26,22 @@ pub struct Row<'a> {
     pub number: u32,
     /// The cells of the row, each in a column after the column of the cell before it.
     pub cells: &'a [RowCell<'a>],
+    /// The height of the row in points, from 0 to 409 (the greatest row
+    /// height Excel accepts: Excel specifications and limits), or `None` for a
+    /// row with no height of its own. A height is written as `ht` with
+    /// `customHeight="1"`, as [`RowHeight`](crate::sheet::RowHeight) does.
+    pub height: Option<f64>,
 }
 
 impl<'a> Row<'a> {
-    /// The row `number` holding `cells`.
+    /// The row `number` holding `cells`, with no height.
     #[must_use]
     pub fn new(number: u32, cells: &'a [RowCell<'a>]) -> Self {
-        Self { number, cells }
+        Self {
+            number,
+            cells,
+            height: None,
+        }
     }
 }
 
@@ -61,11 +72,10 @@ impl<'a> RowCell<'a> {
     }
 }
 
-/// The first and last column and the count of cut strings of the row `build`
-/// wrote into `buffer`.
+/// The first and last column (`None` for a row with no cell) and the count
+/// of cut strings of the row `build` wrote into `buffer`.
 struct Built {
-    first_column: u16,
-    last_column: u16,
+    columns: Option<(u16, u16)>,
     truncated: u64,
 }
 
@@ -77,6 +87,8 @@ struct Built {
 /// Rows come in ascending row order, and the cells of a row in ascending
 /// column order. Only the `<row>` elements are written: the `<sheetData>`
 /// tags, the `<dimension>` and the rest of the worksheet are written by the caller.
+/// A row with a height and no cell is written as an empty `<row>`; a row with
+/// neither is not written.
 ///
 /// ```
 /// use xlsx_graft_cell::{CellValue, DateSystem};
@@ -103,6 +115,9 @@ pub struct RowsWriter<'a> {
     /// The row number of the last row pushed, a row without cells included;
     /// `None` before the first push.
     last_row: Option<u32>,
+    /// The first and last row written, a row with only a height included;
+    /// `None` before the first row written.
+    written: Option<(u32, u32)>,
     extent: Option<Extent>,
     truncated: u64,
     /// Whether writing a row to the deflate stream failed: the rows stored
@@ -120,24 +135,29 @@ impl<'a> RowsWriter<'a> {
             system,
             buffer: Vec::new(),
             last_row: None,
+            written: None,
             extent: None,
             truncated: 0,
             failed: false,
         }
     }
 
-    /// Writes `row`. A row without cells writes nothing, and the next push
-    /// must give a row number after the row number of the row without cells.
+    /// Writes `row`. A row without cells and without a height writes
+    /// nothing, and the next push must give a row number after the row number
+    /// of the row without cells. A row with a height and no cell is written
+    /// as `<row r="N" ht="…" customHeight="1"/>`.
     ///
     /// The row is checked and built whole before anything is written, in
     /// this order: the row number is in 1 to 1,048,576, then after the last
-    /// row pushed; then for each cell in order, its column is in 1 to 16,384,
+    /// row pushed; then the height, when there is one, is finite and in 0 to
+    /// 409; then for each cell in order, its column is in 1 to 16,384,
     /// then after the column of the cell before it, then
     /// [`write_cell`] accepts its value. The error returned is the one of the first check that fails.
     ///
     /// # Errors
     ///
     /// [`WriteError::RowOutOfRange`], [`WriteError::RowOutOfOrder`],
+    /// [`WriteError::RowHeightOutOfRange`],
     /// [`WriteError::ColumnOutOfRange`], [`WriteError::CellOutOfOrder`] and
     /// [`WriteError::CellRefused`] are the caller's mistakes: nothing was
     /// written and the writer is as it was before the call.
@@ -158,6 +178,12 @@ impl<'a> RowsWriter<'a> {
                 last,
             });
         }
+        if let Some(height) = row.height.filter(|height| !valid_height(*height)) {
+            return Err(WriteError::RowHeightOutOfRange {
+                row: row.number,
+                height,
+            });
+        }
         let Some(built) = self.build(row)? else {
             self.last_row = Some(row.number);
             return Ok(());
@@ -167,12 +193,11 @@ impl<'a> RowsWriter<'a> {
             return Err(error.into());
         }
         self.last_row = Some(row.number);
-        self.extent = Some(Extent::with_row(
-            self.extent,
-            row.number,
-            built.first_column,
-            built.last_column,
-        ));
+        let first_written = self.written.map_or(row.number, |(first, _)| first);
+        self.written = Some((first_written, row.number));
+        if let Some((first, last)) = built.columns {
+            self.extent = Some(Extent::with_row(self.extent, row.number, first, last));
+        }
         self.truncated = self.truncated.saturating_add(built.truncated);
         Ok(())
     }
@@ -188,19 +213,36 @@ impl<'a> RowsWriter<'a> {
         let deflated = self.deflate.finish()?;
         Ok(SpooledRows {
             buffer: deflated.buffer,
+            written: self.written,
             extent: self.extent,
             truncated: self.truncated,
         })
     }
 
-    /// Builds `row` as `<row r="N">…</row>` in `buffer`; `None`, with nothing written to
-    /// `buffer`, when the row has no cell.
+    /// Builds `row` as `<row r="N" ht="H" customHeight="1">…</row>` in `buffer`
+    /// (`<row r="N" ht="H" customHeight="1"/>` for a row with no cell; no `ht`
+    /// and no `customHeight` for a row with no height); `None`, with nothing
+    /// written to `buffer`, when the row has no cell and no height.
     fn build(&mut self, row: &Row<'_>) -> Result<Option<Built>, WriteError> {
-        let (Some(first), Some(last)) = (row.cells.first(), row.cells.last()) else {
+        let (first, last) = (row.cells.first(), row.cells.last());
+        if first.is_none() && row.height.is_none() {
             return Ok(None);
-        };
+        }
         self.buffer.clear();
-        write!(self.buffer, r#"<row r="{}">"#, row.number)?;
+        write!(self.buffer, r#"<row r="{}""#, row.number)?;
+        if let Some(height) = row.height {
+            // The height was checked to be finite, so `number_text` returns `Ok`.
+            let text = number_text(height).unwrap_or_default();
+            write!(self.buffer, r#" ht="{text}" customHeight="1""#)?;
+        }
+        let Some((first, last)) = first.zip(last) else {
+            self.buffer.extend_from_slice(b"/>");
+            return Ok(Some(Built {
+                columns: None,
+                truncated: 0,
+            }));
+        };
+        self.buffer.push(b'>');
         let mut previous = 0_u16;
         let mut truncated = 0_u64;
         for cell in row.cells {
@@ -222,9 +264,13 @@ impl<'a> RowsWriter<'a> {
         }
         self.buffer.extend_from_slice(b"</row>");
         Ok(Some(Built {
-            first_column: first.column,
-            last_column: last.column,
+            columns: Some((first.column, last.column)),
             truncated,
         }))
     }
+}
+
+/// Whether `height` is a height a row can have: finite, from 0 to 409.
+fn valid_height(height: f64) -> bool {
+    (0.0..=RowHeight::MAX_HEIGHT).contains(&height)
 }

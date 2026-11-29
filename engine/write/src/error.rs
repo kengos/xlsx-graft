@@ -138,6 +138,18 @@ pub enum WriteError {
         /// The row number given.
         row: u32,
     },
+    /// [`RowsWriter::push`](crate::RowsWriter::push) was given a row whose
+    /// height is not finite, is below 0 or is above 409 points, the greatest
+    /// row height Excel accepts (Excel specifications and limits). Nothing
+    /// was written, and the writer is as it was before the call. The caller
+    /// made a mistake.
+    #[error("the height {height} of row {row} is not a number from 0 to 409")]
+    RowHeightOutOfRange {
+        /// The row number given.
+        row: u32,
+        /// The height as the caller gave it.
+        height: f64,
+    },
     /// A cell given to [`RowsWriter::push`](crate::RowsWriter::push) is in
     /// column 0 or past 16,384 (XFD), the last column of a sheet. Nothing was
     /// written, and the writer is as it was before the call. The caller made

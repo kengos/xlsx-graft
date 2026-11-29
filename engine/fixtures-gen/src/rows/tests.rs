@@ -3,7 +3,10 @@
 //! count, values of several kinds, the `dimension` of each sheet, the
 //! layout elements of the first sheet (`pane`, `cols`, `mergeCell`,
 //! `sheetProtection`), the number formats of the styles part, and the
-//! command lines and failures `run` returns an error for.
+//! command lines and failures `run` returns an error for; `replaced` covers
+//! `rows-replaced.xlsx`.
+
+mod replaced;
 
 use super::data::{Formats, rows};
 use crate::tests::Refuses;
@@ -12,7 +15,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io;
 use std::io::{Cursor, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use xlsx_graft_diagnostics::{Diagnostics, Severity};
 use xlsx_graft_package::{Limits as PackageLimits, ZipArchive, ZipLimits};
 use xlsx_graft_read::{Book, ReadLimits, Row, Value};
@@ -28,10 +31,15 @@ fn args(words: &[&Path]) -> Vec<OsString> {
         .collect()
 }
 
-/// Runs `rows` into `dir`, returning what it printed.
+/// The repository's `fixtures/` folder.
+fn fixtures() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures")
+}
+
+/// Runs `rows` on `fixtures/` into `dir`, returning what it printed.
 fn write_book(dir: &Path) -> String {
     let mut out = Vec::new();
-    run(&args(&[Path::new("rows"), dir]), &mut out).unwrap();
+    run(&args(&[Path::new("rows"), &fixtures(), dir]), &mut out).unwrap();
     String::from_utf8(out).unwrap()
 }
 
@@ -52,12 +60,16 @@ fn entry(bytes: &[u8], name: &str) -> String {
 }
 
 #[test]
-fn run_prints_the_path_of_the_workbook_into_a_directory_it_creates() {
+fn run_prints_the_path_of_each_workbook_into_a_directory_it_creates() {
     let dir = tempfile::tempdir().unwrap();
     let nested = dir.path().join("nested").join("rows");
     assert_eq!(
         write_book(&nested),
-        format!("{}\n", nested.join("rows-added.xlsx").display())
+        format!(
+            "{}\n{}\n",
+            nested.join("rows-added.xlsx").display(),
+            nested.join("rows-replaced.xlsx").display()
+        )
     );
 }
 
@@ -157,11 +169,28 @@ fn each_sheet_has_its_dimension_and_the_first_its_layout_and_the_styles_part_its
 }
 
 #[test]
-fn run_without_exactly_one_directory_returns_the_usage_error() {
+fn rows_added_has_the_height_of_every_500th_row_and_no_row_after_row_5000() {
+    let dir = tempfile::tempdir().unwrap();
+    write_book(dir.path());
+    let bytes = fs::read(dir.path().join("rows-added.xlsx")).unwrap();
+    let sheet = entry(&bytes, "xl/worksheets/sheet2.xml");
+    assert!(sheet.contains(r#"<row r="500" ht="30" customHeight="1">"#));
+    assert!(sheet.contains(r#"<row r="1000" ht="30" customHeight="1">"#));
+    assert!(sheet.contains(r#"<row r="499">"#) && !sheet.contains(r#"r="5002""#));
+}
+
+#[test]
+fn run_without_exactly_two_directories_returns_the_usage_error() {
     let mut out = Vec::new();
     for words in [
         &[Path::new("rows")][..],
-        &[Path::new("rows"), Path::new("a"), Path::new("b")],
+        &[Path::new("rows"), Path::new("a")],
+        &[
+            Path::new("rows"),
+            Path::new("a"),
+            Path::new("b"),
+            Path::new("c"),
+        ],
     ] {
         let error = run(&args(words), &mut out).unwrap_err();
         assert!(matches!(error, FixturesGenError::Usage), "{error}");
@@ -175,7 +204,8 @@ fn run_returns_an_io_error_for_a_directory_that_is_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("file");
     File::create(&file).unwrap();
-    let error = run(&args(&[Path::new("rows"), &file]), &mut Vec::new()).unwrap_err();
+    let words = args(&[Path::new("rows"), &fixtures(), &file]);
+    let error = run(&words, &mut Vec::new()).unwrap_err();
     assert!(matches!(&error, FixturesGenError::Io { path, .. } if *path == file));
     assert_eq!(error.exit_status(), 1);
 }
@@ -186,7 +216,8 @@ fn run_returns_a_rows_error_for_a_workbook_that_cannot_be_written_to_its_path() 
     let taken = dir.path().join("rows-added.xlsx");
     fs::create_dir(&taken).unwrap();
     fs::write(taken.join("file"), b"x").unwrap();
-    let error = run(&args(&[Path::new("rows"), dir.path()]), &mut Vec::new()).unwrap_err();
+    let words = args(&[Path::new("rows"), &fixtures(), dir.path()]);
+    let error = run(&words, &mut Vec::new()).unwrap_err();
     assert!(matches!(&error, FixturesGenError::Rows { path, .. } if *path == taken));
     assert_eq!(error.exit_status(), 1);
     assert!(
@@ -199,9 +230,36 @@ fn run_returns_a_rows_error_for_a_workbook_that_cannot_be_written_to_its_path() 
 #[test]
 fn run_returns_an_output_error_when_writing_the_path_to_the_output_fails() {
     let dir = tempfile::tempdir().unwrap();
-    let error = run(&args(&[Path::new("rows"), dir.path()]), &mut Refuses).unwrap_err();
+    let words = args(&[Path::new("rows"), &fixtures(), dir.path()]);
+    let error = run(&words, &mut Refuses).unwrap_err();
     assert!(matches!(error, FixturesGenError::Output(_)));
     assert_eq!(error.exit_status(), 1);
+    // The output of the second path fails too, after the first is printed.
+    let mut out = RefusesAfter { lines: 1, seen: 0 };
+    let error = run(&words, &mut out).unwrap_err();
+    assert!(matches!(error, FixturesGenError::Output(_)));
+    assert!(dir.path().join("rows-replaced.xlsx").exists());
+}
+
+/// An output that accepts `lines` lines (up to the `lines`th line feed, the
+/// bytes of the line included) and refuses every write after them.
+struct RefusesAfter {
+    lines: usize,
+    seen: usize,
+}
+
+impl std::io::Write for RefusesAfter {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        if self.seen >= self.lines {
+            return Err(io::Error::other("closed"));
+        }
+        self.seen += buf.iter().filter(|byte| **byte == b'\n').count();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
 }
 
 /// A `SpoolFactory` that counts the spools it makes.
@@ -229,6 +287,6 @@ fn the_rows_of_the_sheet_pass_64_kib_and_reach_a_scratch_file() {
         inner: TempFiles::new(),
         created: 0,
     };
-    rows(&mut spools, &formats).unwrap();
+    rows(&mut spools, &formats, false).unwrap();
     assert!(spools.created >= 1, "{}", spools.created);
 }
