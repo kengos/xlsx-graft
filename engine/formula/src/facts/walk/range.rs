@@ -54,20 +54,28 @@ impl Walker<'_> {
 
     /// The cell being read ends a range that starts with the cell right
     /// after a prefix (`Sheet1!A1:B2`): the operand of that prefix, the last
-    /// one read, ends with this cell.
+    /// one read, ends with this cell. So does the operand of the prefix
+    /// before it, when that operand ends with the same first cell: in
+    /// `Sheet1!S1:S3!A1:B2`, the operand of `Sheet1!` holds `S3!A1`, and
+    /// `S3!A1:B2` is one range of cells.
     pub(super) fn extend_range(&mut self, end: usize) {
         let first = self.behind(2).map(|token| token.span.end);
         let index = self.facts.sheet_prefixes.len().saturating_sub(1);
-        if let Some(operand) = self
-            .facts
-            .sheet_prefixes
-            .get_mut(index)
-            .and_then(|prefix| prefix.operand.as_mut())
-            .filter(|operand| Some(operand.end) == first)
-        {
-            operand.end = end;
+        if self.move_end(index, first, end) {
             self.ended = Some(index);
+            if let Some(previous) = index.checked_sub(1) {
+                self.move_end(previous, first, end);
+            }
         }
+    }
+
+    /// Moves the end of the operand of the prefix `index` from `from` to
+    /// `to`, when the operand ends at `from`; whether it did.
+    fn move_end(&mut self, index: usize, from: Option<usize>, to: usize) -> bool {
+        let operand = (self.facts.sheet_prefixes.get_mut(index))
+            .and_then(|prefix| prefix.operand.as_mut())
+            .filter(|operand| Some(operand.end) == from);
+        operand.map(|operand| operand.end = to).is_some()
     }
 
     /// When the cell being read has a prefix of its own and ends a range
@@ -86,8 +94,20 @@ impl Walker<'_> {
     }
 
     /// The index of the previous prefix, when its operand is a cell with a
-    /// `:` right after the cell, and the `:` is the token before the prefix
-    /// of the cell being read.
+    /// `:` right after the cell, the `:` is the token before the prefix of
+    /// the cell being read, and the operand of the prefix before the
+    /// previous prefix does not already end with the cell that is the
+    /// operand of the previous prefix. When it does, extending the operand
+    /// of the previous prefix to the end of the cell being read would take
+    /// that operand past the end of the operand of the prefix before the
+    /// previous prefix, and the spans from each of the two prefixes to the
+    /// end of its operand would overlap without one holding the other: in
+    /// `Sheet1!A1:Sheet1!B2:Sheet1!C3`, whose first operand ends with `B2`,
+    /// the second operand stays `B2`. Only the prefix before the previous
+    /// prefix is looked at: the operands that end with the same cell are at
+    /// most two, the one of the prefix right before the cell and the one of
+    /// the prefix before that, which holds the cell as the second cell of
+    /// its range.
     fn prefixed_range_start(&self) -> Option<usize> {
         let current = self.prefix?;
         let start = self.facts.sheet_prefixes.get(current)?.span.start;
@@ -101,6 +121,9 @@ impl Walker<'_> {
             .span;
         let before = current.checked_sub(1)?;
         let operand = self.facts.sheet_prefixes.get(before)?.operand?;
-        (operand == cell).then_some(before)
+        let held = (before.checked_sub(1))
+            .and_then(|outer| self.facts.sheet_prefixes.get(outer)?.operand)
+            .is_some_and(|outer| outer.end == cell.end);
+        (operand == cell && !held).then_some(before)
     }
 }

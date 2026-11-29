@@ -62,6 +62,20 @@ fn a_cell_or_a_range_is_the_operand() {
             "Sheet1!$A$1:'Sheet 2'!B2+1",
             &[Some("$A$1:'Sheet 2'!B2"), Some("B2")],
         ),
+        // The second cell may start a range of its own: `S3!A1:B2` is one
+        // range of cells, the right side of the range operator, so the operand of
+        // the first prefix holds all of it, and the operand of the second
+        // prefix is `A1:B2`, the range the second cell starts.
+        ("Sheet1!S1:S3!A1:B2", &[Some("S1:S3!A1:B2"), Some("A1:B2")]),
+        ("Sheet1!S1:S3!A1:B2)", &[Some("S1:S3!A1:B2"), Some("A1:B2")]),
+        (
+            "Sheet1!S1:S3!A1:B2\0",
+            &[Some("S1:S3!A1:B2"), Some("A1:B2")],
+        ),
+        (
+            "Sheet1!A1:Sheet1!B2:C3",
+            &[Some("A1:Sheet1!B2:C3"), Some("B2:C3")],
+        ),
         // The operand of the first prefix is not extended when the second
         // operand is a name, when the first operand is not a cell alone, when
         // the cell before the `:` is not the first operand, or when the `:`
@@ -70,6 +84,21 @@ fn a_cell_or_a_range_is_the_operand() {
         ("Sheet1!A:C:Sheet1!B2", &[Some("A:C"), Some("B2")]),
         ("Sheet1!X1+B2:'Sheet 2'!C3", &[Some("X1"), Some("C3")]),
         ("(Sheet1!A1):Sheet1!B2", &[Some("A1"), Some("B2")]),
+        // The operand of the second prefix is not extended to a cell with a
+        // prefix of its own when the operand of the first prefix already ends
+        // with the operand of the second prefix: in
+        // `Sheet1!A1:Sheet1!B2:Sheet1!C3`, the operand of the first prefix
+        // ends with `B2`, and extending the operand of the second prefix to
+        // `C3` would make the spans from each prefix to the end of its operand
+        // overlap without one holding the other.
+        (
+            "Sheet1!A1:Sheet1!B2:Sheet1!C3",
+            &[Some("A1:Sheet1!B2"), Some("B2"), Some("C3")],
+        ),
+        (
+            "Sheet1!A1:Sheet1!S1:S3!B2:C3",
+            &[Some("A1:Sheet1!S1"), Some("S1"), Some("B2:C3")],
+        ),
     ]);
 }
 
@@ -130,6 +159,10 @@ fn a_spill_operator_right_after_the_operand_is_part_of_it() {
         // right before it ended, and the second `#` follows a `#`.
         ("Sheet1!A2##", &[Some("A2#")]),
         ("Sheet1!A1:B2#", &[Some("A1:B2#")]),
+        (
+            "Sheet1!S1:S3!A1:B2#",
+            &[Some("S1:S3!A1:B2#"), Some("A1:B2#")],
+        ),
         ("SUM(Sheet1!A1:B2#)", &[Some("A1:B2#")]),
         ("Sheet1!MyName#", &[Some("MyName#")]),
         ("Sheet1!T[a]#", &[Some("T[a]#")]),

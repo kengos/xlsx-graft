@@ -5,7 +5,9 @@
 //! by whitespace only, and the ranges from each prefix to the end of its
 //! operand are nested or disjoint. The generator has pieces that put a call
 //! right after a prefix (`Sheet1!MyFn(`, `Sheet1!SUM(`) and a `)`, so that
-//! nested ranges do come up.
+//! nested ranges do come up, and a piece `Sheet1!A1:`, which another
+//! `Sheet1!A1` or `S1:S3!` may follow, so that ranges whose second cell has
+//! a prefix of its own, and chains of them, come up too.
 
 use crate::analyze;
 use crate::net::call_like;
@@ -66,7 +68,7 @@ fn formula() -> impl Strategy<Value = String> {
     let pieces = prop_oneof![
         4 => proptest::sample::select(ALPHABET).prop_map(String::from),
         1 => proptest::sample::select(&["_x0041_", "_x005F_", "_xD800_", "_xlfn.", "_xlpm.", "_xleta.", "SUM(", "#REF!", "Sheet1!", "S1:S3!", "A1:B2", "MyFn(", "[1]"][..]).prop_map(String::from),
-        1 => proptest::sample::select(&["Sheet1!MyFn(", "Sheet1!SUM(", "Sheet1!A1", ")"][..]).prop_map(String::from),
+        1 => proptest::sample::select(&["Sheet1!MyFn(", "Sheet1!SUM(", "Sheet1!A1", "Sheet1!A1:", ")"][..]).prop_map(String::from),
         1 => any::<char>().prop_map(String::from),
     ];
     proptest::collection::vec(pieces, 0..48).prop_map(|pieces| pieces.concat())
