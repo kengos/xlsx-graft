@@ -14,9 +14,10 @@ use xlsx_graft_spool::MemorySpools;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::{DeflateWriter, ZipWriter};
 
-const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
-const TYPES: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(super) const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+pub(super) const RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+pub(super) const TYPES: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
 /// The parts of a workbook of one sheet, `Sheet 1`, whose part is `kind` and
 /// whose text is `xml`, with `book_pr` in its workbook part.
@@ -56,7 +57,7 @@ fn worksheet(body: &str) -> String {
 }
 
 /// The zip that holds `parts`.
-fn zip(parts: &[(String, String)]) -> Vec<u8> {
+pub(super) fn zip(parts: &[(String, String)]) -> Vec<u8> {
     let mut spools = MemorySpools;
     let mut zip = ZipWriter::new(Vec::new());
     for (name, xml) in parts {
@@ -68,7 +69,11 @@ fn zip(parts: &[(String, String)]) -> Vec<u8> {
     zip.finish().unwrap()
 }
 
-fn cells_edit(from: &Path, to: &Path, out: &mut dyn Write) -> Result<(), FixturesGenError> {
+pub(super) fn cells_edit(
+    from: &Path,
+    to: &Path,
+    out: &mut dyn Write,
+) -> Result<(), FixturesGenError> {
     let args: Vec<OsString> = vec!["cells-edit".into(), from.into(), to.into()];
     run(&args, out)
 }
@@ -93,7 +98,7 @@ fn of(body: &str) -> (String, String) {
 }
 
 /// The text of the part `name` of the workbook at `path`.
-fn part_text(path: &Path, name: &str) -> String {
+pub(super) fn part_text(path: &Path, name: &str) -> String {
     let file = std::fs::File::open(path).unwrap();
     let mut diagnostics = Diagnostics::new();
     let mut package = Package::open(file, &Limits::default(), &mut diagnostics)

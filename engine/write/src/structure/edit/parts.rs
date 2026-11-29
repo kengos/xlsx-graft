@@ -49,6 +49,7 @@ mod text;
 mod walk;
 
 use super::change::{Change, SheetIds};
+use super::ns::PIVOT_CACHE;
 use super::snapshot::Snapshot;
 use super::state::State;
 use super::tabs::Tabs;
@@ -76,11 +77,6 @@ const REWRITTEN: [&str; 5] = [
     "application/vnd.openxmlformats-officedocument.drawingml.chart+xml",
     "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml",
 ];
-
-/// The media type of a pivot cache definition part, lowered as
-/// `ContentType::essence` gives it.
-const PIVOT_CACHE: &str =
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotcachedefinition+xml";
 
 /// A part to read.
 struct Candidate {

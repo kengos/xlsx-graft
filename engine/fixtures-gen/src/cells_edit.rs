@@ -51,7 +51,14 @@
 //! such edit, an indented line. A workbook the engine refuses or whose
 //! package cannot be read is skipped: the output says `skipped`, its path and
 //! why, and the rest are written.
+//!
+//! The workbook `pivot.xlsx` is also written as `pivot-refresh.xlsx`, with the
+//! numbers of its sheet `Data` changed and the pivot cache that reads them
+//! marked to be refreshed when Excel opens the workbook (`pivot.rs` says
+//! what is written): the output has its path, and an indented line for each
+//! edit not made, after those of `pivot.xlsx`.
 
+mod pivot;
 mod scan;
 mod sheet;
 mod tables;
@@ -84,19 +91,29 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
     fs::create_dir_all(to).map_err(io_error(to))?;
     for source in workbooks(Path::new(from))? {
         let target = to.join(source.file_name().unwrap_or_default());
-        let text = match write(&source, &target) {
-            Ok(notes) => {
-                let lines = notes.iter().map(|note| format!("  {note}\n"));
-                std::iter::once(format!("{}\n", target.display()))
-                    .chain(lines)
-                    .collect()
-            }
-            Err(Refusal(detail)) => format!("skipped {}: {detail}\n", source.display()),
-        };
+        let mut text = report(&source, &target, write(&source, &target));
+        if source.file_stem().is_some_and(|stem| stem == pivot::STEM) {
+            let target = to.join(pivot::OUTPUT);
+            text.push_str(&report(&source, &target, pivot::write(&source, &target)));
+        }
         out.write_all(text.as_bytes())
             .map_err(FixturesGenError::Output)?;
     }
     Ok(())
+}
+
+/// The lines printed for the workbook `source` written to `target`, or
+/// refused, as `written` says.
+fn report(source: &Path, target: &Path, written: Result<Vec<String>, Refusal>) -> String {
+    match written {
+        Ok(notes) => {
+            let lines = notes.iter().map(|note| format!("  {note}\n"));
+            std::iter::once(format!("{}\n", target.display()))
+                .chain(lines)
+                .collect()
+        }
+        Err(Refusal(detail)) => format!("skipped {}: {detail}\n", source.display()),
+    }
 }
 
 /// Writes the workbook `source` to `target`; the notes are what was not
@@ -145,12 +162,29 @@ fn give(file: File, target: &Path, diagnostics: &mut Diagnostics) -> Result<Vec<
         notes.extend(sheet::edit(&mut edit, &found.unwrap_or_default(), system)?);
         edit.apply(&mut package_edit)?;
     }
+    finish(package_edit, target, &limits, diagnostics)?;
+    Ok(notes)
+}
+
+/// Writes the package `package_edit` makes to `target`, pushing to
+/// `diagnostics`.
+///
+/// # Errors
+///
+/// A [`Refusal`] for the error of writing the file, or the diagnostics the
+/// engine pushed when it refused to write the package.
+fn finish(
+    package_edit: PackageEdit<'_, File>,
+    target: &Path,
+    limits: &WriteLimits,
+    diagnostics: &mut Diagnostics,
+) -> Result<(), Refusal> {
     let written = write_file_atomically(target, |file| {
-        let finished = package_edit.finish(file, &mut TempFiles::new(), &limits, diagnostics);
+        let finished = package_edit.finish(file, &mut TempFiles::new(), limits, diagnostics);
         Ok(finished?.map(|_| ()))
     })?;
     if written.is_none() {
         return Err(Refusal(codes(diagnostics)));
     }
-    Ok(notes)
+    Ok(())
 }

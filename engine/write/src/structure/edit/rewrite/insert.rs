@@ -64,7 +64,7 @@ const CALC_BEFORE: [&str; 9] = [
 /// when it does not; every other attribute keeps its value. The values are
 /// written through `xml_attribute`, so one that is a value of ST_Xstring has
 /// been through `escape` already.
-pub(in crate::structure::edit) fn with_attributes(
+pub(crate) fn with_attributes(
     start: &BytesStart<'_>,
     set: &[(&str, Option<&str>)],
 ) -> BytesStart<'static> {
