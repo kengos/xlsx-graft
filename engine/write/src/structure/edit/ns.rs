@@ -31,6 +31,11 @@ pub(super) const EXTENDED: [&str; 2] = [
 pub(super) const WORKSHEET_MEDIA: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
+/// The media type of a pivot cache definition part, lowered as
+/// `ContentType::essence` gives it.
+pub(crate) const PIVOT_CACHE: &str =
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotcachedefinition+xml";
+
 /// The flavor of a workbook: 1 for Strict.
 pub(crate) fn flavor(strict: bool) -> usize {
     usize::from(strict)

@@ -161,6 +161,7 @@ pub mod formula;
 mod inflate;
 mod limits;
 mod part;
+pub mod pivot;
 mod rows;
 pub mod sheet;
 pub mod structure;

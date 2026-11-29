@@ -333,13 +333,19 @@ fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWo
 # to write over, no cell format 0 because A1 is in a table, the tables not
 # known, a merge made at the second range or at none); a workbook the engine
 # refuses or cannot read is skipped, with `skipped`, its path and why on a
-# line, and the others are written. Runs in the toolchain image like
+# line, and the others are written. From pivot.xlsx it also writes
+# pivot-refresh.xlsx: the numbers 200, 300, 500 and 100 in B2 to B5 of the
+# sheet Data (the body of its table, when that has no totals row; the header
+# row is never written over) and a number in AA2000, and the pivot cache
+# definition that reads the table set to refresh when Excel opens the workbook
+# (refreshOnLoad, engine/write's PivotRefresh), so the pivot table's total
+# changes when Excel opens it. Runs in the toolchain image like
 # fixtures:layout, and is not a gate and not a member of verify: it prints the
 # release build's output, and proves nothing. A workbook already there under
 # the same name is replaced.
 
 .PHONY: fixtures\:cells-edit
 
-fixtures\:cells-edit: ## Write each workbook of fixtures/ with cells written in its first sheet, the hidden values of merged ranges cleared and rows appended, into fixtures/generated/cells-edit/ (gitignored), for make excel:check
+fixtures\:cells-edit: ## Write each workbook of fixtures/ with cells written in its first sheet, the hidden values of merged ranges cleared and rows appended, and pivot-refresh.xlsx from pivot.xlsx, into fixtures/generated/cells-edit/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- cells-edit fixtures fixtures/generated/cells-edit'

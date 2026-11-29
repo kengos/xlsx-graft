@@ -42,7 +42,7 @@ mod names;
 mod new_sheet;
 pub(crate) mod ns;
 mod parts;
-mod rewrite;
+pub(crate) mod rewrite;
 mod sheets;
 mod snapshot;
 mod state;

@@ -280,8 +280,11 @@
 #                               were not made as said (fewer than five cells
 #                               to write over, no cell format 0 because A1 is
 #                               in a table, the tables not known, a merge
-#                               made at the second range or at none); then,
-#                               on a
+#                               made at the second range or at none); from
+#                               pivot.xlsx it also writes pivot-refresh.xlsx
+#                               (numbers in B2 to B5 of its sheet Data and
+#                               the pivot cache set to refresh on load,
+#                               engine/write's PivotRefresh); then, on a
 #                               Mac, make excel:check
 #                               F='fixtures/generated/cells-edit/*' tells
 #                               whether Excel opens them without a repair

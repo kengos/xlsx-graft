@@ -115,8 +115,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   merged ranges of the sheet that hold no formula cleared, three rows
   appended at the end; no value is written over a formula's cell, no cell in
   the range of a table is written over or cleared, and no recalculation is
-  asked for) (engine/fixtures-gen, in Docker) into
-  `fixtures/generated/cells-edit/`, for
+  asked for), and from `pivot.xlsx` also `pivot-refresh.xlsx` (the numbers of
+  `B2` to `B5` of its sheet `Data`, the body of its table, and `AA2000`
+  written, and the pivot cache definition that reads the table set to refresh
+  on load by engine/write's `PivotRefresh`) (engine/fixtures-gen, in Docker)
+  into `fixtures/generated/cells-edit/`, for
   `make excel:check F='fixtures/generated/cells-edit/*'` to open on a Mac.
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on

@@ -17,9 +17,19 @@ const TABLE_TYPES: [&str; 2] = [
     "http://purl.oclc.org/ooxml/officeDocument/relationships/table",
 ];
 
-/// The `ref` of the root of the table part `bytes`; `None` when the XML cannot
-/// be read, the root is not a `table`, or its `ref` is not a range.
-fn table_ref(bytes: &[u8]) -> Option<CellRange> {
+/// A table of the sheet, as its part's root says.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Table {
+    /// The `ref`: the header row, the body and the totals row.
+    pub(super) range: CellRange,
+    /// Whether the table has a totals row (`totalsRowCount` above 0).
+    pub(super) totals: bool,
+}
+
+/// The `ref` and totals row of the root of the table part `bytes`; `None`
+/// when the XML cannot be read, the root is not a `table`, or its `ref` is not
+/// a range.
+fn table_root(bytes: &[u8]) -> Option<Table> {
     let mut reader = XmlReader::open(bytes, &XmlLimits::default()).ok()?;
     let mut buf = Vec::new();
     let mut root = None;
@@ -30,7 +40,11 @@ fn table_ref(bytes: &[u8]) -> Option<CellRange> {
             let name = reader.resolve_element(start.name()).1;
             let name: &str = name.as_ref();
             let range = attribute(start, "ref").and_then(|r| CellRange::parse(&r).ok());
-            root = range.filter(|_| name == "table");
+            let totals = attribute(start, "totalsRowCount").and_then(|n| n.parse::<u32>().ok());
+            let totals = totals.is_some_and(|count| count > 0);
+            root = range
+                .map(|range| Table { range, totals })
+                .filter(|_| name == "table");
             break;
         }
         buf.clear();
@@ -38,14 +52,14 @@ fn table_ref(bytes: &[u8]) -> Option<CellRange> {
     root
 }
 
-/// The `ref`s of the tables of the sheet whose part is `part`, in the order
+/// The tables of the sheet whose part is `part`, in the order
 /// of its relationships (an external target is not a table part). `None` when
 /// not every relationship of the sheet's Relationships part is known (the
 /// part cannot be read, has more relationships than are read, or a
 /// relationship was left out), or a table part cannot be read, or is not a
 /// `table` with a `ref` that is a range: the sheet then has tables whose
 /// ranges are not known.
-pub(super) fn read(package: &mut Package<File>, part: &PartName) -> Option<Vec<CellRange>> {
+pub(super) fn read(package: &mut Package<File>, part: &PartName) -> Option<Vec<Table>> {
     let Presence::Part(index) = package.find(part) else { return None };
     let sheet = package.parts().get(index)?;
     let known = sheet.relationships_known().then_some(sheet)?;
@@ -60,7 +74,7 @@ pub(super) fn read(package: &mut Package<File>, part: &PartName) -> Option<Vec<C
     for target in targets {
         let limit = Limit::default_of(XmlLimits::DEFAULT_MAX_BYTES);
         let bytes = package.read_xml_part(target, limit, &mut Diagnostics::new());
-        refs.push(table_ref(&bytes.ok().flatten()?)?);
+        refs.push(table_root(&bytes.ok().flatten()?)?);
     }
     Some(refs)
 }

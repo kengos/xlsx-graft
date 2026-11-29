@@ -169,6 +169,7 @@ impl Scan {
 /// when the part cannot be read (the tables are then not known).
 pub(super) fn scan(package: &mut Package<File>, part: &PartName) -> Scan {
     let tables = tables::read(package, part);
+    let tables = tables.map(|tables| tables.iter().map(|table| table.range).collect());
     let found = package.find(part);
     let Presence::Part(index) = found else { return Scan::default() };
     let limit = Limit::default_of(XmlLimits::DEFAULT_MAX_BYTES);

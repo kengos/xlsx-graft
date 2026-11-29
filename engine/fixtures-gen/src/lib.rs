@@ -81,7 +81,10 @@
 //! values written over cells the sheet has, cells and a row that the sheet
 //! lacks, the hidden values of merged ranges cleared, and rows appended at the
 //! end of the sheet, to see whether Excel opens what it writes. It says which
-//! edits the engine refused for a workbook and so were not made.
+//! edits the engine refused for a workbook and so were not made. From
+//! `pivot.xlsx` it also writes `pivot-refresh.xlsx`: the numbers of the table
+//! on the sheet `Data` changed, and the pivot cache that reads it set to be
+//! refreshed when Excel opens the workbook (`PivotRefresh`).
 //!
 //! `xlsx-graft-fixtures-gen write-shared <dir> shared-<n>` is the tenth
 //! command (`make bench:memory` runs it): it writes `shared-<n>.xlsx` into

@@ -232,3 +232,77 @@ fn the_cells_written_in_the_first_sheet_of_each_workbook_of_fixtures_verify_and_
     }
     assert!(done >= 10, "{done}");
 }
+
+/// The text of the part `name` of the workbook `bytes`.
+fn part_text(bytes: &[u8], name: &str) -> String {
+    let mut diagnostics = Diagnostics::new();
+    let mut package = Package::open(Cursor::new(bytes), &Limits::default(), &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let index = (package.parts().iter())
+        .position(|part| part.name().as_str() == name)
+        .unwrap();
+    let limit = xlsx_graft_diagnostics::Limit::default_of(1 << 24);
+    let text = package
+        .read_xml_part(index, limit, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    String::from_utf8(text).unwrap()
+}
+
+#[test]
+fn pivot_refresh_xlsx_verifies_has_the_new_numbers_and_marks_the_pivot_cache() {
+    let original = std::fs::read(folder().join("pivot.xlsx")).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let from = dir.path().join("from");
+    std::fs::create_dir(&from).unwrap();
+    std::fs::write(from.join("pivot.xlsx"), &original).unwrap();
+    let to = dir.path().join("to");
+    let args: Vec<std::ffi::OsString> = vec!["cells-edit".into(), from.into(), (&to).into()];
+    let mut out = Vec::new();
+    xlsx_graft_fixtures_gen::run(&args, &mut out).unwrap();
+    let out = String::from_utf8(out).unwrap();
+    let path = to.join("pivot-refresh.xlsx");
+    assert!(
+        out.ends_with(&format!("{}\n", path.display())),
+        "no note is printed after the path: {out}"
+    );
+    let result = std::fs::read(&path).unwrap();
+    assert_eq!(errors(&result), errors(&original));
+    // The pivot cache is marked, and nothing else of the definition changed.
+    let before = part_text(&original, "/xl/pivotCache/pivotCacheDefinition1.xml");
+    let after = part_text(&result, "/xl/pivotCache/pivotCacheDefinition1.xml");
+    assert!(!before.contains("refreshOnLoad"), "{before}");
+    assert!(after.contains(r#" refreshOnLoad="1""#), "{after}");
+    assert_eq!(after.replacen(r#" refreshOnLoad="1""#, "", 1), before);
+    // The body of the table `Data` holds, in its second column, has the new
+    // numbers, and `AA2000` has a number.
+    let mut diagnostics = Diagnostics::new();
+    let book = Book::open(
+        Cursor::new(&result[..]),
+        &Limits::default(),
+        &ReadLimits::default(),
+        &mut MemorySpools,
+        &mut diagnostics,
+    )
+    .unwrap()
+    .unwrap();
+    let mut rows = book.rows(1).unwrap();
+    let mut row = Row::new();
+    let (mut quantities, mut far) = (Vec::new(), None);
+    let number = |value: Option<Value<'_>>| match value {
+        Some(Value::Number(number)) => Some(number),
+        _ => None,
+    };
+    while rows.next_row(&mut row, &mut diagnostics).unwrap() {
+        if (2..=5).contains(&row.number()) {
+            quantities.push(number(row.get(1)));
+        }
+        if row.number() == 2000 {
+            // AA is the 27th column.
+            far = number(row.get(26));
+        }
+    }
+    assert_eq!(quantities, [200.0, 300.0, 500.0, 100.0].map(Some));
+    assert_eq!(far, Some(2000.0));
+}

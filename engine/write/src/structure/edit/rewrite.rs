@@ -27,7 +27,8 @@ mod plan;
 mod sheets;
 mod views;
 
-pub(super) use insert::{text_of, with_attributes};
+pub(super) use insert::text_of;
+pub(crate) use insert::with_attributes;
 
 use crate::{PartRewriter, WriteError, WriteLimits};
 use names::NameOut;
