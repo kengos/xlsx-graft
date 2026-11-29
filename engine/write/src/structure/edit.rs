@@ -40,7 +40,7 @@ mod cleanup;
 mod formula;
 mod names;
 mod new_sheet;
-mod ns;
+pub(crate) mod ns;
 mod parts;
 mod rewrite;
 mod sheets;
@@ -89,6 +89,16 @@ impl<'r> StructureEdit<'r> {
         let state = State::new(&book);
         let snapshot = Snapshot::read(package, book, limits)?;
         Ok(Some(Self { snapshot, state }))
+    }
+
+    /// Whether the workbook opened is in the Strict SpreadsheetML namespace.
+    /// Pass this value to [`NewWorksheet::new`](crate::sheet::NewWorksheet::new)
+    /// for a worksheet given to [`add_sheet`](Self::add_sheet), so the
+    /// worksheet's root has the workbook's namespaces; `add_sheet` does not
+    /// check the worksheet's namespaces.
+    #[must_use]
+    pub fn strict(&self) -> bool {
+        self.snapshot.workbook.strict()
     }
 
     /// Adds a sheet named `name` at position `at` (after the last sheet when

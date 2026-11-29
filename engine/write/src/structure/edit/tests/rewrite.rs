@@ -5,8 +5,8 @@
 
 use super::{NS, R, applied, package_raw};
 
-const STRICT_NS: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
-const STRICT_R: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+pub(super) const STRICT_NS: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+pub(super) const STRICT_R: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
 
 /// The worksheet relationships `rId1` to `rId<n>`.
 pub(super) fn rels(n: usize) -> String {

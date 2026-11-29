@@ -1,15 +1,16 @@
 //! The namespaces, relationship types and media types `apply` reads and
-//! writes, Transitional and Strict (ECMA-376-1:2016 §8.1, ECMA-376-4:2016
+//! writes and [`NewWorksheet`](crate::sheet::NewWorksheet) writes,
+//! Transitional and Strict (ECMA-376-1:2016 §8.1, ECMA-376-4:2016
 //! §8.1). A flavor is an index into each pair: 0 Transitional, 1 Strict.
 
 /// SpreadsheetML.
-pub(super) const MAIN: [&str; 2] = [
+pub(crate) const MAIN: [&str; 2] = [
     "http://schemas.openxmlformats.org/spreadsheetml/2006/main",
     "http://purl.oclc.org/ooxml/spreadsheetml/main",
 ];
 
 /// The namespace of `r:id`, and the start of the relationship types.
-pub(super) const RELATIONSHIPS: [&str; 2] = [
+pub(crate) const RELATIONSHIPS: [&str; 2] = [
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
     "http://purl.oclc.org/ooxml/officeDocument/relationships",
 ];
@@ -31,6 +32,6 @@ pub(super) const WORKSHEET_MEDIA: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 
 /// The flavor of a workbook: 1 for Strict.
-pub(super) fn flavor(strict: bool) -> usize {
+pub(crate) fn flavor(strict: bool) -> usize {
     usize::from(strict)
 }

@@ -65,12 +65,22 @@
 //! `blank-modified.xlsx` (that workbook with its modified date written anew
 //! by `set_core_dates`), to see whether Excel opens what the writer makes.
 //!
+//! `xlsx-graft-fixtures-gen rows <dir>` is the eighth command
+//! (`make fixtures:rows`): it writes `rows-added.xlsx` into `<dir>`, to see
+//! whether Excel opens what the writer makes: a workbook made from the
+//! built-in blank workbook by the create procedure.
+//! Its first sheet `Rows` is a `NewWorksheet` of 5,000 rows streamed with a
+//! `RowsWriter` (strings that need `_xHHHH_` escapes or are cut, numbers,
+//! booleans, error values, dates, times, date-times, elapsed times and a
+//! cell with a format and no value). Its second sheet `Empty` has no
+//! rows.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure` or `layout` is not followed by two directories, or
-//! when `cells` or `blank` is not followed by one directory, and 1 when a
-//! workbook cannot be written or its path cannot be printed
+//! when `cells`, `blank` or `rows` is not followed by one directory, and 1
+//! when a workbook cannot be written or its path cannot be printed
 //! ([`FixturesGenError::exit_status`]).
 
 mod blank;
@@ -79,6 +89,7 @@ mod cells;
 mod error;
 mod layout;
 mod repack;
+mod rows;
 mod shared;
 mod spec;
 mod structure;
@@ -111,9 +122,9 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// When the first argument is `repack`, `styles`, `structure` or `layout`, the
 /// command is that one's instead: two directories follow it, and a directory
 /// named `repack`, `styles`, `structure` or `layout` is written `./repack`,
-/// `./styles`, `./structure` or `./layout`. When it is `cells` or `blank`, one
-/// directory follows it, and a directory named `cells` or `blank` is written
-/// `./cells` or `./blank`.
+/// `./styles`, `./structure` or `./layout`. When it is `cells`, `blank` or
+/// `rows`, one directory follows it, and a directory named `cells`, `blank` or
+/// `rows` is written `./cells`, `./blank` or `./rows`.
 ///
 /// # Errors
 ///
@@ -130,6 +141,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "blank" {
             return blank::run(rest, out);
+        }
+        if command == "rows" {
+            return rows::run(rest, out);
         }
         if command == "styles" {
             return styles::run(rest, out);

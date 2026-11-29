@@ -256,6 +256,18 @@
 #                               F='fixtures/generated/blank/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen blank)
+#     make fixtures:rows        write rows-added.xlsx into fixtures/generated/rows/
+#                               (gitignored): a workbook made from the built-in
+#                               blank one. Its first sheet Rows is a
+#                               NewWorksheet of 5,000 rows (strings, numbers,
+#                               booleans, error values, dates and times, a
+#                               format-only cell; column widths, a frozen row,
+#                               merged cells, a protection). Its second
+#                               sheet Empty has none. Then, on a Mac,
+#                               make excel:check
+#                               F='fixtures/generated/rows/*' tells whether
+#                               Excel opens the workbook without a repair
+#                               (engine/fixtures-gen rows)
 #
 #   Benchmarks (in Docker; not a gate, not in verify: the result changes with
 #   the machine and the day; the one exception is bench:memory, a gate in
