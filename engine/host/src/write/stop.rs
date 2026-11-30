@@ -9,13 +9,6 @@ use crate::report::{FailOn, Failure};
 use xlsx_graft_diagnostics::{Diagnostic, Echo, Location, OpReason, OpRefusal, Record};
 use xlsx_graft_write::WriteError;
 
-/// The place in the `save` op that holds the dates.
-const PROPERTIES: &str = "/properties";
-
-/// The name of the op the engine refuses: only `save` is refused for what
-/// the workbook holds.
-const REFUSED_OP: &str = "save";
-
 /// The first thing that ended a session.
 pub(super) enum Stop {
     /// The op on line `line` is not valid.
@@ -28,11 +21,15 @@ pub(super) enum Stop {
         /// What is wrong with it.
         fault: OpFault,
     },
-    /// The engine refuses the `save` on line `line` for what the workbook
-    /// holds.
+    /// The engine refuses the op on line `line` for what the workbook holds.
     Refused {
         /// The line's number.
         line: u64,
+        /// The name of the op, as the line writes it.
+        op: String,
+        /// The place in the op that is refused, as a JSON Pointer; `None`
+        /// when the refusal is about no place in it.
+        pointer: Option<String>,
         /// Why the workbook refuses it.
         reason: OpRefusal,
         /// The value of the workbook that decided it.
@@ -112,11 +109,21 @@ impl Session<'_> {
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }
-            Stop::Refused { line, reason, hint } => {
-                let location = Location::default().with_line(line).with_pointer(PROPERTIES);
+            Stop::Refused {
+                line,
+                op,
+                pointer,
+                reason,
+                hint,
+            } => {
+                let location = Location::default().with_line(line);
+                let location = match pointer.as_deref() {
+                    Some(pointer) => location.with_pointer(pointer),
+                    None => location,
+                };
                 let diagnostic = Diagnostic::OpRefused {
                     reason,
-                    op: Echo::new(REFUSED_OP),
+                    op: Echo::new(&op),
                     hint: Echo::new(&hint),
                 };
                 self.diagnostics.push_kept(diagnostic, location);

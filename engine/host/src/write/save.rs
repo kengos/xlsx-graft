@@ -13,6 +13,9 @@ use xlsx_graft_spool::{SpoolFactory, TempFiles};
 use xlsx_graft_write::core_properties::{CoreDates, set_core_dates};
 use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits, write_file_atomically};
 
+/// The place in the `save` op that holds the dates.
+const PROPERTIES: &str = "/properties";
+
 impl Session<'_> {
     /// Writes `package` into `sink`, with the dates `properties` give, for the
     /// `save` on line `line`.
@@ -116,11 +119,15 @@ fn refusal(error: WriteError, line: u64) -> Stop {
     match error {
         WriteError::CorePropertiesExternal { target } => Stop::Refused {
             line,
+            op: String::from("save"),
+            pointer: Some(String::from(PROPERTIES)),
             reason: OpRefusal::CorePropertiesExternal,
             hint: target,
         },
         WriteError::RelationshipsUnknown { name } => Stop::Refused {
             line,
+            op: String::from("save"),
+            pointer: Some(String::from(PROPERTIES)),
             reason: OpRefusal::RelationshipsUnknown,
             hint: name,
         },

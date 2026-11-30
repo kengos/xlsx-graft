@@ -41,6 +41,7 @@
 //! `op_refused`; the first one stops the session, and no workbook is
 //! written. The `line` and the `pointer` (RFC 6901) of the location say where.
 
+mod apply;
 mod fields;
 mod lines;
 mod op;

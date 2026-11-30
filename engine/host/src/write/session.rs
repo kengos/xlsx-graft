@@ -3,6 +3,7 @@
 //! the ops in: the first op makes or opens the workbook, `save` ends the
 //! session, and nothing but white space follows it.
 
+use super::apply;
 use super::fields::OpFault;
 use super::lines::{Line, Lines};
 use super::op::{self, Properties};
@@ -139,34 +140,33 @@ impl Session<'_> {
     /// Reads the ops after the first, up to the `save` that ends the
     /// session, and writes the workbook.
     fn close<R: Read + Seek>(mut self, package: Package<R>, sink: Sink<'_>) -> Done {
-        match self.save_op() {
+        match self.body() {
             Ok((line, properties)) => self.write(package, line, properties, sink),
             Err(stop) => self.stopped(stop),
         }
     }
 
-    /// The line of the `save` and the dates it gives, after the ops before it
-    /// and the end of the session after it are checked.
-    fn save_op(&mut self) -> Result<(u64, Properties), Stop> {
-        let Some(line) = self.next()? else {
-            return Err(self.at_end(OpReason::MissingSave));
-        };
-        let number = line.number;
-        let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
-        let invalid = |fault| Stop::in_op(number, &raw.name, fault);
-        let properties = match raw.name.as_str() {
-            "save" => op::save(&raw, self.opened).map_err(invalid)?,
-            "create" | "open" => {
-                let fault = OpFault::at(OpReason::OpenNotFirst, "/op", "");
-                return Err(invalid(fault));
+    /// The line of the `save` and the dates it gives, after each op before it
+    /// is applied and the end of the session after it is checked.
+    fn body(&mut self) -> Result<(u64, Properties), Stop> {
+        loop {
+            let Some(line) = self.next()? else {
+                return Err(self.at_end(OpReason::MissingSave));
+            };
+            let number = line.number;
+            let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+            if raw.name != "save" {
+                apply::op(&raw, number)?;
+                continue;
             }
-            _ => return Err(invalid(op::unknown(&raw, &["save"]))),
-        };
-        if let Some(after) = self.next()? {
-            let fault = OpFault::bare(OpReason::LineAfterSave, "");
-            return Err(Stop::in_op(after.number, &op::name(&after.bytes), fault));
+            let invalid = |fault| Stop::in_op(number, &raw.name, fault);
+            let properties = op::save(&raw, self.opened).map_err(invalid)?;
+            if let Some(after) = self.next()? {
+                let fault = OpFault::bare(OpReason::LineAfterSave, "");
+                return Err(Stop::in_op(after.number, &op::name(&after.bytes), fault));
+            }
+            return Ok((number, properties));
         }
-        Ok((number, properties))
     }
 
     /// The next line that holds something.
