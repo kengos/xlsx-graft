@@ -38,6 +38,13 @@ pub enum CellError {
     /// the date system: before its first day, or past 9999-12-31T23:59:59.999.
     #[error("the date or time has no serial date-time in the date system")]
     DateOutOfRange,
+    /// An array formula whose last cell is above or to the left of the cell
+    /// it is written in: the formula covers the cells from the cell to the
+    /// last one.
+    #[error(
+        "the last cell of the array formula is above or to the left of the cell the formula is written in"
+    )]
+    ArrayRange,
     /// Writing to `out` failed.
     #[error("writing failed: {0}")]
     Io(#[from] io::Error),

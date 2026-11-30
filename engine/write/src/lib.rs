@@ -112,6 +112,18 @@
 //! ([`core_properties::CoreDates`], whole seconds in UTC), since the engine
 //! reads no clock.
 //!
+//! # The metadata a dynamic array's cell refers to
+//!
+//! [`metadata::dynamic_array`] gives a package the metadata part
+//! (`xl/metadata.xml`, ECMA-376-1:2016 §18.9) with the type `XLDAPR`, its
+//! future metadata and a cell metadata, and returns the number to write as
+//! the `cm` of each dynamic array formula's cell
+//! ([`xlsx_graft_cell::FormulaKind::DynamicArray`]'s `metadata`). The part is
+//! added when the workbook has none, copied as it is when it already holds the
+//! type, its future metadata and a cell metadata, and otherwise written again
+//! with only what it lacks added. Call it once for one
+//! [`PackageEdit`]: a second call adds the same entries again.
+//!
 //! # The zip it writes
 //!
 //! The same input gives the same bytes, and nothing in the zip comes from
@@ -162,6 +174,7 @@ mod error;
 pub mod formula;
 mod inflate;
 mod limits;
+pub mod metadata;
 mod part;
 pub mod pivot;
 mod rows;

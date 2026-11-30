@@ -1,6 +1,11 @@
-//! [`CellValue`] and [`ErrorValue`]: what a cell is written as.
+//! [`CellValue`] and [`ErrorValue`]: what a cell is written as, and (in
+//! `value/formula.rs`) [`FormulaKind`] and [`FormulaResult`] for a formula.
 
 use crate::{Date, DateTime, Elapsed, Time};
+
+mod formula;
+
+pub use formula::{FormulaKind, FormulaResult};
 
 /// What a cell holds, as [`write_cell`](crate::write_cell) writes it.
 ///
@@ -36,6 +41,28 @@ pub enum CellValue<'a> {
     /// [`SharedStringsWriter::push`](crate::SharedStringsWriter::push)
     /// numbers it.
     SharedString(u64),
+    /// A formula, with the value it was last calculated to if the caller
+    /// has one (`<f>` and `<v>`).
+    ///
+    /// `text` is the formula as it is written in the file: without the
+    /// leading `=`, with the prefixes of the functions Excel for Mac saves
+    /// (`_xlfn.`). The caller passes the `text` that `prepare` of
+    /// xlsx-graft-write returns; a formula that did not go through it is
+    /// written with no prefix. An empty `text` is written as it is, not
+    /// refused. The `text` is escaped as a string is (`_xHHHH_`, then XML),
+    /// and a formula's length is not checked.
+    ///
+    /// `result` is `None` for a formula with no value: no `<v>` and no `t`
+    /// are written, and the application calculates it when it opens the
+    /// workbook. A shared formula is never written.
+    Formula {
+        /// The formula's text.
+        text: &'a str,
+        /// How the formula is written.
+        kind: FormulaKind,
+        /// The value it was last calculated to.
+        result: Option<FormulaResult<'a>>,
+    },
 }
 
 /// An error value of a cell (ST_CellType `e`; the seven of ECMA-376-1:2016

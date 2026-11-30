@@ -5,7 +5,10 @@
 
 use super::{at, run, sheet, text};
 use crate::sheet::{CellValueReason, SheetError};
-use xlsx_graft_cell::{CellValue, Date, DateSystem, ErrorValue, Written};
+use std::num::NonZeroU32;
+use xlsx_graft_cell::{
+    CellValue, Date, DateSystem, ErrorValue, FormulaKind, FormulaResult, Written,
+};
 
 const SYSTEM: DateSystem = DateSystem::Compatibility1900;
 
@@ -192,6 +195,56 @@ fn a_value_that_is_refused_changes_nothing() {
 }
 
 #[test]
+fn a_formula_is_written_with_its_f_and_a_dynamic_array_formula_also_with_its_cm() {
+    let dynamic = CellValue::Formula {
+        text: "_xlfn.SEQUENCE(5)",
+        kind: FormulaKind::DynamicArray {
+            last: at("A5"),
+            metadata: NonZeroU32::MIN,
+        },
+        result: Some(FormulaResult::Number(1.0)),
+    };
+    let normal = CellValue::Formula {
+        text: "SUM(A1:A5)",
+        kind: FormulaKind::Normal,
+        result: Some(FormulaResult::String("x")),
+    };
+    let got = text(&one(r#"<c r="A1" s="2"/>"#), |edit| {
+        assert_eq!(
+            edit.set_cell(at("A1"), &dynamic, None, SYSTEM),
+            Ok(Written::Whole)
+        );
+        assert_eq!(
+            edit.set_cell(at("B1"), &normal, Some(4), SYSTEM),
+            Ok(Written::Whole)
+        );
+    });
+    let expected = sheet(concat!(
+        r#"<sheetData><row r="1"><c r="A1" s="2" cm="1"><f t="array" ref="A1:A5">_xlfn.SEQUENCE(5)</f><v>1</v></c>"#,
+        r#"<c r="B1" s="4" t="str"><f>SUM(A1:A5)</f><v>x</v></c></row></sheetData>"#,
+    ));
+    assert_eq!(got, expected);
+}
+
+#[test]
+fn an_array_formula_that_ends_above_or_to_the_left_of_its_cell_is_refused_and_changes_nothing() {
+    let xml = one(r#"<c r="A1" s="2"/>"#);
+    let value = CellValue::Formula {
+        text: "f",
+        kind: FormulaKind::Array { last: at("B2") },
+        result: None,
+    };
+    let got = run(&xml, |edit| {
+        let error = SheetError::CellValue {
+            at: at("C3"),
+            reason: CellValueReason::ArrayRange,
+        };
+        assert_eq!(edit.set_cell(at("C3"), &value, None, SYSTEM), Err(error));
+    });
+    assert_eq!(got.sheet(), xml);
+}
+
+#[test]
 fn the_message_of_a_refused_value_names_the_cell_and_the_reason() {
     let error = SheetError::CellValue {
         at: at("C3"),
@@ -206,6 +259,10 @@ fn the_message_of_a_refused_value_names_the_cell_and_the_reason() {
         (
             CellValueReason::DateOutOfRange,
             "the date or time has no serial date-time in the date system",
+        ),
+        (
+            CellValueReason::ArrayRange,
+            "the last cell of the array formula is above or to the left of the cell the formula is written in",
         ),
     ] {
         assert_eq!(reason.to_string(), message);

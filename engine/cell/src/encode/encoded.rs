@@ -3,20 +3,30 @@
 //! and the element written with a prefix.
 
 use super::Written;
+use super::formula;
 use super::number::{integer, number};
 use super::text::{truncate, write_t_in};
 use crate::{CellError, CellRef, CellValue, DateSystem};
 use std::io::{self, Write};
+use std::num::NonZeroU32;
 
 /// What goes between the start tag of a `<c>` and its end.
 #[derive(Debug, Clone, PartialEq)]
-enum Body {
+pub(super) enum Body {
     /// Nothing: the element is empty.
     Nothing,
     /// A `<v>` holding the text.
     Value(String),
     /// An `<is>` holding the text as a `<t>`.
     Inline(String),
+    /// An `<f>` holding the text (already escaped as XML) and, when the
+    /// formula is an array formula, `t="array"` and the `ref`; then a `<v>`
+    /// if the formula has a value.
+    Formula {
+        array: Option<String>,
+        text: String,
+        value: Option<String>,
+    },
 }
 
 /// A value checked, and held as the `t` and the body of a `<c>` element
@@ -29,28 +39,36 @@ enum Body {
 /// part whose root has a prefix and no default namespace
 /// (`<x:worksheet>`) writes the element with that prefix.
 ///
-/// When a later change adds a variant of [`CellValue`] for a formula,
-/// `EncodedCell::new` takes it as well.
+/// A [`CellValue::Formula`] is held as its `t`, its `cm`, its `<f>` and its
+/// `<v>`; the range of an array formula is checked against the cell `at`
+/// given to [`new`](Self::new), so write the element at that cell.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EncodedCell {
     t: Option<&'static str>,
+    cm: Option<NonZeroU32>,
     body: Body,
 }
 
 impl EncodedCell {
-    /// Checks `value` and holds it as the `t` and the body of its `<c>`
-    /// element, with the rules [`write_cell`](crate::write_cell) says (the
-    /// `t` written, the strings that are inline strings, the cut of a string
-    /// of more than 32,767 UTF-16 code units). `system` is the date system
-    /// the workbook counts a date, time or elapsed time in. The
-    /// [`Written`] says whether a string was cut.
+    /// Checks `value`, to be written as the cell `at`, and holds it as the
+    /// `t`, the `cm` and the body of its `<c>` element, with the rules
+    /// [`write_cell`](crate::write_cell) says (the `t` written, the strings
+    /// that are inline strings, the cut of a string of more than 32,767
+    /// UTF-16 code units). `system` is the date system the workbook counts a
+    /// date, time or elapsed time in. The [`Written`] says whether a string
+    /// was cut.
     ///
     /// # Errors
     ///
-    /// [`CellError::NotFinite`], [`CellError::InexactInteger`] and
-    /// [`CellError::DateOutOfRange`], as [`write_cell`](crate::write_cell)
-    /// says. It never returns [`CellError::Io`]: nothing is written.
-    pub fn new(value: &CellValue<'_>, system: DateSystem) -> Result<(Self, Written), CellError> {
+    /// [`CellError::NotFinite`], [`CellError::InexactInteger`],
+    /// [`CellError::DateOutOfRange`] and [`CellError::ArrayRange`], as
+    /// [`write_cell`](crate::write_cell) says. It never returns
+    /// [`CellError::Io`]: nothing is written.
+    pub fn new(
+        value: &CellValue<'_>,
+        at: CellRef,
+        system: DateSystem,
+    ) -> Result<(Self, Written), CellError> {
         let (t, body, written) = match *value {
             CellValue::Empty => (None, Body::Nothing, Written::Whole),
             CellValue::String(text) => {
@@ -72,8 +90,13 @@ impl EncodedCell {
                 numeric(number(e.serial(system).ok_or(CellError::DateOutOfRange)?)?)
             }
             CellValue::SharedString(i) => (Some("s"), Body::Value(i.to_string()), Written::Whole),
+            CellValue::Formula { text, kind, result } => formula::body(text, kind, result, at)?,
         };
-        Ok((Self { t, body }, written))
+        let cm = match *value {
+            CellValue::Formula { kind, .. } => formula::metadata(kind),
+            _ => None,
+        };
+        Ok((Self { t, cm, body }, written))
     }
 
     /// Writes the element as the cell `at`, with the cell format `style` (the
@@ -81,7 +104,7 @@ impl EncodedCell {
     ///
     /// `prefix` is the root's prefix and `:` (`"x:"`), or `""` when the root
     /// has none; it goes before the name of each element written: `c`, `v`,
-    /// `is` and `t`.
+    /// `is`, `t` and `f`. `at` is the cell given to [`new`](Self::new).
     ///
     /// # Errors
     ///
@@ -100,9 +123,23 @@ impl EncodedCell {
         if let Some(t) = self.t {
             write!(out, r#" t="{t}""#)?;
         }
+        if let Some(cm) = self.cm {
+            write!(out, r#" cm="{cm}""#)?;
+        }
         match &self.body {
             Body::Nothing => out.write_all(b"/>"),
             Body::Value(v) => write!(out, "><{prefix}v>{v}</{prefix}v></{prefix}c>"),
+            Body::Formula { array, text, value } => {
+                write!(out, "><{prefix}f")?;
+                if let Some(array) = array {
+                    write!(out, r#" t="array" ref="{array}""#)?;
+                }
+                write!(out, ">{text}</{prefix}f>")?;
+                if let Some(value) = value {
+                    write!(out, "<{prefix}v>{value}</{prefix}v>")?;
+                }
+                write!(out, "</{prefix}c>")
+            }
             Body::Inline(text) => {
                 write!(out, "><{prefix}is>")?;
                 write_t_in(out, prefix, text)?;

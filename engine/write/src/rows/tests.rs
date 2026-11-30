@@ -13,7 +13,8 @@ mod order;
 mod storage;
 
 use crate::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
-use xlsx_graft_cell::{CellError, CellRef, CellValue, DateSystem};
+use std::num::NonZeroU32;
+use xlsx_graft_cell::{CellError, CellRef, CellValue, DateSystem, FormulaKind, FormulaResult};
 use xlsx_graft_spool::MemorySpools;
 
 /// A cell of column `column` holding the number `value`.
@@ -164,6 +165,52 @@ fn a_column_not_past_the_previous_cell_is_refused_and_the_row_is_not_written() {
     assert_eq!(
         render(&mut rows),
         r#"<row r="4"><c r="A4"><v>5</v></c></row>"#
+    );
+}
+
+#[test]
+fn a_formula_cell_is_written_with_its_f_and_a_dynamic_array_formula_with_its_cm() {
+    let dynamic = CellValue::Formula {
+        text: "_xlfn.SEQUENCE(5)",
+        kind: FormulaKind::DynamicArray {
+            last: at(1, 5),
+            metadata: NonZeroU32::MIN,
+        },
+        result: Some(FormulaResult::Number(1.0)),
+    };
+    let normal = CellValue::Formula {
+        text: "A1+1",
+        kind: FormulaKind::Normal,
+        result: None,
+    };
+    let cells = [
+        RowCell::new(1, None, dynamic),
+        RowCell::new(2, Some(3), normal),
+    ];
+    let mut rows = finished(&[(1, &cells)]);
+    assert_eq!(
+        render(&mut rows),
+        concat!(
+            r#"<row r="1"><c r="A1" cm="1"><f t="array" ref="A1:A5">_xlfn.SEQUENCE(5)</f><v>1</v></c>"#,
+            r#"<c r="B1" s="3"><f>A1+1</f></c></row>"#,
+        )
+    );
+}
+
+#[test]
+fn an_array_formula_that_ends_above_or_to_the_left_of_its_cell_is_refused_at_its_cell() {
+    let mut spools = MemorySpools;
+    let mut writer = writer(&mut spools);
+    let value = CellValue::Formula {
+        text: "f",
+        kind: FormulaKind::Array { last: at(1, 1) },
+        result: None,
+    };
+    let cells = [RowCell::new(2, None, value)];
+    let error = writer.push(&Row::new(3, &cells)).unwrap_err();
+    assert!(
+        matches!(&error, WriteError::CellRefused { at: a, source: CellError::ArrayRange } if *a == at(2, 3)),
+        "{error:?}"
     );
 }
 
