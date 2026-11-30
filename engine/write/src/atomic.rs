@@ -4,6 +4,7 @@ use crate::error::WriteError;
 use std::fs;
 use std::io::{self, BufWriter, Write};
 use std::path::Path;
+use tempfile::NamedTempFile;
 
 /// What a temporary file's name starts with.
 const PREFIX: &str = ".xlsx-graft-";
@@ -57,6 +58,18 @@ pub fn write_file_atomically<T>(
     path: &Path,
     write: impl FnOnce(&mut dyn Write) -> Result<Option<T>, WriteError>,
 ) -> Result<Option<T>, WriteError> {
+    let file = create_beside(path)?;
+    let Some((written, file)) = write_synced(file, write)? else {
+        return Ok(None);
+    };
+    file.persist(path).map_err(|failed| failed.error)?;
+    Ok(Some(written))
+}
+
+/// Makes the temporary file `path` is to be replaced by, in the folder of
+/// `path`: the permissions of a file made in the ordinary way (0o666 less
+/// the umask on Unix) or, when a file is at `path`, those of that file.
+pub(crate) fn create_beside(path: &Path) -> io::Result<NamedTempFile> {
     let folder = path.parent().filter(|p| !p.as_os_str().is_empty());
     let folder = folder.unwrap_or_else(|| Path::new("."));
     let mut builder = tempfile::Builder::new();
@@ -74,15 +87,28 @@ pub fn write_file_atomically<T>(
     if let Ok(existing) = fs::metadata(path) {
         file.as_file().set_permissions(existing.permissions())?;
     }
+    Ok(file)
+}
+
+/// Writes `file` by `write`, then flushes and syncs it to disk, and returns
+/// what `write` returned with the file. `Ok(None)` when `write` returns
+/// `Ok(None)`: the file is dropped, so removed.
+pub(crate) fn write_synced<T>(
+    file: NamedTempFile,
+    write: impl FnOnce(&mut dyn Write) -> Result<Option<T>, WriteError>,
+) -> Result<Option<(T, NamedTempFile)>, WriteError> {
     let mut out = BufWriter::new(file);
     let Some(written) = write(&mut out)? else {
         return Ok(None);
     };
     let file = out.into_inner().map_err(io::Error::from)?;
     file.as_file().sync_all()?;
-    file.persist(path).map_err(|failed| failed.error)?;
-    Ok(Some(written))
+    Ok(Some((written, file)))
 }
+
+mod checked;
+
+pub use checked::write_file_checked;
 
 #[cfg(test)]
 mod tests;

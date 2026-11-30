@@ -27,12 +27,16 @@ xlsx-graft-cell = { workspace = true }
 # the sheet's rows `describe_sheet` reads.
 xlsx-graft-read = { workspace = true }
 # The temporary files the shared strings table moves to when it is large: the
-# spool factory `describe_sheet` passes to `Book::open`.
+# spool factory `describe_sheet` passes to `Book::open`, and the spool factory
+# `save_verified_bytes` holds a large output in while it is verified.
 xlsx-graft-spool = { workspace = true }
-# The check itself, and the limits and rules it runs under.
+# The check itself, and the limits and rules it runs under, and the `Baseline`
+# a save is verified against.
 xlsx-graft-verify = { workspace = true }
 # The `Row` and `RowCell` values a batch of rows read from JSON is made of, and
-# the `RowsWriter` the integration test pushes them into.
+# the `RowsWriter` the integration test pushes them into, and the writes of a
+# save that are checked before they are kept (`write_file_checked`,
+# `write_bytes_checked`).
 xlsx-graft-write = { workspace = true }
 
 [dev-dependencies]

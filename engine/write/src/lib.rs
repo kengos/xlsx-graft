@@ -33,6 +33,17 @@
 //! temporary file to the path only when the zip was written whole. A caller
 //! that writes to memory takes the bytes only from `Ok(Some(_))`.
 //!
+//! # Checking what was written
+//!
+//! [`write_bytes_checked`] and [`write_file_checked`] (not built for
+//! WebAssembly) run a caller's check on what [`finish`](PackageEdit::finish)
+//! wrote before it is kept: the check reads the bytes from the first byte,
+//! so that a caller can verify the workbook just written, and returns a
+//! [`Verdict`]. The bytes are appended to the caller's `Vec` or the
+//! temporary file is renamed to the path only for [`Verdict::Keep`]. The
+//! crate does not verify: the check is the caller's, and so is the error type
+//! it returns.
+//!
 //! # Writing a zip
 //!
 //! [`PackageEdit`] writes through [`ZipWriter`], which can be used alone. An
@@ -167,6 +178,7 @@
 #[cfg(not(target_family = "wasm"))]
 mod atomic;
 pub mod blank;
+mod checked;
 pub mod core_properties;
 mod deflate;
 mod edit;
@@ -184,7 +196,8 @@ mod xstring;
 mod zip;
 
 #[cfg(not(target_family = "wasm"))]
-pub use atomic::write_file_atomically;
+pub use atomic::{write_file_atomically, write_file_checked};
+pub use checked::{Verdict, write_bytes_checked};
 pub use deflate::{DeflateWriter, Deflated};
 pub use edit::{Link, LinkSource, PackageEdit};
 pub use error::{FormulaRange, WriteError};

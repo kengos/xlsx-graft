@@ -31,7 +31,10 @@
 //!   reading never moves where the next append goes, and the storage of a
 //!   browser, which takes an offset on every call, maps one to one. A read
 //!   still takes `&mut self`, so that storage with a cursor (a file, read
-//!   by seeking) implements it as it is.
+//!   by seeking) implements it as it is. A caller that needs `Read + Seek`
+//!   (the reader of a workbook just written, to check it) takes a
+//!   [`SpillReader`], which keeps its own position, from
+//!   [`SpillBuffer::reader`].
 //! - **No clock and no threads**: nothing reads the time, and a spool need
 //!   not be `Send` (a browser's handle is not). So a [`SpillBuffer`] is
 //!   not `Send` either, nor what holds one.
@@ -65,6 +68,7 @@ mod error;
 #[cfg(not(target_family = "wasm"))]
 mod file;
 mod memory;
+mod reader;
 mod spill;
 mod spool;
 
@@ -72,6 +76,7 @@ pub use error::SpoolError;
 #[cfg(not(target_family = "wasm"))]
 pub use file::{FileSpool, TempFiles};
 pub use memory::{MemorySpool, MemorySpools};
+pub use reader::SpillReader;
 pub use spill::{Fill, SpillBuffer};
 pub use spool::{Spool, SpoolFactory};
 
