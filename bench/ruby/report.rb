@@ -43,20 +43,21 @@ module Bench
         "and #{data["memory_limit_gib"]} GiB.#{output_note(readers)}\n",
         readings(data, books, readers),
         "## Loading alone\n",
-        "Peak memory and median time of loading the reader's library (the CLI: `--version`; the engine's write: writing one row).\n",
+        "Peak memory and median time of loading the reader's library (the CLI: `--version`; the engine's writes: writing one row, without the check).\n",
         loading(data)
       ].join("\n")
     end
 
     # What the readings print, as sentences: the CLI's read always; the Ruby
-    # readers' part only when a Ruby reader is in the table, and the write's
-    # only when engine_write is.
+    # readers' part only when a Ruby reader is in the table, and the writes'
+    # only when engine_write or engine_write_verified is.
     def output_note(readers)
       ruby = readers.any? { |r| Plan::RUBY_READERS.key?(r) }
       note = " The CLI's read writes every row as a JSON line to a file"
       note += "; the Ruby readers print only the counts" if ruby
       note += "."
       note += " The engine's write writes a workbook of the rows of a shared-<rows> book." if readers.include?("engine_write")
+      note += " The engine's write + self-verify does the same, then verifies the file it wrote before it keeps it." if readers.include?("engine_write_verified")
       note
     end
 

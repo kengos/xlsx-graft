@@ -216,8 +216,8 @@ _engine-cli-bin:
 # The fixtures-gen binary in release mode, for bench:memory to measure the
 # writer's memory. Private, as it is not a gate: it prints no PASS/FAIL line.
 # The binary is built before the run begins, so that the build is not part of
-# what is measured. One workbook of one row is written as a check that the
-# binary runs.
+# what is measured. One workbook of one row is written, by `write-shared` and
+# by `write-shared-verified`, as a check that the binary runs.
 FIXTURES_GEN_LOCAL := dist/fixtures-gen/local
 
 _engine-fixtures-gen-bin:
@@ -230,6 +230,11 @@ _engine-fixtures-gen-bin:
 			|| { echo "fixtures-gen-bin: write-shared shared-1 failed" >&2; exit 1; }; \
 		[ -s "$$tmp/shared-1.xlsx" ] \
 			|| { echo "fixtures-gen-bin: write-shared wrote no shared-1.xlsx" >&2; exit 1; }; \
+		rm -f "$$tmp/shared-1.xlsx"; \
+		"$$out/xlsx-graft-fixtures-gen" write-shared-verified "$$tmp" shared-1 >/dev/null \
+			|| { echo "fixtures-gen-bin: write-shared-verified shared-1 failed" >&2; exit 1; }; \
+		[ -s "$$tmp/shared-1.xlsx" ] \
+			|| { echo "fixtures-gen-bin: write-shared-verified wrote no shared-1.xlsx" >&2; exit 1; }; \
 		rm -rf "$$tmp"; \
 		echo "fixtures-gen binary: $(FIXTURES_GEN_LOCAL)/xlsx-graft-fixtures-gen"'
 

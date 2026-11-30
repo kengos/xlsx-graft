@@ -14,9 +14,10 @@ pub enum FixturesGenError {
     /// The command line gives no directory, `repack`, `styles`, `structure`,
     /// `layout`, `cells-edit`, `ops` or `rows` is not followed by two directories, `cells`,
     /// `blank` or `row-height` is not followed by exactly one directory, or
-    /// `write-shared` is not followed by exactly a directory and a book.
+    /// `write-shared` or `write-shared-verified` is not followed by exactly a
+    /// directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | write-shared <dir> shared-<n> | write-shared-verified <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with
@@ -91,14 +92,16 @@ pub enum FixturesGenError {
         /// The session's report, as JSON.
         detail: String,
     },
-    /// `write-shared` was given a book that is not `shared-<n>` with `<n>` a
+    /// `write-shared` or `write-shared-verified` was given a book that is not `shared-<n>` with `<n>` a
     /// decimal number from 1 to [`MAX_ROWS`]; the field is the argument as
     /// given.
     #[error("{0:?} is not shared-<n> with <n> from 1 to {MAX_ROWS}")]
     WriteSharedBook(String),
-    /// `write-shared` could not write the workbook at `path`: the built-in
-    /// workbook could not be edited, the `RowsWriter` refused a row, or the zip
-    /// or the file could not be written. `detail` says which.
+    /// `write-shared` or `write-shared-verified` could not write the workbook
+    /// at `path`: the built-in workbook could not be edited, the `RowsWriter`
+    /// refused a row, the zip or the file could not be written, or (for
+    /// `write-shared-verified`) `prepare_parts` returns `Prepared::Invalid` for the
+    /// default policy and rules, or the workbook written fails its verification. `detail` says which.
     #[error("{}: {detail}", path.display())]
     WriteShared {
         /// The workbook that was being written.

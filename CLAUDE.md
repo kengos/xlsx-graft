@@ -44,8 +44,9 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `make verify` (the result changes with the machine and the day): they read
   the four workbooks `make fixtures:generate` writes with the Ruby xlsx gems
   (`bench:compare` only) and the CLI, write the rows of the two shared
-  workbooks with the engine (fixtures-gen's `write-shared`) (bench/ruby, in
-  Docker, 8 GiB), and write the peak memory and time to
+  workbooks with the engine (fixtures-gen's `write-shared`, and
+  `write-shared-verified`, which also verifies the file it wrote) (bench/ruby,
+  in Docker, 8 GiB), and write the peak memory and time to
   `dist/bench/compare.{json,md}` / `dist/bench/cli.{json,md}`.
 - `make fixtures:repack` is not a gate and not a member of `make verify`: it
   writes each workbook of `fixtures/` again with the engine's writer
@@ -150,10 +151,13 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on
   `shared-100000.xlsx` and `shared-1000000.xlsx`, and the engine's write of
-  the same rows (fixtures-gen's `write-shared`, in place of the CLI until it
-  writes rows) (bench/ruby/compare.rb, then bench/ruby/memory.rb), and fails
-  when the peak RSS on 1,000,000 rows passes `BENCH_MEMORY_PEAK_MIB` (64;
-  `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for the write) or the one on 100,000
+  the same rows twice (fixtures-gen's `write-shared`, and its
+  `write-shared-verified`, which also verifies the file it wrote with the
+  host's `save_verified_path` before it replaces the file at the path; in
+  place of the CLI until it writes rows) (bench/ruby/compare.rb, then
+  bench/ruby/memory.rb), and fails when the peak RSS on 1,000,000 rows passes
+  `BENCH_MEMORY_PEAK_MIB` (64; `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for each of
+  the two writes) or the one on 100,000
   rows plus `BENCH_MEMORY_GROWTH_MIB` (32). It checks no time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.
