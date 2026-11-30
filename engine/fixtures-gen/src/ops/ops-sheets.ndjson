@@ -1,0 +1,13 @@
+{"op":"create"}
+{"op":"addSheet","name":"Data"}
+{"op":"addSheet","name":"Summary","position":1}
+{"op":"addSheet","name":"Hidden"}
+{"op":"renameSheet","sheet":"Data","name":"Values"}
+{"op":"moveSheet","sheet":"Hidden","position":1}
+{"op":"setSheetState","sheet":"Hidden","state":"hidden"}
+{"op":"activateSheet","sheet":"Values"}
+{"op":"setDefinedName","name":"Total","formula":"Values!$A$1"}
+{"op":"setDefinedName","name":"Local","formula":"1","scope":"Summary"}
+{"op":"removeDefinedName","name":"Local","scope":"Summary"}
+{"op":"style","name":"Head","font":{"name":"Yu Gothic","size":12,"bold":true,"color":{"theme":1,"tint":0.5}},"fill":{"pattern":"solid","foreground":"#FFFF00"},"border":{"bottom":{"style":"thin","color":"#000000"}},"numberFormat":"0.00","alignment":{"horizontal":"center","wrapText":true},"protection":{"locked":false}}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

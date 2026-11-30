@@ -11,7 +11,11 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use xlsx_graft_spool::MemorySpools;
 
+mod sheets;
+mod styles;
+
 const CREATE: &str = r#"{"op":"create"}"#;
+const ADD: &str = r#"{"op":"addSheet","name":"Sheet1"}"#;
 const DATES: &str = r#"{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}"#;
 const MODIFIED: &str = r#"{"op":"save","properties":{"modified":"2027-03-04T05:06:07Z"}}"#;
 
@@ -37,7 +41,7 @@ fn core(bytes: &[u8]) -> String {
 
 #[test]
 fn a_created_workbook_is_one_empty_sheet_with_the_dates_the_op_gives() {
-    let bytes = written(&[CREATE, DATES], None);
+    let bytes = written(&[CREATE, ADD, DATES], None);
     assert_eq!(
         zip_names(&bytes),
         [
@@ -45,8 +49,8 @@ fn a_created_workbook_is_one_empty_sheet_with_the_dates_the_op_gives() {
             "_rels/.rels",
             "xl/workbook.xml",
             "xl/_rels/workbook.xml.rels",
-            "xl/worksheets/sheet1.xml",
             "xl/styles.xml",
+            "xl/worksheets/sheet2.xml",
             "docProps/core.xml",
         ]
     );
@@ -62,7 +66,7 @@ fn a_created_workbook_is_one_empty_sheet_with_the_dates_the_op_gives() {
 
 #[test]
 fn a_created_workbook_without_dates_has_no_core_properties() {
-    let bytes = written(&[CREATE, r#"{"op":"save"}"#], None);
+    let bytes = written(&[CREATE, ADD, r#"{"op":"save"}"#], None);
     assert_eq!(zip_entry(&bytes, "docProps/core.xml"), None);
     assert_eq!(zip_names(&bytes).len(), 6);
 }
@@ -80,7 +84,7 @@ fn the_date_given_alone_stands_for_the_other_when_a_workbook_is_created() {
         ),
     ] {
         let save = format!(r#"{{"op":"save","properties":{properties}}}"#);
-        let core = core(&written(&[CREATE, &save], None));
+        let core = core(&written(&[CREATE, ADD, &save], None));
         assert_eq!(core.matches(date).count(), 2, "{core}");
     }
 }
@@ -89,20 +93,20 @@ fn the_date_given_alone_stands_for_the_other_when_a_workbook_is_created() {
 fn a_created_workbook_has_the_font_and_the_row_height_of_the_op() {
     let create =
         r#"{"op":"create","default":{"font":{"name":"Yu Gothic","size":11},"rowHeight":20}}"#;
-    let bytes = written(&[create, r#"{"op":"save"}"#], None);
+    let bytes = written(&[create, ADD, r#"{"op":"save"}"#], None);
     assert!(
         zip_entry(&bytes, "xl/styles.xml")
             .unwrap()
             .contains("Yu Gothic")
     );
-    let sheet = zip_entry(&bytes, "xl/worksheets/sheet1.xml").unwrap();
+    let sheet = zip_entry(&bytes, "xl/worksheets/sheet2.xml").unwrap();
     assert!(sheet.contains(r#"defaultRowHeight="20""#), "{sheet}");
 }
 
 #[test]
 fn the_same_ops_write_the_same_bytes() {
-    let first = written(&[CREATE, DATES], None);
-    assert_eq!(first, written(&[CREATE, DATES], None));
+    let first = written(&[CREATE, ADD, DATES], None);
+    assert_eq!(first, written(&[CREATE, ADD, DATES], None));
     let input = std::fs::read(fixture("table.xlsx")).unwrap();
     let opened = written(&[r#"{"op":"open"}"#, MODIFIED], Some(&input));
     assert_eq!(
@@ -144,7 +148,7 @@ fn an_opened_workbook_saved_without_dates_is_written_as_it_is() {
 
 #[test]
 fn an_opened_workbook_without_core_properties_gets_the_one_date_as_both() {
-    let created = written(&[CREATE, r#"{"op":"save"}"#], None);
+    let created = written(&[CREATE, ADD, r#"{"op":"save"}"#], None);
     let output = written(&[r#"{"op":"open"}"#, MODIFIED], Some(&created));
     let core = core(&output);
     assert_eq!(core.matches("2027-03-04T05:06:07Z").count(), 2, "{core}");
@@ -271,11 +275,11 @@ fn path_report(lines: &[&str], input: Option<&Path>, output: &Path) -> Value {
 fn a_session_is_written_to_a_file_with_the_bytes_it_gives_in_memory() {
     let folder = tempfile::tempdir().unwrap();
     let output = folder.path().join("created.xlsx");
-    let report = path_report(&[CREATE, DATES], None, &output);
+    let report = path_report(&[CREATE, ADD, DATES], None, &output);
     assert_eq!(report["ok"], true, "{report}");
     assert_eq!(
         std::fs::read(&output).unwrap(),
-        written(&[CREATE, DATES], None)
+        written(&[CREATE, ADD, DATES], None)
     );
     let opened = folder.path().join("opened.xlsx");
     let input = fixture("table.xlsx");
@@ -303,7 +307,7 @@ fn a_session_that_fails_leaves_the_output_as_it_was_and_no_file_beside_it() {
 fn an_output_in_a_folder_that_is_not_there_is_an_io_error() {
     let folder = tempfile::tempdir().unwrap();
     let output = folder.path().join("missing").join("out.xlsx");
-    let report = path_report(&[CREATE, DATES], None, &output);
+    let report = path_report(&[CREATE, ADD, DATES], None, &output);
     assert_eq!(report["ok"], false);
     assert_eq!(report["error"]["code"], "io");
     let message = report["error"]["message"].as_str().unwrap();
@@ -342,7 +346,9 @@ fn the_input_of_a_create_session_is_refused_even_when_it_is_a_path() {
 
 #[test]
 fn the_workbook_in_memory_is_returned_only_with_a_report_that_is_ok() {
-    let mut reader = Cursor::new(&b"{\"op\":\"create\"}\n{\"op\":\"save\"}\n"[..]);
+    let mut reader = Cursor::new(
+        &b"{\"op\":\"create\"}\n{\"op\":\"addSheet\",\"name\":\"A\"}\n{\"op\":\"save\"}\n"[..],
+    );
     let mut salt = <[u8; 16]>::default;
     let policy = Policy::default();
     let request = WriteRequest {

@@ -4,11 +4,13 @@
 //! session, and nothing but white space follows it.
 
 use super::apply;
+use super::book::Book;
 use super::fields::OpFault;
 use super::lines::{Line, Lines};
 use super::op::{self, Properties};
 use super::report::WriteReport;
 use super::stop::Stop;
+use super::styles::Styles;
 use super::{WriteLimits, WriteRequest};
 use crate::Input;
 use crate::policy::Policy;
@@ -22,6 +24,7 @@ use xlsx_graft_diagnostics::{Diagnostics, Location, OpReason, Record};
 use xlsx_graft_package::Package;
 use xlsx_graft_spool::SpoolFactory;
 use xlsx_graft_write::blank;
+use xlsx_graft_write::sheet::SheetFormat;
 
 /// What the input workbook is read through.
 pub(super) trait ReadSeek: Read + Seek {}
@@ -53,7 +56,7 @@ pub(super) struct Done {
 
 /// The workbook the first op made or opened.
 enum Started<'a> {
-    Created(Package<Cursor<Vec<u8>>>),
+    Created(Package<Cursor<Vec<u8>>>, Option<SheetFormat>),
     Opened(Package<Reader<'a>>),
 }
 
@@ -65,6 +68,8 @@ pub(super) struct Session<'a> {
     pub(super) fail_on: FailOn,
     pub(super) diagnostics: Diagnostics,
     opened: bool,
+    /// The styles the ops declared.
+    styles: Styles,
 }
 
 /// Runs the session `request` holds, over `input` when there is one, into
@@ -83,6 +88,7 @@ pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Si
         fail_on: policy.fail_on().unwrap_or_default(),
         diagnostics: Diagnostics::new(),
         opened: false,
+        styles: Styles::default(),
     };
     session.go(input, sink)
 }
@@ -90,8 +96,10 @@ pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Si
 impl Session<'_> {
     fn go(mut self, input: Option<Opener<'_>>, sink: Sink<'_>) -> Done {
         match self.begin(input) {
-            Ok(Started::Created(package)) => self.close(package, sink),
-            Ok(Started::Opened(package)) => self.close(package, sink),
+            Ok(Started::Created(package, format)) => {
+                self.close(Book::new(package, true, format), sink)
+            }
+            Ok(Started::Opened(package)) => self.close(Book::new(package, false, None), sink),
             Err(stop) => self.stopped(stop),
         }
     }
@@ -113,7 +121,7 @@ impl Session<'_> {
                 let (defaults, rules) = op::create(&raw).map_err(invalid)?;
                 self.prepare(rules, number)?;
                 let package = blank::package(&defaults)?;
-                Ok(Started::Created(package))
+                Ok(Started::Created(package, defaults.sheet_format()))
             }
             "open" => {
                 let Some(opener) = input else {
@@ -139,16 +147,17 @@ impl Session<'_> {
 
     /// Reads the ops after the first, up to the `save` that ends the
     /// session, and writes the workbook.
-    fn close<R: Read + Seek>(mut self, package: Package<R>, sink: Sink<'_>) -> Done {
-        match self.body() {
-            Ok((line, properties)) => self.write(package, line, properties, sink),
+    fn close<R: Read + Seek>(mut self, mut book: Book<R>, sink: Sink<'_>) -> Done {
+        match self.body(&mut book) {
+            Ok((line, properties)) => self.write(book, line, properties, sink),
             Err(stop) => self.stopped(stop),
         }
     }
 
-    /// The line of the `save` and the dates it gives, after each op before it
-    /// is applied and the end of the session after it is checked.
-    fn body(&mut self) -> Result<(u64, Properties), Stop> {
+    /// Applies each op up to `save`, checks that nothing but white space
+    /// follows `save`, and returns the line number of `save` and the dates it
+    /// gives.
+    fn body<R: Read + Seek>(&mut self, book: &mut Book<R>) -> Result<(u64, Properties), Stop> {
         loop {
             let Some(line) = self.next()? else {
                 return Err(self.at_end(OpReason::MissingSave));
@@ -156,11 +165,21 @@ impl Session<'_> {
             let number = line.number;
             let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
             if raw.name != "save" {
-                apply::op(&raw, number)?;
+                apply::op(
+                    &raw,
+                    number,
+                    book,
+                    &mut self.styles,
+                    &self.limits.edit,
+                    &mut self.diagnostics,
+                )?;
                 continue;
             }
             let invalid = |fault| Stop::in_op(number, &raw.name, fault);
             let properties = op::save(&raw, self.opened).map_err(invalid)?;
+            if book.is_placeholder() {
+                return Err(invalid(OpFault::bare(OpReason::NoSheetAdded, "addSheet")));
+            }
             if let Some(after) = self.next()? {
                 let fault = OpFault::bare(OpReason::LineAfterSave, "");
                 return Err(Stop::in_op(after.number, &op::name(&after.bytes), fault));

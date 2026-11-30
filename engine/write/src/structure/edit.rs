@@ -101,6 +101,12 @@ impl<'r> StructureEdit<'r> {
         self.snapshot.workbook.strict()
     }
 
+    /// The names of the sheets, in the order they are written now (hidden and
+    /// very hidden sheets included), as the edits so far left them.
+    pub fn sheet_names(&self) -> impl Iterator<Item = &str> {
+        self.state.sheets.iter().map(|sheet| sheet.name.as_str())
+    }
+
     /// Adds a sheet named `name` at position `at` (after the last sheet when
     /// `None`), visible, a worksheet with `content` (an empty one when
     /// `None`).

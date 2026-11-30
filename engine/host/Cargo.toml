@@ -39,6 +39,12 @@ xlsx-graft-verify = { workspace = true }
 # `write_bytes_checked`).
 xlsx-graft-write = { workspace = true }
 
+# The `Style` a `style` op declares, read from JSON.
+xlsx-graft-style = { workspace = true }
+# The characters XML 1.0 can hold, which a font name and a number format code
+# are checked against.
+xlsx-graft-xml = { workspace = true }
+
 [dev-dependencies]
 # A directory of its own for the setting file a test writes.
 tempfile = { workspace = true }

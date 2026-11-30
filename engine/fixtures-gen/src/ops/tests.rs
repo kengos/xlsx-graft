@@ -48,7 +48,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_two_created_workbooks_and_each_fixture_opened_and_prints_each_path() {
+fn run_writes_the_created_workbooks_and_two_sessions_of_each_fixture_and_prints_each_path() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -66,12 +66,48 @@ fn run_writes_two_created_workbooks_and_each_fixture_opened_and_prints_each_path
         })
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
-    assert_eq!(lines.len(), 2 + sources.len());
+    assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 3 + 2 * sources.len());
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
     assert!(to.join("table-opened.xlsx").is_file());
     assert!(to.join("macro-opened.xlsm").is_file());
+    assert!(to.join("table-sheets.xlsx").is_file());
+    assert!(to.join("macro-sheets.xlsm").is_file());
+}
+
+#[test]
+fn the_sheets_workbook_has_the_sheets_the_ops_arrange_and_the_dates_they_give() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-sheets.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    let names: Vec<&str> = workbook
+        .split("<sheet ")
+        .skip(1)
+        .map(|sheet| sheet.split('"').nth(1).unwrap())
+        .collect();
+    assert_eq!(names, ["Hidden", "Summary", "Values"]);
+    assert!(workbook.contains(r#"state="hidden""#), "{workbook}");
+    assert!(workbook.contains("Values!$A$1"), "{workbook}");
+    assert!(!workbook.contains("Local"), "{workbook}");
+    let core = entry(&path, "docProps/core.xml").unwrap();
+    assert!(core.contains("2026-01-01T00:00:00Z"), "{core}");
+}
+
+#[test]
+fn an_opened_workbook_gets_a_first_sheet_a_defined_name_and_the_active_tab_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-sheets.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    let first = workbook.split("<sheet ").nth(1).unwrap();
+    assert!(first.starts_with(r#"name="Added""#), "{workbook}");
+    assert!(workbook.contains("AddedCell"), "{workbook}");
+    assert!(workbook.contains("Added!$A$1"), "{workbook}");
+    let core = entry(&path, "docProps/core.xml").unwrap();
+    assert!(core.contains("2026-11-30T12:00:00Z"), "{core}");
 }
 
 #[test]
@@ -89,7 +125,7 @@ fn the_created_workbooks_have_the_dates_and_the_font_their_sessions_give() {
     assert!(font.contains("Yu Gothic"));
     let sheet = entry(
         &dir.path().join("ops-create-font.xlsx"),
-        "xl/worksheets/sheet1.xml",
+        "xl/worksheets/sheet2.xml",
     )
     .unwrap();
     assert!(sheet.contains(r#"defaultRowHeight="20""#), "{sheet}");

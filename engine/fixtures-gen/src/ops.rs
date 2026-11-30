@@ -2,16 +2,28 @@
 //! to open (`make excel:check`). Each session is NDJSON in a file of
 //! `src/ops/`, embedded in the binary and run by `write_path`.
 //!
-//! - `ops-create.xlsx` (`ops-create.ndjson`): `create` and `save` with the
-//!   dates created 2026-01-01T00:00:00Z and modified 2026-11-30T12:00:00Z:
-//!   the built-in blank workbook, its one sheet `Sheet1` empty, with a
+//! - `ops-create.xlsx` (`ops-create.ndjson`): `create`, `addSheet` (`Sheet1`) and
+//!   `save` with the dates created 2026-01-01T00:00:00Z and modified 2026-11-30T12:00:00Z:
+//!   a workbook of one empty sheet `Sheet1`, which replaces the built-in
+//!   sheet (its part is `xl/worksheets/sheet2.xml`), with a
 //!   `docProps/core.xml`.
 //! - `ops-create-font.xlsx` (`ops-create-font.ndjson`): the same with the font
 //!   Yu Gothic 11 and the row height 20 as the defaults.
+//! - `ops-sheets.xlsx` (`ops-sheets.ndjson`): `create` and the sheet ops
+//!   (`addSheet` three times, one at position 1, `renameSheet`, `moveSheet`,
+//!   `setSheetState` to hidden, `activateSheet`, `setDefinedName` for the
+//!   workbook and for a sheet, `removeDefinedName`), a `style` declaration
+//!   that changes nothing in the workbook, and `save` with the dates: the
+//!   sheets `Hidden` (hidden), `Summary` and `Values`, and the defined name
+//!   `Total`.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
 //!   date written anew (or its core properties added, when it has none).
+//! - `<stem>-sheets.<ext>` (`ops-sheets-opened.ndjson`) for each workbook of
+//!   the fixtures folder: `open`, `addSheet` of `Added` at position 1,
+//!   `setDefinedName` of `AddedCell`, `activateSheet` of `Added` and `save`
+//!   with the modified date.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
@@ -28,16 +40,22 @@ use std::path::Path;
 use xlsx_graft_host::{Policy, WriteLimits, WriteRequest, write_path};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 2] = [
+const CREATED: [(&str, &str); 3] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
         include_str!("ops/ops-create-font.ndjson"),
     ),
+    ("ops-sheets.xlsx", include_str!("ops/ops-sheets.ndjson")),
 ];
 
-/// The session that opens a workbook and saves it with a new modified date.
-const OPENED: &str = include_str!("ops/ops-opened.ndjson");
+/// The sessions that open a workbook, and the suffix of the name each writes
+/// it under: one that saves it with a new modified date, and one that adds a
+/// sheet and a defined name first.
+const OPENED: [(&str, &str); 2] = [
+    ("opened", include_str!("ops/ops-opened.ndjson")),
+    ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
+];
 
 /// Runs `ops` for `args`, the two directories that follow it: the one the
 /// workbooks to open are read from and the one the workbooks are written to,
@@ -57,9 +75,11 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
     for source in workbooks(Path::new(from))? {
         let stem = source.file_stem().unwrap_or_default().to_string_lossy();
         let ext = source.extension().unwrap_or_default().to_string_lossy();
-        let target = to.join(format!("{stem}-opened.{ext}"));
-        session(OPENED, Some(&source), &target)?;
-        writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
+        for (suffix, ops) in OPENED {
+            let target = to.join(format!("{stem}-{suffix}.{ext}"));
+            session(ops, Some(&source), &target)?;
+            writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
+        }
     }
     Ok(())
 }

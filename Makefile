@@ -260,13 +260,19 @@
 #                               (engine/fixtures-gen blank)
 #     make fixtures:ops         write the workbooks of the write sessions of
 #                               engine/host into fixtures/generated/ops/
-#                               (gitignored): ops-create.xlsx (create and save
-#                               with created and modified dates),
+#                               (gitignored): ops-create.xlsx (create, addSheet
+#                               Sheet1 and save with created and modified
+#                               dates, a workbook of one empty sheet with a
+#                               docProps/core.xml),
 #                               ops-create-font.xlsx (the same with the font
-#                               Yu Gothic 11 and the row height 20) and
-#                               <stem>-opened.<ext> for each workbook of
-#                               fixtures/ (open and save with a new modified
-#                               date); then, on a Mac, make excel:check
+#                               Yu Gothic 11 and the row height 20),
+#                               ops-sheets.xlsx (create, the sheet ops and a
+#                               style declaration), and for each workbook of
+#                               fixtures/ <stem>-opened.<ext> (open and save
+#                               with a new modified date) and
+#                               <stem>-sheets.<ext> (open, a sheet added at
+#                               position 1, a defined name, the sheet made
+#                               active, and save); then, on a Mac, make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen ops)

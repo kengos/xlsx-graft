@@ -26,7 +26,7 @@
 //! only at run time, if a test happens to emit that code. Here each code is a
 //! variant whose fields ARE its arguments, so the compiler holds every
 //! emitter to the code's keys and types, and an argument can only be a
-//! `u64`, a `bool`, an [`Echo`], a [`Limit`] or a reason enum.
+//! `u64`, a `bool`, an [`Echo`], a [`Limit`], an [`OptionalNumber`] or a reason enum.
 
 mod arg;
 mod code;
@@ -42,6 +42,7 @@ mod setting;
 mod table;
 mod target;
 
+pub use arg::OptionalNumber;
 pub use code::{Code, Diagnostic};
 pub use collect::Diagnostics;
 pub use decided::{DecidedBy, Fix};

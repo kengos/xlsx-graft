@@ -1,6 +1,7 @@
 //! Writing the workbook of a session at its `save`: the dates of the core
 //! properties, then the zip, to a file or to memory.
 
+use super::book::{Book, Saved};
 use super::op::Properties;
 use super::report::{WriteReport, reaches_fail_on};
 use super::session::{Done, Session, Sink};
@@ -8,35 +9,53 @@ use super::stop::Stop;
 use crate::report::{FailOn, Failure};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
-use xlsx_graft_package::Package;
 use xlsx_graft_spool::{SpoolFactory, TempFiles};
 use xlsx_graft_write::core_properties::{CoreDates, set_core_dates};
+use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits, write_file_atomically};
 
 /// The place in the `save` op that holds the dates.
 const PROPERTIES: &str = "/properties";
 
 impl Session<'_> {
-    /// Writes `package` into `sink`, with the dates `properties` give, for the
-    /// `save` on line `line`.
+    /// Writes `book` into `sink`: the sheet ops it holds are applied, then the
+    /// dates `properties` give are set, for the `save` on line `line`.
     pub(super) fn write<R: Read + Seek>(
         mut self,
-        package: Package<R>,
+        book: Book<R>,
         line: u64,
         properties: Properties,
         sink: Sink<'_>,
     ) -> Done {
-        let mut edit = PackageEdit::new(package);
         let limits = self.limits.edit;
-        let refused = set_dates(&mut edit, properties, &limits);
+        let Saved {
+            package,
+            structure,
+            names,
+        } = book.saved(&limits);
+        let mut edit = PackageEdit::new(package);
+        let refused = apply_structure(structure, &mut edit)
+            .err()
+            .or_else(|| set_dates(&mut edit, properties, &limits));
         if let Some(error) = refused {
             return self.stopped(refusal(error, line));
         }
         let written = output(sink, edit, &limits, self.fail_on, &mut self.diagnostics);
         let (error, wrote, bytes) = outcome(written);
         let report = WriteReport::finished(self.diagnostics, self.fail_on, error, wrote);
-        Done { report, bytes }
+        Done {
+            report: report.named(names),
+            bytes,
+        }
     }
+}
+
+/// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran.
+fn apply_structure<R: Read + Seek>(
+    structure: Option<StructureEdit<'static>>,
+    edit: &mut PackageEdit<'static, R>,
+) -> Result<(), WriteError> {
+    structure.map_or(Ok(()), |structure| structure.apply(edit).map(drop))
 }
 
 /// Gives `edit` the dates `properties` say; the error when the engine
@@ -120,16 +139,18 @@ fn refusal(error: WriteError, line: u64) -> Stop {
         WriteError::CorePropertiesExternal { target } => Stop::Refused {
             line,
             op: String::from("save"),
-            pointer: Some(String::from(PROPERTIES)),
+            pointer: String::from(PROPERTIES),
             reason: OpRefusal::CorePropertiesExternal,
             hint: target,
+            max: None,
         },
         WriteError::RelationshipsUnknown { name } => Stop::Refused {
             line,
             op: String::from("save"),
-            pointer: Some(String::from(PROPERTIES)),
+            pointer: String::from(PROPERTIES),
             reason: OpRefusal::RelationshipsUnknown,
             hint: name,
+            max: None,
         },
         other => Stop::from(other),
     }

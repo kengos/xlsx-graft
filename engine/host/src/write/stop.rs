@@ -6,7 +6,9 @@ use super::lines::LineFault;
 use super::report::WriteReport;
 use super::session::{Done, Session};
 use crate::report::{FailOn, Failure};
-use xlsx_graft_diagnostics::{Diagnostic, Echo, Location, OpReason, OpRefusal, Record};
+use xlsx_graft_diagnostics::{
+    Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record,
+};
 use xlsx_graft_write::WriteError;
 
 /// The first thing that ended a session.
@@ -27,13 +29,14 @@ pub(super) enum Stop {
         line: u64,
         /// The name of the op, as the line writes it.
         op: String,
-        /// The place in the op that is refused, as a JSON Pointer; `None`
-        /// when the refusal is about no place in it.
-        pointer: Option<String>,
+        /// The place in the op that is refused, as a JSON Pointer.
+        pointer: String,
         /// Why the workbook refuses it.
         reason: OpRefusal,
         /// The value of the workbook that decided it.
         hint: String,
+        /// The largest value the op may give, when the reason has one.
+        max: Option<u64>,
     },
     /// The rules of the first op are not valid: the faults, each with the
     /// line and the place of the rules in the op, and how strict the result
@@ -115,16 +118,14 @@ impl Session<'_> {
                 pointer,
                 reason,
                 hint,
+                max,
             } => {
-                let location = Location::default().with_line(line);
-                let location = match pointer.as_deref() {
-                    Some(pointer) => location.with_pointer(pointer),
-                    None => location,
-                };
+                let location = Location::default().with_line(line).with_pointer(&pointer);
                 let diagnostic = Diagnostic::OpRefused {
                     reason,
                     op: Echo::new(&op),
                     hint: Echo::new(&hint),
+                    max: OptionalNumber(max),
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }

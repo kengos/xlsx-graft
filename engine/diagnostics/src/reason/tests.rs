@@ -223,7 +223,8 @@ fn every_op_reason_prints_as_its_wire_string() {
         concat!(
             r#"["too_large","malformed","not_object","required","unknown_key","wrong_type","#,
             r#""out_of_range","not_date","unknown_value","missing_open","open_not_first","#,
-            r#""missing_save","line_after_save","input_given","input_missing","created_on_open"]"#
+            r#""missing_save","line_after_save","input_given","input_missing","created_on_open","#,
+            r#""no_sheet_added","style_name_taken","not_color"]"#
         ),
     );
 }
@@ -232,7 +233,13 @@ fn every_op_reason_prints_as_its_wire_string() {
 fn every_op_refusal_prints_as_its_wire_string() {
     assert_wire(
         OpRefusal::ALL,
-        r#"["core_properties_external","relationships_unknown"]"#,
+        concat!(
+            r#"["core_properties_external","relationships_unknown","position_from_one","#,
+            r#""position_out_of_range","sheet_missing","sheet_name_invalid","sheet_name_taken","#,
+            r#""last_sheet","last_visible_sheet","sheet_hidden","sheet_id_exhausted","#,
+            r#""defined_name_invalid","defined_name_table","defined_name_missing","#,
+            r#""defined_names_too_many","formula_malformed","formula_sheet_missing"]"#
+        ),
     );
 }
 

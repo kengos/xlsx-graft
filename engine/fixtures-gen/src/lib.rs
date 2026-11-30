@@ -111,11 +111,15 @@
 //! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the twelfth command
 //! (`make fixtures:ops`): it writes workbooks with the write sessions of
 //! `xlsx-graft-host`, whose ops are NDJSON files of `src/ops/`:
-//! `ops-create.xlsx` (`create` and `save` with created and modified dates),
-//! `ops-create-font.xlsx` (the same with the font Yu Gothic 11 and the row
-//! height 20) and, for each workbook of `<fixtures-dir>`,
-//! `<stem>-opened.<ext>` (`open` and `save` with the modified date), to see
-//! whether Excel opens what the sessions write.
+//! `ops-create.xlsx` (`create`, `addSheet` `Sheet1` and `save` with created
+//! and modified dates, a workbook of one empty sheet with a
+//! `docProps/core.xml`), `ops-create-font.xlsx` (the same with the font Yu
+//! Gothic 11 and the row height 20), `ops-sheets.xlsx` (`create`, the sheet
+//! ops and a `style` declaration) and, for each workbook of `<fixtures-dir>`,
+//! `<stem>-opened.<ext>` (`open` and `save` with the modified date) and
+//! `<stem>-sheets.<ext>` (`open`, a sheet added first, a defined name set and
+//! the sheet made active, and `save`), to see whether Excel opens what the
+//! sessions write.
 //!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by

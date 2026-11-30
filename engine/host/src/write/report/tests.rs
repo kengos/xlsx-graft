@@ -79,7 +79,7 @@ fn the_json_has_the_keys_of_a_report_and_the_carried_ones_after_them() {
         concat!(
             r#"{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"#,
-            r#""diagnostics":[],"carriedDiagnostics":[]}"#
+            r#""diagnostics":[],"carriedDiagnostics":[],"sheets":[]}"#
         )
     );
 }
@@ -98,4 +98,18 @@ fn the_diagnostics_reach_the_fail_on_by_an_error_or_by_a_warning_under_warn() {
     assert!(reaches_fail_on(&with(&[error()]), FailOn::Error));
     assert!(!reaches_fail_on(&with(&[warning()]), FailOn::Error));
     assert!(reaches_fail_on(&with(&[warning()]), FailOn::Warn));
+}
+
+#[test]
+fn the_sheets_are_listed_in_the_json_only_for_a_result_that_is_ok() {
+    let names = || vec![String::from("Data"), String::from("B\"x")];
+    let ok = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, true).named(names());
+    assert_eq!(
+        serde_json::to_value(&ok).unwrap()["sheets"],
+        serde_json::json!([{"name": "Data"}, {"name": "B\"x"}])
+    );
+    let failed = WriteReport::finished(with(&[error()]), FailOn::Error, None, true).named(names());
+    assert!(failed.sheets.is_empty());
+    let not_written = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, false);
+    assert!(not_written.named(names()).sheets.is_empty());
 }

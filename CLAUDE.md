@@ -95,11 +95,17 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   either: it writes the workbooks of write sessions of engine/host's
   `write_path` (engine/fixtures-gen, in Docker) into `fixtures/generated/ops/`,
   for `make excel:check F='fixtures/generated/ops/*'` to open on a Mac. The
-  ops are NDJSON in `engine/fixtures-gen/src/ops/`: `ops-create.xlsx` (`create`
-  and `save` with created and modified dates, the built-in blank workbook with
-  a `docProps/core.xml`), `ops-create-font.xlsx` (the same with the font Yu
-  Gothic 11 and the row height 20), and `<stem>-opened.<ext>` for each workbook
-  of `fixtures/` (`open` and `save` with a new modified date).
+  ops are NDJSON in `engine/fixtures-gen/src/ops/`: `ops-create.xlsx` (`create`,
+  `addSheet` `Sheet1` and `save` with created and modified dates, a workbook
+  of one empty sheet with a `docProps/core.xml`), `ops-create-font.xlsx`
+  (the same with the font Yu Gothic 11 and the row height 20),
+  `ops-sheets.xlsx` (`create`, `addSheet` of three sheets, `renameSheet`,
+  `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName`,
+  `removeDefinedName`, a `style` declaration and `save` with created and
+  modified dates), and for each workbook of `fixtures/`
+  `<stem>-opened.<ext>` (`open` and `save` with a new modified date) and
+  `<stem>-sheets.<ext>` (`open`, `addSheet` at position 1, `setDefinedName`,
+  `activateSheet` and `save` with a new modified date).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for

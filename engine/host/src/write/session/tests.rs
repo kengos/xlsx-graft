@@ -9,6 +9,7 @@ use serde_json::Value;
 use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom};
 use xlsx_graft_spool::MemorySpools;
 
+const ADD: &str = r#"{"op":"addSheet","name":"Sheet1"}"#;
 const MODIFIED: &str = r#"{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}"#;
 
 fn table() -> Vec<u8> {
@@ -96,24 +97,34 @@ fn each_way_the_ops_are_not_in_order_ends_the_session_at_the_first_fault() {
             invalid("open_not_first", "open", 2, Some("/op"), ""),
         ),
         (
+            &format!("{create}\n{{\"op\":\"add_sheet\"}}"),
+            None,
+            invalid("unknown_value", "add_sheet", 2, Some("/op"), "addSheet"),
+        ),
+        (
             &format!("{create}\n{{\"op\":\"addSheet\"}}"),
             None,
-            invalid("unknown_value", "addSheet", 2, Some("/op"), ""),
+            invalid("required", "addSheet", 2, Some(""), "name"),
         ),
         (
-            &format!("{create}\n{MODIFIED}\n{MODIFIED}"),
+            &format!("{create}\n{MODIFIED}"),
             None,
-            invalid("line_after_save", "save", 3, None, ""),
+            invalid("no_sheet_added", "save", 2, None, "addSheet"),
         ),
         (
-            &format!("{create}\n{MODIFIED}\n\n  \nnot json"),
+            &format!("{create}\n{ADD}\n{MODIFIED}\n{MODIFIED}"),
             None,
-            invalid("line_after_save", "", 5, None, ""),
+            invalid("line_after_save", "save", 4, None, ""),
         ),
         (
-            &format!("{create}\n{MODIFIED}\n{{\"op\":\"addSheet\"}}"),
+            &format!("{create}\n{ADD}\n{MODIFIED}\n\n  \nnot json"),
             None,
-            invalid("line_after_save", "addSheet", 3, None, ""),
+            invalid("line_after_save", "", 6, None, ""),
+        ),
+        (
+            &format!("{create}\n{ADD}\n{MODIFIED}\n{{\"op\":\"addSheet\"}}"),
+            None,
+            invalid("line_after_save", "addSheet", 4, None, ""),
         ),
         (
             &format!("{create}\n{{\"op\":\"save_\"}}"),
@@ -221,15 +232,18 @@ fn a_line_longer_than_the_limit_ends_the_session_at_that_line() {
         max_line_bytes: 20,
         ..WriteLimits::default()
     };
-    let ops = "{\"op\":\"create\"}\n{\"op\":\"save\",\"properties\":{}}\n";
+    let ops = "{\"op\":\"create\"}\n{\"op\":\"addSheet\",\"name\":\"A\"}\n{\"op\":\"save\",\"properties\":{}}\n";
     let (report, bytes) = played_under(ops, None, &Policy::default(), limits);
     assert_eq!(bytes, None);
     assert_eq!(first(&report), invalid("too_large", "", 2, None, "20"));
     let (report, bytes) = played_under(
-        "{\"op\":\"create\"}\n{\"op\":\"save\"}",
+        "{\"op\":\"create\"}\n{\"op\":\"addSheet\",\"name\":\"A\"}\n{\"op\":\"save\"}",
         None,
         &Policy::default(),
-        limits,
+        WriteLimits {
+            max_line_bytes: 28,
+            ..limits
+        },
     );
     assert_eq!(report["ok"], true);
     assert!(bytes.is_some());
