@@ -2,7 +2,10 @@
 //! from its zip entries: the one sheet `Data`, the header row, the two
 //! strings of each data row stored inline, the spill of the rows to a
 //! scratch file, and the command lines and failures `run` returns an error
-//! for.
+//! for. `tests/verified.rs` has the same checks of the workbook and of the command
+//! lines for `write-shared-verified`, and the checks of its verification.
+
+mod verified;
 
 use super::{shared_rows, write_book_with};
 use crate::shared::{SHARED_HEADER, row_strings};
@@ -148,7 +151,7 @@ fn the_rows_of_the_book_are_moved_to_a_scratch_file_only_once_they_pass_part_spi
             created: 0,
             inner: TempFiles::new(),
         };
-        write_book_with(&path, 5, &limits, &mut spools).unwrap();
+        write_book_with(&path, 5, &limits, None, &mut spools).unwrap();
         assert_eq!(
             spools.created > 0,
             spooled,

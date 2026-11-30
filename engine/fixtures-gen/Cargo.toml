@@ -1,6 +1,6 @@
 [package]
 name = "xlsx-graft-fixtures-gen"
-description = "Writes the large workbooks (rows and shared strings) `make fixtures:generate` puts in fixtures/generated/, the workbooks of fixtures/ written again by the engine (`make fixtures:repack`) and again with cell formats given to their first cells (`make fixtures:styles`) and with their sheets renamed, added, moved and deleted (`make fixtures:structure`), and with the layout of their first sheets and the visibility of their sheets edited (`make fixtures:layout`), and workbooks of cell values written by the engine (`make fixtures:cells`), and workbooks made from the engine's built-in blank workbook (`make fixtures:blank`), and a workbook whose new sheet has 5,000 rows and `chart.xlsx` with the rows of its sheet replaced by them (`make fixtures:rows`), and the workbooks of fixtures/ with cells written, merged ranges cleared and rows appended in their first sheets (`make fixtures:cells-edit`), and workbooks of two rows under different fonts and row heights (`make fixtures:row-height`), and workbooks written by the write sessions of the host (`make fixtures:ops`), and a shared-strings workbook written by the engine's writer (`make bench:memory`)"
+description = "Writes the large workbooks (rows and shared strings) `make fixtures:generate` puts in fixtures/generated/, the workbooks of fixtures/ written again by the engine (`make fixtures:repack`) and again with cell formats given to their first cells (`make fixtures:styles`) and with their sheets renamed, added, moved and deleted (`make fixtures:structure`), and with the layout of their first sheets and the visibility of their sheets edited (`make fixtures:layout`), and workbooks of cell values written by the engine (`make fixtures:cells`), and workbooks made from the engine's built-in blank workbook (`make fixtures:blank`), and a workbook whose new sheet has 5,000 rows and `chart.xlsx` with the rows of its sheet replaced by them (`make fixtures:rows`), and the workbooks of fixtures/ with cells written, merged ranges cleared and rows appended in their first sheets (`make fixtures:cells-edit`), and workbooks of two rows under different fonts and row heights (`make fixtures:row-height`), and workbooks written by the write sessions of the host (`make fixtures:ops`), and a shared-strings workbook written by the engine's writer, and written and verified by it (`make bench:memory`)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -38,7 +38,10 @@ xlsx-graft-xml = { workspace = true }
 xlsx-graft-read = { workspace = true }
 xlsx-graft-style = { workspace = true }
 # `ops` writes workbooks with the write sessions of the host: the ops are
-# NDJSON, and `write_path` runs them.
+# NDJSON, and `write_path` runs them. `write-shared-verified` writes the
+# shared-strings workbook with the host's `save_verified_path`, which verifies
+# the file written before it replaces the one at the path, and compares its
+# findings with an empty `Baseline` (the workbook is new).
 xlsx-graft-host = { workspace = true }
 
 [dev-dependencies]

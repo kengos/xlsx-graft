@@ -108,7 +108,16 @@
 //! `RowsWriter`, so that the benchmark measures the writer's memory on the
 //! same rows the reader's benchmarks read.
 //!
-//! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the twelfth command
+//! `xlsx-graft-fixtures-gen write-shared-verified <dir> shared-<n>` is the
+//! twelfth command (`make bench:memory` runs it too): it writes the same
+//! workbook as `write-shared`, to a temporary file, verifies that file with
+//! the host's `save_verified_path` (the default policy and rules, an empty
+//! baseline) and replaces `<dir>/shared-<n>.xlsx` only when the write
+//! introduced no finding as strong as `failOn` and the collector dropped none
+//! as strong as `failOn` (past `maxDiagnostics`), so that the benchmark
+//! measures the writer's memory with the check.
+//!
+//! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the thirteenth command
 //! (`make fixtures:ops`): it writes workbooks with the write sessions of
 //! `xlsx-graft-host`, whose ops are NDJSON files of `src/ops/`:
 //! `ops-create.xlsx` (`create` and `save` with created and modified dates),
@@ -122,9 +131,11 @@
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout`, `cells-edit` or `ops` is not followed by two
 //! directories, when `cells`, `blank`, `rows` or `row-height` is not followed
-//! by one directory, or when `write-shared` is not followed by a directory and a
-//! `shared-<n>` book, and 1 when a workbook cannot be written or its path
-//! cannot be printed ([`FixturesGenError::exit_status`]).
+//! by one directory, or when `write-shared` or `write-shared-verified` is not followed by a
+//! directory and a `shared-<n>` book, and 1 when a workbook cannot be written
+//! (for `write-shared-verified`, also when its verification finds a finding the
+//! write introduced that is as strong as `failOn`, or findings dropped past
+//! `maxDiagnostics` that are) or its path cannot be printed ([`FixturesGenError::exit_status`]).
 
 mod blank;
 mod book;
@@ -173,9 +184,10 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// `./layout`, `./cells-edit` or `./ops`. When the first argument is `cells`, `blank`,
 /// `rows` or `row-height`, one directory follows it, and a directory named
 /// `cells`, `blank`, `rows` or `row-height` is written `./cells`, `./blank`,
-/// `./rows` or `./row-height`. When the first argument is `write-shared`, a
-/// directory and a book `shared-<n>` follow it, and a directory named
-/// `write-shared` is written `./write-shared`.
+/// `./rows` or `./row-height`. When the first argument is `write-shared` or
+/// `write-shared-verified`, a directory and a book `shared-<n>` follow it, and
+/// a directory named `write-shared` or `write-shared-verified` is written
+/// `./write-shared` or `./write-shared-verified`.
 ///
 /// # Errors
 ///
@@ -214,8 +226,8 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         if command == "ops" {
             return ops::run(rest, out);
         }
-        if command == "write-shared" {
-            return write_shared::run(rest, out);
+        if let Some(verified) = command.to_str().and_then(write_shared::verified) {
+            return write_shared::run(rest, out, verified);
         }
     }
     let (dir, books) = parse(args)?;

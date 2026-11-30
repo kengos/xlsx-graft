@@ -2,11 +2,11 @@
 
 # The check of `make bench:memory`: reads the JSON compare.rb wrote (the shape
 # is in report.rb's header) and checks the peak memory of the CLI and the
-# engine's writer against two promises, for each of cli_read, cli_verify and
-# engine_write:
+# engine's writer against two promises, for each of cli_read, cli_verify,
+# engine_write and engine_write_verified:
 #
 # 1. the peak on shared-1000000 is at most --peak-mib MiB (cli_read and
-#    cli_verify) or --write-peak-mib MiB (engine_write);
+#    cli_verify) or --write-peak-mib MiB (engine_write and engine_write_verified);
 # 2. the peak on shared-1000000 is at most the peak on shared-100000 plus
 #    --growth-mib MiB.
 #
@@ -21,7 +21,10 @@ require "json"
 
 module Bench
   module Memory
-    READERS = %w[cli_read cli_verify engine_write].freeze
+    READERS = %w[cli_read cli_verify engine_write engine_write_verified].freeze
+    # The same list as Plan::WRITERS in plan.rb (not required here): add a
+    # write to both.
+    WRITERS = %w[engine_write engine_write_verified].freeze
     SMALL = "shared-100000"
     LARGE = "shared-1000000"
     USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --growth-mib M"
@@ -75,7 +78,7 @@ module Bench
       path, peak_mib, write_peak_mib, growth_mib = parse(argv)
       results = JSON.parse(File.read(path)).fetch("results")
       checks = READERS.map do |reader|
-        check(results, reader, reader == "engine_write" ? write_peak_mib : peak_mib, growth_mib)
+        check(results, reader, WRITERS.include?(reader) ? write_peak_mib : peak_mib, growth_mib)
       end
       checks.each { |line, _| puts line }
       exit(1) unless checks.all? { |_, ok| ok }

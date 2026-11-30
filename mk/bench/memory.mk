@@ -1,4 +1,4 @@
-# bench:memory — the gate on the peak memory of the CLI's read and verify and of the engine's write
+# bench:memory — the gate on the peak memory of the CLI's read and verify and of the engine's write, with and without its self-verification
 #
 # Unlike the rest of bench (mk/bench.mk), a gate and a member of `verify` and
 # of `ci:matrix`: it prints one PASS/FAIL line, exits non-zero on FAIL and keeps
@@ -9,24 +9,33 @@
 # It runs the CLI's `read` and `verify` on fixtures/generated/shared-100000.xlsx
 # and shared-1000000.xlsx (written by fixtures:generate), and the engine's
 # writer (`xlsx-graft-fixtures-gen write-shared`, which writes the same rows
-# as `shared-<n>` with a RowsWriter, into fixtures/generated/written/), through
-# bench/ruby/compare.rb: three runs each, the largest peak RSS of the runs by
-# GNU `/usr/bin/time -v`, in the same container as bench:cli (30 minutes, 8 GiB).
-# bench/ruby/memory.rb then checks the result against two promises for each
-# reader (cli_read, cli_verify and engine_write):
+# as `shared-<n>` with a RowsWriter, into fixtures/generated/written/, and
+# `write-shared-verified`, which also verifies the file it wrote, with the
+# default policy and rules and an empty baseline, before it replaces the file
+# at the path), through bench/ruby/compare.rb: three runs each, the largest
+# peak RSS of the runs by GNU `/usr/bin/time -v`, in the same container as
+# bench:cli (30 minutes, 8 GiB). bench/ruby/memory.rb then checks the result
+# against two promises for each reader (cli_read, cli_verify, engine_write and
+# engine_write_verified):
 #
 # 1. The peak on 1,000,000 rows is at most BENCH_MEMORY_PEAK_MIB (for the
-#    reads) or BENCH_MEMORY_WRITE_PEAK_MIB (for the write).
+#    reads) or BENCH_MEMORY_WRITE_PEAK_MIB (for the two writes).
 # 2. The peak on 1,000,000 rows is at most the peak on 100,000 rows plus
 #    BENCH_MEMORY_GROWTH_MIB, the default sharedStringsSpillBytes: the shared
 #    strings table may grow up to that before it moves to a temporary file.
-#    engine_write uses the same BENCH_MEMORY_GROWTH_MIB: the RowsWriter holds
+#    engine_write and engine_write_verified use the same
+#    BENCH_MEMORY_GROWTH_MIB: the RowsWriter holds
 #    the deflated rows in memory up to part_spill_bytes (8 MiB), and
 #    PackageEdit::finish holds the deflated worksheet part, which its
 #    DeflateWriter writes, up to the same size, before each moves its bytes to
 #    a temporary file, so the growth is expected to stay within 16 MiB.
+#    engine_write_verified reads the file back to verify it once it is
+#    written, so its peak is about the larger of the write's and the verify's
+#    (the CLI's verify does not grow with the rows), plus the findings it holds
+#    (none for a workbook that passes), and not their sum; the peaks of the write and of the write with the
+#    check are measured in docs/benchmarks.md.
 #
-# BENCH_MEMORY_WRITE_PEAK_MIB is chosen for the write the way the other limits
+# BENCH_MEMORY_WRITE_PEAK_MIB is chosen for the writes the way the other limits
 # are, from the measurements in docs/benchmarks.md.
 #
 # The limits are described in docs/benchmarks.md. Changing one needs the table
@@ -39,7 +48,7 @@ BENCH_MEMORY_GROWTH_MIB := 32
 
 .PHONY: bench\:memory _bench-memory
 
-bench\:memory: ## Gate: the CLI's read and verify peak RSS on 1,000,000 shared-string rows stays under BENCH_MEMORY_PEAK_MIB, the engine's write under BENCH_MEMORY_WRITE_PEAK_MIB, and their growth from 100,000 rows under BENCH_MEMORY_GROWTH_MIB (a member of verify)
+bench\:memory: ## Gate: the CLI's read and verify peak RSS on 1,000,000 shared-string rows stays under BENCH_MEMORY_PEAK_MIB, the engine's write, with and without its self-verification, under BENCH_MEMORY_WRITE_PEAK_MIB, and their growth from 100,000 rows under BENCH_MEMORY_GROWTH_MIB (a member of verify)
 	@$(call gate,_bench-memory,bench:memory)
 
 _bench-memory: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image
