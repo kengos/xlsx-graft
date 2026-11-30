@@ -24,7 +24,8 @@ pub(super) struct Raw {
     /// What `op` says: `create`, `open`, `save` or a name the engine does
     /// not take.
     pub(super) name: String,
-    value: Value,
+    /// The whole line, which the keys of the op are read from.
+    pub(super) value: Value,
 }
 
 /// The dates `save` gives the workbook, each when the op says it.

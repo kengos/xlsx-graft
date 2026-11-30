@@ -15,9 +15,9 @@
 use crate::table::diagnostics;
 use crate::{
     DecidedBy, Echo, EncodingReason, Fix, FormulaMalformedReason, FunctionDenial, InflateReason,
-    Limit, OpReason, OpRefusal, PartKind, PartNameReason, SchemaReason, SettingReason,
-    SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason,
-    ZipHeaderField,
+    Limit, OpReason, OpRefusal, OptionalNumber, PartKind, PartNameReason, SchemaReason,
+    SettingReason, SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason,
+    ZipDirectoryReason, ZipHeaderField,
 };
 
 diagnostics! {
@@ -1505,8 +1505,11 @@ diagnostics! {
         op: Echo,
         /// The value of the workbook that decided it, as the reason says.
         hint: Echo,
+        /// The largest value the op may give, when the reason has one
+        /// (`position_out_of_range`); left out of `args` otherwise.
+        max: OptionalNumber,
     } => "op_refused", Error,
-        message: crate::op::refused_message(*reason, hint),
+        message: crate::op::refused_message(*reason, hint, *max),
         decided_by: None,
         fix: None;
 }

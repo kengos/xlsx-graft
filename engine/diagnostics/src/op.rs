@@ -1,7 +1,7 @@
 //! The messages of `op_invalid` and `op_refused`. The reasons are in
 //! `reason/op.rs`.
 
-use crate::{Echo, OpReason, OpRefusal};
+use crate::{Echo, OpReason, OpRefusal, OptionalNumber};
 
 /// The message of `op_invalid` for `reason`, with `hint` as the reason
 /// defines it and `op` the name the line writes for its op. Where the op is,
@@ -24,10 +24,10 @@ pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> Strin
         }
         OpReason::NotDate => format!("the op has a date that is not written as {hint}"),
         OpReason::UnknownValue if hint.as_str().is_empty() => {
-            format!("the op `{op}` is not one the engine takes")
+            format!("a value of the op `{op}` is not one its key takes")
         }
         OpReason::UnknownValue => {
-            format!("the op `{op}` is not one the engine takes; did you mean `{hint}`?")
+            format!("a value of the op `{op}` is not one its key takes; did you mean `{hint}`?")
         }
         OpReason::MissingOpen if hint.as_str().is_empty() => {
             String::from("the session does not start with a `create` or `open` op")
@@ -51,12 +51,19 @@ pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> Strin
         OpReason::CreatedOnOpen => String::from(
             "`properties.created` is set on an opened workbook, whose created date is kept",
         ),
+        OpReason::NoSheetAdded => {
+            format!("the created workbook has no sheet yet; `{hint}` must add one before this op")
+        }
+        OpReason::StyleNameTaken => {
+            String::from("the style name is already declared by an earlier `style` op")
+        }
+        OpReason::NotColor => format!("the op has a color that is not written as {hint}"),
     }
 }
 
 /// The message of `op_refused` for `reason`, with `hint` as the reason
-/// defines it.
-pub(crate) fn refused_message(reason: OpRefusal, hint: &Echo) -> String {
+/// defines it and `max` the largest value the op may give, when it has one.
+pub(crate) fn refused_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
     match reason {
         OpRefusal::CorePropertiesExternal => format!(
             "the core properties relationship targets `{hint}`, outside the package, so the dates cannot be written"
@@ -64,6 +71,45 @@ pub(crate) fn refused_message(reason: OpRefusal, hint: &Echo) -> String {
         OpRefusal::RelationshipsUnknown => format!(
             "the relationships of `{hint}` are not all known, so the core properties relationship cannot be added"
         ),
+        OpRefusal::PositionFromOne => {
+            String::from("positions count from 1, so 0 is not a position")
+        }
+        OpRefusal::PositionOutOfRange => {
+            format!("the position is past the end of the sheets; it must be 1 to {max}")
+        }
+        OpRefusal::SheetMissing => {
+            String::from("the workbook has no sheet of that name, letter case aside")
+        }
+        OpRefusal::SheetNameInvalid => {
+            format!("the sheet name is not one Excel takes ({hint})")
+        }
+        OpRefusal::SheetNameTaken => {
+            format!("the sheet name is the name of the sheet `{hint}`, letter case aside")
+        }
+        OpRefusal::LastSheet => String::from("the only sheet of the workbook cannot be deleted"),
+        OpRefusal::LastVisibleSheet => {
+            String::from("the workbook would have no visible sheet left")
+        }
+        OpRefusal::SheetHidden => {
+            String::from("a hidden or very hidden sheet cannot be the active sheet")
+        }
+        OpRefusal::SheetIdExhausted => String::from("no sheetId is left for a new sheet"),
+        OpRefusal::DefinedNameInvalid => {
+            format!("the defined name is not one Excel takes ({hint})")
+        }
+        OpRefusal::DefinedNameTable => {
+            format!("the defined name is the name of the table `{hint}`, letter case aside")
+        }
+        OpRefusal::DefinedNameMissing => String::from(
+            "the workbook has no defined name of that name in that scope, letter case aside",
+        ),
+        OpRefusal::DefinedNamesTooMany => {
+            String::from("the workbook cannot hold more than 65,536 defined names")
+        }
+        OpRefusal::FormulaMalformed => String::from("the formula cannot be read"),
+        OpRefusal::FormulaSheetMissing => {
+            format!("the formula names the sheet `{hint}`, which the workbook does not have")
+        }
     }
 }
 

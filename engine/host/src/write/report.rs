@@ -9,7 +9,8 @@
 //!   "carriedCounts": { "error": 0, "warn": 0, "notice": 0 },
 //!   "error": null,
 //!   "diagnostics": [ { "code": "op_invalid", "severity": "error" } ],
-//!   "carriedDiagnostics": []
+//!   "carriedDiagnostics": [],
+//!   "sheets": [ { "name": "Data" } ]
 //! }
 //! ```
 //!
@@ -19,6 +20,11 @@
 //! `diagnostics`. For now `diagnostics` holds every finding of the session,
 //! and `carriedDiagnostics` is empty. A session writes no workbook when its
 //! result is not `ok`.
+//!
+//! `sheets` lists the sheets of the workbook written, in their order and
+//! hidden ones included, each as an object with its `name`. It is empty when
+//! the result is not `ok`, and when the workbook part of an opened workbook
+//! cannot be read and no sheet op was given.
 
 use crate::report::{Counts, FailOn, Failure};
 use serde::Serialize;
@@ -45,6 +51,15 @@ pub struct WriteReport {
     /// The diagnostics of problems that were in the input workbook and are
     /// written unchanged into the output.
     pub carried_diagnostics: Vec<Record>,
+    /// The sheets of the workbook written, in their order.
+    pub sheets: Vec<SheetEntry>,
+}
+
+/// A sheet of the workbook a session wrote.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SheetEntry {
+    /// The sheet's name.
+    pub name: String,
 }
 
 impl WriteReport {
@@ -74,7 +89,17 @@ impl WriteReport {
             error,
             diagnostics,
             carried_diagnostics: Vec::new(),
+            sheets: Vec::new(),
         }
+    }
+
+    /// The result with the `names` of the sheets of the workbook written as
+    /// its `sheets`, when it is `ok`; a result that is not `ok` lists none.
+    pub(super) fn named(mut self, names: Vec<String>) -> Self {
+        if self.ok {
+            self.sheets = names.into_iter().map(|name| SheetEntry { name }).collect();
+        }
+        self
     }
 
     /// The result as the JSON every host prints, in one line.

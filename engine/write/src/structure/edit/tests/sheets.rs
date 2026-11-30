@@ -269,3 +269,16 @@ fn a_move_that_fails_changes_nothing() {
     edit.move_sheet("A", 1).unwrap();
     assert_eq!(sheet_names(&edit), ["B", "A"]);
 }
+
+#[test]
+fn the_sheet_names_are_listed_in_the_present_order_hidden_sheets_included() {
+    let mut edit = open(&["A", "B", "C"], "");
+    edit.set_sheet_state("B", SheetState::Hidden).unwrap();
+    edit.move_sheet("C", 0).unwrap();
+    edit.add_sheet("D", Some(1), None).unwrap();
+    edit.rename_sheet("A", "Renamed").unwrap();
+    assert_eq!(
+        edit.sheet_names().collect::<Vec<_>>(),
+        ["C", "D", "Renamed", "B"]
+    );
+}

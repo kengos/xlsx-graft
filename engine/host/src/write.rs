@@ -22,8 +22,11 @@
 //! - `create` makes a new workbook from the engine's built-in blank one, and
 //!   takes no input workbook. `default` may give the `font` of its cell format
 //!   0 (`name` and `size`, both needed) and the `rowHeight` of its worksheets.
-//!   Without `addSheet`, which comes later, the workbook has the one sheet
-//!   `Sheet1`.
+//!   The workbook has no sheet until its first `addSheet` adds one: a
+//!   `renameSheet`, `deleteSheet`, `moveSheet`, `setSheetState`,
+//!   `activateSheet`, `setDefinedName`, `removeDefinedName` or `save` before
+//!   it is `no_sheet_added` (`style` is allowed; an op name the engine does
+//!   not know is `unknown_value`).
 //! - `open` edits the input workbook, which a session that opens it is given.
 //! - `save` writes the workbook. `properties` may give the dates `created`
 //!   and `modified`, each as `YYYY-MM-DDThh:mm:ssZ` (UTC): the engine reads no
@@ -34,6 +37,25 @@
 //!   `rules_invalid` or `target_invalid`, with the `line` of the op and the
 //!   `pointer` `/rules` in the location.
 //!
+//! - `addSheet` adds a sheet, with its `name` and, counted from 1, its
+//!   `position` (last when it is not given). `renameSheet` gives the `sheet`
+//!   a new `name`, `deleteSheet` deletes it, `moveSheet` moves it to a
+//!   `position`, `setSheetState` makes it `visible`, `hidden` or
+//!   `veryHidden` as its `state`, and `activateSheet` makes it the active
+//!   sheet. A sheet is named as the workbook names it, letter case aside.
+//!   `setDefinedName` sets the defined `name` to a `formula` (written without
+//!   a leading `=`), scoped to the sheet `scope` or, when that is not given,
+//!   the workbook, and `removeDefinedName` removes it. The first `addSheet` of
+//!   a created workbook replaces its built-in sheet and may give no position
+//!   but 1. The result's `sheets` lists the sheets the workbook has.
+//! - `style` declares a style under a `name` (a string of one or more
+//!   characters, compared as written): the groups `font`, `fill`, `border`,
+//!   `numberFormat`, `alignment` and `protection` state what it changes, each
+//!   value checked against the range its key takes. A color is a string
+//!   `#RRGGBB` or an object `{"theme": 0 to 11, "tint": -1 to 1}`. A name is
+//!   declared once, and declaring a style changes nothing in the workbook. It
+//!   is taken before the first `addSheet` of a created workbook too.
+//!
 //! [`WriteRequest::salt`] is given to the session but no op calls it yet; it
 //! is for the ops that write the hash of a protection password.
 //!
@@ -41,15 +63,20 @@
 //! `op_refused`; the first one stops the session, and no workbook is
 //! written. The `line` and the `pointer` (RFC 6901) of the location say where.
 
+mod apply;
+mod book;
 mod fields;
 mod lines;
 mod op;
 mod report;
 mod save;
 mod session;
+mod sheet_op;
 mod stop;
+mod style_op;
+mod styles;
 
-pub use report::WriteReport;
+pub use report::{SheetEntry, WriteReport};
 
 use crate::open::open_regular;
 use crate::policy::Policy;

@@ -3,9 +3,9 @@
 
 use crate::{
     Code, DecidedBy, Diagnostic, Diagnostics, Echo, EncodingReason, FormulaMalformedReason,
-    FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal, PartKind, PartNameReason,
-    SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp, TargetFallback, TargetList,
-    TargetReason, ZipDirectoryReason, ZipHeaderField,
+    FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal, OptionalNumber, PartKind,
+    PartNameReason, SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp,
+    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 
 /// Every wire string a code once had and no longer has. A removed code's
@@ -737,6 +737,7 @@ fn sample(code: Code) -> (Diagnostic, Location) {
                 reason: OpRefusal::CorePropertiesExternal,
                 op: Echo::new("save"),
                 hint: Echo::new("http://example.com/core.xml"),
+                max: OptionalNumber(None),
             },
             Location::default().with_line(5).with_pointer("/properties"),
         ),
@@ -1019,4 +1020,30 @@ fn a_target_message_names_the_list_and_says_what_is_wrong_with_the_entry() {
     };
     assert_eq!(unknown.decided_by(), Some(DecidedBy::Template {}));
     assert_eq!(unknown.fix(), None);
+}
+
+#[test]
+fn an_op_refused_writes_max_only_when_it_has_one() {
+    let args = |max| {
+        let mut diagnostics = Diagnostics::new();
+        diagnostics.push(
+            Diagnostic::OpRefused {
+                reason: OpRefusal::PositionOutOfRange,
+                op: Echo::new("addSheet"),
+                hint: Echo::new(""),
+                max: OptionalNumber(max),
+            },
+            Location::default().with_line(2).with_pointer("/position"),
+        );
+        let records = diagnostics.finish();
+        serde_json::to_value(&records[0]).unwrap()["args"].clone()
+    };
+    assert_eq!(
+        args(Some(3)),
+        serde_json::json!({"reason": "position_out_of_range", "op": "addSheet", "hint": "", "max": 3})
+    );
+    assert_eq!(
+        args(None),
+        serde_json::json!({"reason": "position_out_of_range", "op": "addSheet", "hint": ""})
+    );
 }

@@ -102,6 +102,41 @@ impl<'v> Object<'v> {
         self.typed(key, "a number", Value::as_f64)
     }
 
+    /// The whole number `key` holds, if it is there: an integer of 0 or more.
+    /// A number with a fraction, or a negative one, is `wrong_type`; so is an
+    /// integer past `u64::MAX`, which the JSON parser reads as a float.
+    pub(super) fn whole(&self, key: &str) -> Result<Option<u64>, OpFault> {
+        self.typed(key, "an integer", Value::as_u64)
+    }
+
+    /// The boolean `key` holds, if it is there.
+    pub(super) fn boolean(&self, key: &str) -> Result<Option<bool>, OpFault> {
+        self.typed(key, "a boolean", Value::as_bool)
+    }
+
+    /// The value `key` holds, if it is there, as the one of `table` that is
+    /// spelled the same: `unknown_value` when it is none. The hint is the
+    /// spelling the value is likely meant to be, when the value is that
+    /// spelling in snake_case and `table` has it, and empty otherwise.
+    pub(super) fn enumerated<T: Copy>(
+        &self,
+        key: &str,
+        table: &[(&str, T)],
+    ) -> Result<Option<T>, OpFault> {
+        let Some(text) = self.string(key)? else {
+            return Ok(None);
+        };
+        if let Some((_, found)) = table.iter().find(|(spelling, _)| *spelling == text) {
+            return Ok(Some(*found));
+        }
+        let hint = camel_case(text).filter(|camel| table.iter().any(|(name, _)| name == camel));
+        Err(OpFault::at(
+            OpReason::UnknownValue,
+            &self.child(key),
+            hint.as_deref().unwrap_or(""),
+        ))
+    }
+
     /// The object `key` holds, if it is there.
     pub(super) fn object(&self, key: &str) -> Result<Option<Object<'v>>, OpFault> {
         let found = self.typed(key, "an object", Value::as_object)?;

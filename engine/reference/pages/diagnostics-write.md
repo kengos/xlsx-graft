@@ -41,7 +41,7 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `wrong_type` | A value is not of the type its key takes. | The type, such as `a string`, `a number` or `an object` | the key |
 | `out_of_range` | A value is outside the range its key takes. | The range, such as `1 to 409` | the key |
 | `not_date` | A date is not written as `YYYY-MM-DDThh:mm:ssZ` (UTC, to the second), or is no date of the calendar. | `YYYY-MM-DDThh:mm:ssZ` | the key |
-| `unknown_value` | The value of the key `op` is not one the engine takes (`create`, `open` or `save`). | The op it is likely meant to be, when the name is that op written in snake_case (`save_`); else empty | `/op` |
+| `unknown_value` | The value of a key that takes one of a set of values is not one of them: the `op` (not an op the engine takes at that place of the session), or a key such as `state` of `setSheetState`. | The value it is likely meant to be, when the value is that one written in snake_case (`save_` for `save`, `very_hidden` for `veryHidden`); else empty | the key (`/op`, `/state`) |
 | `missing_open` | The first op is not `create` or `open`, or there is no op. | The op it is likely meant to be, when the name is `create` or `open` written in snake_case (such as `open_`); else empty | `/op` when there is an op, else none |
 | `open_not_first` | A `create` or `open` is not the first op. | empty | `/op` |
 | `missing_save` | The ops end without a `save`; `line` is the line after the last. | empty | none |
@@ -49,22 +49,41 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `input_given` | `create` makes a new workbook, but an input workbook was given to the session. | empty | `/op` |
 | `input_missing` | `open` edits an input workbook, but none was given to the session. | empty | `/op` |
 | `created_on_open` | `save` gives `properties.created` for a workbook that was opened, whose created date is kept. | empty | `/properties/created` |
+| `no_sheet_added` | A workbook made by `create` has no sheet until an `addSheet` adds the first one (the built-in `Sheet1` is replaced by it). In a created workbook, a `renameSheet`, `deleteSheet`, `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName` or `removeDefinedName` op, or `save`, comes before the first `addSheet`. A `style` op is allowed there, and an op name the engine does not know is `unknown_value`. | `addSheet` | `/op` for an op, none for `save` |
+| `style_name_taken` | A `style` op gives a name an earlier `style` op declared. Names are compared as written, letter case included. | empty | `/name` |
+| `not_color` | A color given as a string is not written as `#RRGGBB` (`#` and six hex digits of either case). A color given as an object is `{"theme", "tint"}`, and is checked as any other value (`out_of_range`, `wrong_type`). | `#RRGGBB` | the color |
 
 A fault of the `rules` that `create` or `open` may take is reported as `rules_invalid` or `target_invalid`, not as `op_invalid`; its `location` has the `line` of the op and the `pointer` `/rules`, and its `args.key` says where in the rules.
 
 ## op_refused
 
-An op of a write session is valid, but the engine cannot carry it out on the workbook it is applied to, because of what the workbook holds. The first one ends the session: no workbook is written. The `location` has the `line` of the op and the `pointer` of the place in it that cannot be carried out.
+An op of a write session is valid, but the engine cannot carry it out on the workbook it is applied to, because of what the workbook holds. The first one ends the session: no workbook is written. The `location` has the `line` of the op and the `pointer` of the place in it that cannot be carried out; a refusal that is about no place in the op has no `pointer`.
 
 - Severity: `error`
 - Args:
   - `reason` (string): Why the workbook refuses it, one of the values below. Reasons are snake_case.
-  - `op` (string): The name of the op as its line writes it, always `save`.
-  - `hint` (string): The value of the workbook that decided it, as the reason says.
+  - `op` (string): The name of the op as its line writes it.
+  - `hint` (string): The value of the workbook that decided it, as the reason says. Empty when the reason has none.
+  - `max` (number): The largest value the op may give. Only `position_out_of_range` has it; every other reason leaves the key out of `args`.
 - Decided by: none (`decidedBy` is `null`).
-- Fix: none (`fix` is `null`). The workbook has to change; the `hint` names the part or relationship of the workbook that refuses the dates.
+- Fix: none (`fix` is `null`). The workbook or the op has to change; the `hint` names what the workbook holds that decided it.
 
 | `reason` | Why the workbook refuses | `hint` | `location.pointer` |
 | --- | --- | --- | --- |
 | `core_properties_external` | `save` gives dates, but the package's core properties relationship targets outside the package (`TargetMode="External"`), so there is no part to write them to. | The `Target` of the relationship | `/properties` |
 | `relationships_unknown` | `save` gives dates, but the package's relationships are not all known (a core properties relationship targets no part of the package), so a relationship to a core properties part cannot be added without risking a repeated `Id`. | The source of the relationship, `/_rels/.rels` for the package | `/properties` |
+| `position_from_one` | A position of `addSheet` or `moveSheet` is 0; positions count from 1. | empty | `/position` |
+| `position_out_of_range` | A position is past the end of the sheets. `args.max` is the largest position: the number of sheets plus 1 for `addSheet`, the number of sheets for `moveSheet`. In a created workbook the first `addSheet` may give only 1. | empty | `/position` |
+| `sheet_missing` | No sheet has the name an op gives, letter case aside. | empty | `/sheet` (or `/scope`) |
+| `sheet_name_invalid` | A sheet name Excel does not take. | The first rule it breaks: `empty`, `too_long`, `character`, `apostrophe`, `control` or `reserved` | `/name` |
+| `sheet_name_taken` | A sheet name another sheet has, letter case aside. | The other sheet's name | `/name` |
+| `last_sheet` | `deleteSheet` deletes the only sheet of the workbook. | empty | `/sheet` |
+| `last_visible_sheet` | `deleteSheet` or `setSheetState` would leave the workbook no visible sheet. | empty | `/sheet` for `deleteSheet`, `/state` for `setSheetState` |
+| `sheet_hidden` | `activateSheet` names a hidden or very hidden sheet. | empty | `/sheet` |
+| `sheet_id_exhausted` | The workbook's largest `sheetId` is the greatest number it can be, so a new sheet has none. | empty | `/name` |
+| `defined_name_invalid` | A defined name a formula cannot name or Excel does not take. | The first rule it breaks: `character`, `xml`, `too_long`, `reference`, `boolean`, `reserved_prefix` or `builtin_scope` | `/name` |
+| `defined_name_table` | A defined name a table has, letter case aside. | The table's name | `/name` |
+| `defined_name_missing` | No defined name of the scope has the name, letter case aside. | empty | `/name` |
+| `defined_names_too_many` | The workbook already holds as many defined names as it can (65,536). | empty | `/name` |
+| `formula_malformed` | The formula of `setDefinedName` cannot be read whole. | empty | `/formula` |
+| `formula_sheet_missing` | The formula names a sheet of this workbook that the workbook does not have. | The sheet's name as the formula writes it | `/formula` |

@@ -106,3 +106,62 @@ fn a_value_of_the_wrong_type_is_a_fault_that_says_the_type() {
         Some(fault(OpReason::WrongType, "/bad", "an object"))
     );
 }
+
+#[test]
+fn a_whole_number_is_an_integer_of_0_or_more() {
+    let value = json!({"n": 3, "zero": 0, "neg": -1, "frac": 1.5, "text": "1", "big": 18446744073709551615u64});
+    let root = Object::root(&value).unwrap();
+    assert_eq!(root.whole("n"), Ok(Some(3)));
+    assert_eq!(root.whole("zero"), Ok(Some(0)));
+    assert_eq!(root.whole("big"), Ok(Some(u64::MAX)));
+    assert_eq!(root.whole("missing"), Ok(None));
+    for key in ["neg", "frac", "text"] {
+        assert_eq!(
+            root.whole(key),
+            Err(fault(OpReason::WrongType, &format!("/{key}"), "an integer")),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn a_boolean_is_true_or_false_and_nothing_else() {
+    let value = json!({"t": true, "f": false, "n": 1, "s": "true"});
+    let root = Object::root(&value).unwrap();
+    assert_eq!(root.boolean("t"), Ok(Some(true)));
+    assert_eq!(root.boolean("f"), Ok(Some(false)));
+    assert_eq!(root.boolean("missing"), Ok(None));
+    for key in ["n", "s"] {
+        assert_eq!(
+            root.boolean(key),
+            Err(fault(OpReason::WrongType, &format!("/{key}"), "a boolean")),
+            "{key}"
+        );
+    }
+}
+
+#[test]
+fn an_enumerated_value_is_one_of_the_table_and_a_snake_case_spelling_of_one_is_hinted() {
+    let table = [("visible", 1), ("veryHidden", 2)];
+    let value =
+        json!({"a": "visible", "b": "very_hidden", "c": "other_one", "d": "Visible", "e": 3});
+    let root = Object::root(&value).unwrap();
+    assert_eq!(root.enumerated("a", &table), Ok(Some(1)));
+    assert_eq!(root.enumerated("missing", &table), Ok(None));
+    assert_eq!(
+        root.enumerated("b", &table),
+        Err(fault(OpReason::UnknownValue, "/b", "veryHidden"))
+    );
+    assert_eq!(
+        root.enumerated("c", &table),
+        Err(fault(OpReason::UnknownValue, "/c", ""))
+    );
+    assert_eq!(
+        root.enumerated("d", &table),
+        Err(fault(OpReason::UnknownValue, "/d", ""))
+    );
+    assert_eq!(
+        root.enumerated("e", &table),
+        Err(fault(OpReason::WrongType, "/e", "a string"))
+    );
+}
