@@ -109,6 +109,7 @@ fn stored(bytes: &[u8]) -> SpooledRows {
         written: None,
         extent: None,
         truncated: 0,
+        heights: false,
     }
 }
 

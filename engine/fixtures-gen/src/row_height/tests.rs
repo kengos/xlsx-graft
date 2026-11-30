@@ -15,8 +15,8 @@ use xlsx_graft_read::{Book, ReadLimits, Row as ReadRow, Value};
 use xlsx_graft_spool::TempFiles;
 use xlsx_graft_write::blank::{self, DefaultFont};
 
-/// The file names of the ten workbooks, in the order they are written.
-const NAMES: [&str; 10] = [
+/// The file names of the eleven workbooks, in the order they are written.
+const NAMES: [&str; 11] = [
     "01-auto.xlsx",
     "02-default-15.xlsx",
     "03-custom-20.xlsx",
@@ -27,6 +27,7 @@ const NAMES: [&str; 10] = [
     "08-ms-gothic.xlsx",
     "09-arial-10.xlsx",
     "10-theme.xlsx",
+    "11-sheet-views.xlsx",
 ];
 
 const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -103,6 +104,11 @@ fn read_back(path: &Path) -> (Vec<String>, Vec<String>) {
 /// element have `x14ac:dyDescent`, `a1` the attribute of A1's cell, and `h`
 /// the height of row 2.
 fn sheet(format: Option<&str>, dy: bool, a1: &str, h: &str) -> String {
+    sheet_with(format, dy, a1, h, false)
+}
+
+/// As [`sheet`], with a `sheetViews` after the `dimension` when `views`.
+fn sheet_with(format: Option<&str>, dy: bool, a1: &str, h: &str, views: bool) -> String {
     let mut text = String::from(DECLARATION);
     text.push_str(&format!("<worksheet xmlns=\"{MAIN}\" xmlns:r=\"{R}\""));
     if dy {
@@ -111,6 +117,9 @@ fn sheet(format: Option<&str>, dy: bool, a1: &str, h: &str) -> String {
         ));
     }
     text.push_str(">\n<dimension ref=\"A1:A2\"/>\n");
+    if views {
+        text.push_str("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>\n");
+    }
     let descent = if dy { " x14ac:dyDescent=\"0.4\"" } else { "" };
     if let Some(format) = format {
         text.push_str(&format!("<sheetFormatPr {format}{descent}/>\n"));
@@ -125,7 +134,7 @@ fn sheet(format: Option<&str>, dy: bool, a1: &str, h: &str) -> String {
 }
 
 /// The expected worksheet part of each workbook, in order.
-fn sheets() -> [String; 10] {
+fn sheets() -> [String; 11] {
     let custom = |h: &str| Some(format!("defaultRowHeight=\"{h}\" customHeight=\"1\""));
     let c20 = custom("20");
     [
@@ -139,11 +148,12 @@ fn sheets() -> [String; 10] {
         sheet(c20.as_deref(), false, "", "20"),
         sheet(c20.as_deref(), false, "", "20"),
         sheet(c20.as_deref(), false, "", "20"),
+        sheet_with(c20.as_deref(), false, "", "20", true),
     ]
 }
 
 /// The font of each workbook's Normal style, in order.
-const FONTS: [(&str, f64); 10] = [
+const FONTS: [(&str, f64); 11] = [
     ("Yu Gothic", 11.0),
     ("Yu Gothic", 11.0),
     ("Yu Gothic", 11.0),
@@ -153,6 +163,7 @@ const FONTS: [(&str, f64); 10] = [
     ("Calibri", 11.0),
     ("MS Gothic", 11.0),
     ("Arial", 10.0),
+    ("Yu Gothic", 11.0),
     ("Yu Gothic", 11.0),
 ];
 
@@ -187,6 +198,15 @@ fn each_worksheet_part_is_the_worksheet_of_the_design() {
         let text = part_text(&dir.path().join(name), "xl/worksheets/sheet1.xml");
         assert_eq!(text.as_deref(), Some(expected.as_str()), "{name}");
     }
+    // Checks the expected table `sheets()`: only the workbook 11 has a
+    // `sheetViews`, so the workbooks 1 to 10 stay as they are to be compared
+    // with it.
+    for (index, expected) in sheets().iter().enumerate() {
+        assert_eq!(expected.contains("<sheetViews>"), index == 10, "{index}");
+    }
+    assert!(sheets()[10].contains(
+        "<dimension ref=\"A1:A2\"/>\n<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>\n<sheetFormatPr "
+    ));
     let first = sheets()[0].clone();
     assert!(first.contains("<dimension ref=\"A1:A2\"/>\n<sheetData>\n<row r=\"1\">"));
     assert!(!first.contains("sheetFormatPr"));
@@ -299,7 +319,9 @@ fn the_theme_has_twelve_colours_three_of_each_fill_list_and_yu_gothic_for_both_f
 fn each_workbook_opens_without_a_diagnostic_and_has_the_values_of_rows_one_and_two() {
     let dir = tempfile::tempdir().unwrap();
     write_books(dir.path());
-    let heights = ["20", "15", "20", "30", "20", "20", "20", "20", "20", "20"];
+    let heights = [
+        "20", "15", "20", "30", "20", "20", "20", "20", "20", "20", "20",
+    ];
     for (name, height) in NAMES.iter().zip(heights) {
         let (values, codes) = read_back(&dir.path().join(name));
         assert_eq!(

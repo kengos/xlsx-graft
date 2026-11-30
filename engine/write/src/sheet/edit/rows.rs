@@ -45,7 +45,7 @@ impl RowOps {
     }
 
     /// Whether any row has a height to set.
-    fn has_heights(&self) -> bool {
+    pub(super) fn has_heights(&self) -> bool {
         self.0.values().any(Option::is_some)
     }
 
@@ -117,6 +117,11 @@ impl SheetEdit {
     /// Sets the height of `row` (1 is the first), in points, or removes it
     /// (`None`: no `ht` and no `customHeight`). A later call for the row
     /// overrides the earlier ones. A row the part lacks is written when it has a height.
+    ///
+    /// When a height is set and the part has no `sheetViews`, `apply` adds
+    /// `<sheetViews><sheetView workbookViewId="0"/></sheetViews>` (see
+    /// [`FrozenPanes::write_sheet_views`](crate::sheet::FrozenPanes::write_sheet_views)
+    /// for why); calls that only remove heights (`None`) add no `sheetViews`.
     ///
     /// The row counts in [`last_row`](Self::last_row), also when its height
     /// is removed.

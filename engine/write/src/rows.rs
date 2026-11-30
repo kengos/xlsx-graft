@@ -120,6 +120,9 @@ pub struct RowsWriter<'a> {
     written: Option<(u32, u32)>,
     extent: Option<Extent>,
     truncated: u64,
+    /// Whether one of the rows written to the deflate stream has a height
+    /// (`Row::height` is `Some`).
+    heights: bool,
     /// Whether writing a row to the deflate stream failed: the rows stored
     /// are then incomplete.
     failed: bool,
@@ -138,6 +141,7 @@ impl<'a> RowsWriter<'a> {
             written: None,
             extent: None,
             truncated: 0,
+            heights: false,
             failed: false,
         }
     }
@@ -199,6 +203,7 @@ impl<'a> RowsWriter<'a> {
             self.extent = Some(Extent::with_row(self.extent, row.number, first, last));
         }
         self.truncated = self.truncated.saturating_add(built.truncated);
+        self.heights |= row.height.is_some();
         Ok(())
     }
 
@@ -216,6 +221,7 @@ impl<'a> RowsWriter<'a> {
             written: self.written,
             extent: self.extent,
             truncated: self.truncated,
+            heights: self.heights,
         })
     }
 

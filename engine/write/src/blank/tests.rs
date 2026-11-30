@@ -94,6 +94,9 @@ fn the_built_in_workbook_opens_without_a_diagnostic_and_holds_its_parts_in_order
     );
 }
 
+/// The `sheetViews` the built-in worksheet has.
+const VIEWS: &str = r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#;
+
 /// The text of the entry at `index` of the zip `bytes`.
 fn entry_text(bytes: Vec<u8>, index: usize) -> String {
     String::from_utf8(read(&mut open(bytes), index)).unwrap()
@@ -113,9 +116,26 @@ fn the_built_in_workbook_has_one_sheet_named_sheet1_and_the_styles_and_sheet_for
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n",
             "<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" ",
             "xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">",
+            "<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>",
             "<sheetFormatPr defaultRowHeight=\"15\"/><sheetData/></worksheet>",
         )
     );
+}
+
+#[test]
+fn the_workbook_has_a_book_views_before_its_sheets_and_the_worksheet_a_sheet_views_before_its_sheet_format_pr()
+ {
+    let zip = bytes(&Defaults::default()).unwrap();
+    let workbook = entry_text(zip.clone(), 2);
+    assert!(
+        workbook.contains("<bookViews><workbookView/></bookViews><sheets>"),
+        "{workbook}"
+    );
+    let sheet = entry_text(zip, 4);
+    let at = |name: &str| sheet.find(name).unwrap();
+    assert_eq!(sheet.matches("<sheetViews>").count(), 1, "{sheet}");
+    assert!(at("<sheetViews>") < at("<sheetFormatPr"), "{sheet}");
+    assert!(at("<sheetFormatPr") < at("<sheetData/>"), "{sheet}");
 }
 
 #[test]
@@ -139,7 +159,7 @@ fn the_worksheet_has_the_sheet_format_pr_of_the_defaults_with_custom_height_only
     for (defaults, element) in cases {
         let sheet = entry_text(bytes(&defaults).unwrap(), 4);
         assert!(
-            sheet.ends_with(&format!("{element}<sheetData/></worksheet>")),
+            sheet.ends_with(&format!("{VIEWS}{element}<sheetData/></worksheet>")),
             "{sheet}"
         );
         assert_eq!(sheet.matches("sheetFormatPr").count(), 1, "{sheet}");
@@ -148,7 +168,7 @@ fn the_worksheet_has_the_sheet_format_pr_of_the_defaults_with_custom_height_only
         let defaults = Defaults::new(Some(font), None).unwrap();
         let sheet = entry_text(bytes(&defaults).unwrap(), 4);
         assert!(
-            sheet.ends_with(r#"relationships"><sheetData/></worksheet>"#),
+            sheet.ends_with(&format!("{VIEWS}<sheetData/></worksheet>")),
             "{sheet}"
         );
         assert!(!sheet.contains("sheetFormatPr"), "{sheet}");

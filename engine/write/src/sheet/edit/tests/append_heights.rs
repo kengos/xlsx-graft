@@ -2,7 +2,7 @@
 //! height is written, counts for the first row compared with `last_row`, for
 //! `last_row`, and for the rows the later calls refuse.
 
-use super::{open, sheet, text};
+use super::{VIEWS, open, sheet, sheet_with_views, text};
 use crate::sheet::SheetError;
 use crate::{Row, RowCell, RowsWriter, SpooledRows};
 use xlsx_graft_cell::{CellValue, DateSystem};
@@ -30,11 +30,11 @@ pub(super) fn spooled(spec: &[(u32, Option<f64>, &[u16])]) -> SpooledRows {
 
 #[test]
 fn a_row_with_a_height_is_written_with_it_and_a_row_with_only_a_height_is_written_empty() {
-    let got = text(&sheet(BASE), |edit| {
+    let got = text(&sheet_with_views(BASE), |edit| {
         edit.append_rows(spooled(&[(5, Some(9.0), &[2]), (6, Some(30.0), &[])]))
             .unwrap();
     });
-    let expected = sheet(concat!(
+    let expected = sheet_with_views(concat!(
         r#"<sheetData><row r="1"><c r="A1"/></row><row r="3"><c r="A3"/></row>"#,
         r#"<row r="5" ht="9" customHeight="1"><c r="B5"><v>1</v></c></row>"#,
         r#"<row r="6" ht="30" customHeight="1"/></sheetData>"#,
@@ -44,13 +44,13 @@ fn a_row_with_a_height_is_written_with_it_and_a_row_with_only_a_height_is_writte
 
 #[test]
 fn rows_with_only_heights_are_written_and_leave_the_dimension_as_it_was() {
-    let xml = sheet(r#"<dimension ref="A1:C3"/><sheetData/>"#);
+    let xml = sheet(&format!(r#"<dimension ref="A1:C3"/>{VIEWS}<sheetData/>"#));
     let got = text(&xml, |edit| {
         edit.append_rows(spooled(&[(9, Some(9.0), &[])])).unwrap();
     });
-    let expected = sheet(
-        r#"<dimension ref="A1:C3"/><sheetData><row r="9" ht="9" customHeight="1"/></sheetData>"#,
-    );
+    let expected = sheet(&format!(
+        r#"<dimension ref="A1:C3"/>{VIEWS}<sheetData><row r="9" ht="9" customHeight="1"/></sheetData>"#
+    ));
     assert_eq!(got, expected);
 }
 

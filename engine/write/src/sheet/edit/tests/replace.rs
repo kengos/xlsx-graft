@@ -6,7 +6,7 @@
 //! refused, and `last_row`.
 
 use super::append_heights::spooled;
-use super::{SHEET, at, open, r, refusal, sheet, text};
+use super::{SHEET, VIEWS, at, open, r, refusal, sheet, sheet_with_views, text};
 use crate::sheet::{SheetEdit, SheetError, SheetProtection};
 use xlsx_graft_cell::{CellValue, DateSystem};
 
@@ -41,8 +41,8 @@ fn the_content_of_sheetdata_is_replaced_by_the_rows() {
         "<sheetData></sheetData>",
         r#"<sheetData> <row r="7"/><!--c--><x:odd xmlns:x="urn:x"/></sheetData>"#,
     ] {
-        let expected = sheet(&format!("<sheetData>{TWO}</sheetData>"));
-        assert_eq!(replaced(&sheet(body)), expected, "{body}");
+        let expected = sheet_with_views(&format!("<sheetData>{TWO}</sheetData>"));
+        assert_eq!(replaced(&sheet_with_views(body)), expected, "{body}");
     }
 }
 
@@ -52,8 +52,8 @@ fn the_start_tag_of_sheetdata_with_attributes_is_kept() {
         r#"<sheetData foo="1"/>"#,
         r#"<sheetData foo="1"><row r="7"/></sheetData>"#,
     ] {
-        let expected = sheet(&format!(r#"<sheetData foo="1">{TWO}</sheetData>"#));
-        assert_eq!(replaced(&sheet(body)), expected, "{body}");
+        let expected = sheet_with_views(&format!(r#"<sheetData foo="1">{TWO}</sheetData>"#));
+        assert_eq!(replaced(&sheet_with_views(body)), expected, "{body}");
     }
     // Rows with nothing to write leave the start tag as an empty element.
     let got = text(
@@ -67,13 +67,16 @@ fn the_start_tag_of_sheetdata_with_attributes_is_kept() {
 
 #[test]
 fn a_part_with_no_sheetdata_gets_one_where_the_schema_puts_it() {
-    let got = replaced(&sheet("<pageMargins/>"));
+    let got = replaced(&sheet_with_views("<pageMargins/>"));
     assert_eq!(
         got,
-        sheet(&format!("<sheetData>{TWO}</sheetData><pageMargins/>"))
+        sheet_with_views(&format!("<sheetData>{TWO}</sheetData><pageMargins/>"))
     );
-    let got = replaced(&sheet(""));
-    assert_eq!(got, sheet(&format!("<sheetData>{TWO}</sheetData>")));
+    let got = replaced(&sheet_with_views(""));
+    assert_eq!(
+        got,
+        sheet_with_views(&format!("<sheetData>{TWO}</sheetData>"))
+    );
 }
 
 #[test]
@@ -97,6 +100,7 @@ fn a_root_with_a_prefix_gets_the_rows_with_the_prefix_on_every_element() {
         r#"<x:row r="2"><x:c r="B2"><x:v>1</x:v></x:c></x:row>"#,
         r#"<x:row r="5" ht="9" customHeight="1"/>"#,
     );
+    let views = r#"<x:sheetViews><x:sheetView workbookViewId="0"/></x:sheetViews>"#;
     for (body, expected) in [
         (
             r#"<x:sheetData><x:row r="1"><x:c r="A1"/></x:row></x:sheetData>"#,
@@ -113,9 +117,10 @@ fn a_root_with_a_prefix_gets_the_rows_with_the_prefix_on_every_element() {
     ] {
         let xml = format!(r#"<x:worksheet xmlns:x="{NS}">{body}</x:worksheet>"#);
         let got = text(&xml, |edit| edit.replace_rows(two()).unwrap());
+        // The height of row 5 adds a `sheetViews` with the prefix.
         assert_eq!(
             got,
-            format!(r#"<x:worksheet xmlns:x="{NS}">{expected}</x:worksheet>"#)
+            format!(r#"<x:worksheet xmlns:x="{NS}">{views}{expected}</x:worksheet>"#)
         );
     }
     let xml = format!(
@@ -151,7 +156,7 @@ fn the_dimension_is_set_to_the_cells_of_the_rows_whatever_the_part_has() {
     ];
     let rows = r#"<row r="2"><c r="A2"><v>1</v></c><c r="B2"><v>1</v></c></row><row r="4" ht="3" customHeight="1"><c r="C4"><v>1</v></c></row>"#;
     for dimension in dimensions {
-        let xml = sheet(&format!("{dimension}{BASE}"));
+        let xml = sheet(&format!("{dimension}{VIEWS}{BASE}"));
         let got = text(&xml, |edit| {
             edit.replace_rows(spooled(&[(2, None, &[1, 2]), (4, Some(3.0), &[3])]))
                 .unwrap();
@@ -173,7 +178,7 @@ fn the_dimension_is_one_cell_for_one_cell_and_a1_for_no_cell() {
         (spooled(&[]), "A1"),
     ];
     for (rows, reference) in cases {
-        let xml = sheet(&format!(r#"<dimension ref="A1:E9"/>{BASE}"#));
+        let xml = sheet(&format!(r#"<dimension ref="A1:E9"/>{VIEWS}{BASE}"#));
         let got = text(&xml, |edit| edit.replace_rows(rows).unwrap());
         assert!(
             got.starts_with(&format!(
@@ -207,8 +212,8 @@ fn a_dimension_after_sheetdata_is_refused_as_it_is_for_a_cell_written() {
 fn the_row_elements_of_the_part_are_not_parsed_so_an_r_that_is_not_a_row_or_cell_reference_does_not_refuse_the_replacement()
  {
     let body = r#"<sheetData><row r="zz"><c r="Q"/></row><row r="0"/><row r="2000000"><c r="A1"/></row><row><c r="XFE9"/></row></sheetData>"#;
-    let expected = sheet(&format!("<sheetData>{TWO}</sheetData>"));
-    assert_eq!(replaced(&sheet(body)), expected);
+    let expected = sheet_with_views(&format!("<sheetData>{TWO}</sheetData>"));
+    assert_eq!(replaced(&sheet_with_views(body)), expected);
 }
 
 /// Writes the number 1 in `cell`.

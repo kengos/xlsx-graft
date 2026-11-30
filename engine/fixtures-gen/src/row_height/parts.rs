@@ -47,9 +47,12 @@ fn ignorable() -> String {
 }
 
 /// The worksheet part of `book`, its elements in the order of CT_Worksheet
-/// (ECMA-376-1:2016 §18.3.1.99): a dimension, the `sheetFormatPr` when the
-/// book has one, and a sheetData with two rows. Row 1 has no height, row 2
-/// the height `book.height` with `customHeight="1"`.
+/// (ECMA-376-1:2016 §18.3.1.99): a dimension, a `sheetViews` with one
+/// `sheetView` when the book has one (the writers of `xlsx-graft-write`
+/// always write it; the workbooks 1 to 10 leave it out to be compared with
+/// the workbook 11), the `sheetFormatPr` when the book has one, and a
+/// sheetData with two rows. Row 1 has no height, row 2 the height
+/// `book.height` with `customHeight="1"`.
 pub(super) fn worksheet(book: &Book) -> String {
     // The heights are finite, so `number_text` returns `Ok`.
     let number = |x| number_text(x).unwrap_or_default();
@@ -63,6 +66,9 @@ pub(super) fn worksheet(book: &Book) -> String {
             String::new()
         },
     );
+    if book.sheet_views {
+        text.push_str("<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>\n");
+    }
     if let Some((default, custom)) = book.format {
         let custom = if custom { " customHeight=\"1\"" } else { "" };
         text.push_str(&format!(

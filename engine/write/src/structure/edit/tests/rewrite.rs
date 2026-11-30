@@ -95,7 +95,7 @@ fn an_added_sheet_takes_its_place_with_the_next_id_and_the_relationship_id_the_e
     assert_eq!(
         output.part("/xl/worksheets/sheet4.xml").unwrap(),
         format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"{NS}\" xmlns:r=\"{R}\"><sheetData/></worksheet>"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"{NS}\" xmlns:r=\"{R}\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews><sheetData/></worksheet>"
         )
     );
     assert!(output.workbook_relationships().contains(&(
@@ -162,7 +162,7 @@ fn a_strict_workbook_gets_strict_sheets_and_the_prefix_the_first_sheet_declares(
     assert_eq!(
         output.part("/xl/worksheets/sheet2.xml").unwrap(),
         format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"{STRICT_NS}\" xmlns:r=\"{STRICT_R}\"><sheetData/></worksheet>"
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"{STRICT_NS}\" xmlns:r=\"{STRICT_R}\"><sheetViews><sheetView workbookViewId=\"0\"/></sheetViews><sheetData/></worksheet>"
         )
     );
     assert!(output.workbook_relationships().contains(&(

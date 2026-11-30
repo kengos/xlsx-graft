@@ -5,8 +5,8 @@
 //! `cells_rows` for the rows they are in, `cells_formula` for the cells a
 //! formula owns), `append` (the rows added at the end and `last_row`),
 //! `append_heights` (the rows appended that have a height), `replace` (the
-//! rows of `sheetData` replaced),
-//! `clear` (the values of merged ranges cleared) and `dimension` what each
+//! rows of `sheetData` replaced), `clear` (the values of merged ranges
+//! cleared), `views` (the `sheetViews` a height adds) and `dimension` what each
 //! concern writes (exact XML), `order` the order of the root's children, the
 //! prefix of the root and what is written as it was, `refuse` a part whose
 //! edited element is out of order or wrapped, `wrapped` the look-ahead into
@@ -30,6 +30,7 @@ mod protection;
 mod refuse;
 mod replace;
 mod rows;
+mod views;
 mod wrapped;
 
 use super::SheetEdit;
@@ -58,6 +59,38 @@ pub(super) const SHEET: &str = "/xl/worksheets/sheet1.xml";
 /// A worksheet of the main namespace around `body`.
 pub(super) fn sheet(body: &str) -> String {
     format!(r#"<worksheet xmlns="{NS}">{body}</worksheet>"#)
+}
+
+/// The `sheetViews` that a height adds to a part that has none.
+pub(super) const VIEWS: &str = r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#;
+
+/// A worksheet of the main namespace around [`VIEWS`] and then `body`, for
+/// the tests of calls that set a height (`set_row_height`, `append_rows` and
+/// `replace_rows` with a `Row::height`) on a part that has no `sheetViews`,
+/// in tests that do not check the `sheetViews` the call adds (the tests in
+/// `views.rs` check it).
+///
+/// `body` must not contain a `sheetViews`, a `sheetPr` or a `dimension`: with
+/// a `sheetViews`, the part would have two; with a `sheetPr` or a
+/// `dimension`, `VIEWS` would be written before it, and ECMA-376-1:2016
+/// §18.3.1.99 puts these two elements, and no other, before `sheetViews`. A
+/// test whose part has one of the three passes [`sheet`] a body with `VIEWS`
+/// written in the order of the schema.
+///
+/// # Panics
+///
+/// When `body` contains one of those three elements; the message names it.
+pub(super) fn sheet_with_views(body: &str) -> String {
+    for name in ["sheetViews", "sheetPr", "dimension"] {
+        // The whole name followed by what can end it (XML 1.0 §3.1: `>`,
+        // `/>` or white space), so that `<sheetProtection` is not found as a
+        // `sheetPr`.
+        let found = [">", "/>", " ", "\t", "\n", "\r"]
+            .iter()
+            .any(|end| body.contains(&format!("<{name}{end}")));
+        assert!(!found, "body has a {name} element");
+    }
+    sheet(&format!("{VIEWS}{body}"))
 }
 
 /// The range of an A1 range.

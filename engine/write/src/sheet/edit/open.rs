@@ -1,7 +1,8 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
-//! `workbookViewId` 0 has a `pane`, whether there is a `sheetProtection`, and
-//! the greatest row number of the `sheetData`'s rows.
+//! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
+//! any depth, whether there is a `sheetProtection`, and the greatest row
+//! number of the `sheetData`'s rows.
 
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
@@ -38,6 +39,13 @@ struct Scan {
     in_view: bool,
     view_seen: bool,
     has_pane: bool,
+    /// Whether the part has a `sheetViews` element of the main namespace at
+    /// any depth inside the root. The worksheet schema has `sheetViews` only
+    /// as a child of the root (ECMA-376-1:2016 §18.3.1.99), so one inside an
+    /// `mc:Choice` or `mc:Fallback` of an `mc:AlternateContent` is still the
+    /// sheet's views, wherever it is in the part. One that is only in an
+    /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
+    has_views: bool,
     has_protection: bool,
     /// How many `cols` the part has.
     cols: usize,
@@ -58,6 +66,7 @@ impl Scan {
         opened: bool,
     ) -> Result<(), XmlStreamError> {
         let is = |local| is_main(&reader.resolve_element(start.name()), local);
+        self.has_views |= self.depth >= 1 && is("sheetViews");
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -190,7 +199,7 @@ impl SheetEdit {
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
             cells: CellOps::default(),
-            panes: PaneEdit::new(scan.has_pane),
+            panes: PaneEdit::new(scan.has_pane, scan.has_views),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
             replaced: None,

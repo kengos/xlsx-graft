@@ -12,14 +12,17 @@ use std::io::{self, Write};
 pub(super) struct PaneEdit {
     /// Whether the first `sheetView` of `workbookViewId` 0 has a `pane`.
     has_pane: bool,
+    /// Whether the part has a `sheetViews`.
+    has_views: bool,
     /// The last `freeze_panes` call.
     request: Option<FrozenPanes>,
 }
 
 impl PaneEdit {
-    pub(super) fn new(has_pane: bool) -> Self {
+    pub(super) fn new(has_pane: bool, has_views: bool) -> Self {
         Self {
             has_pane,
+            has_views,
             request: None,
         }
     }
@@ -39,13 +42,21 @@ impl PaneEdit {
             .is_some_and(|panes| freezes(panes) || self.has_pane)
     }
 
-    /// Writes a new `sheetViews` with the panes, for a part that has none;
-    /// nothing when nothing is frozen.
+    /// Whether the part needs a `sheetViews` written because a height is set:
+    /// `heights` (a `set_row_height` call set a height, or a row of the rows
+    /// `append_rows` or `replace_rows` took has one) and the part has no
+    /// `sheetViews`. A `freeze_panes` call does not change the result; when
+    /// it freezes, `write_new` writes the `sheetViews` with the `pane`.
+    pub(super) fn adds_views(&self, heights: bool) -> bool {
+        heights && !self.has_views
+    }
+
+    /// Writes a new `sheetViews`, with the panes when the request freezes
+    /// something, else with a `sheetView` that freezes nothing. It always
+    /// writes, because it is called only for a part that has no `sheetViews`
+    /// and either the request freezes something or `adds_views` is true.
     pub(super) fn write_new(&self, out: &mut dyn Write, prefix: &str) -> io::Result<()> {
-        let frozen = self
-            .request
-            .filter(|panes| panes.pane_attributes().is_some());
-        (frozen.iter()).try_for_each(|panes| panes.write_sheet_views(out, prefix))
+        (self.request.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, prefix)
     }
 }
 

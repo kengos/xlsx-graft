@@ -135,8 +135,9 @@ fn an_element_that_is_not_a_row_in_sheetdata_is_written_as_it_was() {
     for other in others {
         let xml = sheet(&format!("<sheetData>{other}</sheetData>"));
         let got = text(&xml, |edit| edit.set_row_height(1, Some(2.0)).unwrap());
+        // `set_row_height` adds a `sheetViews` because the part has none.
         let expected = sheet(&format!(
-            r#"<sheetData>{other}<row r="1" ht="2" customHeight="1"/></sheetData>"#
+            r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData>{other}<row r="1" ht="2" customHeight="1"/></sheetData>"#
         ));
         assert_eq!(got, expected, "{other}");
     }

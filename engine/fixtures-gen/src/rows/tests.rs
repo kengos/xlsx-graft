@@ -159,7 +159,9 @@ fn each_sheet_has_its_dimension_and_the_first_its_layout_and_the_styles_part_its
     assert!(rows.contains("<pane") && rows.contains("<cols>"));
     let empty = entry(&bytes, "xl/worksheets/sheet3.xml");
     assert!(
-        empty.ends_with(r#"<dimension ref="A1"/><sheetData/></worksheet>"#),
+        empty.ends_with(
+            r#"<dimension ref="A1"/><sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData/></worksheet>"#
+        ),
         "{empty}"
     );
     let styles = entry(&bytes, "xl/styles.xml");

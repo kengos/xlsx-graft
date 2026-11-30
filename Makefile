@@ -276,11 +276,12 @@
 #                               F='fixtures/generated/rows/*' tells whether
 #                               Excel opens the workbooks without a repair
 #                               (engine/fixtures-gen rows)
-#     make fixtures:row-height  write ten workbooks into
+#     make fixtures:row-height  write eleven workbooks into
 #                               fixtures/generated/row-height/ (gitignored):
 #                               the same two rows of Sheet1 (row 2 with a
 #                               height) under different fonts, sheetFormatPr
-#                               and x14ac:dyDescent. Then, on a Mac,
+#                               and x14ac:dyDescent, and with a sheetViews in
+#                               the last one only. Then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/row-height/*'
 #                               ROWS='Sheet1!1,2,3,100' prints the row

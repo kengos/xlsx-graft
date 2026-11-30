@@ -178,3 +178,46 @@ fn written_rows_is_the_first_and_last_row_written_a_row_with_only_a_height_inclu
     let rows = finished(&[(6, &[num(1, 1.0)])]);
     assert_eq!(rows.written_rows(), Some((6, 6)));
 }
+
+#[test]
+fn has_heights_is_true_only_when_one_of_the_rows_written_has_a_height() {
+    assert!(!finished(&[]).has_heights());
+    assert!(!finished(&[(2, &[num(1, 1.0)])]).has_heights());
+    let mut spools = MemorySpools;
+    let mut pushed = writer(&mut spools);
+    pushed.push(&Row::new(1, &[num(1, 1.0)])).unwrap();
+    pushed.push(&tall(2, 9.0, &[])).unwrap();
+    assert!(pushed.finish().unwrap().has_heights());
+    let mut spools = MemorySpools;
+    let mut pushed = writer(&mut spools);
+    pushed.push(&tall(2, 9.0, &[num(3, 1.0)])).unwrap();
+    assert!(pushed.finish().unwrap().has_heights());
+    // A row with a height, then a row with a cell and no height: the last
+    // row written has no height, and one row written has.
+    let mut spools = MemorySpools;
+    let mut pushed = writer(&mut spools);
+    pushed.push(&tall(1, 9.0, &[])).unwrap();
+    pushed.push(&Row::new(2, &[num(1, 1.0)])).unwrap();
+    assert!(pushed.finish().unwrap().has_heights());
+}
+
+#[test]
+fn a_row_that_is_refused_does_not_set_has_heights() {
+    let mut spools = MemorySpools;
+    let mut pushed = writer(&mut spools);
+    // Each row below has a height and is refused: a height outside 0 to 409,
+    // cells whose columns are not ascending, the row number 0, and a row
+    // number that is not after the row before it.
+    assert!(pushed.push(&tall(1, 410.0, &[])).is_err());
+    assert!(
+        pushed
+            .push(&tall(2, 9.0, &[num(2, 1.0), num(1, 1.0)]))
+            .is_err()
+    );
+    assert!(pushed.push(&tall(0, 9.0, &[])).is_err());
+    // Row 3 has neither a cell nor a height and is not written, but it becomes
+    // the last row: the next row 3 is refused because 3 is not after 3.
+    pushed.push(&Row::new(3, &[])).unwrap();
+    assert!(pushed.push(&tall(3, 9.0, &[])).is_err());
+    assert!(!pushed.finish().unwrap().has_heights());
+}

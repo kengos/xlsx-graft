@@ -1,4 +1,4 @@
-//! The ten workbooks `row-height` writes: [`Book`] and the table [`BOOKS`].
+//! The eleven workbooks `row-height` writes: [`Book`] and the table [`BOOKS`].
 
 /// A workbook written: its file name, the font of the Normal cell style, the
 /// `sheetFormatPr` (`defaultRowHeight` and `customHeight`; none when it is
@@ -12,6 +12,8 @@ pub(super) struct Book {
     pub(super) known_fonts: bool,
     pub(super) cell_font: bool,
     pub(super) theme: bool,
+    /// Whether the worksheet has a `sheetViews` with one `sheetView`.
+    pub(super) sheet_views: bool,
 }
 
 /// The workbook 1, from which the others differ.
@@ -24,9 +26,10 @@ const BASE: Book = Book {
     known_fonts: false,
     cell_font: false,
     theme: false,
+    sheet_views: false,
 };
 
-/// The workbook 3, from which the workbooks 5 to 10 differ.
+/// The workbook 3, from which the workbooks 5 to 11 differ.
 const CUSTOM: Book = Book {
     name: "03-custom-20.xlsx",
     format: Some((20.0, true)),
@@ -34,7 +37,7 @@ const CUSTOM: Book = Book {
 };
 
 /// The workbooks written, in order.
-pub(super) const BOOKS: [Book; 10] = [
+pub(super) const BOOKS: [Book; 11] = [
     BASE,
     Book {
         name: "02-default-15.xlsx",
@@ -79,6 +82,11 @@ pub(super) const BOOKS: [Book; 10] = [
     Book {
         name: "10-theme.xlsx",
         theme: true,
+        ..CUSTOM
+    },
+    Book {
+        name: "11-sheet-views.xlsx",
+        sheet_views: true,
         ..CUSTOM
     },
 ];

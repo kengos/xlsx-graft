@@ -1,12 +1,15 @@
 //! `StructureEdit::strict` for a Transitional and a Strict workbook, and a
 //! `NewWorksheet` given to `add_sheet` on each: the part written has the
 //! namespaces of the workbook and the rows, and the workbook part lists it.
+//! It also covers an `io::Error` of the output at each byte while `NewSheet`
+//! writes the empty worksheet.
 
+use super::super::new_sheet::NewSheet;
 use super::rewrite::{STRICT_NS, STRICT_R};
 use super::{NS, R, StructureEdit, applied, package, package_raw};
-use crate::WriteLimits;
 use crate::sheet::{FrozenPanes, NewWorksheet};
-use crate::{Row, RowCell, RowsWriter};
+use crate::tests::Sink;
+use crate::{PartWriter, Row, RowCell, RowsWriter, WriteError, WriteLimits};
 use std::io::Cursor;
 use xlsx_graft_cell::{CellValue, DateSystem};
 use xlsx_graft_diagnostics::Diagnostics;
@@ -80,5 +83,16 @@ fn a_new_worksheet_added_to_each_flavor_is_written_in_its_namespaces() {
                 .unwrap()
                 .contains(r#"name="New""#)
         );
+    }
+}
+
+#[test]
+fn a_failure_of_the_output_while_writing_an_empty_sheet_is_an_io_error_at_any_byte() {
+    let mut whole = Vec::new();
+    NewSheet { strict: false }.write(&mut whole).unwrap();
+    for fail_after in 0..whole.len() {
+        let mut sink = Sink::failing_after(fail_after);
+        let result = NewSheet { strict: false }.write(&mut sink);
+        assert!(matches!(result, Err(WriteError::Io(_))), "{fail_after}");
     }
 }

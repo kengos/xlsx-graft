@@ -63,6 +63,12 @@ impl SheetEdit {
     /// [`unprotect`](Self::unprotect)) are accepted. A call is refused with
     /// [`SheetError::RowsReplaced`] before its arguments are checked.
     ///
+    /// When a row of `rows` has a height (`Row::height`) and the part has no
+    /// `sheetViews`, `apply` adds
+    /// `<sheetViews><sheetView workbookViewId="0"/></sheetViews>` (see
+    /// [`FrozenPanes::write_sheet_views`](crate::sheet::FrozenPanes::write_sheet_views)
+    /// for why).
+    ///
     /// A call that is refused changes nothing: `rows` is dropped, and a
     /// caller that wants to replace again makes the rows again.
     ///

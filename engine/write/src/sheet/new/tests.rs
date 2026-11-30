@@ -10,6 +10,9 @@ use crate::{PartWriter, Row, RowCell, RowsWriter, SpooledRows, WriteError};
 use xlsx_graft_cell::{CellValue, DateSystem};
 use xlsx_graft_spool::{MemorySpools, SpoolFactory};
 
+/// The `sheetViews` of a worksheet whose `panes` is `None`.
+const VIEWS: &str = r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#;
+
 const TRANSITIONAL: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#;
 
@@ -65,7 +68,7 @@ fn a_worksheet_with_nothing_set_is_a_dimension_of_a1_and_an_empty_sheet_data() {
     let mut sheet = NewWorksheet::new(false);
     assert_eq!(
         text(&mut sheet),
-        format!(r#"{TRANSITIONAL}<dimension ref="A1"/><sheetData/></worksheet>"#)
+        format!(r#"{TRANSITIONAL}<dimension ref="A1"/>{VIEWS}<sheetData/></worksheet>"#)
     );
 }
 
@@ -94,13 +97,33 @@ fn every_field_is_written_in_the_order_of_the_schema() {
 }
 
 #[test]
+fn a_sheet_views_with_one_sheet_view_and_no_pane_is_written_between_the_dimension_and_the_sheet_format_pr_when_panes_is_none()
+ {
+    let mut sheet = NewWorksheet::new(false);
+    assert!(sheet.panes.is_none());
+    sheet.format = Some(SheetFormat::new(15.0).unwrap());
+    let format = written(|out| sheet.format.as_ref().unwrap().write(out, ""));
+    assert_eq!(
+        text(&mut sheet),
+        format!(r#"{TRANSITIONAL}<dimension ref="A1"/>{VIEWS}{format}<sheetData/></worksheet>"#)
+    );
+    // Panes that freeze nothing write the same `sheetViews`.
+    sheet.panes = Some(FrozenPanes::new(0, 0).unwrap());
+    assert!(text(&mut sheet).contains(&format!(r#"/>{VIEWS}{format}"#)));
+    // Panes that freeze rows write a `sheetView` with a `pane`, not `VIEWS`.
+    sheet.panes = Some(FrozenPanes::new(1, 0).unwrap());
+    let xml = text(&mut sheet);
+    assert!(xml.contains("<pane ") && !xml.contains(VIEWS), "{xml}");
+}
+
+#[test]
 fn only_the_fields_set_are_written() {
     let mut sheet = NewWorksheet::new(false);
     sheet.merges = Some(MergedCells::new(vec![range("A1:B2")]).unwrap());
     let merges = written(|out| sheet.merges.as_ref().unwrap().write(out, ""));
     assert_eq!(
         text(&mut sheet),
-        format!(r#"{TRANSITIONAL}<dimension ref="A1"/><sheetData/>{merges}</worksheet>"#)
+        format!(r#"{TRANSITIONAL}<dimension ref="A1"/>{VIEWS}<sheetData/>{merges}</worksheet>"#)
     );
     let mut sheet = NewWorksheet::new(false);
     sheet.panes = Some(FrozenPanes::new(0, 2).unwrap());
@@ -140,7 +163,7 @@ fn rows_without_cells_leave_a_sheet_data_with_no_rows() {
     sheet.rows = Some(rows(&[(1, 0, CellValue::Empty)]));
     assert_eq!(
         text(&mut sheet),
-        format!(r#"{TRANSITIONAL}<dimension ref="A1"/><sheetData></sheetData></worksheet>"#)
+        format!(r#"{TRANSITIONAL}<dimension ref="A1"/>{VIEWS}<sheetData></sheetData></worksheet>"#)
     );
 }
 
@@ -150,7 +173,7 @@ fn a_strict_worksheet_is_written_in_the_strict_namespaces() {
     assert!(sheet.strict);
     assert_eq!(
         text(&mut sheet),
-        format!(r#"{STRICT}<dimension ref="A1"/><sheetData/></worksheet>"#)
+        format!(r#"{STRICT}<dimension ref="A1"/>{VIEWS}<sheetData/></worksheet>"#)
     );
     assert!(!NewWorksheet::new(false).strict);
 }

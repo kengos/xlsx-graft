@@ -21,6 +21,7 @@ pub struct SpooledRows {
     pub(super) written: Option<(u32, u32)>,
     pub(super) extent: Option<Extent>,
     pub(super) truncated: u64,
+    pub(super) heights: bool,
 }
 
 impl SpooledRows {
@@ -64,6 +65,12 @@ impl SpooledRows {
     /// row with only a height.
     pub(crate) fn written_rows(&self) -> Option<(u32, u32)> {
         self.written
+    }
+
+    /// Whether one of the rows written to the deflate stream has a height
+    /// (`Row::height` is `Some`).
+    pub(crate) fn has_heights(&self) -> bool {
+        self.heights
     }
 
     /// How many cells had a string longer than 32,767 UTF-16 code units,
