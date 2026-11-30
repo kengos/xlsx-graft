@@ -317,7 +317,7 @@ fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWo
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- rows fixtures fixtures/generated/rows'
 
-# fixtures:row-height — writes ten workbooks into fixtures/generated/row-height/,
+# fixtures:row-height — writes eleven workbooks into fixtures/generated/row-height/,
 # which git ignores, for `make excel:check F='fixtures/generated/row-height/*'
 # ROWS='Sheet1!1,2,3,100'` to open on a Mac and print the row heights Excel
 # shows. Each has the same first sheet `Sheet1` (row 1 with no height, row 2
@@ -330,14 +330,16 @@ fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWo
 # customHeight, H 20), 04-custom-30 (30, H 30), 05-dy-descent (03 and x14ac:dyDescent), 06-known-fonts (05 and
 # x14ac:knownFonts in the styles), 07-calibri-cell-font (Calibri 11 Normal, A1
 # in Yu Gothic 11), 08-ms-gothic, 09-arial-10, and 10-theme (font scheme minor
-# and a theme whose fonts are Yu Gothic). Runs in the toolchain image like
+# and a theme whose fonts are Yu Gothic), and 11-sheet-views (03 and a
+# sheetViews with one sheetView in the worksheet, which 01 to 10 do not have).
+# Runs in the toolchain image like
 # fixtures:rows, and is not a gate and not a member of verify: it prints the
 # release build's output and the path of each workbook written, and checks
 # nothing. A workbook already there is replaced.
 
 .PHONY: fixtures\:row-height
 
-fixtures\:row-height: ## Write ten workbooks of two rows under different fonts and row heights into fixtures/generated/row-height/ (gitignored), for make excel:check ROWS=
+fixtures\:row-height: ## Write eleven workbooks of two rows under different fonts and row heights into fixtures/generated/row-height/ (gitignored), for make excel:check ROWS=
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- row-height fixtures/generated/row-height'
 

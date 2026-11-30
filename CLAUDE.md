@@ -107,7 +107,7 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   that has a height and no cell, with column widths and a frozen row set by
   the same `SheetEdit`.
 - `make fixtures:row-height` is not a gate and not a member of `make verify`
-  either: it writes ten workbooks (engine/fixtures-gen, in Docker) into
+  either: it writes eleven workbooks (engine/fixtures-gen, in Docker) into
   `fixtures/generated/row-height/`, for
   `make excel:check F='fixtures/generated/row-height/*' ROWS='Sheet1!1,2,3,100'`
   to open on a Mac and print the row heights Excel shows. Each has the same
@@ -115,7 +115,9 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   the Normal style's font, `sheetFormatPr` and `x14ac:dyDescent`, and is made
   from the built-in blank workbook with its worksheet part replaced in every
   workbook, its styles part also replaced in three (6, 7 and 10), and a theme
-  part added (not replaced) in one (10).
+  part added (not replaced) in one (10). Only the last (11) has a
+  `sheetViews`, which the engine's writers always write, in its worksheet
+  part.
 - `make excel:save-formulas FORMULAS=<file>` is not a gate and not a member
   of `make verify` either: on a Mac, Excel for Mac sets the formulas of the
   file (a line `<cell> <formula>` each, such as `A1 =SEQUENCE(1,3)`) in a new

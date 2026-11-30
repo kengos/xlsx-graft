@@ -48,6 +48,12 @@ impl SheetEdit {
     /// are written as they were made: a shared string index in one of them
     /// is not checked against the part `sharedStrings`, which is not read.
     ///
+    /// When a row of `rows` has a height (`Row::height`) and the part has no
+    /// `sheetViews`, `apply` adds
+    /// `<sheetViews><sheetView workbookViewId="0"/></sheetViews>` (see
+    /// [`FrozenPanes::write_sheet_views`](crate::sheet::FrozenPanes::write_sheet_views)
+    /// for why).
+    ///
     /// `rows` are taken once: a `SheetEdit` appends one `SpooledRows`, and
     /// the rows of a second call are refused, also when the first wrote no
     /// row. `rows` with neither a cell nor a height write nothing and leave

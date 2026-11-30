@@ -14,7 +14,9 @@ use std::io::Write;
 /// The worksheet of a sheet added to a workbook: the rows written with a
 /// [`RowsWriter`](crate::RowsWriter) and the elements around them. A field
 /// that is `None` is not written, except `rows`, whose `None` is an empty
-/// `sheetData`.
+/// `sheetData`, and `panes`, whose `None` is a `sheetViews` that freezes
+/// nothing ([`FrozenPanes::write_sheet_views`] says why it is always
+/// written).
 ///
 /// [`NewWorksheet::new`] gives a worksheet with every field `None`; set the
 /// fields to write. `write` writes the root with the Transitional or Strict
@@ -65,7 +67,8 @@ pub struct NewWorksheet {
     pub format: Option<SheetFormat>,
     /// The `cols`.
     pub columns: Option<Columns>,
-    /// The `sheetViews`, with the frozen panes.
+    /// The frozen panes of the `sheetViews`. `None` writes a `sheetViews`
+    /// with one `sheetView` that freezes nothing.
     pub panes: Option<FrozenPanes>,
     /// The `mergeCells`.
     pub merges: Option<MergedCells>,
@@ -89,15 +92,16 @@ impl NewWorksheet {
         }
     }
 
-    /// The kinds of child the worksheet writes: `dimension` always, and the
-    /// kind of each field that is set. A kind added to this list needs its
-    /// own arm in `write_due` and a value in the test helper `full()`.
+    /// The kinds of child the worksheet writes: `dimension` and `sheetViews`
+    /// always, and the kind of each other field that is set. A kind added to
+    /// this list needs its own arm in `write_due` and a value in the test
+    /// helper `full()`.
     fn kinds(&self) -> impl Iterator<Item = WorksheetChild> {
         [
             Some(WorksheetChild::Dimension),
             self.format.as_ref().map(|_| WorksheetChild::SheetFormatPr),
             self.columns.as_ref().map(|_| WorksheetChild::Cols),
-            self.panes.as_ref().map(|_| WorksheetChild::SheetViews),
+            Some(WorksheetChild::SheetViews),
             self.merges.as_ref().map(|_| WorksheetChild::MergeCells),
             self.protection
                 .as_ref()
@@ -121,7 +125,7 @@ impl NewWorksheet {
             }
             WorksheetChild::Cols => self.columns.iter().try_for_each(|v| v.write(out, ""))?,
             WorksheetChild::SheetViews => {
-                (self.panes.iter()).try_for_each(|v| v.write_sheet_views(out, ""))?;
+                (self.panes.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, "")?;
             }
             WorksheetChild::MergeCells => self.merges.iter().try_for_each(|v| v.write(out, ""))?,
             _ => (self.protection.iter()).try_for_each(|v| v.write(out, ""))?,

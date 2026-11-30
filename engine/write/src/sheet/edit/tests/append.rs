@@ -57,8 +57,9 @@ fn rows_are_written_after_the_rows_a_height_and_a_cell_add_in_the_same_stream() 
         edit.set_row_height(5, Some(9.0)).unwrap();
         edit.append_rows(spooled(&[(7, &[1])])).unwrap();
     });
+    // `set_row_height` adds a `sheetViews` because the part has none.
     let expected = sheet(
-        r#"<sheetData><row r="1"><c r="A1"/><c r="B1"><v>1</v></c></row><row r="3"><c r="A3"/></row><row r="4"><c r="A4"><v>1</v></c></row><row r="5" ht="9" customHeight="1"/><row r="7"><c r="A7"><v>1</v></c></row></sheetData>"#,
+        r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetData><row r="1"><c r="A1"/><c r="B1"><v>1</v></c></row><row r="3"><c r="A3"/></row><row r="4"><c r="A4"><v>1</v></c></row><row r="5" ht="9" customHeight="1"/><row r="7"><c r="A7"><v>1</v></c></row></sheetData>"#,
     );
     assert_eq!(got, expected);
 }

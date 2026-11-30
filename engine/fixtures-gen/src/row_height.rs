@@ -1,4 +1,4 @@
-//! `row-height`: ten workbooks that have the same two rows of the first
+//! `row-height`: eleven workbooks that have the same two rows of the first
 //! sheet `Sheet1` under a different combination of the Normal cell
 //! style's font, `sheetFormatPr` and `x14ac:dyDescent`, for Excel for Mac to
 //! open (`make excel:check ... ROWS=...`) and show which row height each
@@ -15,8 +15,11 @@
 //! [`parts::worksheet`], and (for the workbooks 6, 7 and 10) its styles part
 //! replaced by [`parts::styles`], and (for the workbook 10) a theme part
 //! added. The worksheet part is built here because a `NewWorksheet` or a
-//! `RowsWriter` writes neither the `ht` of a row nor `x14ac:dyDescent`; the
-//! engine's writers are not changed.
+//! `RowsWriter` writes neither the `ht` of a row nor `x14ac:dyDescent`, and
+//! fixtures-gen does not change the engine's writers to write them. Only the
+//! workbook 11 has a `sheetViews` in its worksheet, which the writers always
+//! write (the reason is in the doc of `FrozenPanes::write_sheet_views`); the
+//! workbooks 1 to 10 have none, to be compared with it.
 //!
 //! | workbook | font | `sheetFormatPr` | H | other |
 //! | --- | --- | --- | --- | --- |
@@ -30,6 +33,7 @@
 //! | `08-ms-gothic` | MS Gothic 11 | as 03 | 20 | |
 //! | `09-arial-10` | Arial 10 | as 03 | 20 | |
 //! | `10-theme` | Yu Gothic 11, `scheme="minor"` | as 03 | 20 | a theme whose fonts are Yu Gothic |
+//! | `11-sheet-views` | Yu Gothic 11 | as 03 | 20 | `<sheetViews><sheetView workbookViewId="0"/></sheetViews>` after the `dimension`; the workbooks 1 to 10 have none |
 
 mod books;
 mod parts;

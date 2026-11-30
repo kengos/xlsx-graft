@@ -5,7 +5,7 @@
 //! that are not, the rows and cells that have no `r`, and the rows and cells
 //! that are as they were.
 
-use super::{at, refusal, sheet, text};
+use super::{at, refusal, sheet, sheet_with_views, text};
 use crate::sheet::SheetEdit;
 use xlsx_graft_cell::{CellValue, DateSystem};
 
@@ -71,7 +71,7 @@ fn an_empty_sheetdata_and_a_part_with_none_are_filled() {
 
 #[test]
 fn a_height_and_cells_are_written_in_the_same_row_or_in_different_rows() {
-    let xml = sheet(
+    let xml = sheet_with_views(
         r#"<sheetData><row r="1" ht="5" customHeight="1"><c r="A1"/></row><row r="2"><c r="A2"/></row></sheetData>"#,
     );
     let got = text(&xml, |edit| {
@@ -86,7 +86,7 @@ fn a_height_and_cells_are_written_in_the_same_row_or_in_different_rows() {
         // A row with a height and no cell.
         edit.set_row_height(5, Some(2.0)).unwrap();
     });
-    let expected = sheet(
+    let expected = sheet_with_views(
         r#"<sheetData><row r="1" ht="9" customHeight="1"><c r="A1"/><c r="B1"><v>1</v></c></row><row r="2"><c r="A2"/></row><row r="3" ht="7" customHeight="1"><c r="A3"><v>3</v></c></row><row r="4"><c r="A4"><v>4</v></c></row><row r="5" ht="2" customHeight="1"/></sheetData>"#,
     );
     assert_eq!(got, expected);
@@ -94,7 +94,7 @@ fn a_height_and_cells_are_written_in_the_same_row_or_in_different_rows() {
 
 #[test]
 fn a_row_with_a_cell_written_loses_its_spans_and_the_other_rows_keep_them() {
-    let xml = sheet(
+    let xml = sheet_with_views(
         r#"<sheetData><row r="1" spans="1:2"><c r="A1"/></row><row r="2" spans="1:2"><c r="A2"/></row><row r="3" spans="1:2"/><row r="4" spans="1:2"/></sheetData>"#,
     );
     let got = text(&xml, |edit| {
@@ -103,7 +103,7 @@ fn a_row_with_a_cell_written_loses_its_spans_and_the_other_rows_keep_them() {
         put(edit, "A3", 3);
         edit.set_row_height(4, Some(1.0)).unwrap();
     });
-    let expected = sheet(
+    let expected = sheet_with_views(
         r#"<sheetData><row r="1" spans="1:2"><c r="A1"/></row><row r="2"><c r="A2"/><c r="B2"><v>1</v></c></row><row r="3"><c r="A3"><v>3</v></c></row><row r="4" spans="1:2" ht="1" customHeight="1"/></sheetData>"#,
     );
     assert_eq!(got, expected);

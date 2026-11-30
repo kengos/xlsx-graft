@@ -21,6 +21,12 @@ impl FrozenPanes {
     /// The most columns frozen: one less than the sheet has.
     const MAX_COLUMNS: u16 = CellRef::MAX_COLUMN - 1;
 
+    /// Freezes nothing: the same value as `FrozenPanes::new(0, 0)`.
+    pub(crate) const NONE: Self = Self {
+        rows: 0,
+        columns: 0,
+    };
+
     /// Freezes `rows` rows and `columns` columns; 0 rows and 0 columns
     /// freeze nothing and write no `pane`.
     ///
@@ -95,6 +101,32 @@ impl FrozenPanes {
     /// Writes `<sheetViews>` with one `<sheetView workbookViewId="0">`,
     /// holding the `pane` and the `selection` when something is frozen.
     /// `prefix` goes before the element names. No `tabSelected` is written.
+    ///
+    /// # Why every worksheet the writer makes has a `sheetViews`
+    ///
+    /// ECMA-376-1:2016 §18.3.1.99 (CT_Worksheet) makes `sheetViews` an
+    /// optional child, §18.3.1.88 `sheetViews` needs one or more `sheetView`,
+    /// and §18.3.1.87 `sheetView` needs `workbookViewId`. Neither ECMA-376
+    /// nor MS-OI29500 says anything about `sheetViews` and the height of a
+    /// row. Excel for Mac 16.115.2 shows the custom heights (`ht` with
+    /// `customHeight="1"` on a `row`, and `defaultRowHeight` with
+    /// `customHeight="1"` on `sheetFormatPr`) at about 4/3 of the value in a worksheet that has no
+    /// `sheetViews` (20 pt is shown as 26.75 pt, whatever the font), and as
+    /// the value when it has one. Excel for Windows was not checked. So the
+    /// worksheets the writer makes (the built-in blank workbook's, the one
+    /// [`StructureEdit`](crate::structure::StructureEdit) adds, a
+    /// [`NewWorksheet`](super::NewWorksheet)) always contain a `sheetViews`,
+    /// and [`SheetEdit::set_row_height`](super::SheetEdit::set_row_height)
+    /// adds one to a part that has none, as do
+    /// [`append_rows`](super::SheetEdit::append_rows) and
+    /// [`replace_rows`](super::SheetEdit::replace_rows) for a row with a
+    /// [`Row::height`](crate::Row::height).
+    ///
+    /// `workbookViewId="0"` names the first `workbookView` of the workbook's
+    /// `bookViews`. In a workbook that has no `bookViews` (Excel writes one
+    /// in every workbook it saves), the `sheetView` has a `workbookViewId`
+    /// that names no view: `StructureEdit` and `SheetEdit` do not add a
+    /// `bookViews` for it, and Excel was not checked with such a workbook.
     ///
     /// # Errors
     ///

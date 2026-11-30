@@ -7,9 +7,9 @@
 mod rewriter;
 
 use super::SheetEdit;
-use crate::PackageEdit;
 use crate::error::WriteError;
 use crate::sheet::WorksheetChild;
+use crate::{PackageEdit, SpooledRows};
 use rewriter::SheetRewriter;
 use std::io::{BufRead, Read, Seek, Write};
 use xlsx_graft_xml::XmlRewriter;
@@ -31,6 +31,17 @@ impl SheetEdit {
             || self.protection.changed()
     }
 
+    /// Whether `apply` adds a `sheetViews` because a height is set and the
+    /// part has no `sheetViews`: a `set_row_height` call set a height, or a
+    /// row of the rows `append_rows` took or `replace_rows` took has a height
+    /// (`Row::height`).
+    pub(super) fn adds_views(&self) -> bool {
+        let appended = (self.appended.as_ref()).is_some_and(|a| a.rows.has_heights());
+        let replaced = (self.replaced.as_ref()).is_some_and(SpooledRows::has_heights);
+        let heights = self.rows.has_heights() || appended || replaced;
+        self.panes.adds_views(heights)
+    }
+
     /// The kinds of child the calls change.
     fn wanted(&self) -> Vec<WorksheetChild> {
         let kinds = [
@@ -49,7 +60,10 @@ impl SheetEdit {
                     || self.replaced.is_some(),
                 WorksheetChild::SheetData,
             ),
-            (self.panes.changed(), WorksheetChild::SheetViews),
+            (
+                self.panes.changed() || self.adds_views(),
+                WorksheetChild::SheetViews,
+            ),
             (self.protection.changed(), WorksheetChild::SheetProtection),
         ];
         (kinds.into_iter())
