@@ -155,6 +155,16 @@
 //! read before the worksheets, as the workbook part and the table parts
 //! are, so a cell's reference is checked as the cell is read.
 //!
+//! # Baseline
+//!
+//! [`Baseline`] keeps the diagnostics [`verify`] pushed for an input
+//! workbook, and [`Baseline::compare`] splits those pushed for the workbook
+//! written from it into [`Compared::introduced`], which the write added or
+//! changed, and [`Compared::carried`], which the input had too. A finding
+//! the collector dropped past its limit cannot be compared, so
+//! [`Compared`] reports how many errors and warnings were dropped and the
+//! caller judges them against its own `failOn`.
+//!
 //! # Not yet
 //!
 //! Not checked: Office add-ins (`webextension`), a ribbon (`customUI`),
@@ -166,6 +176,7 @@
 //! admits whatever it embeds, links a compound file keeps inside it
 //! included.
 
+mod baseline;
 mod book;
 mod collect;
 mod count;
@@ -181,6 +192,7 @@ mod structure;
 mod used;
 mod worksheets;
 
+pub use baseline::{Baseline, Compared};
 pub use formulas::{FormulaJudge, Names, Place};
 pub use functions::{DefaultFunctions, FunctionClass, FunctionTable};
 pub use limits::Limits;

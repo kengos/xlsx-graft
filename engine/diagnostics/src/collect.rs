@@ -18,6 +18,7 @@ pub struct Diagnostics {
     keep: usize,
     dropped: u64,
     dropped_errors: u64,
+    dropped_warnings: u64,
     has_errors: bool,
     has_warnings: bool,
 }
@@ -42,6 +43,7 @@ impl Diagnostics {
             keep: usize::try_from(limit.value).unwrap_or(usize::MAX),
             dropped: 0,
             dropped_errors: 0,
+            dropped_warnings: 0,
             has_errors: false,
             has_warnings: false,
         }
@@ -55,8 +57,9 @@ impl Diagnostics {
     #[track_caller]
     pub fn push(&mut self, diagnostic: Diagnostic, location: Location) {
         let is_error = diagnostic.severity() == Severity::Error;
+        let is_warning = diagnostic.severity() == Severity::Warn;
         self.has_errors |= is_error;
-        self.has_warnings |= diagnostic.severity() == Severity::Warn;
+        self.has_warnings |= is_warning;
         if self.records.len() < self.keep {
             self.records.push(Record::new(
                 diagnostic,
@@ -66,6 +69,7 @@ impl Diagnostics {
         } else {
             self.dropped = self.dropped.saturating_add(1);
             self.dropped_errors = self.dropped_errors.saturating_add(u64::from(is_error));
+            self.dropped_warnings = self.dropped_warnings.saturating_add(u64::from(is_warning));
         }
     }
 
@@ -79,6 +83,18 @@ impl Diagnostics {
     #[must_use]
     pub fn dropped(&self) -> u64 {
         self.dropped
+    }
+
+    /// How many of the diagnostics dropped past the limit were errors.
+    #[must_use]
+    pub fn dropped_errors(&self) -> u64 {
+        self.dropped_errors
+    }
+
+    /// How many of the diagnostics dropped past the limit were warnings.
+    #[must_use]
+    pub fn dropped_warnings(&self) -> u64 {
+        self.dropped_warnings
     }
 
     /// Whether any error was pushed, kept or dropped.

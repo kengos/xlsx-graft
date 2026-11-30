@@ -40,7 +40,7 @@ macro_rules! diagnostics {
         ///
         /// [`Diagnostics::push`](crate::Diagnostics::push) records it with
         /// where it was found.
-        #[derive(Debug, Clone, PartialEq, Eq)]
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
         pub enum Diagnostic {
             $( $(#[$meta])* $variant { $( $(#[$field_meta])* $field: $ty, )* }, )*
         }

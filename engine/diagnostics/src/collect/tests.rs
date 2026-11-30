@@ -128,3 +128,73 @@ fn a_warning_is_remembered_whether_it_was_kept_or_dropped() {
     assert!(dropped.has_warnings());
     assert!(dropped.records().is_empty());
 }
+
+#[test]
+fn a_dropped_warning_and_a_dropped_error_are_counted_apart_from_a_dropped_notice() {
+    let warning = Diagnostic::BestEffortFunctionUnsupported {
+        name: crate::Echo::new("XLOOKUP"),
+        app: crate::TargetApp::Excel,
+        unsupported: crate::Echo::new("2016"),
+        unverified: crate::Echo::new(""),
+        requires: crate::Echo::new(""),
+        fallback: crate::TargetFallback::NameError,
+        count: 1,
+    };
+    let error = Diagnostic::ZipEntryOverlapsDirectory {};
+    let mut diagnostics = Diagnostics::with_limit(Limit::default_of(1));
+    // The one record kept is a warning, so only what follows is dropped.
+    diagnostics.push(warning.clone(), Location::default());
+    assert_eq!(diagnostics.dropped_warnings(), 0);
+    diagnostics.push(error, Location::default());
+    assert_eq!(
+        (diagnostics.dropped_errors(), diagnostics.dropped_warnings()),
+        (1, 0)
+    );
+    diagnostics.push(warning, Location::default());
+    assert_eq!(
+        (diagnostics.dropped_errors(), diagnostics.dropped_warnings()),
+        (1, 1)
+    );
+    diagnostics.push(filler(0), Location::default());
+    assert_eq!(diagnostics.dropped(), 3);
+    assert_eq!(
+        (diagnostics.dropped_errors(), diagnostics.dropped_warnings()),
+        (1, 1)
+    );
+}
+
+#[test]
+fn nothing_is_counted_as_dropped_at_the_limit_and_the_next_error_is() {
+    let warning = Diagnostic::BestEffortFunctionUnsupported {
+        name: crate::Echo::new("XLOOKUP"),
+        app: crate::TargetApp::Excel,
+        unsupported: crate::Echo::new("2016"),
+        unverified: crate::Echo::new(""),
+        requires: crate::Echo::new(""),
+        fallback: crate::TargetFallback::NameError,
+        count: 1,
+    };
+    let error = Diagnostic::ZipEntryOverlapsDirectory {};
+    let mut diagnostics = Diagnostics::with_limit(Limit::default_of(3));
+    diagnostics.push(error.clone(), Location::default());
+    diagnostics.push(warning, Location::default());
+    diagnostics.push(error.clone(), Location::default());
+    assert_eq!(diagnostics.records().len(), 3);
+    assert_eq!(
+        (
+            diagnostics.dropped(),
+            diagnostics.dropped_errors(),
+            diagnostics.dropped_warnings()
+        ),
+        (0, 0, 0)
+    );
+    diagnostics.push(error, Location::default());
+    assert_eq!(
+        (
+            diagnostics.dropped(),
+            diagnostics.dropped_errors(),
+            diagnostics.dropped_warnings()
+        ),
+        (1, 1, 0)
+    );
+}
