@@ -17,18 +17,18 @@ pub(super) use stream::write as write_rows;
 #[derive(Debug)]
 pub(super) struct Appended {
     pub(super) rows: SpooledRows,
-    /// The first row that has a cell; `None` when no row has one, in which
-    /// case nothing is written and no row is refused.
+    /// The first row written (a row with a cell or a height); `None` when no
+    /// row is written, in which case nothing is written and no row is refused.
     first: Option<u32>,
 }
 
 impl Appended {
-    /// Whether there is a row with a cell to write.
+    /// Whether there is a row to write.
     fn writes(&self) -> bool {
         self.first.is_some()
     }
 
-    /// The rows to write, `None` when the append has no cell.
+    /// The rows to write, `None` when the append has no row to write.
     pub(super) fn pending(appended: &mut Option<Self>) -> Option<&mut SpooledRows> {
         let appended = appended.as_mut().filter(|appended| appended.writes());
         appended.map(|appended| &mut appended.rows)
@@ -49,26 +49,31 @@ impl SheetEdit {
     /// is not checked against the part `sharedStrings`, which is not read.
     ///
     /// `rows` are taken once: a `SheetEdit` appends one `SpooledRows`, and
-    /// the rows of a second call are refused, also when the first had no cell.
-    /// `rows` with no cell write nothing and leave `dimension` as it is. A
+    /// the rows of a second call are refused, also when the first wrote no
+    /// row. `rows` with neither a cell nor a height write nothing and leave
+    /// `dimension` as it is; a row with a height and no cell is written as an
+    /// empty `row` and does not widen `dimension`. A
     /// call that is refused changes nothing: `rows` is dropped, and a caller
     /// that wants to append again makes the rows again.
     ///
-    /// The first row of `rows` that has a cell must be after
-    /// [`last_row`](Self::last_row). After the append, a call that touches
-    /// the first row of `rows` or a row after it is refused
+    /// The first row of `rows` that is written (it has a cell or a height)
+    /// must be after [`last_row`](Self::last_row). After the append, a call
+    /// that touches the first row written of `rows` or a row after it is refused
     /// ([`SheetError::RowInAppended`]): the appended rows are not changed.
     ///
     /// # Errors
     ///
     /// [`SheetError::RowsAppended`] for a second call;
-    /// [`SheetError::AppendOverlap`] when the first row of `rows` that has a
-    /// cell is not after [`last_row`](Self::last_row). Nothing changes.
+    /// [`SheetError::AppendOverlap`] when the first row of `rows` that is
+    /// written is not after [`last_row`](Self::last_row);
+    /// [`SheetError::RowsReplaced`] after
+    /// [`replace_rows`](Self::replace_rows). Nothing changes.
     pub fn append_rows(&mut self, rows: SpooledRows) -> Result<(), SheetError> {
+        self.check_not_replaced()?;
         if self.appended.is_some() {
             return Err(SheetError::RowsAppended);
         }
-        let first = rows.cells().map(|(top_left, _)| top_left.row());
+        let first = rows.written_rows().map(|(first, _)| first);
         let last = self.last_row();
         if let Some(first) = first.filter(|&first| first <= last) {
             return Err(SheetError::AppendOverlap { first, last });
@@ -85,19 +90,27 @@ impl SheetEdit {
     /// [`set_row_height`](Self::set_row_height) (also with `None`, which
     /// removes the height), of a range of
     /// [`clear_merged_values`](Self::clear_merged_values) (the range's last
-    /// row, whether or not the part has cells there), and the last row of the
-    /// rows appended. [`append_rows`](Self::append_rows) takes the rows that
-    /// start after it.
+    /// row, whether or not the part has cells there), and the last row written
+    /// of the rows appended (a row with only a height included).
+    /// [`append_rows`](Self::append_rows) takes the rows that start after it.
+    ///
+    /// After [`replace_rows`](Self::replace_rows) it is the last row written
+    /// of the rows that replaced the rows of the part, 0 when none was
+    /// written: the rows of the part are not in the sheet any more, and no
+    /// call that adds a row is accepted any more.
     ///
     /// `open` counts the rows of the part as it reads them, holding no more
     /// than the greatest row number.
     #[must_use]
     pub fn last_row(&self) -> u32 {
+        if let Some(replaced) = &self.replaced {
+            return replaced.written_rows().map_or(0, |(_, last)| last);
+        }
         let appended = self
             .appended
             .as_ref()
-            .and_then(|appended| appended.rows.cells());
-        let appended = appended.map_or(0, |(_, last)| last.row());
+            .and_then(|appended| appended.rows.written_rows());
+        let appended = appended.map_or(0, |(_, last)| last);
         (self.part_last_row)
             .max(self.rows.last_row())
             .max(self.cells.last_row())
@@ -117,7 +130,7 @@ impl SheetEdit {
         }
     }
 
-    /// Whether rows that have a cell were appended.
+    /// Whether rows to write (with a cell or a height) were appended.
     pub(super) fn has_appended(&self) -> bool {
         self.appended.as_ref().is_some_and(Appended::writes)
     }

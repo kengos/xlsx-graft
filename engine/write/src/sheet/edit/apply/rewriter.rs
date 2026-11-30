@@ -8,6 +8,7 @@ use super::super::append::Appended;
 use super::super::dimension;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
+use super::super::replace;
 use super::super::tag::{name_of, write_end};
 use super::super::wrapped::classify;
 use super::Rw;
@@ -74,10 +75,13 @@ impl SheetRewriter {
         match due.child {
             WorksheetChild::MergeCells if !due.found => edit.merges.write_new(out, prefix)?,
             WorksheetChild::Cols if !due.found => edit.columns.write_new(out, prefix)?,
-            WorksheetChild::SheetData if !due.found => {
-                let appended = Appended::pending(&mut edit.appended);
-                edit.rows.write_new(out, prefix, (&edit.cells, appended))?
-            }
+            WorksheetChild::SheetData if !due.found => match edit.replaced.as_mut() {
+                Some(rows) => replace::write_new(out, prefix, rows)?,
+                None => {
+                    let appended = Appended::pending(&mut edit.appended);
+                    edit.rows.write_new(out, prefix, (&edit.cells, appended))?
+                }
+            },
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
             _ => {}
@@ -133,12 +137,17 @@ impl SheetRewriter {
                 self.covered = edit.columns.stream(rw, prefix, (start, opened), at)?;
                 Ok(())
             }
-            WorksheetChild::SheetData => {
-                let appended = Appended::pending(&mut edit.appended);
-                edit.rows
-                    .stream(rw, prefix, (&edit.cells, appended), (start, opened))
+            WorksheetChild::SheetData => match edit.replaced.as_mut() {
+                Some(rows) => replace::stream(rw, prefix, rows, (start, opened)),
+                None => {
+                    let appended = Appended::pending(&mut edit.appended);
+                    edit.rows
+                        .stream(rw, prefix, (&edit.cells, appended), (start, opened))
+                }
+            },
+            WorksheetChild::Dimension => {
+                dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
-            WorksheetChild::Dimension => dimension::stream(rw, edit.bounds(), (start, opened)),
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
             // The protection is written at its `Due`.
             _ => through(rw, usize::from(opened), false),

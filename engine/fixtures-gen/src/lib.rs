@@ -65,15 +65,19 @@
 //! `blank-modified.xlsx` (that workbook with its modified date written anew
 //! by `set_core_dates`), to see whether Excel opens what the writer makes.
 //!
-//! `xlsx-graft-fixtures-gen rows <dir>` is the eighth command
-//! (`make fixtures:rows`): it writes `rows-added.xlsx` into `<dir>`, to see
-//! whether Excel opens what the writer makes: a workbook made from the
-//! built-in blank workbook by the create procedure.
-//! Its first sheet `Rows` is a `NewWorksheet` of 5,000 rows streamed with a
-//! `RowsWriter` (strings that need `_xHHHH_` escapes or are cut, numbers,
-//! booleans, error values, dates, times, date-times, elapsed times and a
-//! cell with a format and no value). Its second sheet `Empty` has no
-//! rows.
+//! `xlsx-graft-fixtures-gen rows <fixtures-dir> <dir>` is the eighth command
+//! (`make fixtures:rows`): it writes `rows-added.xlsx` and
+//! `rows-replaced.xlsx` into `<dir>`, to see whether Excel opens what the
+//! writer makes. `rows-added.xlsx` is made from the built-in blank workbook by
+//! the create procedure. Its first sheet `Rows` is a `NewWorksheet` of 5,000
+//! rows streamed with a `RowsWriter` (strings that need `_xHHHH_` escapes or
+//! are cut, numbers, booleans, error values, dates, times, date-times,
+//! elapsed times and a cell with a format and no value, and every 500th row
+//! 30 points high). Its second sheet `Empty` has no rows.
+//! `rows-replaced.xlsx` is `chart.xlsx` of `<fixtures-dir>` with the rows of
+//! its sheet replaced (`SheetEdit::replace_rows`) by the same 5,000 rows and
+//! a last row 5,002 that has a height and no cell, with column widths and a
+//! frozen row set by the same `SheetEdit`.
 //!
 //! `xlsx-graft-fixtures-gen row-height <dir>` is the ninth command
 //! (`make fixtures:row-height`): it writes ten workbooks into `<dir>` whose

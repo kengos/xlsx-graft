@@ -286,11 +286,12 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- blank fixtures/generated/blank'
 
-# fixtures:rows — writes one workbook, rows-added.xlsx, made from the engine's
+# fixtures:rows — writes two workbooks into fixtures/generated/rows/, which git
+# ignores, for `make excel:check` to open on a Mac and show that Excel accepts
+# the rows the engine writes. rows-added.xlsx is made from the engine's
 # built-in blank workbook (engine/write's `blank` module) by the create
-# procedure of that module into fixtures/generated/rows/, which git ignores,
-# for `make excel:check` to open on a Mac and show that Excel accepts a sheet
-# written by engine/write's NewWorksheet. Its first sheet `Rows` has 5,000 rows
+# procedure of that module, and shows that Excel accepts a sheet written by
+# engine/write's NewWorksheet. Its first sheet `Rows` has 5,000 rows
 # streamed with a RowsWriter whose rows go to scratch files past 64 KiB:
 # strings that need _xHHHH_ escapes, a line break or are cut at 32,767 UTF-16
 # code units, integers, decimals, negative and large numbers, booleans, error
@@ -298,16 +299,23 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # by engine/style's StylesEdit) and a cell with a format and no value; also the
 # sheetFormatPr of the defaults, column widths, the first row frozen, the
 # merged cells AA1:AB2 and a protection with no password, and a dimension of
-# A1:N5000. Its second sheet `Empty` has no rows (dimension A1). Runs in the
-# toolchain image like fixtures:blank, and is not a gate and not a member of
-# verify: it prints the release build's output and the path of the workbook
-# written, and checks nothing. A workbook already there is replaced.
+# A1:N5000, and every 500th row 30 points high. Its second sheet `Empty` has no
+# rows (dimension A1). rows-replaced.xlsx is fixtures/chart.xlsx (a column chart
+# over A1:B4 of its sheet, no formula, calcChain or table) with the rows of its
+# first sheet replaced by engine/write's SheetEdit::replace_rows with the same
+# 5,000 rows and a last row 5,002 that has a height of 40 points and no cell,
+# with the widths of columns A to D and the first row frozen set by the same
+# SheetEdit (the calls that are accepted together with the replacement); the
+# dimension is A1:N5000. Runs in the toolchain image like fixtures:blank, and
+# is not a gate and not a member of verify: it prints the release build's
+# output and the path of each workbook written, and checks nothing. A
+# workbook already there is replaced.
 
 .PHONY: fixtures\:rows
 
-fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWorksheet, and an empty sheet) into fixtures/generated/rows/ (gitignored), for make excel:check
+fixtures\:rows: ## Write rows-added.xlsx (a sheet of 5,000 rows written by NewWorksheet, and an empty sheet) and rows-replaced.xlsx (chart.xlsx with the rows of its sheet replaced by the same rows) into fixtures/generated/rows/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
-		--release --locked $(CARGO_JOBS) -- rows fixtures/generated/rows'
+		--release --locked $(CARGO_JOBS) -- rows fixtures fixtures/generated/rows'
 
 # fixtures:row-height — writes ten workbooks into fixtures/generated/row-height/,
 # which git ignores, for `make excel:check F='fixtures/generated/row-height/*'

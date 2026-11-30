@@ -109,6 +109,8 @@ impl SheetEdit {
     ///
     /// # Errors
     ///
+    /// [`SheetError::RowsReplaced`] after
+    /// [`replace_rows`](Self::replace_rows), before the arguments are checked;
     /// [`SheetError::RowInAppended`] when the last row of `range` is in the
     /// rows [`append_rows`](Self::append_rows) took;
     /// [`SheetError::MergeMissing`] when the sheet does not merge a range
@@ -116,6 +118,7 @@ impl SheetEdit {
     /// removed, one that `merge` added and `unmerge` removed, or none).
     /// Nothing changes.
     pub fn clear_merged_values(&mut self, range: CellRange) -> Result<(), SheetError> {
+        self.check_not_replaced()?;
         self.check_row(range.last().row())?;
         if !self.merges.holds(range) {
             return Err(SheetError::MergeMissing { range });

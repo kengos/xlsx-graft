@@ -12,11 +12,11 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum FixturesGenError {
     /// The command line gives no directory, `repack`, `styles`, `structure`,
-    /// `layout` or `cells-edit` is not followed by two directories, `cells`,
-    /// `blank`, `rows` or `row-height` is not followed by exactly one directory, or
+    /// `layout`, `cells-edit` or `rows` is not followed by two directories, `cells`,
+    /// `blank` or `row-height` is not followed by exactly one directory, or
     /// `write-shared` is not followed by exactly a directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with

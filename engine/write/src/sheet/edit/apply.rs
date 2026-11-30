@@ -26,6 +26,7 @@ impl SheetEdit {
             || !self.rows.is_empty()
             || !self.cells.is_empty()
             || self.has_appended()
+            || self.replaced.is_some()
             || self.panes.changed()
             || self.protection.changed()
     }
@@ -35,10 +36,17 @@ impl SheetEdit {
         let kinds = [
             (self.merges.changed(), WorksheetChild::MergeCells),
             (!self.columns.is_empty(), WorksheetChild::Cols),
-            // A range cleared adds no cell, so it does not widen `dimension`.
-            (self.bounds().is_some(), WorksheetChild::Dimension),
+            // A range cleared adds no cell, so it does not widen `dimension`;
+            // the rows replaced set it, also when they have no cell.
             (
-                !self.rows.is_empty() || !self.cells.is_empty() || self.has_appended(),
+                self.bounds().is_some() || self.replaced.is_some(),
+                WorksheetChild::Dimension,
+            ),
+            (
+                !self.rows.is_empty()
+                    || !self.cells.is_empty()
+                    || self.has_appended()
+                    || self.replaced.is_some(),
                 WorksheetChild::SheetData,
             ),
             (self.panes.changed(), WorksheetChild::SheetViews),
@@ -56,7 +64,10 @@ impl SheetEdit {
     /// `unmerge` that returned `Ok` always changes the part, and so does a
     /// `set_column_width` or a `set_row_height` (even to the value the part
     /// has: the `col` and `row` elements of the part are not held, so a
-    /// width or a height that is already there is not known).
+    /// width or a height that is already there is not known). A
+    /// `replace_rows` that returned `Ok` always changes the part too, also
+    /// with rows that write nothing (an empty `sheetData` is written, or none for
+    /// a part that has none).
     ///
     /// The part is read once as it is when the edit is written, and written
     /// with the elements the calls changed, in the order of the schema
@@ -95,13 +106,26 @@ impl SheetEdit {
     /// none), after the rows written for the heights and the cells, and the
     /// `dimension` is widened to hold their cells.
     ///
+    /// # The replaced rows
+    ///
+    /// The rows that `replace_rows` took are written in the `sheetData` the
+    /// part has, in place of its content: the `row` and `c` elements of the
+    /// part are read and not written, and are not checked (so the
+    /// checks of `r` under "Errors" do not apply). The `ref` of the
+    /// `dimension` is set to the range of the cells of the rows (`A1` for
+    /// none), and a part with no `dimension` gets none. A `calcChain` and the
+    /// formulas that read the cells are not corrected, as for the cells
+    /// written ([`SheetEdit::replace_rows`] says what the caller handles in
+    /// the same edit: the recalculation, the table headers, `sharedStrings`
+    /// and `PivotRefresh`).
+    ///
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
-    /// is written or the appended rows have one) is out of the schema's order
-    /// (it comes after the place its kind was written), is wrapped in
+    /// is written, the appended rows have a cell or the rows are replaced) is
+    /// out of the schema's order (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
     /// `dimension`; see
@@ -138,7 +162,7 @@ impl SheetEdit {
     /// `xml_schema_invalid` with `invalid_value` for `r`) in two cases.
     /// The `r` of a `row` is checked in every `row` of the `sheetData` when
     /// any `set_row_height`, `set_cell`, `set_cell_style` or
-    /// `clear_merged_values` call was made, or rows with a cell were appended:
+    /// `clear_merged_values` call was made, or rows to write were appended:
     /// an `r` that is not 1 to 1,048,576, or none after row 1,048,576. The
     /// `r` of a `c` is checked when any cell was written (`set_cell` or
     /// `set_cell_style`) or cleared (`clear_merged_values`): in every `c` of

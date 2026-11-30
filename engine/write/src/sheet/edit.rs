@@ -1,7 +1,8 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
 //! and unmerge cells, set column widths and row heights, freeze panes,
 //! protect the sheet, write the value and the format of cells, clear the
-//! values a merged range hides, and append rows at the end of the sheet.
+//! values a merged range hides, append rows at the end of the sheet, and
+//! replace the rows of the sheet.
 //!
 //! `open` reads the part once (`edit/open.rs`) and the tables of the sheet
 //! (`edit/tables.rs`); each call checks its arguments against what was read
@@ -18,8 +19,9 @@
 //! `edit/merges.rs`, `set_column_width` in `edit/columns.rs`, `set_row_height`
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `protect` and
 //! `unprotect` in `edit/protection.rs`, `set_cell` and `set_cell_style` in
-//! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`, and
-//! `append_rows` and `last_row` in `edit/append.rs`.
+//! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`,
+//! `append_rows` and `last_row` in `edit/append.rs`, and `replace_rows` in
+//! `edit/replace.rs`.
 //!
 //! `set_column_width`, `set_row_height` and `freeze_panes` check their
 //! arguments with `ColumnWidth::new`, `RowHeight::new` and `FrozenPanes::new`,
@@ -39,11 +41,13 @@ mod panes;
 mod pass;
 mod protection;
 mod refuse;
+mod replace;
 mod rows;
 mod tables;
 mod tag;
 mod wrapped;
 
+use crate::SpooledRows;
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
 use append::Appended;
@@ -84,8 +88,16 @@ use xlsx_graft_package::{Package, PartName};
 /// table and the `count` of the `sst` as it was. The memory of the edit is in
 /// proportion to the number of the cells written, the lengths of their
 /// strings and the number of ranges cleared (a range is held as its corners);
-/// the appended rows are held deflated, in memory or in a spool, as the
-/// `RowsWriter` that made them held them.
+/// the appended rows and the rows that replace the part's rows are held
+/// deflated, in memory or in a spool, as the `RowsWriter` that made them held
+/// them.
+///
+/// [`replace_rows`](Self::replace_rows) replaces the rows of the part by
+/// the rows a `RowsWriter` wrote, as `append_rows` takes them: it is the one
+/// call for the rows of a sheet, not one more to combine with the calls that
+/// change a row (a call that changes a row is refused after `replace_rows`,
+/// and `replace_rows` is refused after such a call), and the part's rows are
+/// read and not written, and are not checked.
 #[derive(Debug)]
 pub struct SheetEdit {
     part: PartName,
@@ -97,6 +109,9 @@ pub struct SheetEdit {
     panes: PaneEdit,
     protection: ProtectionEdit,
     appended: Option<Appended>,
+    /// The rows that replace the rows of the part's `sheetData`
+    /// (`replace_rows`).
+    replaced: Option<SpooledRows>,
     /// The greatest `r` of the part's rows, 0 for none.
     part_last_row: u32,
 }

@@ -258,17 +258,23 @@
 #                               F='fixtures/generated/blank/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen blank)
-#     make fixtures:rows        write rows-added.xlsx into fixtures/generated/rows/
-#                               (gitignored): a workbook made from the built-in
-#                               blank one. Its first sheet Rows is a
+#     make fixtures:rows        write rows-added.xlsx and rows-replaced.xlsx into
+#                               fixtures/generated/rows/ (gitignored).
+#                               rows-added.xlsx is made from the built-in blank
+#                               workbook: its first sheet Rows is a
 #                               NewWorksheet of 5,000 rows (strings, numbers,
 #                               booleans, error values, dates and times, a
-#                               format-only cell; column widths, a frozen row,
-#                               merged cells, a protection). Its second
-#                               sheet Empty has none. Then, on a Mac,
+#                               format-only cell, every 500th row 30 points
+#                               high; column widths, a frozen row, merged
+#                               cells, a protection), its second sheet Empty has
+#                               none. rows-replaced.xlsx is chart.xlsx with the
+#                               rows of its sheet replaced by SheetEdit's
+#                               replace_rows with the same 5,000 rows and a
+#                               last row of a height and no cell, with column
+#                               widths and a frozen row. Then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/rows/*' tells whether
-#                               Excel opens the workbook without a repair
+#                               Excel opens the workbooks without a repair
 #                               (engine/fixtures-gen rows)
 #     make fixtures:row-height  write ten workbooks into
 #                               fixtures/generated/row-height/ (gitignored):

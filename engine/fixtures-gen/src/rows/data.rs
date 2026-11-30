@@ -11,6 +11,10 @@
 //! - J, K, L, M: a date, a time, a date-time and an elapsed time, each with
 //!   the cell format of [`Formats`].
 //! - N: no value, the cell format of a date.
+//!
+//! Every [`TALL_EVERY`]th row is [`TALL`] points high. [`rows`] can also end
+//! the rows with a row that has a height and no cell, [`TAIL_ROW`]
+//! ([`TAIL_HEIGHT`] points high).
 
 use std::error::Error;
 use xlsx_graft_cell::{CellValue, Date, DateSystem, DateTime, Elapsed, ErrorValue, Time};
@@ -20,6 +24,19 @@ use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows};
 
 /// How many rows the sheet has.
 pub(super) const ROWS: u32 = 5_000;
+
+/// The rows whose number is a multiple of this have the height [`TALL`].
+pub(super) const TALL_EVERY: u32 = 500;
+
+/// The height, in points, of the rows [`TALL_EVERY`] apart.
+pub(super) const TALL: f64 = 30.0;
+
+/// The row of the last row `rows` writes when it is asked to end with a row
+/// that has a height and no cell: two rows after the last row with cells.
+pub(super) const TAIL_ROW: u32 = ROWS + 2;
+
+/// The height, in points, of the row [`TAIL_ROW`].
+pub(super) const TAIL_HEIGHT: f64 = 40.0;
 
 /// The size the rows are held at in memory before they go to a scratch file.
 const SPILL_AT: u64 = 64 * 1024;
@@ -106,10 +123,12 @@ fn turn<T: Copy>(items: &[T], n: u32) -> Option<T> {
 }
 
 /// The rows, written with a `RowsWriter` that holds them in scratch files
-/// from `spools` past [`SPILL_AT`] bytes.
+/// from `spools` past [`SPILL_AT`] bytes, and, when `tail` is set, the row
+/// [`TAIL_ROW`] that has a height and no cell.
 pub(super) fn rows(
     spools: &mut dyn SpoolFactory,
     formats: &Formats,
+    tail: bool,
 ) -> Result<SpooledRows, Box<dyn Error>> {
     let system = DateSystem::Compatibility1900;
     let clock = Clock::new()?;
@@ -120,7 +139,14 @@ pub(super) fn rows(
     for n in 1..=ROWS {
         let label = format!("row {n}");
         let cells = cells(n, &label, &long, formats, &clock, system)?;
-        writer.push(&Row::new(n, &cells))?;
+        let mut row = Row::new(n, &cells);
+        row.height = n.is_multiple_of(TALL_EVERY).then_some(TALL);
+        writer.push(&row)?;
+    }
+    if tail {
+        let mut row = Row::new(TAIL_ROW, &[]);
+        row.height = Some(TAIL_HEIGHT);
+        writer.push(&row)?;
     }
     Ok(writer.finish()?)
 }

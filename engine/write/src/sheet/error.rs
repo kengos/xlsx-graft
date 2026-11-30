@@ -126,11 +126,12 @@ pub enum SheetError {
     /// cell.
     #[error("the rows are already appended")]
     RowsAppended,
-    /// Rows to append that do not start after the last row of the sheet
+    /// Rows to append whose first written row (a row with a cell or a height)
+    /// is not after the last row of the sheet
     /// ([`SheetEdit::last_row`](crate::sheet::SheetEdit::last_row)).
     #[error("the appended rows start at row {first}, which is not after row {last}")]
     AppendOverlap {
-        /// The first row of the rows that have a cell.
+        /// The first row written of the rows appended.
         first: u32,
         /// The last row of the sheet when `append_rows` was called.
         last: u32,
@@ -143,9 +144,28 @@ pub enum SheetError {
         /// [`SheetEdit::clear_merged_values`](crate::sheet::SheetEdit::clear_merged_values),
         /// the last row of its range.
         row: u32,
-        /// The first row of the appended rows that have a cell.
+        /// The first row written of the appended rows.
         first: u32,
     },
+    /// A call that changes the rows of `sheetData`
+    /// ([`set_cell`](crate::sheet::SheetEdit::set_cell),
+    /// [`set_cell_style`](crate::sheet::SheetEdit::set_cell_style),
+    /// [`set_row_height`](crate::sheet::SheetEdit::set_row_height),
+    /// [`append_rows`](crate::sheet::SheetEdit::append_rows),
+    /// [`clear_merged_values`](crate::sheet::SheetEdit::clear_merged_values) or a
+    /// second [`replace_rows`](crate::sheet::SheetEdit::replace_rows)) after
+    /// `replace_rows`: the rows were replaced by the rows a `RowsWriter` wrote.
+    #[error("the rows of sheetData are replaced")]
+    RowsReplaced,
+    /// [`SheetEdit::replace_rows`](crate::sheet::SheetEdit::replace_rows)
+    /// after [`set_cell`](crate::sheet::SheetEdit::set_cell),
+    /// [`set_cell_style`](crate::sheet::SheetEdit::set_cell_style),
+    /// [`set_row_height`](crate::sheet::SheetEdit::set_row_height),
+    /// [`append_rows`](crate::sheet::SheetEdit::append_rows) (also with no
+    /// row to write) or
+    /// [`clear_merged_values`](crate::sheet::SheetEdit::clear_merged_values).
+    #[error("the rows of sheetData are already edited, so they cannot be replaced")]
+    RowsEdited,
 }
 
 /// Why [`SheetEdit::set_cell`](crate::sheet::SheetEdit::set_cell) refused a

@@ -207,6 +207,8 @@ impl SheetEdit {
     ///
     /// # Errors
     ///
+    /// [`SheetError::RowsReplaced`] after
+    /// [`replace_rows`](Self::replace_rows), before the arguments are checked;
     /// [`SheetError::CellValue`] for a number that is not finite, an
     /// integer past 2^53 and a date that has no serial date-time in
     /// `system`, as `xlsx_graft_cell::CellError` says;
@@ -222,6 +224,7 @@ impl SheetEdit {
         style: Option<u32>,
         system: DateSystem,
     ) -> Result<Written, SheetError> {
+        self.check_not_replaced()?;
         self.check_row(at.row())?;
         self.cells.set(at, value, style, system)
     }
@@ -239,9 +242,12 @@ impl SheetEdit {
     ///
     /// # Errors
     ///
+    /// [`SheetError::RowsReplaced`] after
+    /// [`replace_rows`](Self::replace_rows);
     /// [`SheetError::RowInAppended`] for a cell in the rows
     /// [`append_rows`](Self::append_rows) took. Nothing changes.
     pub fn set_cell_style(&mut self, at: CellRef, style: u32) -> Result<(), SheetError> {
+        self.check_not_replaced()?;
         self.check_row(at.row())?;
         self.cells.set_style(at, style);
         Ok(())

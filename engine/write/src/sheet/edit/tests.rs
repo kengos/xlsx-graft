@@ -4,6 +4,8 @@
 //! `merges`, `columns`, `rows`, `panes`, `protection`, `cells` (with
 //! `cells_rows` for the rows they are in, `cells_formula` for the cells a
 //! formula owns), `append` (the rows added at the end and `last_row`),
+//! `append_heights` (the rows appended that have a height), `replace` (the
+//! rows of `sheetData` replaced),
 //! `clear` (the values of merged ranges cleared) and `dimension` what each
 //! concern writes (exact XML), `order` the order of the root's children, the
 //! prefix of the root and what is written as it was, `refuse` a part whose
@@ -11,6 +13,7 @@
 //! an `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
 
 mod append;
+mod append_heights;
 mod cells;
 mod cells_formula;
 mod cells_rows;
@@ -25,6 +28,7 @@ mod order;
 mod panes;
 mod protection;
 mod refuse;
+mod replace;
 mod rows;
 mod wrapped;
 

@@ -4,7 +4,8 @@
 use super::SheetError;
 use xlsx_graft_cell::number_text;
 
-/// The height of a row, in points, from 0 to 409.
+/// The height of a row, in points, from 0 to 409 (the greatest row height
+/// Excel accepts: Excel specifications and limits).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RowHeight {
     row: u32,
@@ -15,7 +16,7 @@ impl RowHeight {
     /// The last row.
     const MAX_ROW: u32 = 1_048_576;
     /// The tallest a row is, in points.
-    const MAX_HEIGHT: f64 = 409.0;
+    pub(crate) const MAX_HEIGHT: f64 = 409.0;
 
     /// The height of `row` (1 is the first).
     ///

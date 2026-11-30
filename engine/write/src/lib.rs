@@ -68,12 +68,14 @@
 //!   16,384. A row or cell that does not follow the order above, or a
 //!   value `write_cell` refuses, is an error of the caller, and the writer
 //!   is as it was before the call: nothing of the row was written.
-//! - **Empty rows**: a row without cells writes nothing, and its number
-//!   still counts for the order.
+//! - **Empty rows**: a row without cells and without a height writes
+//!   nothing, and its number still counts for the order. A row with a height
+//!   and no cell is written as an empty `<row>` (`ht`, `customHeight="1"`).
 //! - **Cells**: each cell is written by `write_cell` without changing a
 //!   string into a shared string: a string is an inline string
 //!   (`inlineStr`), a shared string is written by its number.
-//!   A row has no attribute besides `r`.
+//!   A row has no attribute besides `r`, except `ht` and `customHeight="1"`
+//!   when [`Row::height`] is set.
 //! - **The range**: [`cells`](SpooledRows::cells) is the top-left and
 //!   bottom-right cell of every cell written, and `None` when there is no
 //!   cell. [`truncated`](SpooledRows::truncated) counts the cells whose

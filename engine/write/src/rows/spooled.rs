@@ -18,18 +18,19 @@ use xlsx_graft_spool::SpillBuffer;
 #[derive(Debug)]
 pub struct SpooledRows {
     pub(super) buffer: SpillBuffer,
+    pub(super) written: Option<(u32, u32)>,
     pub(super) extent: Option<Extent>,
     pub(super) truncated: u64,
 }
 
 impl SpooledRows {
     /// Writes the `<row>` elements, inflated, to `out`: every row that had
-    /// a cell, in ascending order, and nothing else. The `<sheetData>` tags
+    /// a cell or a height, in ascending order, and nothing else. The `<sheetData>` tags
     /// are not written. Every call writes the same bytes. Every `<` written
     /// starts a start tag, an end tag or an empty-element tag: the text of a
     /// `<t>` is written with `<` as `&lt;`, the content of a `<v>` (a number,
     /// a boolean's `0` or `1`, an error value or a shared string index) and
-    /// the attribute values (`r`, `s`, `t`, `xml:space`) hold no `<`, and no
+    /// the attribute values (`r`, `s`, `t`, `xml:space`, `ht`, `customHeight`) hold no `<`, and no
     /// comment, CDATA section or processing instruction is written.
     /// `SheetEdit::append_rows` relies on this to give each element the prefix
     /// of the part's root.
@@ -56,6 +57,13 @@ impl SpooledRows {
     #[must_use]
     pub fn cells(&self) -> Option<(CellRef, CellRef)> {
         self.extent.and_then(Extent::corners)
+    }
+
+    /// The first and last row written, a row with only a height included;
+    /// `None` when no row was written. [`cells`](Self::cells) does not count a
+    /// row with only a height.
+    pub(crate) fn written_rows(&self) -> Option<(u32, u32)> {
+        self.written
     }
 
     /// How many cells had a string longer than 32,767 UTF-16 code units,
