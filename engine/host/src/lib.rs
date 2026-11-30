@@ -44,6 +44,27 @@
 //! [`Report`], with the keys of what it shows after them. A view has no
 //! `failOn` and no `counts`; see [`View`] for what decides its `ok`.
 //!
+//! # Saving
+//!
+//! A host that writes a workbook verifies what it wrote before it keeps it.
+//! [`baseline_path`] and [`baseline_bytes`] verify the input of the write and
+//! return its [`Baseline`]; [`save_verified_path`] and
+//! [`save_verified_bytes`] run the write (a closure that gives
+//! `PackageEdit::finish` its writer), verify what it wrote under the same
+//! [`Options`], and keep it only when the check passes: the file at the path
+//! is replaced, or the bytes are returned in [`Saved::bytes`]. Otherwise the
+//! file is as it was and no temporary file is left.
+//!
+//! The findings of what was written are split by the baseline. The ones the
+//! input already had are [`Saved::carried`]: reported, never failing the save
+//! (a macro the rules deny, in a workbook that holds one). The ones the write
+//! introduced are [`Saved::introduced`], and decide [`Saved::ok`] by
+//! `failOn`, as they do for a [`Report`]; a finding dropped past
+//! `maxDiagnostics` also decides [`Saved::ok`] by `failOn`, since it cannot
+//! be compared. A failure to read the input is the [`Report`] that
+//! `baseline_path` or `baseline_bytes` returns; a failure to write the output,
+//! or to read it back, is a [`SelfVerifyError`].
+//!
 //! # Rows
 //!
 //! [`rows::RowsBatch`] reads one batch of rows from JSON (`columns`, the
@@ -69,6 +90,7 @@ mod prepare;
 mod report;
 pub mod rows;
 mod rules;
+mod save;
 mod sheet;
 #[cfg(test)]
 mod support;
@@ -86,6 +108,9 @@ pub use prepare::{
     Options, Prepared, RequestError, check_policy, prepare, prepare_parts, prepare_request,
 };
 pub use report::{Counts, FailOn, Failure, Report};
+pub use save::{
+    Saved, SelfVerifyError, baseline_bytes, baseline_path, save_verified_bytes, save_verified_path,
+};
 pub use sheet::{
     Grid, GridCell, GridRow, GridSheet, GridText, SheetArgumentsError, SheetRequest,
     SheetRequestError, Truncated, describe_sheet, describe_sheet_bytes, describe_sheet_path,
@@ -101,6 +126,9 @@ pub use view::{View, ViewOptionsError, sheet_options, tree_options};
 pub use xlsx_graft_diagnostics::Record;
 /// Which sheet a [`SheetRequest`] asks for: by name or by index.
 pub use xlsx_graft_read::SheetChoice;
+/// The findings of the input of a save, kept to tell which of the findings of
+/// what it writes the write introduced ([`baseline_path`], [`baseline_bytes`]).
+pub use xlsx_graft_verify::Baseline;
 
 use crate::open::open_regular;
 use std::io::{Cursor, Read, Seek};

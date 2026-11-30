@@ -106,5 +106,9 @@ pub(crate) fn write_synced<T>(
     Ok(Some((written, file)))
 }
 
+mod checked;
+
+pub use checked::write_file_checked;
+
 #[cfg(test)]
 mod tests;

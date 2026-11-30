@@ -2,9 +2,10 @@
 //! through the public API. `spools` holds what every [`Spool`] does, run on
 //! both of the crate's; `temp_files` what only a temporary file does;
 //! `spill` the buffer, over both and over a spool that fails; `read_at`
-//! reading up to the end of the buffer.
+//! reading up to the end of the buffer; `reader` the `Read + Seek` view of it.
 
 mod read_at;
+mod reader;
 mod spill;
 mod spools;
 mod temp_files;
