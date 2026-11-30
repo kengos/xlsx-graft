@@ -12,11 +12,11 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 pub enum FixturesGenError {
     /// The command line gives no directory, `repack`, `styles`, `structure`,
-    /// `layout`, `cells-edit` or `rows` is not followed by two directories, `cells`,
+    /// `layout`, `cells-edit`, `ops` or `rows` is not followed by two directories, `cells`,
     /// `blank` or `row-height` is not followed by exactly one directory, or
     /// `write-shared` is not followed by exactly a directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | write-shared <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with
@@ -82,6 +82,15 @@ pub enum FixturesGenError {
         /// The error, as text.
         detail: String,
     },
+    /// `ops` could not write the workbook at `path`: the write session that
+    /// makes it did not end `ok`. `detail` is its report, as JSON.
+    #[error("{}: {detail}", path.display())]
+    Ops {
+        /// The workbook that was being written.
+        path: PathBuf,
+        /// The session's report, as JSON.
+        detail: String,
+    },
     /// `write-shared` was given a book that is not `shared-<n>` with `<n>` a
     /// decimal number from 1 to [`MAX_ROWS`]; the field is the argument as
     /// given.
@@ -129,6 +138,7 @@ impl FixturesGenError {
             | Self::Blank { .. }
             | Self::Rows { .. }
             | Self::RowHeight { .. }
+            | Self::Ops { .. }
             | Self::WriteShared { .. }
             | Self::Output(_) => 1,
         }

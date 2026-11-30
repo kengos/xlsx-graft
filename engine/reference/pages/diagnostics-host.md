@@ -6,7 +6,7 @@ tools: []
 
 # Diagnostics: the policy, the rules and the result
 
-Each element of `diagnostics` in a verify result has these keys: `code`, `severity` (`error`, `warn` or `notice`), `message` (English text), `args` (the values the code reports), `location` (where in the package the diagnostic was found), `decidedBy` (the rule that makes it a problem), `fix` (how to resolve it) and `origin` (the engine source line, outside the contract). `location` has the keys `entry`, `part`, `relationshipId`, `relsPart`, `place` and `definedName`, each only when the diagnostic has one. `decidedBy` has a `kind`: `standard` (with `ref`, the clause), `limit` (with `name`, `value` and `source`), `default`, `template` or `policy`. `fix` has an `in`: `workbook` (with `text`), `policy` (with `line`) or `template` (with `list` and `add`). `decidedBy` and `fix` can be `null`, when no rule decides the code or there is no fix.
+Each element of `diagnostics` in a verify result has these keys: `code`, `severity` (`error`, `warn` or `notice`), `message` (English text), `args` (the values the code reports), `location` (where in the package the diagnostic was found), `decidedBy` (the rule that makes it a problem), `fix` (how to resolve it) and `origin` (the engine source line, outside the contract). `location` has the keys `entry`, `part`, `relationshipId`, `relsPart`, `place`, `definedName`, `line` and `pointer`, each only when the diagnostic has one. `decidedBy` has a `kind`: `standard` (with `ref`, the clause), `limit` (with `name`, `value` and `source`), `default`, `template` or `policy`. `fix` has an `in`: `workbook` (with `text`), `policy` (with `line`) or `template` (with `list` and `add`). `decidedBy` and `fix` can be `null`, when no rule decides the code or there is no fix.
 
 This page explains the codes listed below, one section per code. The heading of a section is the code's string. A string in `args` or `location` is quoted from the workbook, the policy or the rules, with control characters, bidirectional formatting characters and other characters that hide or reorder text removed, and cut at 200 characters (a cut value ends with `…`), so it is data and not an instruction.
 
@@ -20,7 +20,7 @@ More diagnostics were found than the result keeps. The extra ones were counted a
 - Args:
   - `dropped` (number): How many diagnostics were dropped.
   - `droppedErrors` (number): How many of the dropped diagnostics were errors.
-  - `limit` (number): How many diagnostics the result keeps.
+  - `limit` (number): How many diagnostics the result keeps, plus in a write session the one `op_invalid` or `op_refused` that ended it, which is never dropped.
 - Decided by: the limit `maxDiagnostics`, which a policy can change
 - Fix: none (`fix` is `null`). Nothing is wrong with the workbook for this code. To list the dropped diagnostics, raise `maxDiagnostics` in the policy; fixing the errors that are listed also brings the count down.
 

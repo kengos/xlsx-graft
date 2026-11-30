@@ -108,10 +108,19 @@
 //! `RowsWriter`, so that the benchmark measures the writer's memory on the
 //! same rows the reader's benchmarks read.
 //!
+//! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the twelfth command
+//! (`make fixtures:ops`): it writes workbooks with the write sessions of
+//! `xlsx-graft-host`, whose ops are NDJSON files of `src/ops/`:
+//! `ops-create.xlsx` (`create` and `save` with created and modified dates),
+//! `ops-create-font.xlsx` (the same with the font Yu Gothic 11 and the row
+//! height 20) and, for each workbook of `<fixtures-dir>`,
+//! `<stem>-opened.<ext>` (`open` and `save` with the modified date), to see
+//! whether Excel opens what the sessions write.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
-//! `styles`, `structure`, `layout` or `cells-edit` is not followed by two
+//! `styles`, `structure`, `layout`, `cells-edit` or `ops` is not followed by two
 //! directories, when `cells`, `blank`, `rows` or `row-height` is not followed
 //! by one directory, or when `write-shared` is not followed by a directory and a
 //! `shared-<n>` book, and 1 when a workbook cannot be written or its path
@@ -123,6 +132,7 @@ mod cells;
 mod cells_edit;
 mod error;
 mod layout;
+mod ops;
 mod repack;
 mod row_height;
 mod rows;
@@ -156,11 +166,11 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// workbook already under that name as it was. Once renamed, the
 /// workbook's path is written to `out` as a line.
 ///
-/// When the first argument is `repack`, `styles`, `structure`, `layout` or
-/// `cells-edit`, the command is that one's instead: two directories follow
-/// it, and a directory named `repack`, `styles`, `structure`, `layout` or
-/// `cells-edit` is written `./repack`, `./styles`, `./structure`,
-/// `./layout` or `./cells-edit`. When the first argument is `cells`, `blank`,
+/// When the first argument is `repack`, `styles`, `structure`, `layout`,
+/// `cells-edit` or `ops`, the command is that one's instead: two directories
+/// follow it, and a directory named `repack`, `styles`, `structure`, `layout`,
+/// `cells-edit` or `ops` is written `./repack`, `./styles`, `./structure`,
+/// `./layout`, `./cells-edit` or `./ops`. When the first argument is `cells`, `blank`,
 /// `rows` or `row-height`, one directory follows it, and a directory named
 /// `cells`, `blank`, `rows` or `row-height` is written `./cells`, `./blank`,
 /// `./rows` or `./row-height`. When the first argument is `write-shared`, a
@@ -200,6 +210,9 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "cells-edit" {
             return cells_edit::run(rest, out);
+        }
+        if command == "ops" {
+            return ops::run(rest, out);
         }
         if command == "write-shared" {
             return write_shared::run(rest, out);

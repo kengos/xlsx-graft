@@ -3,9 +3,9 @@
 
 use crate::{
     Code, DecidedBy, Diagnostic, Diagnostics, Echo, EncodingReason, FormulaMalformedReason,
-    FunctionDenial, InflateReason, Limit, Location, PartKind, PartNameReason, SchemaReason,
-    SettingReason, Severity, SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason,
-    ZipDirectoryReason, ZipHeaderField,
+    FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal, PartKind, PartNameReason,
+    SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp, TargetFallback, TargetList,
+    TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 
 /// Every wire string a code once had and no longer has. A removed code's
@@ -721,6 +721,24 @@ fn sample(code: Code) -> (Diagnostic, Location) {
         Code::WriteEntryUnreadable => (
             Diagnostic::WriteEntryUnreadable {},
             Location::default().with_entry("xl/workbook.xml"),
+        ),
+        Code::OpInvalid => (
+            Diagnostic::OpInvalid {
+                reason: OpReason::UnknownKey,
+                op: Echo::new("create"),
+                hint: Echo::new("rowHeight"),
+            },
+            Location::default()
+                .with_line(3)
+                .with_pointer("/default/rowHeigth"),
+        ),
+        Code::OpRefused => (
+            Diagnostic::OpRefused {
+                reason: OpRefusal::CorePropertiesExternal,
+                op: Echo::new("save"),
+                hint: Echo::new("http://example.com/core.xml"),
+            },
+            Location::default().with_line(5).with_pointer("/properties"),
         ),
     }
 }

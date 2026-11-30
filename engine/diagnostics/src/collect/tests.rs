@@ -198,3 +198,26 @@ fn nothing_is_counted_as_dropped_at_the_limit_and_the_next_error_is() {
         (1, 1, 0)
     );
 }
+
+#[test]
+fn a_diagnostic_pushed_as_kept_is_listed_past_the_limit_and_is_not_counted_as_dropped() {
+    let mut diagnostics = filled(Diagnostics::with_limit(Limit::default_of(2)), 3);
+    diagnostics.push_kept(filler(9), Location::default());
+    assert_eq!(diagnostics.dropped(), 1);
+    let records = diagnostics.finish();
+    let listed: Vec<_> = records.iter().map(|r| r.diagnostic.clone()).collect();
+    assert_eq!(listed[..3], [filler(0), filler(1), filler(9)]);
+    assert_eq!(records.len(), 4);
+}
+
+#[test]
+fn a_diagnostic_pushed_as_kept_counts_its_severity_and_has_the_caller_as_its_origin() {
+    let mut diagnostics = Diagnostics::with_limit(Limit::default_of(0));
+    let line = line!() + 1;
+    diagnostics.push_kept(filler(1), Location::default());
+    assert_eq!(diagnostics.records().len(), 1);
+    assert_eq!(
+        diagnostics.records()[0].origin(),
+        format!("{}:{line}", file!())
+    );
+}

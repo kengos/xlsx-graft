@@ -6,8 +6,11 @@ use crate::{Diagnostic, Limit, Location, Record, Severity};
 /// Every diagnostic found, in the order it was found.
 ///
 /// Keeps at most [`limit`](Self::with_limit) records ([`DEFAULT_LIMIT`]
-/// unless set). Past that it only counts, and [`finish`](Self::finish) adds
-/// one `diagnostics_truncated` notice that says how many were dropped.
+/// unless set), plus the one record [`push_kept`](Self::push_kept) adds (in a
+/// write session, the one `op_invalid` or `op_refused` that ended it, which
+/// is never dropped). Past that it only counts, and
+/// [`finish`](Self::finish) adds one `diagnostics_truncated` notice that
+/// says how many were dropped.
 ///
 /// [`DEFAULT_LIMIT`]: Self::DEFAULT_LIMIT
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,11 +59,30 @@ impl Diagnostics {
     /// so the origin names the line that found the problem.
     #[track_caller]
     pub fn push(&mut self, diagnostic: Diagnostic, location: Location) {
+        self.add(diagnostic, location, false);
+    }
+
+    /// Records `diagnostic` at `location`, with the caller as its origin,
+    /// whether or not the limit is reached: for the one diagnostic that
+    /// explains why the work stopped, which the report must not leave out.
+    /// It is never counted as dropped, so the list is one record longer than
+    /// the limit; a caller pushes at most one record with it per run (the
+    /// diagnostic that ended the run), which keeps the list at most one
+    /// beyond the limit.
+    #[track_caller]
+    pub fn push_kept(&mut self, diagnostic: Diagnostic, location: Location) {
+        self.add(diagnostic, location, true);
+    }
+
+    /// The part of `push` and `push_kept` they share: `always` keeps the
+    /// record past the limit.
+    #[track_caller]
+    fn add(&mut self, diagnostic: Diagnostic, location: Location, always: bool) {
         let is_error = diagnostic.severity() == Severity::Error;
         let is_warning = diagnostic.severity() == Severity::Warn;
         self.has_errors |= is_error;
         self.has_warnings |= is_warning;
-        if self.records.len() < self.keep {
+        if always || self.records.len() < self.keep {
             self.records.push(Record::new(
                 diagnostic,
                 location,

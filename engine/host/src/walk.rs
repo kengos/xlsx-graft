@@ -197,7 +197,7 @@ impl<'d> Reporter<'d> {
 
 /// `key` in camelCase, when it is written in snake_case: `max_xml_depth`
 /// as `maxXmlDepth`.
-fn camel_case(key: &str) -> Option<String> {
+pub(crate) fn camel_case(key: &str) -> Option<String> {
     if !key.contains('_') {
         return None;
     }

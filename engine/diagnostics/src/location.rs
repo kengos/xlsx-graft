@@ -6,11 +6,13 @@ use serde::Serialize;
 /// Where in the package a diagnostic points: the zip entry, the part, the
 /// relationship and the relationships part it was found in, the place in
 /// the part a formula stands and the defined name it reached the problem
-/// through, each only when the diagnostic has one.
+/// through, and, for a diagnostic about an op of a write session, the line
+/// of the op and the place in it, each only when the diagnostic has one.
 ///
 /// Serialized with camelCase keys, leaving out the ones it does not have; a
-/// diagnostic about the package as a whole serializes as `{}`. Every value is
-/// an [`Echo`], since each is a name the workbook chose.
+/// diagnostic about the package as a whole serializes as `{}`. Every value but
+/// `line`, which is a number, is an [`Echo`], since each is a name the workbook
+/// or the op chose.
 ///
 /// The values are for display: stripping and clipping mean one need not
 /// equal the name in the package, so nothing looks a part up by it. A
@@ -39,6 +41,15 @@ pub struct Location {
     /// formula at [`Location::place`] through the names it names.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub defined_name: Option<Echo>,
+    /// The line of the op the diagnostic is about, counted from 1, as the
+    /// session's ops are read one to a line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<u64>,
+    /// Where in the op's JSON the diagnostic points, as a JSON Pointer (RFC
+    /// 6901: `/default/font/size`, with `~0` for a `~` and `~1` for a `/` in
+    /// a key); the empty string is the whole op.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pointer: Option<Echo>,
 }
 
 impl Location {
@@ -89,6 +100,20 @@ impl Location {
     #[must_use]
     pub fn with_defined_name(mut self, name: &str) -> Self {
         self.defined_name = Some(Echo::new(name));
+        self
+    }
+
+    /// This location, at the line `line` of the ops, counted from 1.
+    #[must_use]
+    pub fn with_line(mut self, line: u64) -> Self {
+        self.line = Some(line);
+        self
+    }
+
+    /// This location, at the JSON Pointer `pointer` in the op.
+    #[must_use]
+    pub fn with_pointer(mut self, pointer: &str) -> Self {
+        self.pointer = Some(Echo::new(pointer));
         self
     }
 }

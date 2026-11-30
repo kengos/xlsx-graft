@@ -1,0 +1,215 @@
+//! [`Session`]: the ops of a write session read in order, each applied to the
+//! workbook before the next is read, and the order the session takes
+//! the ops in: the first op makes or opens the workbook, `save` ends the
+//! session, and nothing but white space follows it.
+
+use super::fields::OpFault;
+use super::lines::{Line, Lines};
+use super::op::{self, Properties};
+use super::report::WriteReport;
+use super::stop::Stop;
+use super::{WriteLimits, WriteRequest};
+use crate::Input;
+use crate::policy::Policy;
+use crate::prepare::{Options, Prepared, prepare};
+use crate::report::{FailOn, Failure};
+use crate::walk::camel_case;
+use serde_json::Value;
+use std::io::{Cursor, Read, Seek};
+use std::path::Path;
+use xlsx_graft_diagnostics::{Diagnostics, Location, OpReason, Record};
+use xlsx_graft_package::Package;
+use xlsx_graft_spool::SpoolFactory;
+use xlsx_graft_write::blank;
+
+/// What the input workbook is read through.
+pub(super) trait ReadSeek: Read + Seek {}
+
+impl<T: Read + Seek> ReadSeek for T {}
+
+/// The input workbook, read.
+pub(super) type Reader<'a> = Box<dyn ReadSeek + 'a>;
+
+/// Opens the input workbook when the session's `open` op asks for it; fails
+/// as the host says (the file is not a regular file, cannot be opened).
+pub(super) type Opener<'a> = Box<dyn FnOnce() -> Result<Reader<'a>, Failure> + 'a>;
+
+/// Where the workbook is written.
+pub(super) enum Sink<'a> {
+    /// A file, replaced only when the workbook is written whole.
+    Path(&'a Path),
+    /// Memory, with the `SpoolFactory` that holds the large parts.
+    Bytes(&'a mut dyn SpoolFactory),
+}
+
+/// How a session ended.
+pub(super) struct Done {
+    /// The result.
+    pub(super) report: WriteReport,
+    /// The workbook, when the sink is memory and it was written.
+    pub(super) bytes: Option<Vec<u8>>,
+}
+
+/// The workbook the first op made or opened.
+enum Started<'a> {
+    Created(Package<Cursor<Vec<u8>>>),
+    Opened(Package<Reader<'a>>),
+}
+
+/// A session being read.
+pub(super) struct Session<'a> {
+    lines: Lines<'a>,
+    policy: &'a Policy,
+    pub(super) limits: WriteLimits,
+    pub(super) fail_on: FailOn,
+    pub(super) diagnostics: Diagnostics,
+    opened: bool,
+}
+
+/// Runs the session `request` holds, over `input` when there is one, into
+/// `sink`.
+pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Sink<'_>) -> Done {
+    let WriteRequest {
+        ops,
+        policy,
+        limits,
+        ..
+    } = request;
+    let session = Session {
+        lines: Lines::new(ops, limits.max_line_bytes),
+        policy,
+        limits,
+        fail_on: policy.fail_on().unwrap_or_default(),
+        diagnostics: Diagnostics::new(),
+        opened: false,
+    };
+    session.go(input, sink)
+}
+
+impl Session<'_> {
+    fn go(mut self, input: Option<Opener<'_>>, sink: Sink<'_>) -> Done {
+        match self.begin(input) {
+            Ok(Started::Created(package)) => self.close(package, sink),
+            Ok(Started::Opened(package)) => self.close(package, sink),
+            Err(stop) => self.stopped(stop),
+        }
+    }
+
+    /// Reads the first op, which makes or opens the workbook.
+    fn begin<'i>(&mut self, input: Option<Opener<'i>>) -> Result<Started<'i>, Stop> {
+        let Some(line) = self.next()? else {
+            return Err(self.at_end(OpReason::MissingOpen));
+        };
+        let number = line.number;
+        let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+        let fault = |reason| Stop::in_op(number, &raw.name, OpFault::at(reason, "/op", ""));
+        let invalid = |fault| Stop::in_op(number, &raw.name, fault);
+        match raw.name.as_str() {
+            "create" => {
+                if input.is_some() {
+                    return Err(fault(OpReason::InputGiven));
+                }
+                let (defaults, rules) = op::create(&raw).map_err(invalid)?;
+                self.prepare(rules, number)?;
+                let package = blank::package(&defaults)?;
+                Ok(Started::Created(package))
+            }
+            "open" => {
+                let Some(opener) = input else {
+                    return Err(fault(OpReason::InputMissing));
+                };
+                let rules = op::open(&raw).map_err(invalid)?;
+                let options = self.prepare(rules, number)?;
+                let reader = opener().map_err(Stop::Failed)?;
+                let limits = &options.limits.verify.package;
+                let package = Package::open(reader, limits, &mut self.diagnostics)
+                    .map_err(|error| Stop::io(format!("the package could not be read: {error}")))?;
+                self.opened = true;
+                Ok(Started::Opened(package.ok_or(Stop::Closed)?))
+            }
+            _ => {
+                let hint = camel_case(&raw.name)
+                    .filter(|camel| matches!(camel.as_str(), "create" | "open"));
+                let hint = hint.as_deref().unwrap_or("");
+                Err(invalid(OpFault::at(OpReason::MissingOpen, "/op", hint)))
+            }
+        }
+    }
+
+    /// Reads the ops after the first, up to the `save` that ends the
+    /// session, and writes the workbook.
+    fn close<R: Read + Seek>(mut self, package: Package<R>, sink: Sink<'_>) -> Done {
+        match self.save_op() {
+            Ok((line, properties)) => self.write(package, line, properties, sink),
+            Err(stop) => self.stopped(stop),
+        }
+    }
+
+    /// The line of the `save` and the dates it gives, after the ops before it
+    /// and the end of the session after it are checked.
+    fn save_op(&mut self) -> Result<(u64, Properties), Stop> {
+        let Some(line) = self.next()? else {
+            return Err(self.at_end(OpReason::MissingSave));
+        };
+        let number = line.number;
+        let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+        let invalid = |fault| Stop::in_op(number, &raw.name, fault);
+        let properties = match raw.name.as_str() {
+            "save" => op::save(&raw, self.opened).map_err(invalid)?,
+            "create" | "open" => {
+                let fault = OpFault::at(OpReason::OpenNotFirst, "/op", "");
+                return Err(invalid(fault));
+            }
+            _ => return Err(invalid(op::unknown(&raw, &["save"]))),
+        };
+        if let Some(after) = self.next()? {
+            let fault = OpFault::bare(OpReason::LineAfterSave, "");
+            return Err(Stop::in_op(after.number, &op::name(&after.bytes), fault));
+        }
+        Ok((number, properties))
+    }
+
+    /// The next line that holds something.
+    fn next(&mut self) -> Result<Option<Line>, Stop> {
+        Ok(self.lines.next()?)
+    }
+
+    /// The fault `reason` at the end of the ops, on the line after the last.
+    fn at_end(&self, reason: OpReason) -> Stop {
+        Stop::at(self.lines.last() + 1, OpFault::bare(reason, ""))
+    }
+
+    /// The options the policy and the `rules` of the op on line `line` make;
+    /// the session reports the ops after line `line` under them.
+    fn prepare(&mut self, rules: Option<Value>, line: u64) -> Result<Options, Stop> {
+        let input = rules.as_ref().map_or(Input::Absent, Input::Value);
+        match prepare(self.policy, input) {
+            Prepared::Ready(options) => {
+                self.fail_on = options.fail_on;
+                self.diagnostics = Diagnostics::with_limit(options.limits.max_diagnostics);
+                Ok(*options)
+            }
+            Prepared::Invalid {
+                diagnostics,
+                fail_on,
+            } => {
+                let records = diagnostics
+                    .into_iter()
+                    .map(|record| located(record, line))
+                    .collect();
+                Err(Stop::Rules { records, fail_on })
+            }
+        }
+    }
+}
+
+/// `record`, with the line of the op and the place of the rules in it added to
+/// its location.
+fn located(mut record: Record, line: u64) -> Record {
+    let location: Location = std::mem::take(&mut record.location);
+    record.location = location.with_line(line).with_pointer("/rules");
+    record
+}
+
+#[cfg(test)]
+mod tests;

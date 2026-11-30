@@ -1,0 +1,101 @@
+//! `WriteReport`: when a session is `ok`, and the JSON it is written as.
+
+use super::{WriteReport, reaches_fail_on};
+use crate::report::{FailOn, Failure};
+use xlsx_graft_diagnostics::{
+    Diagnostic, Diagnostics, Echo, Location, OpReason, TargetApp, TargetFallback,
+};
+
+fn with(diagnostics: &[Diagnostic]) -> Diagnostics {
+    let mut collected = Diagnostics::new();
+    for diagnostic in diagnostics {
+        collected.push(diagnostic.clone(), Location::default());
+    }
+    collected
+}
+
+fn error() -> Diagnostic {
+    Diagnostic::OpInvalid {
+        reason: OpReason::NotObject,
+        op: Echo::new(""),
+        hint: Echo::new(""),
+    }
+}
+
+fn warning() -> Diagnostic {
+    Diagnostic::BestEffortFunctionUnsupported {
+        name: Echo::new("FILTER"),
+        app: TargetApp::LibreOffice,
+        unsupported: Echo::new("24.2"),
+        unverified: Echo::new(""),
+        requires: Echo::new(""),
+        fallback: TargetFallback::Unknown,
+        count: 1,
+    }
+}
+
+#[test]
+fn a_session_that_wrote_with_nothing_found_is_ok() {
+    let report = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, true);
+    assert!(report.ok);
+}
+
+#[test]
+fn a_session_that_wrote_nothing_is_not_ok() {
+    let report = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, false);
+    assert!(!report.ok);
+}
+
+#[test]
+fn an_error_or_a_failure_is_not_ok() {
+    let report = WriteReport::finished(with(&[error()]), FailOn::Error, None, true);
+    assert!(!report.ok);
+    let failure = Some(Failure::io(String::from("it failed")));
+    let report = WriteReport::finished(Diagnostics::new(), FailOn::Error, failure, true);
+    assert!(!report.ok);
+}
+
+#[test]
+fn a_warning_is_ok_unless_the_result_fails_on_warnings() {
+    let lenient = WriteReport::finished(with(&[warning()]), FailOn::Error, None, true);
+    assert!(lenient.ok);
+    let strict = WriteReport::finished(with(&[warning()]), FailOn::Warn, None, true);
+    assert!(!strict.ok);
+}
+
+#[test]
+fn the_rules_that_are_not_valid_give_a_result_that_is_not_ok() {
+    let report = WriteReport::refused(with(&[error()]).finish(), FailOn::Warn);
+    assert!(!report.ok);
+    assert_eq!(report.fail_on, FailOn::Warn);
+    assert_eq!(report.counts.error, 1);
+}
+
+#[test]
+fn the_json_has_the_keys_of_a_report_and_the_carried_ones_after_them() {
+    let report = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, true);
+    assert_eq!(
+        report.to_json().unwrap(),
+        concat!(
+            r#"{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
+            r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"#,
+            r#""diagnostics":[],"carriedDiagnostics":[]}"#
+        )
+    );
+}
+
+#[test]
+fn the_counts_are_those_of_the_diagnostics_listed() {
+    let report = WriteReport::finished(with(&[error(), warning()]), FailOn::Error, None, false);
+    assert_eq!(report.counts.error, 1);
+    assert_eq!(report.counts.warn, 1);
+    assert_eq!(report.carried_counts.error, 0);
+}
+
+#[test]
+fn the_diagnostics_reach_the_fail_on_by_an_error_or_by_a_warning_under_warn() {
+    assert!(!reaches_fail_on(&Diagnostics::new(), FailOn::Warn));
+    assert!(reaches_fail_on(&with(&[error()]), FailOn::Error));
+    assert!(!reaches_fail_on(&with(&[warning()]), FailOn::Error));
+    assert!(reaches_fail_on(&with(&[warning()]), FailOn::Warn));
+}

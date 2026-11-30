@@ -1,7 +1,10 @@
 //! Helpers the unit tests of the modules share.
 
+use crate::{Policy, WriteLimits, WriteRequest, write_bytes};
 use serde_json::Value;
-use xlsx_graft_diagnostics::{Diagnostic, Record};
+use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Record};
+use xlsx_graft_package::{ZipArchive, ZipLimits};
+use xlsx_graft_spool::MemorySpools;
 
 /// The folder of the workbooks Excel saved, at the repository's root.
 pub(crate) const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures");
@@ -142,4 +145,70 @@ pub(crate) fn main_rels() -> String {
     let office_document =
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument";
     rels(&rel_of("rId1", office_document, "xl/workbook.xml"))
+}
+
+/// The JSON report and the workbook of the write session `ops` runs over
+/// `input`, under the default policy and limits.
+pub(crate) fn played(ops: &str, input: Option<&[u8]>) -> (Value, Option<Vec<u8>>) {
+    played_under(ops, input, &Policy::default(), WriteLimits::default())
+}
+
+/// As [`played`], under `policy` and `limits`.
+pub(crate) fn played_under(
+    ops: &str,
+    input: Option<&[u8]>,
+    policy: &Policy,
+    limits: WriteLimits,
+) -> (Value, Option<Vec<u8>>) {
+    let mut reader = std::io::Cursor::new(ops.as_bytes());
+    let mut salt = <[u8; 16]>::default;
+    let request = WriteRequest {
+        ops: &mut reader,
+        policy,
+        limits,
+        salt: &mut salt,
+    };
+    let (report, bytes) = write_bytes(request, input, &mut MemorySpools);
+    (json(&report.to_json().unwrap()), bytes)
+}
+
+/// A package that opens with an error diagnostic (the part `xl/unknown.bin`
+/// has no content type). `PackageEdit::finish` writes it whole (an error found
+/// on open does not stop the writer), so the session alone decides by `failOn`
+/// not to keep it.
+pub(crate) fn with_an_error_found_on_open() -> Vec<u8> {
+    package(&[
+        ("_rels/.rels", &main_rels()),
+        ("xl/workbook.xml", "<workbook/>"),
+        ("xl/unknown.bin", "x"),
+    ])
+}
+
+/// The text of the entry `name` of the zip `bytes`, when it has one.
+pub(crate) fn zip_entry(bytes: &[u8], name: &str) -> Option<String> {
+    let mut diagnostics = Diagnostics::new();
+    let limits = ZipLimits::default();
+    let mut archive = ZipArchive::open(std::io::Cursor::new(bytes), &limits, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let index = archive.position(name.as_bytes())?;
+    let mut entry = archive
+        .open_entry(index, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut entry, &mut text).unwrap();
+    Some(text)
+}
+
+/// The names of the entries of the zip `bytes`, in order.
+pub(crate) fn zip_names(bytes: &[u8]) -> Vec<String> {
+    let mut diagnostics = Diagnostics::new();
+    let limits = ZipLimits::default();
+    let archive = ZipArchive::open(std::io::Cursor::new(bytes), &limits, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    (archive.entries().iter())
+        .map(|entry| String::from_utf8_lossy(entry.name()).into_owned())
+        .collect()
 }

@@ -2066,5 +2066,39 @@
       "text": "fix the problem that the other diagnostic of this entry reports, or save the workbook again from Excel"
     },
     "origin": "<origin>"
+  },
+  {
+    "code": "op_invalid",
+    "severity": "error",
+    "message": "the op has a key it does not take; did you mean `rowHeight`?",
+    "args": {
+      "reason": "unknown_key",
+      "op": "create",
+      "hint": "rowHeight"
+    },
+    "location": {
+      "line": 3,
+      "pointer": "/default/rowHeigth"
+    },
+    "decidedBy": null,
+    "fix": null,
+    "origin": "<origin>"
+  },
+  {
+    "code": "op_refused",
+    "severity": "error",
+    "message": "the core properties relationship targets `http://example.com/core.xml`, outside the package, so the dates cannot be written",
+    "args": {
+      "reason": "core_properties_external",
+      "op": "save",
+      "hint": "http://example.com/core.xml"
+    },
+    "location": {
+      "line": 5,
+      "pointer": "/properties"
+    },
+    "decidedBy": null,
+    "fix": null,
+    "origin": "<origin>"
   }
 ]
