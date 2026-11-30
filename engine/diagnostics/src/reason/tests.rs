@@ -223,3 +223,62 @@ fn every_setting_reason_prints_as_its_wire_string() {
         r#"["too_large","malformed","not_object","unknown_key","wrong_type","out_of_range","unknown_value","required","empty","duplicate","prefixed"]"#,
     );
 }
+
+/// Whether `wire` is snake_case: lower-case ASCII letters and digits in
+/// words joined by single underscores, with no underscore at either end.
+fn is_snake_case(wire: &str) -> bool {
+    !wire.is_empty()
+        && wire.split('_').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
+}
+
+/// The wire strings of `all`, each paired with the enum's name.
+fn spellings<T: Display>(name: &'static str, all: &[T]) -> Vec<(&'static str, String)> {
+    all.iter().map(|r| (name, r.to_string())).collect()
+}
+
+#[test]
+fn is_snake_case_accepts_words_with_single_underscores_and_digits() {
+    assert!(is_snake_case("excel"));
+    assert!(is_snake_case("crc32"));
+    assert!(is_snake_case("utf16_without_bom"));
+    for wire in ["", "_a", "a_", "a__b", "aB", "a-b", "a b", "Aa"] {
+        assert!(!is_snake_case(wire), "{wire:?} is not snake_case");
+    }
+}
+
+/// Every enum declared through `reasons!` is listed here. A new enum is
+/// added to this list, or its wire strings are not checked. No enum is
+/// exempt: a reason the engine coins is snake_case, and an enum whose values
+/// would repeat the caller's own spelling does not belong in `reasons!`.
+#[test]
+fn every_reason_wire_string_is_snake_case() {
+    let mut all = Vec::new();
+    all.extend(spellings("SettingReason", SettingReason::ALL));
+    all.extend(spellings("EncodingReason", EncodingReason::ALL));
+    all.extend(spellings("ZipDirectoryReason", ZipDirectoryReason::ALL));
+    all.extend(spellings("ZipHeaderField", ZipHeaderField::ALL));
+    all.extend(spellings("InflateReason", InflateReason::ALL));
+    all.extend(spellings("PartNameReason", PartNameReason::ALL));
+    all.extend(spellings("SchemaReason", SchemaReason::ALL));
+    all.extend(spellings("SheetNameReason", SheetNameReason::ALL));
+    all.extend(spellings("PartKind", PartKind::ALL));
+    all.extend(spellings(
+        "FormulaMalformedReason",
+        FormulaMalformedReason::ALL,
+    ));
+    all.extend(spellings("FunctionDenial", FunctionDenial::ALL));
+    all.extend(spellings("TargetList", TargetList::ALL));
+    all.extend(spellings("TargetReason", TargetReason::ALL));
+    all.extend(spellings("TargetApp", TargetApp::ALL));
+    all.extend(spellings("TargetFallback", TargetFallback::ALL));
+    let not_snake: Vec<_> = all
+        .iter()
+        .filter(|(_, wire)| !is_snake_case(wire))
+        .collect();
+    assert!(not_snake.is_empty(), "not snake_case: {not_snake:?}");
+}

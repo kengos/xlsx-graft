@@ -12,8 +12,11 @@ use std::fmt;
 /// The set is closed on purpose: `u64`, `bool`, [`Echo`] (never a raw
 /// `String`, so no unsanitized text reaches a diagnostic), [`Limit`] (written
 /// as its bare number) and reason enums.
-/// A reason enum derives `Serialize` with `#[serde(rename_all = "snake_case")]`,
-/// implements `Display` with the same strings, and implements this trait.
+/// A reason enum is declared through `reasons!` (in `reason.rs`), which writes
+/// each variant as the literal snake_case string given there for both
+/// `Serialize` and `Display`, and implements this trait. A value the engine
+/// coins to classify is snake_case; a value that repeats what the caller
+/// wrote is an [`Echo`], spelled as the caller wrote it.
 pub(crate) trait ArgValue: Serialize + fmt::Display {}
 
 impl ArgValue for u64 {}
