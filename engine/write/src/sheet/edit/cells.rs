@@ -74,6 +74,7 @@ fn reason_of(error: &CellError) -> CellValueReason {
     match error {
         CellError::NotFinite => CellValueReason::NotFinite,
         CellError::InexactInteger => CellValueReason::InexactInteger,
+        CellError::ArrayRange => CellValueReason::ArrayRange,
         // `CellError::DateOutOfRange`, and also `CellError::Io` (which
         // `EncodedCell::new` never returns, as it writes nothing) and a
         // variant added to `CellError` later. With an arm of its own
@@ -104,7 +105,7 @@ impl CellOps {
         style: Option<u32>,
         system: DateSystem,
     ) -> Result<Written, SheetError> {
-        let (cell, written) = EncodedCell::new(value, system).map_err(|error| {
+        let (cell, written) = EncodedCell::new(value, at, system).map_err(|error| {
             let reason = reason_of(&error);
             SheetError::CellValue { at, reason }
         })?;
@@ -205,13 +206,21 @@ impl SheetEdit {
     /// After a [`clear_merged_values`](Self::clear_merged_values) for the
     /// cell, the value is the one this call sets.
     ///
+    /// An array formula ([`FormulaKind::Array`](xlsx_graft_cell::FormulaKind::Array)
+    /// or [`DynamicArray`](xlsx_graft_cell::FormulaKind::DynamicArray)) is
+    /// written in `at` only: the caller writes the cells of its range other
+    /// than the top-left one. Whether the range overlaps another array
+    /// formula, a merged range or a table is not checked, and Excel asks to
+    /// repair a workbook where it does.
+    ///
     /// # Errors
     ///
     /// [`SheetError::RowsReplaced`] after
     /// [`replace_rows`](Self::replace_rows), before the arguments are checked;
     /// [`SheetError::CellValue`] for a number that is not finite, an
-    /// integer past 2^53 and a date that has no serial date-time in
-    /// `system`, as `xlsx_graft_cell::CellError` says;
+    /// integer past 2^53, a date that has no serial date-time in `system`
+    /// and an array formula whose last cell is above or to the left of `at`, as
+    /// `xlsx_graft_cell::CellError` says;
     /// [`SheetError::RowInAppended`] for a cell in the rows
     /// [`append_rows`](Self::append_rows) took. Nothing changes.
     ///

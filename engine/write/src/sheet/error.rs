@@ -169,9 +169,9 @@ pub enum SheetError {
 }
 
 /// Why [`SheetEdit::set_cell`](crate::sheet::SheetEdit::set_cell) refused a
-/// value: the reasons of `xlsx_graft_cell::CellError` that come from the value
-/// alone (the writing of the value is done later, by `apply`). A reason can
-/// be added later, so a `match` needs a wildcard arm.
+/// value: the reasons of `xlsx_graft_cell::CellError` that come from the
+/// value and the cell `at` alone (not from writing, which `apply` does later).
+/// A reason can be added later, so a `match` needs a wildcard arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum CellValueReason {
@@ -185,4 +185,10 @@ pub enum CellValueReason {
     /// date system.
     #[error("the date or time has no serial date-time in the date system")]
     DateOutOfRange,
+    /// An array formula whose last cell is above or to the left of the cell
+    /// it is written in.
+    #[error(
+        "the last cell of the array formula is above or to the left of the cell the formula is written in"
+    )]
+    ArrayRange,
 }

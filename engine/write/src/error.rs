@@ -178,9 +178,10 @@ pub enum WriteError {
     },
     /// `write_cell` refused the value of a cell given to
     /// [`RowsWriter::push`](crate::RowsWriter::push): a number that is not
-    /// finite, an integer whose absolute value is past 2^53, or a date that
-    /// has no serial date-time in the date system. Nothing was written, and the writer is as it was before the
-    /// call. The caller made a mistake.
+    /// finite, an integer whose absolute value is past 2^53, a date that has
+    /// no serial date-time in the date system, or an array formula whose last
+    /// cell is above or to the left of its cell. Nothing was written, and the
+    /// writer is as it was before the call. The caller made a mistake.
     #[error("the cell {at} is refused: {source}")]
     CellRefused {
         /// The cell whose value was refused.
@@ -221,6 +222,21 @@ pub enum WriteError {
     CorePropertiesExternal {
         /// The `Target` of the relationship, as the package has it.
         target: String,
+    },
+    /// [`metadata::dynamic_array`](crate::metadata::dynamic_array) cannot read
+    /// the workbook's metadata part: the workbook's `sheetMetadata`
+    /// relationships all target outside the package (`name` is the `Target`
+    /// of the first), or the part the first one targets (`name`) has a zip
+    /// entry that cannot be read, XML that is not well formed or over the
+    /// limits, a root that is not `metadata` of the main namespace, or the
+    /// number of the type, of the future metadata's `bk` or of the cell's `bk`
+    /// would pass 2147483647. Nothing is written over it.
+    #[error(
+        "the metadata part {name} cannot be read, so a dynamic array's metadata cannot be added to it"
+    )]
+    MetadataUnreadable {
+        /// The part's name, or the `Target` of the external relationship.
+        name: String,
     },
     /// A rewriter or writer refused the content of a part. The diagnostic
     /// says why, and `PackageEdit::finish` pushes it at the part and returns

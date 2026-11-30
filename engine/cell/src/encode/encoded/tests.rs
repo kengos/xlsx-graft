@@ -13,7 +13,7 @@ fn a1() -> CellRef {
 
 /// `value` held, and written as A1 with `style` and `prefix`.
 fn written(value: &CellValue<'_>, style: Option<u32>, prefix: &str) -> (String, Written) {
-    let (cell, whole) = EncodedCell::new(value, DateSystem::Compatibility1900).unwrap();
+    let (cell, whole) = EncodedCell::new(value, a1(), DateSystem::Compatibility1900).unwrap();
     let mut out = Vec::new();
     cell.write(&mut out, a1(), style, prefix).unwrap();
     (String::from_utf8(out).unwrap(), whole)
@@ -64,11 +64,11 @@ fn a_cut_string_is_reported_and_held_cut() {
 fn a_value_a_cell_cannot_hold_is_refused() {
     let system = DateSystem::Compatibility1900;
     assert!(matches!(
-        EncodedCell::new(&CellValue::Number(f64::NAN), system),
+        EncodedCell::new(&CellValue::Number(f64::NAN), a1(), system),
         Err(CellError::NotFinite)
     ));
     assert!(matches!(
-        EncodedCell::new(&CellValue::Integer(i64::MAX), system),
+        EncodedCell::new(&CellValue::Integer(i64::MAX), a1(), system),
         Err(CellError::InexactInteger)
     ));
 }
@@ -76,7 +76,7 @@ fn a_value_a_cell_cannot_hold_is_refused() {
 #[test]
 fn a_failing_writer_is_an_error_at_every_length() {
     let value = CellValue::String("ab");
-    let (cell, _) = EncodedCell::new(&value, DateSystem::Compatibility1900).unwrap();
+    let (cell, _) = EncodedCell::new(&value, a1(), DateSystem::Compatibility1900).unwrap();
     let whole = written(&value, None, "x:").0.len();
     for room in 0..whole {
         let mut out = Short { room };
