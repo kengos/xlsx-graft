@@ -125,10 +125,11 @@ The gems' figures move by up to a few hundred MiB between runs on the
 same machine (their garbage collector decides when memory goes back); the
 xlsx-graft figures move by a few MiB.
 
-On GitHub's `ubuntu-latest` runner (x86_64, 2026-11-29), the CLI's `read`
+On GitHub's `ubuntu-latest` runner (x86_64, 2026-11-30), the CLI's `read`
 took 14 and 36 MiB on `shared-100000` and `shared-1000000`, and `verify`
-5 and 4 MiB. The engine's write took 9 and 19 MiB on the same two, and 6
-MiB for one row. CI's runners vary in speed, so its times are not shown.
+4 and 4 MiB. The engine's write took 9 and 20 MiB on the same two, the
+write + self-verify 10 and 20 MiB, and the write of one row 6 MiB. CI's
+runners vary in speed, so its times are not shown.
 
 ## The gate: `make bench:memory`
 
@@ -165,8 +166,9 @@ How the limits were chosen:
   growth is 22 MiB for `read` and none for `verify`.
 - 32 MiB for the write's peak, for both writes: the larger of the engine's
   write on `shared-1000000` here (18 MiB, and 18 MiB with the
-  self-verification) and, for the write, on CI (19 MiB), times 1.5 (28.5),
-  rounded up to a multiple of 16 MiB, the way the 64 MiB was. The
+  self-verification) and on CI (20 MiB, and 20 MiB with the
+  self-verification), times 1.5 (30), rounded up to a multiple of 16 MiB,
+  the way the 64 MiB was. The
   self-verification adds no peak of its own: it runs once the write is
   done, and the verify's peak (4 MiB here) is under the write's.
 - 32 MiB for the write's growth, the same limit as the read's: the rows
