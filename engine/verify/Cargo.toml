@@ -33,6 +33,9 @@ xlsx-graft-spool = { workspace = true }
 # The arguments of each diagnostic, as the JSON the engine reports, in the
 # lines the tests in tests/fixtures compare.
 serde_json = { workspace = true }
+# Edits the input workbook into the output the tests in tests/baseline
+# compare with it.
+xlsx-graft-write = { workspace = true }
 
 [lints]
 workspace = true

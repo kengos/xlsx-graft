@@ -16,7 +16,7 @@ use serde::Serialize;
 /// equal the name in the package, so nothing looks a part up by it. A
 /// consumer that needs the exact name gets it from a field of its own, not
 /// from here.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Location {
     /// The zip entry name, as written in the central directory.

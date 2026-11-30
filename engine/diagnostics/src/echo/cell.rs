@@ -17,7 +17,7 @@ pub const MAX_CELL_ECHO: usize = 1_000;
 ///
 /// The characters removed are not counted: the cap counts the characters
 /// kept.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CellEcho {
     text: String,
     truncated: bool,
