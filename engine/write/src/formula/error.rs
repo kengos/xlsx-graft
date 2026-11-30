@@ -43,6 +43,28 @@ pub enum FormulaError {
         /// The function's name, in upper case, without its prefixes.
         name: String,
     },
+    /// The formula calls a function of the compat table or its baseline
+    /// (`SUM (A1)`) with whitespace between its name and `(`. Excel does not
+    /// read that as a call: it refuses the formula, or reads the name and what
+    /// is in the parentheses as an intersection, so the engine does not write
+    /// it.
+    #[error(
+        "Excel does not read {name}, whitespace and '(' as a call: write {name}(…) with no whitespace"
+    )]
+    SpaceBeforeParen {
+        /// The function's name, in upper case, without its prefixes.
+        name: String,
+    },
+    /// A LAMBDA of the formula has a required parameter after one that may
+    /// be left out (`LAMBDA([x],y,x)`). Excel refuses it.
+    #[error(
+        "the LAMBDA parameter {name} is required but comes after an optional one: put the optional parameters ([x]) last"
+    )]
+    RequiredAfterOptional {
+        /// The name of the first such parameter, in upper case, without its
+        /// prefix.
+        name: String,
+    },
     /// The formula holds the spill range operator `#` (`A1#`). Write
     /// `ANCHORARRAY(A1)`.
     #[error("the spill range operator '#' is not converted: write ANCHORARRAY(…)")]

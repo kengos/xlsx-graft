@@ -105,6 +105,25 @@ const SAVED: &[Saved] = &[
         params: &["V", "V"],
         ..NONE
     },
+    // An optional parameter (Excel for Mac 16.115.2 saves `[y]` as `_xlop.y`).
+    Saved {
+        formula: "_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(1,2)",
+        calls: &["_xlfn.LAMBDA", "IF", "_xlfn.ISOMITTED"],
+        params: &["X", "Y", "Y", "X", "X", "Y"],
+        ..NONE
+    },
+    Saved {
+        formula: "_xlfn.LAMBDA(_xlop.r,1)()",
+        calls: &["_xlfn.LAMBDA"],
+        params: &["R"],
+        ..NONE
+    },
+    Saved {
+        formula: "_xlfn.LAMBDA(_xlop.x,_xlop.y,1)()",
+        calls: &["_xlfn.LAMBDA"],
+        params: &["X", "Y"],
+        ..NONE
+    },
     // A function passed as a value, and a lambda passed to MAP.
     Saved {
         formula: "_xlfn.BYROW(A1:B3,_xleta.SUM)",

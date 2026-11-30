@@ -94,6 +94,7 @@ fn each_rule_a_name_breaks_is_named() {
         ("_xludf.a", DefinedNameFault::ReservedPrefix),
         ("_xleta.a", DefinedNameFault::ReservedPrefix),
         ("_xlpm.a", DefinedNameFault::ReservedPrefix),
+        ("_xlop.a", DefinedNameFault::ReservedPrefix),
         ("_XLFN.a", DefinedNameFault::ReservedPrefix),
         ("_xLpM.a", DefinedNameFault::ReservedPrefix),
     ];

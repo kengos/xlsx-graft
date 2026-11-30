@@ -99,11 +99,13 @@
 //!
 //! [`formula::prepare`] takes a formula as a workbook saves it (no leading
 //! `=`) and returns the text to write: the prefixes of the compat table put
-//! on its functions (`_xlfn.`, `_xlws.`) and `_xlpm.` on the names of LET and
+//! on its functions (`_xlfn.`, `_xlws.`) and `_xlpm.` (`_xlop.` for
+//! an optional one) on the names of LET and
 //! LAMBDA parameters, or a [`formula::FormulaError`] for a form Excel does
-//! not save (`#`, `@`, a function whose prefix is unknown, a formula past
-//! 8,192 UTF-16 code units). [`formula::Prepared::spills`] says whether it
-//! calls a function that needs dynamic arrays.
+//! not save (`#`, `@`, a function whose prefix is unknown, whitespace between
+//! a function's name and `(`, a formula past 8,192 UTF-16 code units).
+//! [`formula::Prepared::spills`] says whether it calls a function that needs
+//! dynamic arrays, or calls LAMBDA.
 //!
 //! # Starting from a blank workbook
 //!

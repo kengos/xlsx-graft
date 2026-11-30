@@ -1,26 +1,50 @@
 //! Tests for `unprefixed_params`, driven through it: each case gives a
 //! formula and the same formula with `«` and `»` around each word the
-//! function reports, so a case reads as where `_xlpm.` goes.
+//! function reports, so a case reads as where `_xlpm.` goes (or `_xlop.`, in
+//! place of the brackets of a LAMBDA's `[y]`).
 
-use super::unprefixed_params;
-use crate::analyze;
+use super::{required_after_optional, unprefixed_params};
+use crate::{Param, Span, UnprefixedParam, analyze};
 
-/// `formula` with each reported word between `«` and `»`.
-fn marked(formula: &str) -> String {
-    let read = analyze(formula);
-    let spans = unprefixed_params(&read);
+/// What `unprefixed_params` reports for `formula`, in ascending order of
+/// the start of each span and none twice.
+fn reported(formula: &str) -> Vec<UnprefixedParam> {
+    let params = unprefixed_params(&analyze(formula));
     assert!(
-        spans.windows(2).all(|pair| pair[0].start < pair[1].start),
-        "spans are in ascending order and none twice: {spans:?}"
+        params
+            .windows(2)
+            .all(|pair| pair[0].span.start < pair[1].span.start),
+        "spans are in ascending order and none twice: {params:?}"
     );
+    params
+}
+
+/// `formula` with the span of each reported parameter between `«` and `»`.
+fn marked(formula: &str) -> String {
     let mut out = String::new();
     let mut at = 0;
-    for span in spans {
+    for param in reported(formula) {
+        let span = param.span;
         out.push_str(&formula[at..span.start]);
         out.push('«');
         out.push_str(&formula[span.start..span.end]);
         out.push('»');
         at = span.end;
+    }
+    out.push_str(&formula[at..]);
+    out
+}
+
+/// `formula` with the span of each reported parameter replaced by its
+/// prefix and the text of its name: the text a caller writes.
+fn written(formula: &str) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    for param in reported(formula) {
+        out.push_str(&formula[at..param.span.start]);
+        out.push_str(param.prefix);
+        out.push_str(&formula[param.name.start..param.name.end]);
+        at = param.span.end;
     }
     out.push_str(&formula[at..]);
     out
@@ -256,4 +280,188 @@ fn a_word_after_a_nested_scope_of_the_same_name_is_reported_when_the_outer_scope
         marked("LET(x,1,LET(x,2,x)+x)"),
         "LET(«x»,1,LET(«x»,2,«x»)+«x»)"
     );
+}
+
+#[test]
+fn a_plain_word_is_reported_with_the_name_it_covers_and_the_parameter_prefix() {
+    let params = reported("LAMBDA(x,x)");
+    assert_eq!(params.len(), 2);
+    for param in params {
+        assert_eq!(param.span, param.name);
+        assert_eq!(param.prefix, "_xlpm.");
+    }
+}
+
+#[test]
+fn a_bracketed_name_in_a_lambda_argument_but_the_last_is_an_optional_parameter() {
+    let params = reported("LAMBDA(x,[y],y)");
+    assert_eq!(params.len(), 3);
+    let (span, name, prefix) = (params[1].span, params[1].name, params[1].prefix);
+    assert_eq!(
+        ("[y]", "y", "_xlop."),
+        (
+            &"LAMBDA(x,[y],y)"[span.start..span.end],
+            &"LAMBDA(x,[y],y)"[name.start..name.end],
+            prefix
+        )
+    );
+    assert_eq!(params[2].prefix, "_xlpm.");
+    assert_eq!(
+        marked("LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))"),
+        "LAMBDA(«x»,«[y]»,IF(ISOMITTED(«y»),«x»,«x»+«y»))"
+    );
+    assert_eq!(
+        written("LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))"),
+        "LAMBDA(_xlpm.x,_xlop.y,IF(ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))"
+    );
+    assert_eq!(
+        written("LAMBDA([x],IF(ISOMITTED(x),0,x))"),
+        "LAMBDA(_xlop.x,IF(ISOMITTED(_xlpm.x),0,_xlpm.x))"
+    );
+    assert_eq!(
+        written("LET(f,LAMBDA(x,[y],x),f(1))"),
+        "LET(_xlpm.f,LAMBDA(_xlpm.x,_xlop.y,_xlpm.x),_xlpm.f(1))"
+    );
+    assert_eq!(
+        written("LAMBDA([y],[z],y+z)"),
+        "LAMBDA(_xlop.y,_xlop.z,_xlpm.y+_xlpm.z)"
+    );
+    assert_eq!(written("lambda([Y],y)"), "lambda(_xlop.Y,_xlpm.y)");
+    // Pins the current result. Whether a name that starts with `$` or `\`
+    // is refused is not decided in this PR.
+    assert_eq!(written("LAMBDA([$y],$y)"), "LAMBDA(_xlop.$y,_xlpm.$y)");
+    // Whitespace around the brackets does not stop `[y]` being a definition.
+    assert_eq!(
+        written("LAMBDA(x, [y] ,y)"),
+        "LAMBDA(_xlpm.x, _xlop.y ,_xlpm.y)"
+    );
+}
+
+#[test]
+fn a_bracketed_name_is_no_definition_in_a_let_or_as_the_last_lambda_argument() {
+    assert_eq!(marked("LET([x],1,x)"), "LET([x],1,x)");
+    assert_eq!(marked("LET(a,1,[x],2,a)"), "LET(«a»,1,[x],2,«a»)");
+    assert_eq!(marked("LAMBDA(a,[x])"), "LAMBDA(«a»,[x])");
+    assert_eq!(marked("LAMBDA([x])"), "LAMBDA([x])");
+}
+
+#[test]
+fn a_bracket_that_does_not_hold_one_plain_name_is_no_definition() {
+    for formula in [
+        "LAMBDA([#This Row],1)",
+        "LAMBDA([A1],A1)",
+        "LAMBDA([ y ],y)",
+        "LAMBDA([TRUE],TRUE)",
+        "LAMBDA([false],1)",
+        "LAMBDA([],1)",
+        "LAMBDA([a b],1)",
+        "LAMBDA([_xlfn.y],1)",
+        "LAMBDA([1y],1)",
+        "LAMBDA([y]+1,1)",
+        "LAMBDA(T[y],1)",
+        "LAMBDA([y][z],1)",
+        "LAMBDA([y,1)",
+    ] {
+        assert_eq!(marked(formula), formula, "{formula}");
+    }
+}
+
+#[test]
+fn an_optional_parameter_that_is_already_prefixed_is_a_definition() {
+    assert_eq!(
+        marked("LAMBDA(x,_xlop.y,IF(ISOMITTED(y),x,y))"),
+        "LAMBDA(«x»,_xlop.y,IF(ISOMITTED(«y»),«x»,«y»))"
+    );
+    assert_eq!(marked("LAMBDA(_XLOP.y,y)"), "LAMBDA(_XLOP.y,«y»)");
+}
+
+#[test]
+fn a_let_or_lambda_with_whitespace_before_its_paren_defines_nothing() {
+    assert_eq!(marked("LAMBDA (x,x)"), "LAMBDA (x,x)");
+    assert_eq!(marked("LET (x,1,x)"), "LET (x,1,x)");
+    assert_eq!(marked("_xlfn.LET\t(x,1,x)"), "_xlfn.LET\t(x,1,x)");
+    assert_eq!(
+        marked("LAMBDA (x,x)(1)+LET(y,1,y)"),
+        "LAMBDA (x,x)(1)+LET(«y»,1,«y»)"
+    );
+    assert_eq!(late("LAMBDA ([x],y,x)"), Vec::new());
+}
+
+#[test]
+fn a_nested_lambda_that_redefines_an_optional_name_reports_each_word_once() {
+    let formula = "LAMBDA([x],LAMBDA([x],x)(1))()";
+    assert_eq!(marked(formula), "LAMBDA(«[x]»,LAMBDA(«[x]»,«x»)(1))()");
+    assert_eq!(
+        written(formula),
+        "LAMBDA(_xlop.x,LAMBDA(_xlop.x,_xlpm.x)(1))()"
+    );
+}
+
+/// What `required_after_optional` reports for `formula`, as `(name, text of
+/// its span)` pairs.
+fn late(formula: &str) -> Vec<(String, String)> {
+    required_after_optional(&analyze(formula))
+        .into_iter()
+        .map(|param| {
+            (
+                param.name,
+                formula[param.span.start..param.span.end].to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_lambda_parameter_required_after_an_optional_one_is_reported_with_its_span() {
+    let found = |name: &str, start: usize, end: usize| Param {
+        name: name.to_owned(),
+        span: Span { start, end },
+    };
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA([x],y,x)")),
+        vec![found("Y", 11, 12)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA(_xlop.x,_xlpm.y,1)")),
+        vec![found("Y", 15, 22)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA([x],y,[z],w,1)")),
+        vec![found("Y", 11, 12), found("W", 17, 18)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("lambda([x],y,1)")),
+        vec![found("Y", 11, 12)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA(a,LAMBDA([b],c,c)(1,2))")),
+        vec![found("C", 20, 21)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA([a],b,LAMBDA([c],d,1))")),
+        vec![found("B", 11, 12), found("D", 24, 25)]
+    );
+    assert_eq!(
+        required_after_optional(&analyze("LAMBDA(_XLOP.x,y,1)")),
+        vec![found("Y", 15, 16)]
+    );
+}
+
+#[test]
+fn a_lambda_with_its_optional_parameters_last_or_none_reports_nothing() {
+    for formula in [
+        "LAMBDA(x,[y],x)",
+        "LAMBDA([x],[y],1)",
+        "LAMBDA(x,y,1)",
+        "LAMBDA(a,LAMBDA([b],[c],c)(1,2))",
+    ] {
+        assert_eq!(late(formula), Vec::new(), "{formula}");
+    }
+}
+
+#[test]
+fn a_bracket_in_a_let_a_number_or_the_body_after_an_optional_one_reports_nothing() {
+    for formula in ["LET(a,[x],b,1)", "LAMBDA([x],y)", "LAMBDA([x],1,y)"] {
+        assert_eq!(late(formula), Vec::new(), "{formula}");
+    }
 }

@@ -39,7 +39,8 @@ fn a_function_gets_the_prefix_the_table_gives_and_keeps_its_name_as_written() {
             "SUM(xlookup(1,A:A,B:B),2)",
             "SUM(_xlfn.xlookup(1,A:A,B:B),2)",
         ),
-        ("xlookup (1,A:A,B:B)", "_xlfn.xlookup (1,A:A,B:B)"),
+        ("foo (B1:C1)", "foo (B1:C1)"),
+        ("SUM(A1 )", "SUM(A1 )"),
     ] {
         assert_eq!(text(formula), written, "{formula}");
     }
@@ -90,6 +91,7 @@ fn a_name_the_table_lacks_and_a_word_with_another_prefix_are_left_as_written() {
         "_xlfn.SUM",
         "Sheet1!MyFn(1)",
         "Sheet1!SORT(A1)",
+        "Sheet1!SUM (A1)",
         "[1]Sheet1!SORT(A1)",
         "_xlpm.f(1)",
     ] {
@@ -152,6 +154,106 @@ fn a_function_called_in_a_let_body_gets_its_prefix_too() {
         text("LET(x,1,xlookup(x,A:A,B:B))"),
         "_xlfn.LET(_xlpm.x,1,_xlfn.xlookup(_xlpm.x,A:A,B:B))"
     );
+    assert_eq!(
+        text("LET(x,1,y,LAMBDA(a,a+x),y(2))"),
+        "_xlfn.LET(_xlpm.x,1,_xlpm.y,_xlfn.LAMBDA(_xlpm.a,_xlpm.a+_xlpm.x),_xlpm.y(2))"
+    );
+}
+
+#[test]
+fn optional_lambda_parameters_are_saved_as_excel_saves_them() {
+    // A parameter that is already prefixed is kept as written.
+    assert_eq!(
+        text("LAMBDA(x,_xlop.y,IF(ISOMITTED(y),x,x+y))(1,2)"),
+        "_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(1,2)"
+    );
+    // Saved by Excel for Mac 16.115.2 on 2026-11-30.
+    for (formula, written) in [
+        (
+            "LAMBDA(x,[y],IF(ISOMITTED(y),x,x+y))(1,2)",
+            "_xlfn.LAMBDA(_xlpm.x,_xlop.y,IF(_xlfn.ISOMITTED(_xlpm.y),_xlpm.x,_xlpm.x+_xlpm.y))(1,2)",
+        ),
+        (
+            "LAMBDA([x],IF(ISOMITTED(x),0,x))()",
+            "_xlfn.LAMBDA(_xlop.x,IF(_xlfn.ISOMITTED(_xlpm.x),0,_xlpm.x))()",
+        ),
+        (
+            "LET(f,LAMBDA(x,[y],x),f(1))",
+            "_xlfn.LET(_xlpm.f,_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x),_xlpm.f(1))",
+        ),
+        ("LAMBDA([r],1)()", "_xlfn.LAMBDA(_xlop.r,1)()"),
+        ("LAMBDA([x],[y],1)()", "_xlfn.LAMBDA(_xlop.x,_xlop.y,1)()"),
+    ] {
+        assert_eq!(text(formula), written, "{formula}");
+    }
+}
+
+#[test]
+fn a_bracketed_name_with_whitespace_around_it_keeps_the_whitespace() {
+    // Excel drops the whitespace when it saves the formula; `prepare` keeps
+    // it, so this output differs from what Excel saves.
+    assert_eq!(
+        text("LAMBDA(x, [y] ,y)"),
+        "_xlfn.LAMBDA(_xlpm.x, _xlop.y ,_xlpm.y)"
+    );
+}
+
+#[test]
+fn a_known_function_with_whitespace_before_its_paren_is_refused_with_its_name() {
+    for (formula, name) in [
+        ("XLOOKUP (2,A1:C1,A1:C1)", "XLOOKUP"),
+        ("xlookup\t(2,A1:C1,A1:C1)", "XLOOKUP"),
+        ("SUM (A1:C1)", "SUM"),
+        ("_xlfn.sum (A1:C1)", "SUM"),
+        ("LAMBDA (x,x)(1)", "LAMBDA"),
+        ("1+IF(A1,SORT (A1:A3),2)", "SORT"),
+        // One call with whitespace and no known prefix is SpaceBeforeParen, not
+        // PrefixUnknown. With two calls, the error of the earlier call is
+        // returned (`COPILOT(1)+SUM (1)` below).
+        ("CALL (1)", "CALL"),
+    ] {
+        assert_eq!(
+            prepare(formula),
+            Err(FormulaError::SpaceBeforeParen {
+                name: name.to_owned()
+            }),
+            "{formula}"
+        );
+    }
+    assert_eq!(
+        prepare("COPILOT(1)+SUM (1)"),
+        Err(FormulaError::PrefixUnknown {
+            name: "COPILOT".to_owned()
+        })
+    );
+    let said = FormulaError::SpaceBeforeParen {
+        name: "SUM".to_owned(),
+    }
+    .to_string();
+    assert!(said.contains("SUM"), "{said}");
+}
+
+#[test]
+fn spills_is_true_when_lambda_is_called_anywhere_in_the_formula() {
+    for formula in [
+        "LAMBDA(x,x)(1)",
+        "LET(f,LAMBDA(x,x),1)",
+        "LAMBDA(x,x)",
+        "IF(FALSE,LAMBDA(x,x)(1),1)",
+        "REDUCE(0,{1,2},LAMBDA(a,b,a+b))",
+        "SUM(1,LAMBDA(x,x)(1))",
+        "_xlfn.lambda(x,x)",
+    ] {
+        assert!(ok(formula).spills, "{formula}");
+    }
+    for formula in [
+        "LET(x,1,x)",
+        "ISOMITTED(1)",
+        "SUM(1,2)",
+        "Sheet1!LAMBDA(x,x)",
+    ] {
+        assert!(!ok(formula).spills, "{formula}");
+    }
 }
 
 #[test]
@@ -370,4 +472,76 @@ fn spills_is_false_for_the_rest_and_for_anchorarray_alone() {
     ] {
         assert!(!ok(formula).spills, "{formula}");
     }
+}
+
+#[test]
+fn a_nested_lambda_that_redefines_an_optional_name_is_prefixed_once_per_word() {
+    assert_eq!(
+        text("LAMBDA([x],LAMBDA([x],x)(1))()"),
+        "_xlfn.LAMBDA(_xlop.x,_xlfn.LAMBDA(_xlop.x,_xlpm.x)(1))()"
+    );
+}
+
+#[test]
+fn a_lambda_parameter_required_after_an_optional_one_is_refused_with_its_name() {
+    let refused = |name: &str| {
+        Err(FormulaError::RequiredAfterOptional {
+            name: name.to_owned(),
+        })
+    };
+    assert_eq!(prepare("LAMBDA([x],y,x)(,1)"), refused("Y"));
+    assert_eq!(prepare("LAMBDA([x],y,[z],w,1)"), refused("Y"));
+    assert_eq!(
+        prepare("LAMBDA([a],b,LAMBDA([c],d,1)(,1))(,1)"),
+        refused("B")
+    );
+    assert_eq!(
+        FormulaError::RequiredAfterOptional {
+            name: "Y".to_owned()
+        }
+        .to_string(),
+        "the LAMBDA parameter Y is required but comes after an optional one: put the optional parameters ([x]) last"
+    );
+    assert_eq!(
+        prepare("LAMBDA(x,[y],x)(1)"),
+        Ok(Prepared {
+            text: "_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x)(1)".to_owned(),
+            spills: true
+        })
+    );
+}
+
+#[test]
+fn a_required_parameter_after_an_optional_one_is_checked_after_malformed_and_before_space_before_paren_and_prefix_unknown()
+ {
+    assert_eq!(
+        prepare("SUM (1)+LAMBDA([x],y,x)(,1)"),
+        Err(FormulaError::RequiredAfterOptional {
+            name: "Y".to_owned()
+        })
+    );
+    assert_eq!(
+        prepare("COPILOT(1)+LAMBDA([x],y,x)(,1)"),
+        Err(FormulaError::RequiredAfterOptional {
+            name: "Y".to_owned()
+        })
+    );
+    assert_eq!(
+        prepare("LAMBDA([x],y,x)(,\"a)"),
+        Err(FormulaError::Malformed {
+            reason: MalformedReason::UnclosedString
+        })
+    );
+}
+
+#[test]
+fn the_spill_and_at_operators_are_refused_before_a_required_parameter_after_an_optional_one() {
+    assert_eq!(
+        prepare("LAMBDA([x],y,A1#)"),
+        Err(FormulaError::SpillOperator)
+    );
+    assert_eq!(
+        prepare("LAMBDA([x],y,@A1)"),
+        Err(FormulaError::ImplicitIntersection)
+    );
 }

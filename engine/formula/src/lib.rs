@@ -36,11 +36,12 @@
 //!    the text one malformed token; a character no token starts with is one
 //!    of its own, and lexing goes on after it.
 //! 3. **Facts**: the [`Call`]s (with the functions named as values, such
-//!    as `_xleta.SUM`), the LAMBDA [`Param`]s (`_xlpm.x`), the
-//!    [`Reference`]s, the [`Name`]s, the [`DdeLink`]s, the
-//!    [`ExternalBook`]s, the [`SheetPrefix`]es and the [`Malformed`]
-//!    places. Each [`SheetPrefix`] gives the span of the operand it
-//!    qualifies ([`SheetPrefix::operand`]), when the reader finds one.
+//!    as `_xleta.SUM`), the LAMBDA [`Param`]s (`_xlpm.x`, and `_xlop.y` for
+//!    one that may be left out), the [`Reference`]s, the [`Name`]s, the
+//!    [`DdeLink`]s, the [`ExternalBook`]s, the [`SheetPrefix`]es and the
+//!    [`Malformed`] places. Each [`SheetPrefix`] gives the span of the
+//!    operand it qualifies ([`SheetPrefix::operand`]), when the reader finds
+//!    one.
 //! 4. **A safety net**: a second scan that ignores every quote finds each
 //!    `NAME(` in the text; one the lexer did not see as a call is an
 //!    [`UnseenCall`]. A string holding `"SUM("` is one too: the net is for a
@@ -55,7 +56,8 @@
 //!
 //! [`unprefixed_params`] gives the words of a LET or LAMBDA call that name
 //! a parameter and have no `_xlpm.` in front: the parameter's own name and
-//! the words in its scope that name it.
+//! the words in its scope that name it, and the `[y]` of a LAMBDA, which
+//! Excel saves as `_xlop.y`. Each is an [`UnprefixedParam`].
 //!
 //! # Failing closed
 //!
@@ -68,7 +70,10 @@
 //!   called by its name).
 //! - A prefixed word (`_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`) is a
 //!   [`Call`] with or without `(`, and before brackets.
-//! - A name followed by `(` after spaces is a call too.
+//! - A name followed by `(` after spaces is a call too (Excel does not read
+//!   it as one, but the reader still reports it as a [`Call`], so that a
+//!   caller that checks calls, such as one that refuses whitespace before
+//!   `(`, sees it).
 //!
 //! # Sources
 //!
@@ -79,8 +84,9 @@
 //!   `]`, `#` and `'` in a column name), the `_xlfn.` and `_xlfn._xlws.`
 //!   prefixes and the LAMBDA parameter names.
 //! - Excel's own files, for what [MS-XLSX] does not write down: the
-//!   `_xlpm.` prefix a parameter is saved with, `_xleta.` on a function
-//!   passed as a value, `_xludf.`, and the DDE form `app|topic!item`.
+//!   `_xlpm.` prefix a parameter is saved with (`_xlop.` when it may be left
+//!   out), `_xleta.` on a function passed as a value, `_xludf.`, and the DDE
+//!   form `app|topic!item`.
 //!
 //! # Bounds
 //!
@@ -105,7 +111,7 @@ pub use facts::{
     Reference, ReferenceKind, SheetPrefix, UnseenCall,
 };
 pub use lexer::MAX_BRACKET_DEPTH;
-pub use params::unprefixed_params;
+pub use params::{UnprefixedParam, required_after_optional, unprefixed_params};
 pub use splice::Splice;
 pub use token::{Span, Token, TokenKind};
 
@@ -133,8 +139,8 @@ impl Formula {
 /// The prefixes `word` starts with, as written (`_xlfn._xlws.` of
 /// `_xlfn._xlws.FILTER`), or `""` when it starts with none: what the reader
 /// takes off a word before it reads the word as a function or a LAMBDA
-/// parameter. The prefixes are `_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.` and
-/// `_xlpm.`, in any letter case.
+/// parameter. The prefixes are `_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`,
+/// `_xlpm.` and `_xlop.`, in any letter case.
 #[must_use]
 pub fn function_prefix(word: &str) -> &str {
     facts::word::split_prefix(word).0

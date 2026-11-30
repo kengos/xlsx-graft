@@ -54,10 +54,11 @@ pub struct Call {
     pub span: Span,
 }
 
-/// A LAMBDA parameter (`_xlpm.x`), called or not.
+/// A LAMBDA parameter (`_xlpm.x`, or `_xlop.y` for one that may be left
+/// out), called or not.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Param {
-    /// The name after `_xlpm.`, upper-cased in ASCII.
+    /// The name after `_xlpm.` or `_xlop.`, upper-cased in ASCII.
     pub name: String,
     /// Where it is, prefix included.
     pub span: Span,
