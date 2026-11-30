@@ -35,6 +35,7 @@ mod decided;
 mod echo;
 mod limit;
 mod location;
+mod op;
 mod reason;
 mod record;
 mod setting;
@@ -49,9 +50,9 @@ pub use echo::{Echo, MAX_ECHO};
 pub use limit::{Limit, LimitSource};
 pub use location::Location;
 pub use reason::{
-    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, PartKind,
-    PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp, TargetFallback,
-    TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, OpReason, OpRefusal,
+    PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp,
+    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 pub use record::Record;
 

@@ -898,6 +898,7 @@ dependencies = [
  "thiserror",
  "xlsx-graft-cell",
  "xlsx-graft-diagnostics",
+ "xlsx-graft-host",
  "xlsx-graft-package",
  "xlsx-graft-read",
  "xlsx-graft-spool",

@@ -258,6 +258,18 @@
 #                               F='fixtures/generated/blank/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen blank)
+#     make fixtures:ops         write the workbooks of the write sessions of
+#                               engine/host into fixtures/generated/ops/
+#                               (gitignored): ops-create.xlsx (create and save
+#                               with created and modified dates),
+#                               ops-create-font.xlsx (the same with the font
+#                               Yu Gothic 11 and the row height 20) and
+#                               <stem>-opened.<ext> for each workbook of
+#                               fixtures/ (open and save with a new modified
+#                               date); then, on a Mac, make excel:check
+#                               F='fixtures/generated/ops/*' tells whether
+#                               Excel opens them without a repair
+#                               (engine/fixtures-gen ops)
 #     make fixtures:rows        write rows-added.xlsx and rows-replaced.xlsx into
 #                               fixtures/generated/rows/ (gitignored).
 #                               rows-added.xlsx is made from the built-in blank

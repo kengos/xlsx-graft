@@ -51,6 +51,18 @@
 //! into the `Row` values a `RowsWriter` takes, and checks all of it before it
 //! returns any. The JSON's shape is in `docs/rows-json.md`.
 //!
+//! # Writing
+//!
+//! A write session makes or opens a workbook, applies the ops a caller sends
+//! as NDJSON, and writes the result. [`write_path`] runs one over a file and
+//! writes a file; [`write_bytes`] runs one in memory. A [`WriteRequest`] gives
+//! the ops, the [`Policy`] and the [`WriteLimits`], and the [`WriteReport`]
+//! has the keys of a [`Report`] and the `carriedDiagnostics` of what the input
+//! workbook already had. An op that is not valid is `op_invalid`, with the
+//! `line` and the `pointer` of the fault in the diagnostic's location, and the
+//! first fault ends the session with no workbook written. The ops, `create`,
+//! `open` and `save` for now, are in the module's documentation.
+//!
 //! # Functions
 //!
 //! [`describe_function`] looks up a function by the name a formula writes
@@ -77,6 +89,7 @@ mod tree;
 mod value;
 mod view;
 mod walk;
+mod write;
 
 pub use function::{FunctionDescription, FunctionText, describe_function};
 pub use input::{Input, MAX_REQUEST_BYTES, MAX_SETTING_BYTES, read_setting};
@@ -96,6 +109,7 @@ pub use tree::{
 };
 pub use value::{Escape, serialize_value, write_escaped, write_value};
 pub use view::{View, ViewOptionsError, sheet_options, tree_options};
+pub use write::{WriteLimits, WriteReport, WriteRequest, write_bytes, write_path};
 /// A diagnostic with where it was found: what [`Policy::read`] returns for
 /// each fault, and what [`Report::diagnostics`] lists.
 pub use xlsx_graft_diagnostics::Record;

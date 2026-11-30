@@ -286,6 +286,27 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- blank fixtures/generated/blank'
 
+# fixtures:ops — writes workbooks into fixtures/generated/ops/, which git
+# ignores, with the write sessions of engine/host (`write_path`), for
+# `make excel:check` to open on a Mac and show that Excel accepts what a
+# session writes. The ops of each session are NDJSON in
+# engine/fixtures-gen/src/ops/: ops-create.xlsx (`create` and `save` with the
+# dates created 2026-01-01T00:00:00Z and modified 2026-11-30T12:00:00Z: the
+# built-in blank workbook with a docProps/core.xml), ops-create-font.xlsx (the
+# same with the font Yu Gothic 11 and the row height 20) and, for each
+# workbook of fixtures/, <stem>-opened.<ext> (`open` and `save` with the
+# modified date 2026-11-30T12:00:00Z: the workbook with only its modified date
+# written anew, or core properties added when it has none). Runs in the
+# toolchain image like fixtures:blank, and is not a gate and not a member of
+# verify: it prints the release build's output and the path of each workbook
+# written, and checks nothing. A workbook already there is replaced.
+
+.PHONY: fixtures\:ops
+
+fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, and each workbook of fixtures/ opened and saved with a new modified date) into fixtures/generated/ops/ (gitignored), for make excel:check
+	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
+		--release --locked $(CARGO_JOBS) -- ops fixtures fixtures/generated/ops'
+
 # fixtures:rows — writes two workbooks into fixtures/generated/rows/, which git
 # ignores, for `make excel:check` to open on a Mac and show that Excel accepts
 # the rows the engine writes. rows-added.xlsx is made from the engine's

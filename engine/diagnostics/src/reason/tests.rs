@@ -1,9 +1,9 @@
 //! Unit tests for the reason enums: each prints as it serializes.
 
 use super::{
-    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, PartKind,
-    PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp, TargetFallback,
-    TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, OpReason, OpRefusal,
+    PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp,
+    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 use serde::Serialize;
 use std::fmt::Display;
@@ -217,6 +217,26 @@ fn every_target_app_prints_as_its_wire_string() {
 }
 
 #[test]
+fn every_op_reason_prints_as_its_wire_string() {
+    assert_wire(
+        OpReason::ALL,
+        concat!(
+            r#"["too_large","malformed","not_object","required","unknown_key","wrong_type","#,
+            r#""out_of_range","not_date","unknown_value","missing_open","open_not_first","#,
+            r#""missing_save","line_after_save","input_given","input_missing","created_on_open"]"#
+        ),
+    );
+}
+
+#[test]
+fn every_op_refusal_prints_as_its_wire_string() {
+    assert_wire(
+        OpRefusal::ALL,
+        r#"["core_properties_external","relationships_unknown"]"#,
+    );
+}
+
+#[test]
 fn every_setting_reason_prints_as_its_wire_string() {
     assert_wire(
         SettingReason::ALL,
@@ -251,7 +271,7 @@ fn is_snake_case_accepts_words_with_single_underscores_and_digits() {
     }
 }
 
-/// Every enum declared through `reasons!` is listed here. A new enum is
+/// Every enum declared through `reasons!` is listed in this test. A new enum is
 /// added to this list, or its wire strings are not checked. No enum is
 /// exempt: a reason the engine coins is snake_case, and an enum whose values
 /// would repeat the caller's own spelling does not belong in `reasons!`.
@@ -276,6 +296,8 @@ fn every_reason_wire_string_is_snake_case() {
     all.extend(spellings("TargetReason", TargetReason::ALL));
     all.extend(spellings("TargetApp", TargetApp::ALL));
     all.extend(spellings("TargetFallback", TargetFallback::ALL));
+    all.extend(spellings("OpReason", OpReason::ALL));
+    all.extend(spellings("OpRefusal", OpRefusal::ALL));
     let not_snake: Vec<_> = all
         .iter()
         .filter(|(_, wire)| !is_snake_case(wire))

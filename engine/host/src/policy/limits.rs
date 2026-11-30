@@ -49,8 +49,10 @@
 //! `maxRowBytes` are used only by the views that read cells
 //! (`describe_sheet`); verify does not use them.
 //!
-//! `maxDiagnostics` is the number of diagnostics the result lists; the ones
-//! past it are counted in the `diagnostics_truncated` notice.
+//! `maxDiagnostics` is the number of diagnostics the result lists, plus in a
+//! write session the one `op_invalid` or `op_refused` that ended it, which is
+//! never dropped; the others past it are counted in the
+//! `diagnostics_truncated` notice.
 
 use xlsx_graft_diagnostics::{Diagnostics, Limit};
 use xlsx_graft_read::ReadLimits;

@@ -15,8 +15,9 @@
 use crate::table::diagnostics;
 use crate::{
     DecidedBy, Echo, EncodingReason, Fix, FormulaMalformedReason, FunctionDenial, InflateReason,
-    Limit, PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp,
-    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    Limit, OpReason, OpRefusal, PartKind, PartNameReason, SchemaReason, SettingReason,
+    SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason,
+    ZipHeaderField,
 };
 
 diagnostics! {
@@ -28,7 +29,9 @@ diagnostics! {
         dropped: u64,
         /// How many of the dropped diagnostics were errors.
         dropped_errors: u64,
-        /// How many the collector keeps.
+        /// How many the collector keeps, plus the one record `push_kept` adds
+        /// (in a write session, the `op_invalid` or `op_refused` that ended
+        /// it), which is never dropped.
         limit: Limit,
     } => "diagnostics_truncated", Notice,
         message: format!("{dropped} more diagnostic(s), {dropped_errors} of them error(s), were found after the first {limit} and are not listed"),
@@ -1467,6 +1470,45 @@ diagnostics! {
         message: String::from("the zip entry cannot be read, so the package is not written"),
         decided_by: None,
         fix: Some(Fix::workbook("fix the problem that the other diagnostic of this entry reports, or save the workbook again from Excel"));
+
+    /// An op of a write session is not valid: its line is not JSON, it has a
+    /// key the op does not take or a value out of range, or the ops are not
+    /// in the order a session takes. The first fault stops the session. The
+    /// `location` says where: its `line` is the op's, its `pointer` the place
+    /// in it.
+    OpInvalid {
+        /// What is wrong.
+        reason: OpReason,
+        /// The name of the op as its line writes it (the value of `op`);
+        /// empty when the line has no `op` that is a string, or there is no
+        /// line.
+        op: Echo,
+        /// What the reason defines: the key or op name to write, or the
+        /// type, the range, the date form, the byte limit, or where the JSON
+        /// parser stopped; empty when nothing helps. A wrong spelling of the
+        /// caller's is never in `hint`: it is in the `pointer` of the
+        /// location.
+        hint: Echo,
+    } => "op_invalid", Error,
+        message: crate::op::invalid_message(*reason, op, hint),
+        decided_by: None,
+        fix: None;
+
+    /// An op of a write session is valid, but the engine cannot carry it out
+    /// on the workbook it is applied to. The first one stops the session.
+    /// The `location` says where: its `line` is the op's, its `pointer` the
+    /// place in it.
+    OpRefused {
+        /// Why the workbook refuses it.
+        reason: OpRefusal,
+        /// The name of the op as its line writes it.
+        op: Echo,
+        /// The value of the workbook that decided it, as the reason says.
+        hint: Echo,
+    } => "op_refused", Error,
+        message: crate::op::refused_message(*reason, hint),
+        decided_by: None,
+        fix: None;
 }
 
 #[cfg(test)]
