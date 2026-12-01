@@ -23,7 +23,7 @@ use cell::decode as decode_cell;
 pub use column::ColumnType;
 use column::decode_columns;
 pub use error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason};
-use row::{check_keys, row_number};
+use row::{check_keys, read_number};
 
 /// The most cells a row has, and the most columns that are declared.
 const MAX_CELLS: usize = CellRef::MAX_COLUMN as usize;
@@ -129,10 +129,7 @@ impl<'a> RowsBatch<'a> {
             .as_object()
             .ok_or_else(|| at(here, RowsJsonReason::NotObject))?;
         check_keys(object, &["row", "cells"]).map_err(|reason| at(here, reason))?;
-        let number = object
-            .get("row")
-            .ok_or_else(|| at(here, RowsJsonReason::MissingKey("row")))?;
-        let number = row_number(number).ok_or_else(|| at(here, RowsJsonReason::RowNumber))?;
+        let number = read_number(object, here)?;
         let cells = match object.get("cells") {
             None => return Err(at(here, RowsJsonReason::MissingKey("cells"))),
             Some(Value::Array(array)) => array,

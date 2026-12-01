@@ -1,7 +1,7 @@
 //! What a row's object and the other objects of a batch share: the check of
-//! their keys and the reading of a row number.
+//! their keys and the reading of a row's number.
 
-use super::error::{RowsJsonReason, echo};
+use super::error::{JsonAt, RowsJsonError, RowsJsonReason, echo};
 use serde_json::{Map, Value};
 use xlsx_graft_cell::CellRef;
 
@@ -14,6 +14,17 @@ pub(super) fn check_keys(
         Some(key) => Err(RowsJsonReason::UnknownKey(echo(key))),
         None => Ok(()),
     }
+}
+
+/// The `row` of the row object `object`, which is at `here`: a row number
+/// (see `row_number`), or an error when the key is missing or its value is not
+/// one.
+pub(super) fn read_number(object: &Map<String, Value>, here: JsonAt) -> Result<u32, RowsJsonError> {
+    let fault = |reason| RowsJsonError { at: here, reason };
+    let value = object
+        .get("row")
+        .ok_or_else(|| fault(RowsJsonReason::MissingKey("row")))?;
+    row_number(value).ok_or_else(|| fault(RowsJsonReason::RowNumber))
 }
 
 /// The row number `value` is: an integer from 1 to 1,048,576, which a
