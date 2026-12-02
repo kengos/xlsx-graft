@@ -1,6 +1,8 @@
 //! [`RowsWriter`]: the rows of a worksheet's `<sheetData>`, written one at a
 //! time and held deflated until the worksheet part is written.
 
+mod buffer;
+mod cells;
 mod extent;
 mod row;
 mod spooled;
@@ -10,6 +12,7 @@ mod tests;
 use crate::deflate::DeflateWriter;
 use crate::error::WriteError;
 use crate::sheet::RowHeight;
+use cells::OpenRow;
 use extent::Extent;
 use std::io::Write;
 use xlsx_graft_cell::{CellRef, DateSystem, Written, number_text, write_cell};
@@ -29,6 +32,11 @@ struct Built {
 /// is a `<row>` element with its cells, deflated when it is pushed, so a worksheet
 /// does not have to be held whole in memory. [`finish`](Self::finish) returns
 /// the rows as [`SpooledRows`].
+///
+/// A row can also be written one cell at a time: [`open_row`](Self::open_row),
+/// then [`push_cell`](Self::push_cell) for each cell, then
+/// [`close_row`](Self::close_row). Each cell is deflated when it is pushed, so
+/// the caller holds no cell of the row.
 ///
 /// Rows come in ascending row order, and the cells of a row in ascending
 /// column order. Only the `<row>` elements are written: the `<sheetData>`
@@ -61,11 +69,17 @@ pub struct RowsWriter<'a> {
     /// The row number of the last row pushed, a row without cells included;
     /// `None` before the first push.
     last_row: Option<u32>,
+    /// The row that [`open_row`](Self::open_row) opened and that has not been
+    /// closed.
+    open: Option<OpenRow>,
     /// The first and last row written, a row with only a height included;
     /// `None` before the first row written.
     written: Option<(u32, u32)>,
     extent: Option<Extent>,
     truncated: u64,
+    /// The columns of the strings cut in the row of the last push, in
+    /// ascending order; emptied at the start of each push.
+    cut: Vec<u16>,
     /// Whether one of the rows written to the deflate stream has a height
     /// (`Row::height` is `Some`).
     heights: bool,
@@ -79,20 +93,53 @@ impl<'a> RowsWriter<'a> {
     /// deflated bytes would pass `spill_at` and into a spool of `spools`
     /// after that. `system` is the date system the workbook counts dates in.
     pub fn new(spools: &'a mut dyn SpoolFactory, spill_at: u64, system: DateSystem) -> Self {
+        Self::from_deflate(DeflateWriter::new(spools, spill_at), system)
+    }
+
+    /// As [`new`](Self::new), but the writer owns `spools`, so it holds no
+    /// borrow: a caller that keeps several writers open at once gives each
+    /// its own factory (or a handle to a shared one).
+    pub fn with_spools(
+        spools: Box<dyn SpoolFactory + 'a>,
+        spill_at: u64,
+        system: DateSystem,
+    ) -> Self {
+        Self::from_deflate(DeflateWriter::with_spools(spools, spill_at), system)
+    }
+
+    fn from_deflate(deflate: DeflateWriter<'a>, system: DateSystem) -> Self {
         Self {
-            deflate: DeflateWriter::new(spools, spill_at),
+            deflate,
             system,
             buffer: Vec::new(),
             last_row: None,
+            open: None,
             written: None,
             extent: None,
             truncated: 0,
+            cut: Vec::new(),
             heights: false,
             failed: false,
         }
     }
 
-    /// Writes `row`. A row without cells and without a height writes
+    /// The columns of the strings that the last [`push`](Self::push),
+    /// [`push_cell`](Self::push_cell) or [`open_row`](Self::open_row) cut to
+    /// 32,767 UTF-16 code units (see [`SpooledRows::truncated`]), in
+    /// ascending order. `open_row` cuts nothing, so it leaves the list empty.
+    /// Empty before the first call, after a call that cut nothing, and after
+    /// a call that returned an error. It holds the cut cells of one row at
+    /// most: the next of these calls empties it, and
+    /// [`close_row`](Self::close_row) and [`finish`](Self::finish) leave it as
+    /// it is.
+    #[must_use]
+    pub fn last_truncated(&self) -> &[u16] {
+        &self.cut
+    }
+
+    /// Writes `row`, after closing the row that is open (see
+    /// [`close_row`](Self::close_row)), whether or not this call is refused.
+    /// A row without cells and without a height writes
     /// nothing, and the next push must give a row number after the row number
     /// of the row without cells. A row with a height and no cell is written
     /// as `<row r="N" ht="…" customHeight="1"/>`.
@@ -115,33 +162,21 @@ impl<'a> RowsWriter<'a> {
     /// every later `push` and [`finish`](Self::finish) return
     /// [`WriteError::Unusable`].
     pub fn push(&mut self, row: &Row<'_>) -> Result<(), WriteError> {
-        if self.failed {
-            return Err(WriteError::Unusable);
-        }
-        if !(1..=CellRef::MAX_ROW).contains(&row.number) {
-            return Err(WriteError::RowOutOfRange { row: row.number });
-        }
-        let last = self.last_row.unwrap_or(0);
-        if row.number <= last {
-            return Err(WriteError::RowOutOfOrder {
-                row: row.number,
-                last,
-            });
-        }
+        self.cut.clear();
+        self.close_row()?;
+        self.check_row(row.number)?;
         if let Some(height) = row.height.filter(|height| !valid_height(*height)) {
             return Err(WriteError::RowHeightOutOfRange {
                 row: row.number,
                 height,
             });
         }
-        let Some(built) = self.build(row)? else {
+        let built = self.build(row).inspect_err(|_| self.cut.clear())?;
+        let Some(built) = built else {
             self.last_row = Some(row.number);
             return Ok(());
         };
-        if let Err(error) = self.deflate.write_all(&self.buffer) {
-            self.failed = true;
-            return Err(error.into());
-        }
+        self.write_buffer().inspect_err(|_| self.cut.clear())?;
         self.last_row = Some(row.number);
         let first_written = self.written.map_or(row.number, |(first, _)| first);
         self.written = Some((first_written, row.number));
@@ -153,14 +188,16 @@ impl<'a> RowsWriter<'a> {
         Ok(())
     }
 
-    /// Ends the deflate stream and returns the rows written.
+    /// Closes the row that is open, ends the deflate stream and returns the
+    /// rows written.
     ///
     /// # Errors
     ///
     /// [`WriteError::Spool`] when the scratch storage cannot be made or
     /// written; [`WriteError::Unusable`] when an earlier push failed on the
     /// scratch storage.
-    pub fn finish(self) -> Result<SpooledRows, WriteError> {
+    pub fn finish(mut self) -> Result<SpooledRows, WriteError> {
+        self.close_row()?;
         let deflated = self.deflate.finish()?;
         Ok(SpooledRows {
             buffer: deflated.buffer,
@@ -169,6 +206,20 @@ impl<'a> RowsWriter<'a> {
             truncated: self.truncated,
             heights: self.heights,
         })
+    }
+
+    /// Checks the row number `number` for [`push`](Self::push) and
+    /// [`open_row`](Self::open_row): it is in 1 to 1,048,576, then after the
+    /// last row pushed or opened.
+    fn check_row(&self, number: u32) -> Result<(), WriteError> {
+        if !(1..=CellRef::MAX_ROW).contains(&number) {
+            return Err(WriteError::RowOutOfRange { row: number });
+        }
+        let last = self.last_row.unwrap_or(0);
+        if number <= last {
+            return Err(WriteError::RowOutOfOrder { row: number, last });
+        }
+        Ok(())
     }
 
     /// Builds `row` as `<row r="N" ht="H" customHeight="1">…</row>` in `buffer`
@@ -212,7 +263,10 @@ impl<'a> RowsWriter<'a> {
             previous = cell.column;
             let written = write_cell(&mut self.buffer, at, cell.style, &cell.value, self.system)
                 .map_err(|source| WriteError::CellRefused { at, source })?;
-            truncated += u64::from(written == Written::Truncated);
+            if written == Written::Truncated {
+                truncated += 1;
+                self.cut.push(cell.column);
+            }
         }
         self.buffer.extend_from_slice(b"</row>");
         Ok(Some(Built {

@@ -188,6 +188,25 @@ impl StylesEdit {
         self.scan.cell_format(&self.limits, base, style)
     }
 
+    /// How many cell formats [`cell_format`](Self::cell_format) added, which
+    /// [`rewrite`](Self::rewrite) writes after the ones the part has; 0 when
+    /// every call returned a cell format the part already had.
+    #[must_use]
+    pub fn cell_formats_added(&self) -> u32 {
+        // The count is held to `max_cell_formats`, which is a `u32`-sized
+        // limit; the conversion saturates rather than wraps.
+        u32::try_from(self.scan.cell_xfs.added().len()).unwrap_or(u32::MAX)
+    }
+
+    /// How many cell formats (`xf` in `cellXfs`) the part has once
+    /// [`rewrite`](Self::rewrite) writes it: those it had when it was read and
+    /// those [`cell_format`](Self::cell_format) added.
+    #[must_use]
+    pub fn cell_formats(&self) -> u32 {
+        // Saturates as `cell_formats_added` does.
+        u32::try_from(self.scan.cell_xfs.items.len()).unwrap_or(u32::MAX)
+    }
+
     /// Writes the part to `out`: `original`, which must hold the same bytes
     /// [`read`](Self::read) was given, with what [`cell_format`] added. A
     /// part that nothing was added to is written as it was, byte for byte

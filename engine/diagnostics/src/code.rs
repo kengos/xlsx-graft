@@ -1506,10 +1506,40 @@ diagnostics! {
         /// The value of the workbook that decided it, as the reason says.
         hint: Echo,
         /// The largest value the op may give, when the reason has one
-        /// (`position_out_of_range`); left out of `args` otherwise.
+        /// (`position_out_of_range`, `merges_too_many`,
+        /// `sheets_with_rows_too_many`, `column_widths_too_many`); for
+        /// `style_items_too_many`, the most items the list of the styles
+        /// part that `hint` names may have; left out of `args` otherwise.
         max: OptionalNumber,
+        /// The row number the op gave, which is not after the last row
+        /// written to the sheet, when the reason has one (`row_out_of_order`);
+        /// left out of `args` otherwise.
+        row: OptionalNumber,
+        /// The last row written to the sheet, when the reason has one
+        /// (`row_out_of_order`, `cell_behind_rows`); left out of `args`
+        /// otherwise.
+        last_row: OptionalNumber,
+        /// The column of the last cell written in the last row, when the
+        /// reason has one (`cell_behind_rows` for a cell in that row); left
+        /// out of `args` otherwise.
+        last_column: OptionalNumber,
     } => "op_refused", Error,
-        message: crate::op::refused_message(*reason, hint, *max),
+        message: crate::op::refused_message(*reason, hint, *max, *row, *last_row, *last_column),
+        decided_by: None,
+        fix: None;
+
+    /// A string of a cell written to a sheet of a write session is longer
+    /// than the 32,767 UTF-16 code units a cell holds, so it was cut to that
+    /// length. The `location` says where: its `line` is the op's, its
+    /// `pointer` the cell in the op (`/rows/3/cells/2`, or empty when the op
+    /// is the cell), and its `place` the cell's reference (`B3`). The
+    /// session goes on, and the result is not an error unless the rules fail
+    /// on warnings.
+    CellTruncated {
+        /// The name of the sheet as it was when the op wrote the cell.
+        sheet: Echo,
+    } => "cell_truncated", Warn,
+        message: format!("the text of a cell of the sheet `{sheet}` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length"),
         decided_by: None,
         fix: None;
 }

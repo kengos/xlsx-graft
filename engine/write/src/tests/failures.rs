@@ -95,6 +95,10 @@ fn a_name_longer_than_a_zip_holds_is_refused() {
 /// Writes a copied stored entry, a copied deflated entry and a new entry
 /// to `sink`, finishing the zip; on a failure, the stage it failed in: 1
 /// and 2 for the copies, 3 for the new entry, 4 for the finish.
+#[allow(
+    clippy::result_large_err,
+    reason = "a test helper: `WriteError::Invalid` holds a `Diagnostic`, whose largest variant is past 120 bytes"
+)]
 fn write_all(sink: Sink) -> Result<Vec<u8>, (u8, WriteError)> {
     let mut sources = [
         open(stored(&[(b"s", b"stored bytes")])),

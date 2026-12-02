@@ -176,6 +176,15 @@ pub enum WriteError {
         /// The column of the cell before it.
         last: u16,
     },
+    /// [`RowsWriter::push_cell`](crate::RowsWriter::push_cell) was called
+    /// while no row is open: before the first
+    /// [`open_row`](crate::RowsWriter::open_row), or after the row was closed
+    /// by [`close_row`](crate::RowsWriter::close_row), a
+    /// [`push`](crate::RowsWriter::push) or another `open_row`. Nothing was
+    /// written, and the writer is as it was before the call. The caller made
+    /// a mistake.
+    #[error("a cell was given with no row open")]
+    NoOpenRow,
     /// `write_cell` refused the value of a cell given to
     /// [`RowsWriter::push`](crate::RowsWriter::push): a number that is not
     /// finite, an integer whose absolute value is past 2^53, a date that has

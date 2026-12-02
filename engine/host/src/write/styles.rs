@@ -1,15 +1,35 @@
-//! The names of the styles a session declared.
+//! The styles a session declared, and the cell formats they become in the
+//! styles part of the workbook.
 
 use super::fields::OpFault;
+use super::report::StylesPartReport;
+use super::stop::Stop;
+use super::styles_part::{Open, StylesPart};
 use std::collections::BTreeMap;
+use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::OpReason;
+use xlsx_graft_package::Package;
 use xlsx_graft_style::Style;
+use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
+
+/// A declared style: what it changes, and the cell format it is once an op
+/// has used it.
+struct Declared {
+    style: Style,
+    /// The index of the cell format in the styles part: `None` until a
+    /// `rows` or `cell` op uses the style for the first time.
+    format: Option<u32>,
+}
 
 /// The styles declared so far, by name. A name is compared as written, letter
-/// case included. Declaring a style changes nothing in the workbook.
+/// case included. Declaring a style changes nothing in the workbook: the
+/// styles part is opened, and the style added to it, when the first op that
+/// writes a cell uses the style.
 #[derive(Default)]
 pub(super) struct Styles {
-    by_name: BTreeMap<String, Style>,
+    by_name: BTreeMap<String, Declared>,
+    /// The styles part, once an op used a style.
+    part: Option<StylesPart>,
 }
 
 impl Styles {
@@ -19,8 +39,75 @@ impl Styles {
         if self.by_name.contains_key(name) {
             return Err(OpFault::at(OpReason::StyleNameTaken, "/name", ""));
         }
-        self.by_name.insert(name.to_owned(), style);
+        let declared = Declared {
+            style,
+            format: None,
+        };
+        self.by_name.insert(name.to_owned(), declared);
         Ok(())
+    }
+
+    /// The index of the cell format the style `name` is, adding it to the
+    /// styles part when this is its first use (and opening the part when it is
+    /// the first style used); `None` when no op declared `name`. The `Stop` is
+    /// what stops the session when the styles part cannot take the style.
+    pub(super) fn resolve<R: Read + Seek>(
+        &mut self,
+        name: &str,
+        open: &mut Open<'_, R>,
+    ) -> Result<Option<u32>, Stop> {
+        let Some(declared) = self.by_name.get_mut(name) else {
+            return Ok(None);
+        };
+        if let Some(format) = declared.format {
+            return Ok(Some(format));
+        }
+        let part = match &mut self.part {
+            Some(part) => part,
+            None => self.part.insert(StylesPart::open(open)?),
+        };
+        let added = part.edit_mut().cell_format(0, &declared.style);
+        let format = added.map_err(|error| open.style_stop(error, None))?;
+        declared.format = Some(format);
+        Ok(Some(format))
+    }
+
+    /// The cell formats of the styles part of the workbook as it is saved:
+    /// those of the part the ops opened, or, when no op used a style, those of
+    /// the part the workbook has, which `package` holds. `None` when they
+    /// cannot be counted.
+    pub(super) fn report<R: Read + Seek>(
+        &self,
+        package: &mut Package<R>,
+        limits: &WriteLimits,
+    ) -> Option<StylesPartReport> {
+        match &self.part {
+            Some(part) => Some(part.report()),
+            None => {
+                let cell_formats = StylesPart::count(package, limits)?;
+                Some(StylesPartReport {
+                    cell_formats,
+                    cell_formats_added: 0,
+                })
+            }
+        }
+    }
+
+    /// Gives `edit` the styles part with the cell formats the ops added: the
+    /// part the workbook has is replaced, and a part the workbook lacked is
+    /// added. Nothing changes when no op added a cell format.
+    ///
+    /// # Errors
+    ///
+    /// The engine's error of replacing or adding the part.
+    pub(super) fn write<R: Read + Seek>(
+        self,
+        edit: &mut PackageEdit<'static, R>,
+    ) -> Result<(), WriteError> {
+        match self.part {
+            Some(part) if part.cell_formats_added() > 0 => part.write(edit),
+            _ => Ok(()),
+        }
     }
 }
 

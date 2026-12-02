@@ -224,7 +224,9 @@ fn every_op_reason_prints_as_its_wire_string() {
             r#"["too_large","malformed","not_object","required","unknown_key","wrong_type","#,
             r#""out_of_range","not_date","unknown_value","missing_open","open_not_first","#,
             r#""missing_save","line_after_save","input_given","input_missing","created_on_open","#,
-            r#""no_sheet_added","style_name_taken","not_color"]"#
+            r#""no_sheet_added","style_name_taken","not_color","style_undeclared","tags_too_many","#,
+            r#""value_text_invalid","inexact_integer","single_cell_range","not_cell_reference","#,
+            r#""not_range","not_columns","not_salt"]"#
         ),
     );
 }
@@ -238,7 +240,12 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""position_out_of_range","sheet_missing","sheet_name_invalid","sheet_name_taken","#,
             r#""last_sheet","last_visible_sheet","sheet_hidden","sheet_id_exhausted","#,
             r#""defined_name_invalid","defined_name_table","defined_name_missing","#,
-            r#""defined_names_too_many","formula_malformed","formula_sheet_missing"]"#
+            r#""defined_names_too_many","formula_malformed","formula_sheet_missing","#,
+            r#""rows_on_existing_sheet","cell_behind_rows","row_out_of_order","sheet_not_added","#,
+            r#""date_out_of_range","merge_overlap","merges_too_many","sheets_with_rows_too_many","#,
+            r#""column_widths_too_many","clear_on_added_sheet","#,
+            r#""width_reset_on_added_sheet","format_replace_on_added_sheet","styles_missing_strict","#,
+            r#""style_items_too_many"]"#
         ),
     );
 }

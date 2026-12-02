@@ -3,7 +3,7 @@
 //! position.
 
 use super::super::sheet_op::SheetOp;
-use super::super::stop::Stop;
+use super::super::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
 
@@ -28,14 +28,11 @@ impl Refusal {
 
     /// The refusal of the op `op` on line `line`.
     pub(super) fn stop(self, line: u64, op: &str) -> Stop {
-        Stop::Refused {
-            line,
-            op: op.to_owned(),
-            pointer: self.pointer.to_owned(),
-            reason: self.reason,
-            hint: self.hint,
+        let extra = Extra {
             max: self.max,
-        }
+            ..Extra::default()
+        };
+        Stop::refused_with(line, op, self.pointer, self.reason, &self.hint, extra)
     }
 }
 

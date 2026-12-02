@@ -78,7 +78,7 @@ impl fmt::Display for ColumnType {
 /// A declared column: how its plain values are read and the cell format its
 /// cells have unless a cell has its own.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Column {
+pub(crate) struct Column {
     pub(super) kind: ColumnType,
     pub(super) style: Option<u32>,
 }

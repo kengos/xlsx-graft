@@ -76,7 +76,7 @@ fn the_columns_are_checked_before_the_rows() {
 fn a_row_that_is_not_an_object_or_lacks_a_key_is_refused_at_its_position() {
     for (rows, expected) in [
         (json!([1]), RowsJsonReason::NotObject),
-        (json!([{"cells": []}]), RowsJsonReason::MissingKey("row")),
+        (json!([{}]), RowsJsonReason::MissingKey("cells")),
         (json!([{"row": 1}]), RowsJsonReason::MissingKey("cells")),
         (json!([{"row": 1, "cells": {}}]), RowsJsonReason::NotArray),
         (
@@ -92,7 +92,7 @@ fn a_row_that_is_not_an_object_or_lacks_a_key_is_refused_at_its_position() {
             "{value}"
         );
     }
-    let value = json!({"rows": [{"row": 1, "cells": []}, {"cells": []}]});
+    let value = json!({"rows": [{"row": 1, "cells": []}, {"row": 2}]});
     assert_eq!(refused(&value).at, JsonAt::Row { index: 1 });
 }
 

@@ -1,6 +1,6 @@
 ---
 title: Diagnostics: sheets, names, tables, cells and styles
-summary: The diagnostic codes `shared_strings_*`, `shared_string_*`, `cell_*`, `number_formats_too_many`, `sheet_*`, `defined_name_*`, `table_*`, `row_*`, `column_style_missing`, `merged_cells_*` and `inline_string_too_long`, for sheets, names, tables, cells and styles, one section per code.
+summary: The diagnostic codes `shared_strings_*`, `shared_string_*`, `cell_formats_too_many`, `cell_reference_invalid`, `cell_order_invalid`, `cell_style_missing`, `number_formats_too_many`, `sheet_*`, `defined_name_*`, `table_*`, `row_*`, `column_style_missing`, `merged_cells_*` and `inline_string_too_long`, for sheets, names, tables, cells and styles, one section per code.
 tools: []
 ---
 

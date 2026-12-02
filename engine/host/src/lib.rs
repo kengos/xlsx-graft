@@ -134,7 +134,9 @@ pub use tree::{
 };
 pub use value::{Escape, serialize_value, write_escaped, write_value};
 pub use view::{View, ViewOptionsError, sheet_options, tree_options};
-pub use write::{SheetEntry, WriteLimits, WriteReport, WriteRequest, write_bytes, write_path};
+pub use write::{
+    SheetEntry, StylesPartReport, WriteLimits, WriteReport, WriteRequest, write_bytes, write_path,
+};
 /// A diagnostic with where it was found: what [`Policy::read`] returns for
 /// each fault, and what [`Report::diagnostics`] lists.
 pub use xlsx_graft_diagnostics::Record;

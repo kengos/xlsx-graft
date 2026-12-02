@@ -15,6 +15,7 @@ mod text;
 pub use encoded::EncodedCell;
 pub use number::number as number_text;
 pub use shared::SharedStringsWriter;
+pub use text::truncate as truncate_text;
 
 use crate::{CellError, CellRef, CellValue, DateSystem};
 use std::io::Write;

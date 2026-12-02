@@ -2,8 +2,8 @@
 //! diagnostics named, by code and where it points, and no other.
 
 use super::model::{
-    NS, TABLE, WORKBOOK, WORKBOOK_RELS, bytes, one_sheet, open, package, read, read_workbook, rel,
-    relationships, rels, root_rels, workbook,
+    NS, R, TABLE, WORKBOOK, WORKBOOK_RELS, bytes, one_sheet, open, package, read, read_workbook,
+    rel, relationships, rels, root_rels, workbook,
 };
 use crate::WriteLimits;
 use crate::structure::model::Workbook;
@@ -125,6 +125,38 @@ fn a_sheet_without_an_attribute_or_with_a_wrong_value_is_refused() {
     }
     // An `r:id` in the Transitional namespace in a Strict workbook.
     refused(strict, &[&schema("missing_attribute", "r:id")]);
+}
+
+#[test]
+fn a_date1904_that_is_not_an_xsd_boolean_a_conformance_that_is_neither_strict_nor_transitional_and_a_second_workbook_pr_are_refused()
+ {
+    let sheets = r#"<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>"#;
+    for (xml, reason, name) in [
+        (
+            workbook(&format!(r#"<workbookPr date1904="yes"/>{sheets}"#)),
+            "invalid_value",
+            "date1904",
+        ),
+        (
+            workbook(&format!(r#"<workbookPr date1904=""/>{sheets}"#)),
+            "invalid_value",
+            "date1904",
+        ),
+        (
+            format!(
+                r#"<workbook xmlns="{NS}" xmlns:r="{R}" conformance="loose">{sheets}</workbook>"#
+            ),
+            "invalid_value",
+            "conformance",
+        ),
+        (
+            workbook(&format!(r#"<workbookPr/><workbookPr/>{sheets}"#)),
+            "unexpected_element",
+            "workbookPr",
+        ),
+    ] {
+        refused(&xml, &[&schema(reason, name)]);
+    }
 }
 
 #[test]

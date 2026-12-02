@@ -366,3 +366,23 @@ fn a_failing_writer_is_an_io_error_wherever_it_fails() {
         assert_eq!(written.unwrap(), Written::Whole);
     }
 }
+
+#[test]
+fn truncate_text_cuts_after_the_32767th_unit_and_never_inside_a_surrogate_pair() {
+    let whole = "a".repeat(32_767);
+    assert_eq!(
+        crate::truncate_text(&whole),
+        (whole.as_str(), Written::Whole)
+    );
+    let long = "a".repeat(32_768);
+    assert_eq!(
+        crate::truncate_text(&long),
+        (whole.as_str(), Written::Truncated)
+    );
+    // U+1F600 is two UTF-16 code units, so it would end at the 32,768th.
+    let pair = format!("{whole}\u{1F600}");
+    assert_eq!(
+        crate::truncate_text(&pair),
+        (whole.as_str(), Written::Truncated)
+    );
+}

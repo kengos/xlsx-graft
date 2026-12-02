@@ -2,6 +2,7 @@
 //! the font the sessions give, and the command lines and failures `run`
 //! returns an error for.
 
+use crate::ops::session;
 use crate::tests::Refuses;
 use crate::{FixturesGenError, run};
 use std::ffi::OsString;
@@ -9,7 +10,9 @@ use std::fs;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 use xlsx_graft_diagnostics::Diagnostics;
-use xlsx_graft_package::{ZipArchive, ZipLimits};
+use xlsx_graft_package::{Limits, Package, PartName, ZipArchive, ZipLimits};
+use xlsx_graft_spool::TempFiles;
+use xlsx_graft_write::{PackageEdit, WriteLimits, write_file_atomically};
 
 /// The repository's `fixtures/` folder.
 fn fixtures() -> PathBuf {
@@ -48,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_and_two_sessions_of_each_fixture_and_prints_each_path() {
+fn run_writes_the_created_workbooks_and_three_sessions_of_each_fixture_and_prints_each_path() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -67,7 +70,8 @@ fn run_writes_the_created_workbooks_and_two_sessions_of_each_fixture_and_prints_
         .map(|path| path.file_stem().unwrap().to_string_lossy().into_owned())
         .collect();
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 3 + 2 * sources.len());
+    assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 4 + 3 * sources.len());
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -75,6 +79,8 @@ fn run_writes_the_created_workbooks_and_two_sessions_of_each_fixture_and_prints_
     assert!(to.join("macro-opened.xlsm").is_file());
     assert!(to.join("table-sheets.xlsx").is_file());
     assert!(to.join("macro-sheets.xlsm").is_file());
+    assert!(to.join("table-rows.xlsx").is_file());
+    assert!(to.join("macro-rows.xlsm").is_file());
 }
 
 #[test]
@@ -190,4 +196,104 @@ fn run_returns_an_output_error_when_writing_a_path_to_the_output_fails() {
     .unwrap_err();
     assert!(matches!(err, FixturesGenError::Output(_)));
     assert!(dir.path().join("ops-create.xlsx").exists());
+}
+
+#[test]
+fn the_rows_workbook_has_the_rows_the_cells_and_the_layout_the_ops_give() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-rows.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    let names: Vec<&str> = workbook
+        .split("<sheet ")
+        .skip(1)
+        .map(|sheet| sheet.split('"').nth(1).unwrap())
+        .collect();
+    assert_eq!(names, ["Rows", "Empty"]);
+    let rows = entry(&path, "xl/worksheets/sheet2.xml").unwrap();
+    let empty = entry(&path, "xl/worksheets/sheet3.xml").unwrap();
+    assert!(empty.contains("<sheetData/>"), "{empty}");
+    assert!(rows.contains(r#"<dimension ref="A1:E15"/>"#), "{rows}");
+    assert!(
+        rows.contains(r#"<row r="3" ht="30" customHeight="1">"#),
+        "{rows}"
+    );
+    assert!(
+        rows.contains(r#"<row r="10">"#) && rows.contains(r#"<row r="13">"#),
+        "{rows}"
+    );
+    assert!(rows.contains(r#"<c r="A15""#), "{rows}");
+    assert!(rows.contains(r#"<mergeCell ref="G1:H2"/>"#), "{rows}");
+    assert!(
+        rows.contains(r#"<col min="1" max="2" width="14""#),
+        "{rows}"
+    );
+    assert!(
+        rows.contains(r#"<col min="3" max="3" width="12.5""#),
+        "{rows}"
+    );
+    assert!(rows.contains("<pane"), "{rows}");
+    assert!(
+        rows.contains(r#"<sheetProtection algorithmName="SHA-512""#),
+        "{rows}"
+    );
+    assert!(rows.contains("_x005F"), "{rows}");
+    // The string of 32,768 characters is cut by one.
+    assert!(
+        rows.contains(&format!("<t>{}</t>", "x".repeat(32_767))),
+        "{rows}"
+    );
+    assert!(!rows.contains(&"x".repeat(32_768)));
+}
+
+#[test]
+fn an_opened_workbook_gets_a_first_sheet_of_rows_and_the_cell_formats_they_use() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-rows.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    let first = workbook.split("<sheet ").nth(1).unwrap();
+    assert!(first.starts_with(r#"name="Added""#), "{workbook}");
+    let before = entry(&fixtures().join("table.xlsx"), "xl/styles.xml").unwrap();
+    let after = entry(&path, "xl/styles.xml").unwrap();
+    assert_ne!(before, after);
+    assert!(
+        after.contains(r##"numFmtId="4""##) || after.contains("#,##0.00"),
+        "{after}"
+    );
+}
+
+#[test]
+fn a_workbook_without_a_styles_part_is_given_one_when_its_session_uses_a_style() {
+    let dir = tempfile::tempdir().unwrap();
+    let stripped = dir.path().join("stripped.xlsx");
+    let package = Package::open(
+        fs::File::open(fixtures().join("table.xlsx")).unwrap(),
+        &Limits::default(),
+        &mut Diagnostics::new(),
+    )
+    .unwrap()
+    .unwrap();
+    let mut edit = PackageEdit::new(package);
+    edit.remove(&PartName::parse("/xl/styles.xml").unwrap())
+        .unwrap();
+    write_file_atomically(&stripped, |out| {
+        let mut diagnostics = Diagnostics::new();
+        let limits = WriteLimits::default();
+        let finished = edit.finish(out, &mut TempFiles::new(), &limits, &mut diagnostics);
+        finished.map(|written| written.map(drop))
+    })
+    .unwrap();
+    assert_eq!(entry(&stripped, "xl/styles.xml"), None);
+    let target = dir.path().join("styled.xlsx");
+    session(
+        include_str!("ops-rows-opened.ndjson"),
+        Some(&stripped),
+        &target,
+    )
+    .unwrap();
+    let styles = entry(&target, "xl/styles.xml").unwrap();
+    assert!(styles.contains("<b/>"), "{styles}");
+    let relationships = entry(&target, "xl/_rels/workbook.xml.rels").unwrap();
+    assert!(relationships.contains("styles.xml"), "{relationships}");
 }

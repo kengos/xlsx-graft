@@ -58,12 +58,42 @@ pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> Strin
             String::from("the style name is already declared by an earlier `style` op")
         }
         OpReason::NotColor => format!("the op has a color that is not written as {hint}"),
+        OpReason::StyleUndeclared => {
+            String::from("the op names a style that no earlier `style` op declared")
+        }
+        OpReason::TagsTooMany => String::from("a cell has more than one tag"),
+        OpReason::ValueTextInvalid => format!("the op has a text that is not written as {hint}"),
+        OpReason::InexactInteger => String::from(
+            "the op has an integer past 2^53 in absolute value, which a number cell cannot hold exactly",
+        ),
+        OpReason::SingleCellRange => {
+            String::from("the range covers one cell, and a merged range covers more than one")
+        }
+        OpReason::NotCellReference => {
+            String::from("the op has a value that is not a cell reference such as `B3`")
+        }
+        OpReason::NotRange => {
+            String::from("the op has a value that is not a range of cells such as `A1:B2`")
+        }
+        OpReason::NotColumns => String::from(
+            "the op has a value that is not a column or a range of columns such as `B` or `B:D`",
+        ),
+        OpReason::NotSalt => format!("the op has a salt that is not {hint}"),
     }
 }
 
 /// The message of `op_refused` for `reason`, with `hint` as the reason
-/// defines it and `max` the largest value the op may give, when it has one.
-pub(crate) fn refused_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
+/// defines it, `max` the largest value the op may give, `row` the row the op
+/// gave, `last_row` the last row written and `last_column` the column of the
+/// last cell written in it, each when the reason has one.
+pub(crate) fn refused_message(
+    reason: OpRefusal,
+    hint: &Echo,
+    max: OptionalNumber,
+    row: OptionalNumber,
+    last_row: OptionalNumber,
+    last_column: OptionalNumber,
+) -> String {
     match reason {
         OpRefusal::CorePropertiesExternal => format!(
             "the core properties relationship targets `{hint}`, outside the package, so the dates cannot be written"
@@ -109,6 +139,55 @@ pub(crate) fn refused_message(reason: OpRefusal, hint: &Echo, max: OptionalNumbe
         OpRefusal::FormulaMalformed => String::from("the formula cannot be read"),
         OpRefusal::FormulaSheetMissing => {
             format!("the formula names the sheet `{hint}`, which the workbook does not have")
+        }
+        OpRefusal::RowsOnExistingSheet => String::from(
+            "`rows` writes only to a sheet that the session added, and this sheet is in the workbook",
+        ),
+        OpRefusal::CellBehindRows if last_column.0.is_some() => format!(
+            "the cell is not after the last cell written, which is in column {last_column} of row {last_row}"
+        ),
+        OpRefusal::CellBehindRows => {
+            format!(
+                "the cell is not after the rows written; the last row written is row {last_row}"
+            )
+        }
+        OpRefusal::RowOutOfOrder => {
+            format!("row {row} is not after row {last_row}, the last row written")
+        }
+        OpRefusal::SheetNotAdded => String::from(
+            "the op writes only to a sheet that the session added, and this sheet is in the workbook",
+        ),
+        OpRefusal::DateOutOfRange => String::from(
+            "the date, time or elapsed time has no serial date-time in the date system of the workbook",
+        ),
+        OpRefusal::MergeOverlap => {
+            format!("the range overlaps the range `{hint}`, which is merged before it")
+        }
+        OpRefusal::MergesTooMany => {
+            format!("the sheets of the session would hold more than {max} merged ranges in all")
+        }
+        OpRefusal::SheetsWithRowsTooMany => format!(
+            "the session already writes rows to {max} sheets, the most it may, and this op would write rows to another"
+        ),
+        OpRefusal::ColumnWidthsTooMany => {
+            format!(
+                "the sheets of the session would hold more than {max} column width ranges in all"
+            )
+        }
+        OpRefusal::ClearOnAddedSheet => String::from(
+            "`clearValues` clears values the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::WidthResetOnAddedSheet => String::from(
+            "`width: null` resets a width the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::FormatReplaceOnAddedSheet => String::from(
+            "`replaceFormat` replaces a cell format the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::StylesMissingStrict => String::from(
+            "the Strict workbook has no styles part, and a Transitional one cannot be added to it",
+        ),
+        OpRefusal::StyleItemsTooMany => {
+            format!("the styles part would hold more than {max} {hint}")
         }
     }
 }

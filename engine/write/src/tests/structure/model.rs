@@ -6,6 +6,7 @@ use crate::WriteLimits;
 use crate::structure::model::{BookView, SheetKind, SheetState, Workbook};
 use crate::tests::stored;
 use std::io::Cursor;
+use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics};
 use xlsx_graft_package::{Limits, Package};
 
@@ -322,6 +323,67 @@ fn a_strict_workbook_is_read_with_its_own_namespaces() {
     assert_eq!(read.sheets().len(), 1);
     assert_eq!(read.defined_names().len(), 1);
     assert!(read.calc_pr());
+}
+
+/// A workbook part of one sheet whose root has `attributes` after its
+/// namespaces, with `before` ahead of `sheets`.
+fn dated(attributes: &str, before: &str) -> String {
+    format!(
+        r#"<workbook xmlns="{NS}" xmlns:r="{R}"{attributes}>{before}<sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+    )
+}
+
+#[test]
+fn the_date_system_is_1904_by_date1904_else_1900_strict_by_conformance_else_compatibility() {
+    let pr = |value: &str| format!(r#"<workbookPr date1904="{value}"/>"#);
+    let strict = r#" conformance="strict""#;
+    for (attributes, before, expected) in [
+        ("", String::new(), DateSystem::Compatibility1900),
+        (
+            "",
+            "<workbookPr/>".to_owned(),
+            DateSystem::Compatibility1900,
+        ),
+        (
+            r#" conformance="transitional""#,
+            String::new(),
+            DateSystem::Compatibility1900,
+        ),
+        ("", pr("0"), DateSystem::Compatibility1900),
+        ("", pr("false"), DateSystem::Compatibility1900),
+        ("", pr("1"), DateSystem::Base1904),
+        ("", pr("true"), DateSystem::Base1904),
+        ("", pr(" 1 "), DateSystem::Base1904),
+        (strict, String::new(), DateSystem::Base1900),
+        (strict, pr("0"), DateSystem::Base1900),
+        // 1904 wins over a strict conformance.
+        (strict, pr("1"), DateSystem::Base1904),
+        // A workbookPr in another namespace, and an attribute with a prefix,
+        // are not the ones the date system is read from.
+        (
+            "",
+            r#"<x:workbookPr xmlns:x="urn:x" date1904="1"/>"#.to_owned(),
+            DateSystem::Compatibility1900,
+        ),
+        (
+            "",
+            r#"<workbookPr xmlns:x="urn:x" x:date1904="1"/>"#.to_owned(),
+            DateSystem::Compatibility1900,
+        ),
+    ] {
+        let read = clean(&dated(attributes, &before));
+        assert_eq!(read.date_system(), expected, "{attributes} {before}");
+    }
+}
+
+#[test]
+fn a_strict_namespace_without_conformance_counts_dates_as_the_reader_does() {
+    let body = format!(
+        r#"<workbook xmlns="{STRICT_NS}" xmlns:r="{STRICT_R}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets></workbook>"#
+    );
+    let read = clean(&body);
+    assert!(read.strict());
+    assert_eq!(read.date_system(), DateSystem::Compatibility1900);
 }
 
 #[test]

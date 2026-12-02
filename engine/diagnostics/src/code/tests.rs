@@ -738,8 +738,20 @@ fn sample(code: Code) -> (Diagnostic, Location) {
                 op: Echo::new("save"),
                 hint: Echo::new("http://example.com/core.xml"),
                 max: OptionalNumber(None),
+                row: OptionalNumber(None),
+                last_row: OptionalNumber(None),
+                last_column: OptionalNumber(None),
             },
             Location::default().with_line(5).with_pointer("/properties"),
+        ),
+        Code::CellTruncated => (
+            Diagnostic::CellTruncated {
+                sheet: Echo::new("Rows"),
+            },
+            Location::default()
+                .with_line(4)
+                .with_pointer("/rows/2/cells/1")
+                .with_place("B3"),
         ),
     }
 }
@@ -1032,6 +1044,9 @@ fn an_op_refused_writes_max_only_when_it_has_one() {
                 op: Echo::new("addSheet"),
                 hint: Echo::new(""),
                 max: OptionalNumber(max),
+                row: OptionalNumber(None),
+                last_row: OptionalNumber(None),
+                last_column: OptionalNumber(None),
             },
             Location::default().with_line(2).with_pointer("/position"),
         );
@@ -1046,4 +1061,54 @@ fn an_op_refused_writes_max_only_when_it_has_one() {
         args(None),
         serde_json::json!({"reason": "position_out_of_range", "op": "addSheet", "hint": ""})
     );
+}
+
+#[test]
+fn an_op_refused_writes_row_last_row_and_last_column_only_when_it_has_them() {
+    let args = |row, last_row, last_column| {
+        let mut diagnostics = Diagnostics::new();
+        diagnostics.push(
+            Diagnostic::OpRefused {
+                reason: OpRefusal::CellBehindRows,
+                op: Echo::new("cell"),
+                hint: Echo::new(""),
+                max: OptionalNumber(None),
+                row: OptionalNumber(row),
+                last_row: OptionalNumber(last_row),
+                last_column: OptionalNumber(last_column),
+            },
+            Location::default().with_line(7).with_pointer("/at"),
+        );
+        let records = diagnostics.finish();
+        serde_json::to_value(&records[0]).unwrap()["args"].clone()
+    };
+    assert_eq!(
+        args(Some(3), Some(5), Some(2)),
+        serde_json::json!({
+            "reason": "cell_behind_rows", "op": "cell", "hint": "",
+            "row": 3, "lastRow": 5, "lastColumn": 2
+        })
+    );
+    assert_eq!(
+        args(None, Some(5), None),
+        serde_json::json!({"reason": "cell_behind_rows", "op": "cell", "hint": "", "lastRow": 5})
+    );
+    assert_eq!(
+        args(None, None, None),
+        serde_json::json!({"reason": "cell_behind_rows", "op": "cell", "hint": ""})
+    );
+}
+
+#[test]
+fn a_cell_truncated_is_a_warning_with_no_rule_and_no_fix() {
+    let truncated = Diagnostic::CellTruncated {
+        sheet: Echo::new("Rows"),
+    };
+    assert_eq!(truncated.severity(), Severity::Warn);
+    assert_eq!(
+        truncated.message(),
+        "the text of a cell of the sheet `Rows` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length"
+    );
+    assert_eq!(truncated.decided_by(), None);
+    assert_eq!(truncated.fix(), None);
 }

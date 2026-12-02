@@ -8,6 +8,7 @@
 //! `storage` covers the deflated bytes held (spilled or not, a failing spool,
 //! a corrupt stream).
 
+mod cells;
 mod height;
 mod order;
 mod storage;
@@ -329,6 +330,49 @@ fn a_string_cut_to_32767_code_units_is_counted_once_per_cell() {
 
     let rows = finished(&[(1, &[text(1, &exact)])]);
     assert_eq!(rows.truncated(), 0);
+}
+
+#[test]
+fn last_truncated_lists_the_columns_cut_by_the_last_push_only() {
+    let long = "a".repeat(32_768);
+    let exact = "a".repeat(32_767);
+    let text = |column, value| RowCell::new(column, None, CellValue::String(value));
+    let mut spools = MemorySpools;
+    let mut writer = writer(&mut spools);
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
+    let cells = [text(1, &exact), text(2, &long), num(3, 1.0), text(5, &long)];
+    writer.push(&Row::new(1, &cells)).unwrap();
+    assert_eq!(writer.last_truncated(), &[2, 5]);
+    // A push that cuts nothing empties the list.
+    writer.push(&Row::new(2, &[text(1, &exact)])).unwrap();
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
+    // The list is of the last push alone, and a row with no cell writes
+    // nothing and cuts nothing.
+    writer.push(&Row::new(3, &[text(4, &long)])).unwrap();
+    assert_eq!(writer.last_truncated(), &[4]);
+    writer.push(&Row::new(4, &[])).unwrap();
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
+}
+
+#[test]
+fn last_truncated_is_empty_after_a_push_that_is_refused() {
+    let long = "a".repeat(32_768);
+    let text = |column, value| RowCell::new(column, None, CellValue::String(value));
+    let mut spools = MemorySpools;
+    let mut writer = writer(&mut spools);
+    writer.push(&Row::new(1, &[text(1, &long)])).unwrap();
+    assert_eq!(writer.last_truncated(), &[1]);
+    // The cell of column 1 is cut and the cell of column 2 is refused: the
+    // row is not written, and so no cut cell of it is listed.
+    let cells = [text(1, &long), num(2, f64::NAN)];
+    let error = writer.push(&Row::new(2, &cells)).unwrap_err();
+    assert!(matches!(error, WriteError::CellRefused { .. }), "{error:?}");
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
+    // A row that is out of order is refused before it is built.
+    writer.push(&Row::new(3, &[text(7, &long)])).unwrap();
+    assert_eq!(writer.last_truncated(), &[7]);
+    assert!(writer.push(&Row::new(3, &[text(1, &long)])).is_err());
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
 }
 
 #[test]

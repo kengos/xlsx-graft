@@ -63,7 +63,8 @@ impl SpooledRows {
     /// The first and last row written, a row with only a height included;
     /// `None` when no row was written. [`cells`](Self::cells) does not count a
     /// row with only a height.
-    pub(crate) fn written_rows(&self) -> Option<(u32, u32)> {
+    #[must_use]
+    pub fn rows(&self) -> Option<(u32, u32)> {
         self.written
     }
 

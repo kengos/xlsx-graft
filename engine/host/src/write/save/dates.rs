@@ -40,22 +40,20 @@ fn dates(properties: Properties) -> Option<CoreDates> {
 /// the workbook refuses them, or the engine failed.
 pub(super) fn refusal(error: WriteError, line: u64) -> Stop {
     match error {
-        WriteError::CorePropertiesExternal { target } => Stop::Refused {
+        WriteError::CorePropertiesExternal { target } => Stop::refused(
             line,
-            op: String::from("save"),
-            pointer: String::from(PROPERTIES),
-            reason: OpRefusal::CorePropertiesExternal,
-            hint: target,
-            max: None,
-        },
-        WriteError::RelationshipsUnknown { name } => Stop::Refused {
+            "save",
+            PROPERTIES,
+            OpRefusal::CorePropertiesExternal,
+            &target,
+        ),
+        WriteError::RelationshipsUnknown { name } => Stop::refused(
             line,
-            op: String::from("save"),
-            pointer: String::from(PROPERTIES),
-            reason: OpRefusal::RelationshipsUnknown,
-            hint: name,
-            max: None,
-        },
+            "save",
+            PROPERTIES,
+            OpRefusal::RelationshipsUnknown,
+            &name,
+        ),
         other => Stop::from(other),
     }
 }

@@ -40,6 +40,7 @@ mod walk;
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
 use std::io::{Read, Seek};
+use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, Location};
 use xlsx_graft_package::{Package, Relationship};
 
@@ -51,6 +52,8 @@ pub(crate) use walk::MAX_DEFINED_NAMES;
 pub struct Workbook {
     part: usize,
     strict: bool,
+    conformance_strict: bool,
+    date1904: bool,
     sheets: Vec<Sheet>,
     defined_names: Vec<DefinedName>,
     views: Vec<BookView>,
@@ -130,6 +133,8 @@ impl Workbook {
         Ok(Some(Self {
             part: index,
             strict: walked.strict,
+            conformance_strict: walked.conformance_strict,
+            date1904: walked.date1904,
             sheets,
             defined_names: walked.defined_names,
             views: walked.views,
@@ -152,6 +157,20 @@ impl Workbook {
     #[must_use]
     pub fn strict(&self) -> bool {
         self.strict
+    }
+
+    /// The date system the workbook counts dates in, as `xlsx-graft-read`
+    /// decides it: 1904 when `workbookPr` has `date1904`, else the 1900
+    /// system as the standard has it when the root's `conformance` is
+    /// `strict`, else the 1900 system of Excel (day 60 is the 1900-02-29
+    /// that never was).
+    #[must_use]
+    pub fn date_system(&self) -> DateSystem {
+        match (self.date1904, self.conformance_strict) {
+            (true, _) => DateSystem::Base1904,
+            (false, true) => DateSystem::Base1900,
+            (false, false) => DateSystem::Compatibility1900,
+        }
     }
 
     /// The sheets, in the order the part lists them.

@@ -4,12 +4,14 @@
 //! `names` set and remove of a defined name, `formula` how a rename and a
 //! delete rewrite the formulas of the defined names, `views` where the
 //! views point after a delete, `apply` what `apply` does to the parts of the
-//! package, `parts` the formulas of the other parts it rewrites and the
+//! package, `date_system` the date system of the workbook opened,
+//! `parts` the formulas of the other parts it rewrites and the
 //! report it returns, and `rewrite` the workbook part it writes.
 
 mod apply;
 mod change;
 mod cleanup;
+mod date_system;
 mod formula;
 mod limits;
 mod names;

@@ -120,7 +120,7 @@ pub(super) fn stream(
     if opened {
         through(rw, 1, false)?;
     }
-    if rows.written_rows().is_none() {
+    if rows.rows().is_none() {
         return Ok(rw.write(Event::Empty(start))?);
     }
     let name = name_of(&start);
@@ -140,7 +140,7 @@ pub(super) fn write_new(
     prefix: &str,
     rows: &mut SpooledRows,
 ) -> Result<(), WriteError> {
-    if rows.written_rows().is_none() {
+    if rows.rows().is_none() {
         return Ok(());
     }
     write!(out, "<{prefix}sheetData>")?;
