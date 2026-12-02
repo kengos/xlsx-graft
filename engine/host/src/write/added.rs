@@ -18,6 +18,7 @@ use super::rows_fault;
 use super::stop::{Extra, Stop};
 use crate::rows::RowsBatch;
 use crate::rows::cell::decode;
+use crate::rows::raw::RawCell;
 use layout::Layout;
 use limits::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS};
 use refusal::{cell_stop, push_stop, too_many};
@@ -155,7 +156,8 @@ impl<'s> AddedSheet<'s> {
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         let invalid = |reason| Stop::in_op(run.line, run.op, rows_fault::of_cell(&reason, tagged));
-        let decoded = decode(tagged, None, styles).map_err(invalid)?;
+        let raw = RawCell::of(tagged);
+        let decoded = decode(&raw, None, styles).map_err(invalid)?;
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
         if style.is_none() && value == CellValue::Empty {
             let fault = OpFault::at(OpReason::Required, "", "value");

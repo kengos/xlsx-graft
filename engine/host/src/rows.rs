@@ -12,6 +12,7 @@
 pub(crate) mod cell;
 pub(crate) mod column;
 mod error;
+pub(crate) mod raw;
 mod row;
 #[cfg(test)]
 mod tests;
@@ -24,6 +25,7 @@ use cell::decode as decode_cell;
 pub use column::ColumnType;
 use column::decode_columns;
 pub use error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason};
+use raw::{RawColumn, RawRow};
 use row::{check_keys, read_head};
 
 /// The most cells a row has, and the most columns that are declared.
@@ -110,7 +112,10 @@ impl<'a> RowsBatch<'a> {
         check_keys(object, &["columns", "rows"]).map_err(|reason| at(JsonAt::Root, reason))?;
         let columns = match object.get("columns") {
             None => Vec::new(),
-            Some(Value::Array(array)) => decode_columns(array, styles)?,
+            Some(Value::Array(array)) => {
+                let raw: Vec<RawColumn<'_>> = array.iter().map(RawColumn::of).collect();
+                decode_columns(&raw, styles)?
+            }
             Some(_) => return Err(at(JsonAt::Root, RowsJsonReason::NotArray)),
         };
         let rows = match object.get("rows") {
@@ -153,7 +158,8 @@ impl<'a> RowsBatch<'a> {
         columns: &[column::Column],
         styles: Styles<'_>,
     ) -> Result<(), RowsJsonError> {
-        let head = read_head(row, index, previous)?;
+        let raw = RawRow::of(row);
+        let head = read_head(raw.as_ref(), index, previous)?;
         let (number, height) = (head.number, head.height);
         // `cells` is checked by `read_head` to have at most 16,384 elements, so the
         // column numbers `1_u16..` that are zipped with it never pass 16,384
