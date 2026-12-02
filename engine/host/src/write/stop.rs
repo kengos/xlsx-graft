@@ -11,6 +11,22 @@ use xlsx_graft_diagnostics::{
 };
 use xlsx_graft_write::WriteError;
 
+/// An op the engine refuses for what the workbook holds.
+pub(super) struct Refused {
+    /// The line's number.
+    pub(super) line: u64,
+    /// The name of the op, as the line writes it.
+    pub(super) op: String,
+    /// The place in the op that is refused, as a JSON Pointer.
+    pub(super) pointer: String,
+    /// Why the workbook refuses it.
+    pub(super) reason: OpRefusal,
+    /// The value of the workbook that decided it.
+    pub(super) hint: String,
+    /// The numbers the reason has besides.
+    pub(super) extra: Extra,
+}
+
 /// The first thing that ended a session.
 pub(super) enum Stop {
     /// The op on line `line` is not valid.
@@ -23,21 +39,8 @@ pub(super) enum Stop {
         /// What is wrong with it.
         fault: OpFault,
     },
-    /// The engine refuses the op on line `line` for what the workbook holds.
-    Refused {
-        /// The line's number.
-        line: u64,
-        /// The name of the op, as the line writes it.
-        op: String,
-        /// The place in the op that is refused, as a JSON Pointer.
-        pointer: String,
-        /// Why the workbook refuses it.
-        reason: OpRefusal,
-        /// The value of the workbook that decided it.
-        hint: String,
-        /// The largest value the op may give, when the reason has one.
-        max: Option<u64>,
-    },
+    /// The engine refuses the op for what the workbook holds.
+    Refused(Box<Refused>),
     /// The rules of the first op are not valid: the faults, each with the
     /// line and the place of the rules in the op, and how strict the result
     /// is.
@@ -55,7 +58,54 @@ pub(super) enum Stop {
     Closed,
 }
 
+/// The numbers an `op_refused` may carry besides its reason, each when the
+/// reason has one.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(super) struct Extra {
+    /// The largest value the op may give; for `style_items_too_many`, the
+    /// most items the list of the styles part that the hint names may have.
+    pub(super) max: Option<u64>,
+    /// The row number the op gave, which is not after the last row written to
+    /// the sheet.
+    pub(super) row: Option<u64>,
+    /// The last row written to the sheet.
+    pub(super) last_row: Option<u64>,
+    /// The column of the last cell written in the last row.
+    pub(super) last_column: Option<u64>,
+}
+
 impl Stop {
+    /// The refusal `reason` of the op named `op` on line `line`, at
+    /// `pointer` of the op, with the workbook's value `hint`.
+    pub(super) fn refused(
+        line: u64,
+        op: &str,
+        pointer: &str,
+        reason: OpRefusal,
+        hint: &str,
+    ) -> Self {
+        Self::refused_with(line, op, pointer, reason, hint, Extra::default())
+    }
+
+    /// As [`refused`](Self::refused), with the numbers `extra` says.
+    pub(super) fn refused_with(
+        line: u64,
+        op: &str,
+        pointer: &str,
+        reason: OpRefusal,
+        hint: &str,
+        extra: Extra,
+    ) -> Self {
+        Self::Refused(Box::new(Refused {
+            line,
+            op: op.to_owned(),
+            pointer: pointer.to_owned(),
+            reason,
+            hint: hint.to_owned(),
+            extra,
+        }))
+    }
+
     /// The fault `fault` of the line `line`, which has no readable name of
     /// an op.
     pub(super) fn at(line: u64, fault: OpFault) -> Self {
@@ -112,20 +162,24 @@ impl Session<'_> {
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }
-            Stop::Refused {
-                line,
-                op,
-                pointer,
-                reason,
-                hint,
-                max,
-            } => {
+            Stop::Refused(refused) => {
+                let Refused {
+                    line,
+                    op,
+                    pointer,
+                    reason,
+                    hint,
+                    extra,
+                } = *refused;
                 let location = Location::default().with_line(line).with_pointer(&pointer);
                 let diagnostic = Diagnostic::OpRefused {
                     reason,
                     op: Echo::new(&op),
                     hint: Echo::new(&hint),
-                    max: OptionalNumber(max),
+                    max: OptionalNumber(extra.max),
+                    row: OptionalNumber(extra.row),
+                    last_row: OptionalNumber(extra.last_row),
+                    last_column: OptionalNumber(extra.last_column),
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }

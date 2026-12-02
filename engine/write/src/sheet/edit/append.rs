@@ -79,7 +79,7 @@ impl SheetEdit {
         if self.appended.is_some() {
             return Err(SheetError::RowsAppended);
         }
-        let first = rows.written_rows().map(|(first, _)| first);
+        let first = rows.rows().map(|(first, _)| first);
         let last = self.last_row();
         if let Some(first) = first.filter(|&first| first <= last) {
             return Err(SheetError::AppendOverlap { first, last });
@@ -110,12 +110,12 @@ impl SheetEdit {
     #[must_use]
     pub fn last_row(&self) -> u32 {
         if let Some(replaced) = &self.replaced {
-            return replaced.written_rows().map_or(0, |(_, last)| last);
+            return replaced.rows().map_or(0, |(_, last)| last);
         }
         let appended = self
             .appended
             .as_ref()
-            .and_then(|appended| appended.rows.written_rows());
+            .and_then(|appended| appended.rows.rows());
         let appended = appended.map_or(0, |(_, last)| last);
         (self.part_last_row)
             .max(self.rows.last_row())

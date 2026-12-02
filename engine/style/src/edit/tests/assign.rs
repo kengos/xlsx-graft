@@ -60,6 +60,40 @@ fn invalid(style: &Style, field: &str) {
 }
 
 #[test]
+fn cell_formats_added_counts_the_cell_formats_added_and_not_those_reused() {
+    let mut edit = read(&base());
+    assert_eq!(edit.cell_formats_added(), 0);
+    // The cell format 1 is the part's own, so nothing is added.
+    assert_eq!(add(&mut edit, &Style::number_format("0.000")), 1);
+    assert_eq!(edit.cell_formats_added(), 0);
+    assert_eq!(add(&mut edit, &Style::number_format("0.0000")), 2);
+    assert_eq!(edit.cell_formats_added(), 1);
+    // The same style again is the one added, and a refused one adds nothing.
+    assert_eq!(add(&mut edit, &Style::number_format("0.0000")), 2);
+    assert!(edit.cell_format(0, &Style::number_format("")).is_err());
+    assert_eq!(edit.cell_formats_added(), 1);
+    assert_eq!(add(&mut edit, &bold()), 3);
+    assert_eq!(edit.cell_formats_added(), 2);
+}
+
+#[test]
+fn cell_formats_counts_the_cell_formats_the_part_has_and_those_added() {
+    let mut edit = read(&base());
+    assert_eq!(edit.cell_formats(), 2);
+    // The cell format 1 is the part's own, so the count is the same.
+    assert_eq!(add(&mut edit, &Style::number_format("0.000")), 1);
+    assert_eq!(edit.cell_formats(), 2);
+    assert_eq!(add(&mut edit, &Style::number_format("0.0000")), 2);
+    assert_eq!(edit.cell_formats(), 3);
+    assert!(edit.cell_format(0, &Style::number_format("")).is_err());
+    assert_eq!(add(&mut edit, &bold()), 3);
+    assert_eq!(edit.cell_formats(), 4);
+    // A part with no `cellXfs` has none.
+    let bare = part(&[r#"<fonts count="1"><font/></fonts>"#]);
+    assert_eq!(read(&bare).cell_formats(), 0);
+}
+
+#[test]
 fn a_number_format_the_part_lacks_is_added_with_the_next_id() {
     let xml = base();
     let mut edit = read(&xml);

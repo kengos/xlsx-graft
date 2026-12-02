@@ -69,3 +69,29 @@ fn a_date_and_an_elapsed_time_without_a_serial_date_time_are_decoded_and_refused
         ));
     }
 }
+
+#[test]
+fn a_height_is_written_on_the_row_and_a_row_with_only_a_height_is_written() {
+    let value = json!({"rows": [
+        {"height": 20, "cells": [1]},
+        {"height": 0, "cells": []},
+        {"cells": [2]},
+    ]});
+    let batch = decoded(&value);
+    let mut spools = MemorySpools;
+    let mut writer = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Base1900);
+    for row in batch.rows() {
+        writer.push(&row).unwrap();
+    }
+    let mut rows = writer.finish().unwrap();
+    let mut xml = Vec::new();
+    rows.write_sheet_data(&mut xml).unwrap();
+    assert_eq!(
+        String::from_utf8(xml).unwrap(),
+        concat!(
+            r#"<row r="1" ht="20" customHeight="1"><c r="A1"><v>1</v></c></row>"#,
+            r#"<row r="2" ht="0" customHeight="1"/>"#,
+            r#"<row r="3"><c r="A3"><v>2</v></c></row>"#,
+        )
+    );
+}

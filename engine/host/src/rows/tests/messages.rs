@@ -19,6 +19,10 @@ fn an_error_is_displayed_as_its_position_and_its_reason() {
             "rows[0]: the row number is not an integer from 1 to 1048576",
         ),
         (
+            json!({"rows": [{"row": 1, "height": 410, "cells": []}]}),
+            "rows[0]: the row height is not a number from 0 to 409",
+        ),
+        (
             json!({"rows": [{"row": 3, "cells": [1, 2, {"number": "a"}]}]}),
             "rows[0].cells[2]: expected number, found string",
         ),
@@ -52,6 +56,10 @@ fn the_remaining_reasons_and_positions_are_displayed() {
             "the style \"s\" is not declared",
         ),
         (RowsJsonReason::TooManyCells, "more than 16384 elements"),
+        (
+            RowsJsonReason::RowHeight,
+            "the row height is not a number from 0 to 409",
+        ),
         (
             RowsJsonReason::Mismatch {
                 expected: ColumnType::DateTime,

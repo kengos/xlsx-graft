@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/kengos/xlsx-graft/blob/main/docs/rows-json.schema.json",
   "title": "A batch of rows",
-  "description": "One batch of rows of a worksheet: what xlsx_graft_host::rows::RowsBatch::decode reads. Described in docs/rows-json.md.",
+  "description": "One batch of rows of a worksheet: what xlsx_graft_host::rows::RowsBatch::decode and decode_after read. Described in docs/rows-json.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["rows"],
@@ -37,9 +37,20 @@
     "row": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["row", "cells"],
+      "required": ["cells"],
       "properties": {
-        "row": { "type": "integer", "minimum": 1, "maximum": 1048576 },
+        "row": {
+          "description": "The row number. Left out, the row is the row after the row before it (the first of a batch is the row after the last row written before the batch, row 1 for none); a row after row 1048576 is refused by the decoder, which the schema cannot state.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "height": {
+          "description": "The height of the row in points; the row has no height of its own when left out.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 409
+        },
         "cells": {
           "description": "The element i is the cell of column i + 1; null writes no cell.",
           "type": "array",

@@ -299,15 +299,19 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # modified date 2026-11-30T12:00:00Z: the workbook with only its modified date
 # written anew, or core properties added when it has none) and
 # <stem>-sheets.<ext> (`open`, `addSheet` at position 1, `setDefinedName`,
-# `activateSheet` and `save`), and ops-sheets.xlsx (`create`, the sheet ops and
-# a `style` declaration, with created and modified dates). Runs in the
+# `activateSheet` and `save`), <stem>-rows.<ext> (`open`, `addSheet` at
+# position 1, two `style` declarations, a `rows` op that uses them and `save`),
+# ops-sheets.xlsx (`create`, the sheet ops and a `style` declaration, with
+# created and modified dates) and ops-rows.xlsx (`create`, two sheets, three
+# styles, and `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and
+# `protectSheet` ops on one of them). Runs in the
 # toolchain image like fixtures:blank, and is not a gate and not a member of
 # verify: it prints the release build's output and the path of each workbook
 # written, and checks nothing. A workbook already there is replaced.
 
 .PHONY: fixtures\:ops
 
-fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, and each workbook of fixtures/ opened and saved with a new modified date, and opened with a sheet added) into fixtures/generated/ops/ (gitignored), for make excel:check
+fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, one with rows, cells and a layout, and each workbook of fixtures/ opened and saved with a new modified date, opened with a sheet added, and opened with a sheet of rows added) into fixtures/generated/ops/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- ops fixtures fixtures/generated/ops'
 

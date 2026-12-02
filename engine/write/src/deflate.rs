@@ -26,6 +26,23 @@ pub struct Deflated {
     pub(crate) size: u64,
 }
 
+/// Where a [`DeflateWriter`] gets the spool it spills to: a factory it
+/// borrows, or one it owns.
+enum Spools<'a> {
+    Borrowed(&'a mut dyn SpoolFactory),
+    Owned(Box<dyn SpoolFactory + 'a>),
+}
+
+impl Spools<'_> {
+    /// The factory, whichever way it is held.
+    fn factory(&mut self) -> &mut dyn SpoolFactory {
+        match self {
+            Self::Borrowed(spools) => &mut **spools,
+            Self::Owned(spools) => &mut **spools,
+        }
+    }
+}
+
 /// A [`Write`] that deflates what it is given at level 6, keeping the
 /// output in memory until it would pass `spill_at` bytes and in a spool
 /// from `spools` after that. Same input, same output, whether it spilled or
@@ -33,7 +50,7 @@ pub struct Deflated {
 pub struct DeflateWriter<'a> {
     compressor: Box<CompressorOxide>,
     buffer: SpillBuffer,
-    spools: &'a mut dyn SpoolFactory,
+    spools: Spools<'a>,
     spill_at: u64,
     hasher: crc32fast::Hasher,
     size: u64,
@@ -48,6 +65,16 @@ impl<'a> DeflateWriter<'a> {
     /// A writer with nothing written, spilling to a spool of `spools` when
     /// the deflated bytes would pass `spill_at`.
     pub fn new(spools: &'a mut dyn SpoolFactory, spill_at: u64) -> Self {
+        Self::from_spools(Spools::Borrowed(spools), spill_at)
+    }
+
+    /// As [`new`](Self::new), but the writer owns `spools`, so it holds no
+    /// borrow and can be kept while its owner is used for other things.
+    pub(crate) fn with_spools(spools: Box<dyn SpoolFactory + 'a>, spill_at: u64) -> Self {
+        Self::from_spools(Spools::Owned(spools), spill_at)
+    }
+
+    fn from_spools(spools: Spools<'a>, spill_at: u64) -> Self {
         let mut compressor = Box::<CompressorOxide>::default();
         compressor.set_format_and_level(DataFormat::Raw, LEVEL);
         Self {
@@ -93,7 +120,7 @@ impl<'a> DeflateWriter<'a> {
         let output = self.chunk.get(..result.bytes_written).unwrap_or_default();
         let held = self.buffer.len().saturating_add(output.len() as u64);
         if !self.buffer.is_spilled() && held > self.spill_at {
-            self.buffer.spill(self.spools, SPILL_BUFFER)?;
+            self.buffer.spill(self.spools.factory(), SPILL_BUFFER)?;
         }
         self.buffer.append(output)?;
         Ok((result.bytes_consumed, status == MZStatus::StreamEnd))

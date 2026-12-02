@@ -267,12 +267,17 @@
 #                               ops-create-font.xlsx (the same with the font
 #                               Yu Gothic 11 and the row height 20),
 #                               ops-sheets.xlsx (create, the sheet ops and a
-#                               style declaration), and for each workbook of
+#                               style declaration), ops-rows.xlsx (create, two
+#                               sheets, styles, and rows, cell, merge,
+#                               columnWidth, freezePanes and protectSheet ops
+#                               on one of them), and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
-#                               with a new modified date) and
+#                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at
 #                               position 1, a defined name, the sheet made
-#                               active, and save); then, on a Mac, make excel:check
+#                               active, and save) and <stem>-rows.<ext> (open,
+#                               a sheet with rows added at position 1, and
+#                               save); then, on a Mac, make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen ops)

@@ -1,6 +1,6 @@
 //! `Row::height`: the `ht` and `customHeight` written, the heights accepted
 //! and refused, the order of the checks, a row that has a height and no
-//! cell, and `written_rows`.
+//! cell, and `rows`.
 
 use super::{at, finished, num, render, writer};
 use crate::{Row, RowCell, WriteError};
@@ -87,7 +87,7 @@ fn a_height_that_is_not_finite_or_is_outside_0_to_409_is_refused_and_the_writer_
         r#"<row r="3" ht="9" customHeight="1"><c r="B3"><v>5</v></c></row>"#
     );
     assert_eq!(rows.cells(), Some((at(2, 3), at(2, 3))));
-    assert_eq!(rows.written_rows(), Some((3, 3)));
+    assert_eq!(rows.rows(), Some((3, 3)));
 }
 
 #[test]
@@ -151,15 +151,15 @@ fn a_row_with_a_height_and_no_cell_is_written_as_an_empty_row_that_is_no_cell_ra
     let mut rows = writer.finish().unwrap();
     assert_eq!(render(&mut rows), r#"<row r="3" ht="9" customHeight="1"/>"#);
     assert_eq!(rows.cells(), None);
-    assert_eq!(rows.written_rows(), Some((3, 3)));
+    assert_eq!(rows.rows(), Some((3, 3)));
     assert_eq!(rows.truncated(), 0);
 }
 
 #[test]
-fn written_rows_is_the_first_and_last_row_written_a_row_with_only_a_height_included() {
+fn rows_is_the_first_and_last_row_written_a_row_with_only_a_height_included() {
     let none = finished(&[(2, &[]), (4, &[])]);
-    assert_eq!(none.written_rows(), None);
-    assert_eq!(finished(&[]).written_rows(), None);
+    assert_eq!(none.rows(), None);
+    assert_eq!(finished(&[]).rows(), None);
 
     let mut spools = MemorySpools;
     let mut writer = writer(&mut spools);
@@ -171,12 +171,12 @@ fn written_rows_is_the_first_and_last_row_written_a_row_with_only_a_height_inclu
     writer.push(&tall(9, 1.0, &[])).unwrap();
     writer.push(&Row::new(10, &[])).unwrap();
     let rows = writer.finish().unwrap();
-    assert_eq!(rows.written_rows(), Some((3, 9)));
+    assert_eq!(rows.rows(), Some((3, 9)));
     // The cells' range does not include the rows with only a height.
     assert_eq!(rows.cells(), Some((at(4, 5), at(4, 5))));
 
     let rows = finished(&[(6, &[num(1, 1.0)])]);
-    assert_eq!(rows.written_rows(), Some((6, 6)));
+    assert_eq!(rows.rows(), Some((6, 6)));
 }
 
 #[test]

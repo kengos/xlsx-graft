@@ -2100,5 +2100,21 @@
     "decidedBy": null,
     "fix": null,
     "origin": "<origin>"
+  },
+  {
+    "code": "cell_truncated",
+    "severity": "warn",
+    "message": "the text of a cell of the sheet `Rows` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length",
+    "args": {
+      "sheet": "Rows"
+    },
+    "location": {
+      "place": "B3",
+      "line": 4,
+      "pointer": "/rows/2/cells/1"
+    },
+    "decidedBy": null,
+    "fix": null,
+    "origin": "<origin>"
   }
 ]

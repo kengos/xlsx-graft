@@ -1,0 +1,6 @@
+{"op":"open"}
+{"op":"addSheet","name":"Added","position":1}
+{"op":"style","name":"Head","font":{"bold":true}}
+{"op":"style","name":"Money","numberFormat":"#,##0.00"}
+{"op":"rows","sheet":"Added","columns":[{"type":"string","style":"Head"},{"type":"number","style":"Money"}],"rows":[{"cells":["Item",{"string":"Price","style":"Head"}]},{"cells":["a",1.5]},{"height":24,"cells":["b",2.25]}]}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

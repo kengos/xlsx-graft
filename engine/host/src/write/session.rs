@@ -9,6 +9,7 @@ use super::fields::OpFault;
 use super::lines::{Line, Lines};
 use super::op::{self, Properties};
 use super::report::WriteReport;
+use super::spools::{Dest, split};
 use super::stop::Stop;
 use super::styles::Styles;
 use super::{WriteLimits, WriteRequest};
@@ -69,7 +70,9 @@ pub(super) struct Session<'a> {
     pub(super) diagnostics: Diagnostics,
     opened: bool,
     /// The styles the ops declared.
-    styles: Styles,
+    pub(super) styles: Styles,
+    /// Gives the 16 random bytes of a protection's salt.
+    salt: &'a mut dyn FnMut() -> [u8; 16],
 }
 
 /// Runs the session `request` holds, over `input` when there is one, into
@@ -79,7 +82,7 @@ pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Si
         ops,
         policy,
         limits,
-        ..
+        salt,
     } = request;
     let session = Session {
         lines: Lines::new(ops, limits.max_line_bytes),
@@ -89,17 +92,21 @@ pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Si
         diagnostics: Diagnostics::new(),
         opened: false,
         styles: Styles::default(),
+        salt,
     };
     session.go(input, sink)
 }
 
 impl Session<'_> {
     fn go(mut self, input: Option<Opener<'_>>, sink: Sink<'_>) -> Done {
+        let (spools, dest) = split(sink);
         match self.begin(input) {
             Ok(Started::Created(package, format)) => {
-                self.close(Book::new(package, true, format), sink)
+                self.close(Book::new(package, true, format, spools), dest)
             }
-            Ok(Started::Opened(package)) => self.close(Book::new(package, false, None), sink),
+            Ok(Started::Opened(package)) => {
+                self.close(Book::new(package, false, None, spools), dest)
+            }
             Err(stop) => self.stopped(stop),
         }
     }
@@ -147,9 +154,9 @@ impl Session<'_> {
 
     /// Reads the ops after the first, up to the `save` that ends the
     /// session, and writes the workbook.
-    fn close<R: Read + Seek>(mut self, mut book: Book<R>, sink: Sink<'_>) -> Done {
+    fn close<R: Read + Seek>(mut self, mut book: Book<'_, R>, dest: Dest<'_>) -> Done {
         match self.body(&mut book) {
-            Ok((line, properties)) => self.write(book, line, properties, sink),
+            Ok((line, properties)) => self.write(book, line, properties, dest),
             Err(stop) => self.stopped(stop),
         }
     }
@@ -157,22 +164,22 @@ impl Session<'_> {
     /// Applies each op up to `save`, checks that nothing but white space
     /// follows `save`, and returns the line number of `save` and the dates it
     /// gives.
-    fn body<R: Read + Seek>(&mut self, book: &mut Book<R>) -> Result<(u64, Properties), Stop> {
+    fn body<R: Read + Seek>(&mut self, book: &mut Book<'_, R>) -> Result<(u64, Properties), Stop> {
         loop {
             let Some(line) = self.next()? else {
                 return Err(self.at_end(OpReason::MissingSave));
             };
             let number = line.number;
-            let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+            let mut raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
             if raw.name != "save" {
-                apply::op(
-                    &raw,
-                    number,
+                let mut env = apply::Env {
                     book,
-                    &mut self.styles,
-                    &self.limits.edit,
-                    &mut self.diagnostics,
-                )?;
+                    styles: &mut self.styles,
+                    limits: &self.limits.edit,
+                    diagnostics: &mut self.diagnostics,
+                    salt: &mut *self.salt,
+                };
+                apply::op(&mut raw, number, &mut env)?;
                 continue;
             }
             let invalid = |fault| Stop::in_op(number, &raw.name, fault);

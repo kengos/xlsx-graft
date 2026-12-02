@@ -5,16 +5,17 @@
 > Schema draft 2020-12); the decoder is `xlsx_graft_host::rows::RowsBatch` in
 > `engine/host/src/rows.rs`. Where the schema and the decoder differ, the
 > decoder is right: the schema cannot state that a style name is declared, that
-> a text is a real date, that rows come in ascending order, or that an
-> integer is at most 2^53 in absolute value (the schema accepts
-> `9007199254740993`, the decoder refuses it).
+> a text is a real date, that rows come in ascending order, that a row left
+> out of `row` is not past row 1,048,576, or that an integer is at most 2^53
+> in absolute value (the schema accepts `9007199254740993`, the decoder
+> refuses it).
 
 ```json
 {
   "columns": [{"type": "date", "style": "date1"}, {"type": "number"}, {}],
   "rows": [
     {"row": 2, "cells": ["2024-01-01", 12.5, "a"]},
-    {"row": 3, "cells": [{"error": "#N/A"}, null, {"string": "007", "style": "text1"}]}
+    {"height": 30, "cells": [{"error": "#N/A"}, null, {"string": "007", "style": "text1"}]}
   ]
 }
 ```
@@ -26,16 +27,28 @@
 - `columns` is an array of at most 16,384 objects `{"type"?, "style"?}`; the
   element `i` declares column `i + 1`. It may be shorter than the cells of a
   row: a column not declared is `auto` with no cell format.
-- `rows` is an array of `{"row": N, "cells": [...]}`. `row` is an integer from
-  1 to 1,048,576 (a number with a zero fraction, `2.0` or `1e1`, is accepted
-  as the integer it is, as JSON Schema's `integer` has it; `2.5` is not) and
-  is required: `row` is not worked out from a previous batch. `cells` has at
-  most 16,384 elements; the element `i` is the cell of column `i + 1`, and
-  `null` writes no cell. The columns of the cells that are written ascend, as
-  each cell's column is its position plus 1.
+- `rows` is an array of `{"row"?: N, "height"?: H, "cells": [...]}`.
+  - `row` is an integer from 1 to 1,048,576 (a number with a zero fraction,
+    `2.0` or `1e1`, is accepted as the integer it is, as JSON Schema's
+    `integer` has it; `2.5` is not). It may be left out: the row is then the
+    row after the row before it in the batch, and the first row of a batch is
+    the row after `last_row`, the last row written before the batch, which the
+    caller gives to `RowsBatch::decode_after` (`decode` is `decode_after` with
+    `last_row` 0, so the first row left out of `row` is row 1). A row
+    that would be after row 1,048,576 is refused as a row number out of
+    range, at that row.
+  - `height` is the height of the row in points, a number from 0 to 409 (the
+    greatest row height Excel accepts). It may be left out: the row has no
+    height of its own. A number out of that range, `null` and a value that is
+    not a number are refused. A row with a height and no cell is written, as
+    an empty `<row>` with its height.
+  - `cells` has at most 16,384 elements; the element `i` is the cell of column
+    `i + 1`, and `null` writes no cell. The columns of the cells that are
+    written ascend, as each cell's column is its position plus 1.
 - The order of the rows (each after the one before, across batches too) is
   not checked when the batch is read: `RowsWriter::push` refuses a row that
-  is not after the last row pushed.
+  is not after the last row pushed. A row left out of `row` is always after
+  the row before it, so only a row that gives its `row` can be refused.
 
 ## Column types
 
@@ -104,11 +117,12 @@ document. The keys of an object are taken in the order of `serde_json::Map`: dic
 order unless `serde_json`'s `preserve_order` is enabled (so the first unknown
 key of an object is the first in that order), the elements of an array
 from the first. The order is: the keys of the batch, `columns`, `rows`; in a
-row, its keys, `row`, `cells`, then each cell; in a tagged cell, `style`, then
+row, its keys, `row`, `height`, `cells`, then each cell; in a tagged cell, `style`, then
 the number of tags, then the tag. An error has where it is (`JsonAt`: the batch, a
 column, a row, or a cell with its row's position and number) and why
 (`RowsJsonReason`): not an object or array, a missing or unknown key, a row
-number out of range, an unknown column type, an undeclared style, more than
+number out of range (or a row left out of `row` that is after row 1,048,576),
+a row height out of range, an unknown column type, an undeclared style, more than
 one tag, a value of the wrong kind for its type, a text that is not the date,
 time, date-time, elapsed time or error value it stands for, an integer past
 2^53 in absolute value, or more than 16,384

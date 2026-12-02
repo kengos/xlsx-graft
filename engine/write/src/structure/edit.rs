@@ -59,6 +59,7 @@ use crate::{PartWriter, WriteError, WriteLimits};
 use snapshot::Snapshot;
 use state::State;
 use std::io::{Read, Seek};
+use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::Package;
 
@@ -99,6 +100,13 @@ impl<'r> StructureEdit<'r> {
     #[must_use]
     pub fn strict(&self) -> bool {
         self.snapshot.workbook.strict()
+    }
+
+    /// The date system the workbook opened counts dates in (see
+    /// [`Workbook::date_system`]), which no edit changes.
+    #[must_use]
+    pub fn date_system(&self) -> DateSystem {
+        self.snapshot.workbook.date_system()
     }
 
     /// The names of the sheets, in the order they are written now (hidden and

@@ -4,12 +4,13 @@
 //! `docs/rows-json.schema.json`.
 //!
 //! The object has `columns` (optional: the type and cell format of columns
-//! 1, 2, …) and `rows` (each `{"row": N, "cells": [...]}`, a cell being a
-//! JSON value read by its column's type, a tagged object, or `null` for a
-//! cell that is not written).
+//! 1, 2, …) and `rows` (each `{"row": N, "height": H, "cells": [...]}`, with
+//! `row` and `height` optional, a cell being a JSON value read by its
+//! column's type, a tagged object, or `null` for a cell that is not
+//! written).
 
-mod cell;
-mod column;
+pub(crate) mod cell;
+pub(crate) mod column;
 mod error;
 mod row;
 #[cfg(test)]
@@ -23,7 +24,7 @@ use cell::decode as decode_cell;
 pub use column::ColumnType;
 use column::decode_columns;
 pub use error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason};
-use row::{check_keys, row_number};
+use row::{check_keys, read_head};
 
 /// The most cells a row has, and the most columns that are declared.
 const MAX_CELLS: usize = CellRef::MAX_COLUMN as usize;
@@ -51,8 +52,9 @@ type Styles<'s> = &'s dyn Fn(&str) -> Option<u32>;
 pub struct RowsBatch<'a> {
     /// The cells of every row, in row order.
     cells: Vec<RowCell<'a>>,
-    /// Each row's number and the position in `cells` where its cells end.
-    rows: Vec<(u32, usize)>,
+    /// Each row's number, the position in `cells` where its cells end and its
+    /// height.
+    rows: Vec<(u32, usize, Option<f64>)>,
 }
 
 impl<'a> RowsBatch<'a> {
@@ -77,11 +79,30 @@ impl<'a> RowsBatch<'a> {
     /// are taken in the order of `serde_json::Map`: dictionary order unless
     /// `serde_json`'s `preserve_order` is enabled), then `columns`, then `rows`; each
     /// array from its first element; in a row, the keys, then `row`, then
-    /// `cells`, then each cell; in a tagged cell, `style`, then the number
+    /// `height`, then `cells`, then each cell; in a tagged cell, `style`, then the number
     /// of tags, then the tag.
     pub fn decode(
         value: &'a Value,
         styles: &dyn Fn(&str) -> Option<u32>,
+    ) -> Result<Self, RowsJsonError> {
+        Self::decode_after(value, styles, 0)
+    }
+
+    /// As [`decode`](Self::decode) for a batch that follows rows up to row
+    /// `last_row` (0 when there are none). A row that leaves out `row` is the
+    /// row after the row before it, and the first row of the batch is the row
+    /// after `last_row`: so a caller that writes a sheet in several batches
+    /// passes the last row it wrote, and a row of a batch is the row after
+    /// the last one wherever the batch starts. A row after row 1,048,576 is a
+    /// [`RowsJsonReason::RowNumber`] at that row.
+    ///
+    /// # Errors
+    ///
+    /// As [`decode`](Self::decode).
+    pub fn decode_after(
+        value: &'a Value,
+        styles: &dyn Fn(&str) -> Option<u32>,
+        last_row: u32,
     ) -> Result<Self, RowsJsonError> {
         let object = value
             .as_object()
@@ -102,7 +123,8 @@ impl<'a> RowsBatch<'a> {
             rows: Vec::with_capacity(rows.len()),
         };
         for (index, row) in rows.iter().enumerate() {
-            batch.push_row(index, row, &columns, styles)?;
+            let previous = batch.rows.last().map_or(last_row, |&(number, ..)| number);
+            batch.push_row(index, row, previous, &columns, styles)?;
         }
         Ok(batch)
     }
@@ -110,41 +132,33 @@ impl<'a> RowsBatch<'a> {
     /// The rows of the batch, in the order of the JSON, as `RowsWriter::push`
     /// takes them.
     pub fn rows(&self) -> impl Iterator<Item = Row<'_>> {
-        let starts = std::iter::once(0).chain(self.rows.iter().map(|&(_, end)| end));
-        self.rows.iter().zip(starts).map(|(&(number, end), start)| {
-            Row::new(number, self.cells.get(start..end).unwrap_or_default())
-        })
+        let starts = std::iter::once(0).chain(self.rows.iter().map(|&(_, end, _)| end));
+        self.rows
+            .iter()
+            .zip(starts)
+            .map(|(&(number, end, height), start)| {
+                let mut row = Row::new(number, self.cells.get(start..end).unwrap_or_default());
+                row.height = height;
+                row
+            })
     }
 
-    /// Reads the element `index` of `rows` and adds it to the batch.
+    /// Reads the element `index` of `rows`, which follows the row `previous`,
+    /// and adds it to the batch.
     fn push_row(
         &mut self,
         index: usize,
         row: &'a Value,
+        previous: u32,
         columns: &[column::Column],
         styles: Styles<'_>,
     ) -> Result<(), RowsJsonError> {
-        let here = JsonAt::Row { index };
-        let object = row
-            .as_object()
-            .ok_or_else(|| at(here, RowsJsonReason::NotObject))?;
-        check_keys(object, &["row", "cells"]).map_err(|reason| at(here, reason))?;
-        let number = object
-            .get("row")
-            .ok_or_else(|| at(here, RowsJsonReason::MissingKey("row")))?;
-        let number = row_number(number).ok_or_else(|| at(here, RowsJsonReason::RowNumber))?;
-        let cells = match object.get("cells") {
-            None => return Err(at(here, RowsJsonReason::MissingKey("cells"))),
-            Some(Value::Array(array)) => array,
-            Some(_) => return Err(at(here, RowsJsonReason::NotArray)),
-        };
-        if cells.len() > MAX_CELLS {
-            return Err(at(here, RowsJsonReason::TooManyCells));
-        }
-        // `cells` is checked above to have at most 16,384 elements, so the
+        let head = read_head(row, index, previous)?;
+        let (number, height) = (head.number, head.height);
+        // `cells` is checked by `read_head` to have at most 16,384 elements, so the
         // column numbers `1_u16..` that are zipped with it never pass 16,384
         // and never overflow a `u16`.
-        for ((cell_index, value), column) in cells.iter().enumerate().zip(1_u16..) {
+        for ((cell_index, value), column) in head.cells.iter().enumerate().zip(1_u16..) {
             let found = decode_cell(value, columns.get(cell_index), styles).map_err(|reason| {
                 let cell = JsonAt::Cell {
                     row_index: index,
@@ -157,7 +171,7 @@ impl<'a> RowsBatch<'a> {
                 self.cells.push(RowCell::new(column, style, value));
             }
         }
-        self.rows.push((number, self.cells.len()));
+        self.rows.push((number, self.cells.len(), height));
         Ok(())
     }
 }

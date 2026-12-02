@@ -5,6 +5,17 @@ use super::{invalid_message, refused_message};
 use crate::Echo;
 use crate::{OpReason, OpRefusal, OptionalNumber};
 
+/// The message of `op_refused` for `reason` with a `hint` and none of the
+/// numbers.
+fn refused(reason: OpRefusal, hint: &str) -> String {
+    let none = OptionalNumber(None);
+    refused_message(reason, &Echo::new(hint), none, none, none, none)
+}
+
+fn some(number: u64) -> OptionalNumber {
+    OptionalNumber(Some(number))
+}
+
 #[test]
 fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
     use OpReason::*;
@@ -93,7 +104,7 @@ fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
 #[test]
 fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     use OpRefusal::*;
-    let said = |reason, hint: &str| refused_message(reason, &Echo::new(hint), OptionalNumber(None));
+    let said = refused;
     assert_eq!(
         said(CorePropertiesExternal, "http://example.com/core.xml"),
         "the core properties relationship targets `http://example.com/core.xml`, outside the package, so the dates cannot be written"
@@ -107,7 +118,14 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
         "positions count from 1, so 0 is not a position"
     );
     assert_eq!(
-        refused_message(PositionOutOfRange, &Echo::new(""), OptionalNumber(Some(4))),
+        refused_message(
+            PositionOutOfRange,
+            &Echo::new(""),
+            some(4),
+            OptionalNumber(None),
+            OptionalNumber(None),
+            OptionalNumber(None)
+        ),
         "the position is past the end of the sheets; it must be 1 to 4"
     );
     assert_eq!(
@@ -158,5 +176,113 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     assert_eq!(
         said(FormulaSheetMissing, "Gone"),
         "the formula names the sheet `Gone`, which the workbook does not have"
+    );
+}
+
+#[test]
+fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
+    use OpReason::*;
+    let said = |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint));
+    assert_eq!(
+        said(StyleUndeclared, ""),
+        "the op names a style that no earlier `style` op declared"
+    );
+    assert_eq!(said(TagsTooMany, ""), "a cell has more than one tag");
+    assert_eq!(
+        said(ValueTextInvalid, "YYYY-MM-DD"),
+        "the op has a text that is not written as YYYY-MM-DD"
+    );
+    assert_eq!(
+        said(InexactInteger, ""),
+        "the op has an integer past 2^53 in absolute value, which a number cell cannot hold exactly"
+    );
+    assert_eq!(
+        said(SingleCellRange, ""),
+        "the range covers one cell, and a merged range covers more than one"
+    );
+    assert_eq!(
+        said(NotCellReference, ""),
+        "the op has a value that is not a cell reference such as `B3`"
+    );
+    assert_eq!(
+        said(NotRange, ""),
+        "the op has a value that is not a range of cells such as `A1:B2`"
+    );
+    assert_eq!(
+        said(NotColumns, ""),
+        "the op has a value that is not a column or a range of columns such as `B` or `B:D`"
+    );
+    assert_eq!(
+        said(NotSalt, "16 bytes in base64"),
+        "the op has a salt that is not 16 bytes in base64"
+    );
+}
+
+#[test]
+fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
+    use OpRefusal::*;
+    let numbers = |reason, hint: &str, max, row, last_row, last_column| {
+        refused_message(reason, &Echo::new(hint), max, row, last_row, last_column)
+    };
+    let none = OptionalNumber(None);
+    assert_eq!(
+        refused(RowsOnExistingSheet, ""),
+        "`rows` writes only to a sheet that the session added, and this sheet is in the workbook"
+    );
+    assert_eq!(
+        numbers(CellBehindRows, "", none, none, some(5), none),
+        "the cell is not after the rows written; the last row written is row 5"
+    );
+    assert_eq!(
+        numbers(CellBehindRows, "", none, none, some(5), some(3)),
+        "the cell is not after the last cell written, which is in column 3 of row 5"
+    );
+    assert_eq!(
+        numbers(RowOutOfOrder, "", none, some(2), some(5), none),
+        "row 2 is not after row 5, the last row written"
+    );
+    assert_eq!(
+        refused(SheetNotAdded, ""),
+        "the op writes only to a sheet that the session added, and this sheet is in the workbook"
+    );
+    assert_eq!(
+        refused(DateOutOfRange, ""),
+        "the date, time or elapsed time has no serial date-time in the date system of the workbook"
+    );
+    assert_eq!(
+        refused(MergeOverlap, "A1:B2"),
+        "the range overlaps the range `A1:B2`, which is merged before it"
+    );
+    assert_eq!(
+        numbers(MergesTooMany, "", some(262_144), none, none, none),
+        "the sheets of the session would hold more than 262144 merged ranges in all"
+    );
+    assert_eq!(
+        numbers(SheetsWithRowsTooMany, "", some(8), none, none, none),
+        "the session already writes rows to 8 sheets, the most it may, and this op would write rows to another"
+    );
+    assert_eq!(
+        numbers(ColumnWidthsTooMany, "", some(65_536), none, none, none),
+        "the sheets of the session would hold more than 65536 column width ranges in all"
+    );
+    assert_eq!(
+        refused(ClearOnAddedSheet, ""),
+        "`clearValues` clears values the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(WidthResetOnAddedSheet, ""),
+        "`width: null` resets a width the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(FormatReplaceOnAddedSheet, ""),
+        "`replaceFormat` replaces a cell format the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(StylesMissingStrict, ""),
+        "the Strict workbook has no styles part, and a Transitional one cannot be added to it"
+    );
+    assert_eq!(
+        numbers(StyleItemsTooMany, "fonts", some(512), none, none, none),
+        "the styles part would hold more than 512 fonts"
     );
 }

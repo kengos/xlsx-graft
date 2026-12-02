@@ -16,7 +16,7 @@ const MAX_UNITS: usize = 32_767;
 /// `text` cut before the code unit past [`MAX_UNITS`], at a character
 /// boundary: a surrogate pair is never split. [`Written::Truncated`] when
 /// something was cut.
-pub(super) fn truncate(text: &str) -> (&str, Written) {
+pub fn truncate(text: &str) -> (&str, Written) {
     let mut units = 0_usize;
     for (at, c) in text.char_indices() {
         units = units.saturating_add(c.len_utf16());

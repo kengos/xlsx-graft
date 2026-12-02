@@ -250,6 +250,30 @@ fn a_line_longer_than_the_limit_ends_the_session_at_that_line() {
 }
 
 #[test]
+fn a_line_is_at_most_1_mib_unless_the_limit_is_set() {
+    assert_eq!(WriteLimits::DEFAULT_MAX_LINE_BYTES, 1 << 20);
+    assert_eq!(WriteLimits::default().max_line_bytes, 1 << 20);
+    // A `save` padded with spaces to the limit is read, and to one byte past
+    // it is not.
+    let padded = |len: usize| {
+        let save = r#"{"op":"save"}"#;
+        format!("{save}{}", " ".repeat(len - save.len()))
+    };
+    let ops = |len: usize| {
+        format!(
+            "{{\"op\":\"create\"}}\n{{\"op\":\"addSheet\",\"name\":\"A\"}}\n{}\n",
+            padded(len)
+        )
+    };
+    let (report, bytes) = played(&ops(1 << 20), None);
+    assert_eq!(report["ok"], true);
+    assert!(bytes.is_some());
+    let (report, bytes) = played(&ops((1 << 20) + 1), None);
+    assert_eq!(bytes, None);
+    assert_eq!(first(&report), invalid("too_large", "", 3, None, "1048576"));
+}
+
+#[test]
 fn a_policy_that_fails_on_warnings_makes_every_result_strict_from_the_start() {
     let policy = Policy::read(Input::Bytes(br#"{"failOn":"warn"}"#)).unwrap();
     assert_eq!(policy.fail_on(), Some(FailOn::Warn));

@@ -16,6 +16,18 @@
 //!   that changes nothing in the workbook, and `save` with the dates: the
 //!   sheets `Hidden` (hidden), `Summary` and `Values`, and the defined name
 //!   `Total`.
+//! - `ops-rows.xlsx` (`ops-rows.ndjson`): `create`, `addSheet` of `Rows` and
+//!   `Empty`, three `style` declarations (a bold yellow header, a number
+//!   format and a date format) and, in `Rows`, a `rows` op with a typed column
+//!   of each kind and a cell format on three of them (a row that leaves out its
+//!   `row`, a row 30 points high, a row of an error value and of a cell format
+//!   of its own, a row 10 that holds a string of 32,768 characters, which is
+//!   cut by one, and a string that needs `_xHHHH_` escapes), three `cell` ops
+//!   (two in a row after the rows and one after that), a `merge`, two
+//!   `columnWidth` ops, a `freezePanes` and a `protectSheet` with a password
+//!   whose salt is fixed, and `save` with the dates: a workbook whose sheet
+//!   `Empty` has no row. `{{LONG}}` in a session stands for the string of
+//!   32,768 characters.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -24,6 +36,12 @@
 //!   the fixtures folder: `open`, `addSheet` of `Added` at position 1,
 //!   `setDefinedName` of `AddedCell`, `activateSheet` of `Added` and `save`
 //!   with the modified date.
+//! - `<stem>-rows.<ext>` (`ops-rows-opened.ndjson`) for each workbook of the
+//!   fixtures folder: `open`, `addSheet` of `Added` at position 1, two `style`
+//!   declarations and a `rows` op in `Added` with a cell format on each of two
+//!   columns and a row 24 points high, and `save` with the modified date: the
+//!   styles part of the workbook is written again with the cell formats the
+//!   rows use.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
@@ -40,22 +58,28 @@ use std::path::Path;
 use xlsx_graft_host::{Policy, WriteLimits, WriteRequest, write_path};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 3] = [
+const CREATED: [(&str, &str); 4] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
         include_str!("ops/ops-create-font.ndjson"),
     ),
     ("ops-sheets.xlsx", include_str!("ops/ops-sheets.ndjson")),
+    ("ops-rows.xlsx", include_str!("ops/ops-rows.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes
-/// it under: one that saves it with a new modified date, and one that adds a
-/// sheet and a defined name first.
-const OPENED: [(&str, &str); 2] = [
+/// it under: one that saves it with a new modified date, one that adds a
+/// sheet and a defined name first, and one that adds a sheet with rows.
+const OPENED: [(&str, &str); 3] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
+    ("rows", include_str!("ops/ops-rows-opened.ndjson")),
 ];
+
+/// What stands for a string of 32,768 characters in a session, the most
+/// UTF-16 code units plus one that a cell holds, so a cell of it is cut.
+const LONG: &str = "{{LONG}}";
 
 /// Runs `ops` for `args`, the two directories that follow it: the one the
 /// workbooks to open are read from and the one the workbooks are written to,
@@ -87,6 +111,7 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
 /// Runs the session `ops` over the workbook at `input` (none for a session
 /// that creates one) and writes the workbook to `target`.
 fn session(ops: &str, input: Option<&Path>, target: &Path) -> Result<(), FixturesGenError> {
+    let ops = ops.replace(LONG, &"x".repeat(32_768));
     let mut reader = ops.as_bytes();
     let mut salt = <[u8; 16]>::default;
     let policy = Policy::default();

@@ -2,12 +2,15 @@
 //! the object, the rows and the columns and where each fault is reported,
 //! `types` the column types and the tags, `styles` the cell formats,
 //! `numbers` the integers and floating point numbers, `bounds` the limits
-//! of a row number and of the cells of a row, `messages` the text of an
-//! error, and `writer` the rows written by a `RowsWriter`.
+//! of a row number and of the cells of a row, `omitted` `decode_after` and
+//! the rows without `row`, `height` a row's height, `messages` the text of
+//! an error, and `writer` the rows written by a `RowsWriter`.
 
 mod bounds;
+mod height;
 mod messages;
 mod numbers;
+mod omitted;
 mod shape;
 mod styles;
 mod types;

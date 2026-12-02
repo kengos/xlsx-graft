@@ -56,27 +56,129 @@
 //!   declared once, and declaring a style changes nothing in the workbook. It
 //!   is taken before the first `addSheet` of a created workbook too.
 //!
-//! [`WriteRequest::salt`] is given to the session but no op calls it yet; it
-//! is for the ops that write the hash of a protection password.
+//! # The ops that write a sheet the session added
+//!
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
+//! write to the sheet they name as `sheet` (letter case aside) when the
+//! session added it with `addSheet` and has not deleted it; a `renameSheet`
+//! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
+//! before the session is refused as `rows_on_existing_sheet`, and each of the
+//! other five that names one is refused as `sheet_not_added`, a refusal that
+//! is temporary: it ends once these ops write to the sheets the workbook had.
+//! A name that is no sheet of the workbook is `sheet_missing`. A sheet the
+//! session added holds no value, width, merge or protection to change, so
+//! `clearValues: true`, `width: null` and `replaceFormat: true` are refused as
+//! `clear_on_added_sheet`, `width_reset_on_added_sheet` and
+//! `format_replace_on_added_sheet`.
+//!
+//! - `rows` writes the `rows` of a batch, and may give the `columns` that
+//!   say the type and cell format of columns 1, 2, …; the shape, the types
+//!   and the tags are in `docs/rows-json.md`. A row that leaves out its `row`
+//!   is the row after the row before it, and the first row of a `rows` op is
+//!   the row after the last row the sheet was given. A row is written when it
+//!   is given, so the rows must come from the top of the sheet to the bottom:
+//!   a row that is not after the last one is `row_out_of_order`, with its
+//!   `row` and `lastRow`.
+//! - `cell` writes the cell `at` (`B3`) with the value and the `style` a
+//!   tagged cell of a row gives (`{"op":"cell","sheet":"S","at":"B3",
+//!   "number":5,"style":"Head"}`), at once: the sheet holds none of the cells
+//!   of the row. A cell with no value and no `style` (`{"value":null}`) is
+//!   `required`, with the hint `value`. It must be after what the sheet
+//!   holds: in a row after the last row given, or, in the row a `cell` op
+//!   opened, in a column after the last cell's; any other cell is
+//!   `cell_behind_rows` with the `lastRow` and, in the open row, the
+//!   `lastColumn`. The open row is the row that `cell` ops are adding cells
+//!   to, and it has no height. A `rows` op closes the open row, and its first
+//!   row follows it.
+//! - `merge` merges the `range` (`A1:B2`; one cell is `single_cell_range`).
+//!   The sheets of a session hold at most 262,144 ranges in all (the most one
+//!   sheet may hold in Excel), because the session keeps each range until it
+//!   saves, and a sheet that is deleted is no longer counted; a range past
+//!   that is `merges_too_many`. A range that overlaps another is found when the
+//!   workbook is saved, as `merge_overlap` at the line of the later range of
+//!   the first overlap the engine finds, which is not always the first op that
+//!   overlaps: a fault of another op after it is reported first.
+//! - `columnWidth` gives the `columns` (`B` or `B:D`) the `width`, from 0 to
+//!   255; a later op replaces the width of a column. The session keeps the
+//!   columns that have a width as runs, each a column or neighbouring columns
+//!   that one op gave a width, and a later op shortens or removes the runs it
+//!   overlaps. The sheets of a session hold at most 65,536 runs in all, and a
+//!   sheet that is deleted is no longer counted; an op that leaves more is
+//!   `column_widths_too_many`.
+//! - `freezePanes` freezes the first `rows` rows and `columns` columns (each
+//!   0 when left out; 0 and 0 freeze nothing); the panes of a later op replace
+//!   those of an earlier one.
+//! - `protectSheet` protects the sheet, with the `password` (hashed with the
+//!   `salt`, 16 bytes in base64 or, when left out, those of
+//!   [`WriteRequest::salt`], and the `spinCount`, 100000 when left out) and
+//!   what `allow` says is allowed (fifteen booleans named as the dialog of
+//!   Excel names them); the protection of a later op replaces that of an
+//!   earlier one.
+//!
+//! The memory a sheet takes does not grow with the number of its rows or of
+//! its cells: a sheet that was given a row holds, until the session saves,
+//! the state of one compressor (about 0.45 MiB with its buffers) and the bytes
+//! of the row or the cell being written, which are at most 64 KiB once the row
+//! is written. A workbook written to a file (`write_path`) keeps the
+//! compressed rows of each sheet in a temporary file, open from the first
+//! byte; one written to memory (`write_bytes`) keeps up to
+//! [`part_spill_bytes`](xlsx_graft_write::WriteLimits::part_spill_bytes) of
+//! them for each sheet in memory before the host's scratch storage takes them.
+//! So the sheets of a session that were given a row are at most 8, the sheets
+//! a session deleted not counted: a `rows` or `cell` op that gives a row to a
+//! ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
+//! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
+//! not counted. Once the limit is reached, a sheet that holds rows is still given
+//! more rows, and every sheet, with rows or not, is still given `merge`,
+//! `columnWidth`, `freezePanes` and `protectSheet`.
+//!
+//! A `style` is added to the styles part of the workbook (the part is read,
+//! or, for a workbook that has none, made from the built-in one, named
+//! `/xl/styles.xml` or, when a part of the package has that name already, the
+//! first of `/xl/styles2.xml`, `/xl/styles3.xml`, … that is free) when the
+//! first `rows` or `cell` op uses it: a style that no op uses changes
+//! nothing.
+//!
+//! The result's `stylesPart` counts the cell formats of the styles part of
+//! the workbook written, as `cellFormats` (how many there are) and
+//! `cellFormatsAdded` (how many more than the workbook had before the
+//! session). The numbers are those of `xl/styles.xml`, not of the `style` ops:
+//! a style used on an existing cell lays over that cell's format, so the
+//! cell formats added can be more than the styles declared. `stylesPart` is
+//! `null` when the result is not `ok`. A number for another list of the styles
+//! part is added only for a list the writer limits, as `<list>` and
+//! `<list>Added` (`fonts`, `numberFormats`). To watch the most cell formats
+//! Excel opens, test `jq -e '.ok and .stylesPart.cellFormats < 60000'`: in
+//! `jq`, `null < 60000` is true, so `ok` is tested too. A list that would hold
+//! more items than the styles part may is `style_items_too_many`, with the
+//! list's name as the hint (`cellFormats`, `fonts`, `numberFormats`) and the
+//! most it may hold as `max`. The `sheets` of the result say, for each sheet,
+//! whether the session `added` it and, for such a sheet, its `firstRow` and
+//! `lastRow`.
 //!
 //! An op that is not valid is `op_invalid` and one the workbook refuses is
 //! `op_refused`; the first one stops the session, and no workbook is
 //! written. The `line` and the `pointer` (RFC 6901) of the location say where.
 
+mod added;
 mod apply;
 mod book;
+mod content_op;
 mod fields;
 mod lines;
 mod op;
 mod report;
+mod rows_fault;
 mod save;
 mod session;
 mod sheet_op;
+mod spools;
 mod stop;
 mod style_op;
 mod styles;
+mod styles_part;
 
-pub use report::{SheetEntry, WriteReport};
+pub use report::{SheetEntry, StylesPartReport, WriteReport};
 
 use crate::open::open_regular;
 use crate::policy::Policy;
@@ -94,9 +196,8 @@ pub struct WriteRequest<'a> {
     /// The limits of the session.
     pub limits: WriteLimits,
     /// Gives 16 random bytes each time it is called. The engine reads no
-    /// random source itself; an op that needs one asks the host. No op calls
-    /// it yet: it is for the ops that write the hash of a protection
-    /// password.
+    /// random source itself; an op that needs one asks the host. A
+    /// `protectSheet` op that gives a password and no salt calls it once.
     pub salt: &'a mut dyn FnMut() -> [u8; 16],
 }
 
@@ -105,9 +206,13 @@ pub struct WriteRequest<'a> {
 pub struct WriteLimits {
     /// The most bytes a line of ops may take, not counting its line break:
     /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set.
-    /// Parsing a line builds a JSON value tree, which can take an order of
-    /// magnitude more memory than the bytes of the line (an array element
-    /// written in 2 bytes takes 32), so a host sets the limit with that in
+    /// Parsing a line builds a JSON value tree, which can take dozens of
+    /// times the memory of the line's bytes (an array element written in 2
+    /// bytes takes 32, and an object written in 3 takes hundreds), so this
+    /// limit does not bound the memory of reading a line. That memory is
+    /// bounded when a `rows` op is read with a typed decoder that builds no
+    /// tree, which the engine does not have yet; until then a host that
+    /// takes ops from a source it does not trust sets the limit with that in
     /// mind.
     pub max_line_bytes: u64,
     /// The limits the engine writes under: how much of a part stays in memory
@@ -116,8 +221,11 @@ pub struct WriteLimits {
 }
 
 impl WriteLimits {
-    /// The most bytes a line of ops may take unless set: 64 MiB.
-    pub const DEFAULT_MAX_LINE_BYTES: u64 = 64 << 20;
+    /// The most bytes a line of ops may take unless set: 1 MiB. A caller
+    /// that sends many rows splits them over several `rows` ops of at most
+    /// this size. The memory of parsing a line of this size is not bounded by
+    /// the size (see [`max_line_bytes`](WriteLimits::max_line_bytes)).
+    pub const DEFAULT_MAX_LINE_BYTES: u64 = 1 << 20;
 }
 
 impl Default for WriteLimits {

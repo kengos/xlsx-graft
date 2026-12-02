@@ -63,6 +63,32 @@ reasons! {
         StyleNameTaken => "style_name_taken",
         /// A color is not written as `#RRGGBB`; `hint` is that form.
         NotColor => "not_color",
+        /// A `style` name of a cell, a column or a `cell` op is not one an
+        /// earlier `style` op declared.
+        StyleUndeclared => "style_undeclared",
+        /// A tagged cell has more than one tag besides its `style`.
+        TagsTooMany => "tags_too_many",
+        /// A text is not the date, time, date-time, elapsed time or error
+        /// value its type or tag stands for; `hint` is how the type writes
+        /// it, such as `YYYY-MM-DD`.
+        ValueTextInvalid => "value_text_invalid",
+        /// An integer of a cell whose absolute value is past 2^53, which a
+        /// number cell cannot hold exactly.
+        InexactInteger => "inexact_integer",
+        /// A range to merge covers one cell, and a merged range covers more
+        /// than one.
+        SingleCellRange => "single_cell_range",
+        /// The `at` of a `cell` op is not a cell reference such as `B3`.
+        NotCellReference => "not_cell_reference",
+        /// The `range` of a `merge` op is not a range of cells such as
+        /// `A1:B2`.
+        NotRange => "not_range",
+        /// The `columns` of a `columnWidth` op is not a column or a range of
+        /// columns such as `B` or `B:D`.
+        NotColumns => "not_columns",
+        /// The `salt` of a `protectSheet` op is not the base64 of 16 bytes;
+        /// `hint` is `16 bytes in base64`.
+        NotSalt => "not_salt",
     }
 
     /// Why the engine refuses an op that is valid: what `op_refused`
@@ -117,5 +143,57 @@ reasons! {
         /// A formula names a sheet of this workbook that the workbook does
         /// not have; `hint` is the sheet's name as the formula writes it.
         FormulaSheetMissing => "formula_sheet_missing",
+        /// A `rows` op names a sheet that is in the workbook, and `rows`
+        /// writes only the rows of a sheet the session added.
+        RowsOnExistingSheet => "rows_on_existing_sheet",
+        /// A `cell` op is not after what was written in the sheet: its row is
+        /// not after the last row written, or it is in the row open for
+        /// cells and not in a column after the last cell's. `lastRow` is
+        /// the last row written, and `lastColumn` the last cell's column
+        /// when the row is that row.
+        CellBehindRows => "cell_behind_rows",
+        /// A row of a `rows` op is not after the last row written: `row`
+        /// is its number and `lastRow` the last row's.
+        RowOutOfOrder => "row_out_of_order",
+        /// A `cell`, `merge`, `columnWidth`, `freezePanes` or `protectSheet`
+        /// op names a sheet that is in the workbook, and these ops write only
+        /// to a sheet the session added. A refusal that holds until the ops
+        /// can edit the sheets of the workbook: the reason is removed when
+        /// these ops write to the sheets the workbook had.
+        SheetNotAdded => "sheet_not_added",
+        /// A date, time, date-time or elapsed time has no serial date-time in
+        /// the date system of the workbook: before the first day of the
+        /// system, or past 9999-12-31T23:59:59.999.
+        DateOutOfRange => "date_out_of_range",
+        /// A `merge` range overlaps one merged before it in the same sheet;
+        /// `hint` is the range it overlaps. Found when the workbook is
+        /// saved, so another fault of a later op may be reported first.
+        MergeOverlap => "merge_overlap",
+        /// The sheets of the session would hold more than `max` merged ranges
+        /// in all.
+        MergesTooMany => "merges_too_many",
+        /// A `rows` or `cell` op would write rows to a sheet that has none
+        /// yet, and the session already writes rows to `max` sheets, the
+        /// most it may. A sheet that is deleted is not counted.
+        SheetsWithRowsTooMany => "sheets_with_rows_too_many",
+        /// A `columnWidth` op would leave the sheets of the session with more
+        /// than `max` ranges of columns that have a width in all.
+        ColumnWidthsTooMany => "column_widths_too_many",
+        /// A `merge` op has `clearValues` for a sheet the session added,
+        /// which holds no values to clear.
+        ClearOnAddedSheet => "clear_on_added_sheet",
+        /// A `columnWidth` op has a `width` of `null` for a sheet the session
+        /// added, which has no width to reset.
+        WidthResetOnAddedSheet => "width_reset_on_added_sheet",
+        /// A `cell` op has `replaceFormat` for a sheet the session added,
+        /// which has no cell format to replace.
+        FormatReplaceOnAddedSheet => "format_replace_on_added_sheet",
+        /// A style is used in a Strict workbook that has no styles part, and
+        /// the part the engine would add is Transitional.
+        StylesMissingStrict => "styles_missing_strict",
+        /// The styles part would hold more of an item than it may; `hint` is
+        /// the item (`cell_formats`, `fonts`, `fills`, `borders` or
+        /// `number_formats`) and `max` the number.
+        StyleItemsTooMany => "style_items_too_many",
     }
 }

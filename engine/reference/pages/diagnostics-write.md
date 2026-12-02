@@ -1,6 +1,6 @@
 ---
 title: Diagnostics: writing a package and the ops of a write session
-summary: The diagnostic codes `write_entry_unreadable`, for a workbook that is edited and cannot be written because a zip entry of it cannot be read, `op_invalid`, for an op of a write session that is not valid, and `op_refused`, for an op the workbook refuses, one section per code.
+summary: The diagnostic codes `write_entry_unreadable`, for a workbook that is edited and cannot be written because a zip entry of it cannot be read, `op_invalid`, for an op of a write session that is not valid, `op_refused`, for an op the workbook refuses, and `cell_truncated`, for a string of a cell that was cut, one section per code.
 tools: []
 ---
 
@@ -52,6 +52,15 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `no_sheet_added` | A workbook made by `create` has no sheet until an `addSheet` adds the first one (the built-in `Sheet1` is replaced by it). In a created workbook, a `renameSheet`, `deleteSheet`, `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName` or `removeDefinedName` op, or `save`, comes before the first `addSheet`. A `style` op is allowed there, and an op name the engine does not know is `unknown_value`. | `addSheet` | `/op` for an op, none for `save` |
 | `style_name_taken` | A `style` op gives a name an earlier `style` op declared. Names are compared as written, letter case included. | empty | `/name` |
 | `not_color` | A color given as a string is not written as `#RRGGBB` (`#` and six hex digits of either case). A color given as an object is `{"theme", "tint"}`, and is checked as any other value (`out_of_range`, `wrong_type`). | `#RRGGBB` | the color |
+| `style_undeclared` | A `style` name of a cell, of a column of `rows`, or of a `cell` op is not one an earlier `style` op declared. Names are compared as written, letter case included. | empty | the `style` |
+| `tags_too_many` | A tagged cell has more than one tag besides its `style` (`{"string": "a", "number": 1}`). | empty | the cell |
+| `value_text_invalid` | A text is not the date, time, date-time, elapsed time or error value its column type or tag stands for. | How the type writes it, such as `YYYY-MM-DD` | the cell |
+| `inexact_integer` | An integer of a cell has an absolute value past 2^53 (9007199254740992), which a number cell cannot hold exactly. Give it as a string. | empty | the cell |
+| `single_cell_range` | The `range` of `merge` covers one cell (`A1:A1`), and a merged range covers more than one. | empty | `/range` |
+| `not_cell_reference` | The `at` of `cell` is not a cell reference such as `B3`. | empty | `/at` |
+| `not_range` | The `range` of `merge` is not a range of cells such as `A1:B2`. | empty | `/range` |
+| `not_columns` | The `columns` of `columnWidth` is not a column or a range of columns such as `B` or `B:D`. | empty | `/columns` |
+| `not_salt` | The `salt` of `protectSheet` is not the base64 of 16 bytes. | `16 bytes in base64` | `/salt` |
 
 A fault of the `rules` that `create` or `open` may take is reported as `rules_invalid` or `target_invalid`, not as `op_invalid`; its `location` has the `line` of the op and the `pointer` `/rules`, and its `args.key` says where in the rules.
 
@@ -64,7 +73,10 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
   - `reason` (string): Why the workbook refuses it, one of the values below. Reasons are snake_case.
   - `op` (string): The name of the op as its line writes it.
   - `hint` (string): The value of the workbook that decided it, as the reason says. Empty when the reason has none.
-  - `max` (number): The largest value the op may give. Only `position_out_of_range` has it; every other reason leaves the key out of `args`.
+  - `max` (number): The largest value the op may give; for `style_items_too_many`, the most items the list of the styles part that `hint` names may have. Only `position_out_of_range`, `merges_too_many`, `sheets_with_rows_too_many`, `column_widths_too_many` and `style_items_too_many` have it; every other reason leaves the key out of `args`.
+  - `row` (number): The row number the op gave, which is not after the last row written to the sheet. Only `row_out_of_order` has it; every other reason leaves the key out of `args`.
+  - `lastRow` (number): The number of the last row written to the sheet. Only `row_out_of_order` and `cell_behind_rows` have it; every other reason leaves the key out of `args`.
+  - `lastColumn` (number): The column of the last cell written in the last row, counted from 1 (`A` is 1). Only `cell_behind_rows` has it, and only when the cell is in the open row (the row that `cell` ops are still adding cells to, which is not written out yet); every other reason, and a cell in any other row, leaves the key out of `args`.
 - Decided by: none (`decidedBy` is `null`).
 - Fix: none (`fix` is `null`). The workbook or the op has to change; the `hint` names what the workbook holds that decided it.
 
@@ -87,3 +99,27 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
 | `defined_names_too_many` | The workbook already holds as many defined names as it can (65,536). | empty | `/name` |
 | `formula_malformed` | The formula of `setDefinedName` cannot be read whole. | empty | `/formula` |
 | `formula_sheet_missing` | The formula names a sheet of this workbook that the workbook does not have. | The sheet's name as the formula writes it | `/formula` |
+| `rows_on_existing_sheet` | A `rows` op names a sheet that is in the workbook. `rows` writes the rows of a sheet the session added with `addSheet` (rows come from the top of the sheet down, each after the one before). | empty | `/sheet` |
+| `cell_behind_rows` | A `cell` op is not after what was written in the sheet. Its row is not after the last row written (`args.lastRow`), or it is in the row that is still open for cells and its column is not after the column of the last cell written (`args.lastColumn`). Cells and rows are written from the top of the sheet down, left to right, and each is after the one before. | empty | `/at` |
+| `row_out_of_order` | A row of a `rows` op is not after the last row written. `args.row` is its number (a row with no `row` is the row after the one before it) and `args.lastRow` the last row's. | empty | `/rows/<i>/row`, or `/rows/<i>` for a row that leaves out `row` |
+| `sheet_not_added` | A `cell`, `merge`, `columnWidth`, `freezePanes` or `protectSheet` op names a sheet that is in the workbook. These ops write only to a sheet the session added with `addSheet`. This reason is temporary: it goes away once these ops can write to a sheet the workbook already had. | empty | `/sheet` |
+| `date_out_of_range` | A date, time, date-time or elapsed time has no serial date-time in the date system of the workbook (1900, or 1904 when the workbook says so): a date before the first day of the system, a value past 9999-12-31T23:59:59.999, or an elapsed time of about 71,000,000 hours or more. | empty | the cell |
+| `merge_overlap` | A range of `merge` overlaps a range merged before it in the same sheet. It is found when the workbook is saved, so a fault in an op after the overlapping one may be reported first; the `line` is the overlapping op's. | The range it overlaps | `/range` |
+| `merges_too_many` | The sheets of the session would hold more than 262,144 merged ranges in all (the most one sheet may hold in Excel). `args.max` is that number. The session keeps each range until it saves, so the limit is on the session, not on each sheet; the ranges of a sheet the session deleted are no longer counted. | empty | `/range` |
+| `sheets_with_rows_too_many` | A `rows` or `cell` op would write rows to a sheet that has none yet, and the session already writes rows to 8 sheets. `args.max` is 8. The session keeps the compressor and the buffers of each sheet that holds rows until it saves. A sheet the session deleted is not counted, and neither is a sheet given only `rows` ops with no row. Once the limit is reached, a sheet that holds rows is still given more rows, and every sheet, with rows or not, is still given `merge`, `columnWidth`, `freezePanes` and `protectSheet`. | empty | `/sheet` |
+| `column_widths_too_many` | A `columnWidth` op would leave the sheets of the session with more than 65,536 ranges of columns that have a width in all. A range is one or more neighbouring columns that an op gave a width; a later op that gives a width to columns of an earlier range replaces that range, or the part of it, and the ranges of a sheet the session deleted are no longer counted. `args.max` is 65,536. | empty | `/columns` |
+| `clear_on_added_sheet` | A `merge` op has `clearValues: true` for a sheet the session added, which holds no values to clear. | empty | `/clearValues` |
+| `width_reset_on_added_sheet` | A `columnWidth` op has a `width` of `null` for a sheet the session added, which has no width to reset. | empty | `/width` |
+| `format_replace_on_added_sheet` | A `cell` op has `replaceFormat` for a sheet the session added, which has no cell format to replace. | empty | `/replaceFormat` |
+| `styles_missing_strict` | A style is used in a Strict workbook that has no styles part, and the part the engine would add is Transitional. | empty | empty |
+| `style_items_too_many` | The styles part would hold more of an item than it may. `args.max` is the most the list may have. The most differs by list: 65,490 for `cellFormats`, 512 for `fonts`, 200 for `numberFormats`. A list of any kind that has more than 65,536 items when the part is read gives 65,536, and `fills` and `borders` are refused only for that. | The list: `cellFormats`, `fonts`, `fills`, `borders` or `numberFormats` | empty |
+
+## cell_truncated
+
+A string of a cell written to a sheet of the session is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length. The workbook is written, and the result is not an error unless the rules fail on warnings (`failOn: "warn"`). The `location` has the `line` of the op, the `pointer` of the cell in the op (`/rows/3/cells/2` for the third cell of the fourth row of a `rows` op, and the empty string when the op is the cell, as a `cell` op is), and the `place`, the reference of the cell (`B3`). One diagnostic is reported for each cell that was cut.
+
+- Severity: `warn`
+- Args:
+  - `sheet` (string): The name of the sheet as it was when the op wrote the cell. A later `renameSheet` does not change it.
+- Decided by: none (`decidedBy` is `null`).
+- Fix: none (`fix` is `null`). Give the cell a string of at most 32,767 UTF-16 code units, or split the text over several cells.

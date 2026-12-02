@@ -1,5 +1,6 @@
 //! The attributes of the elements [`super::read`] reads: `sheet`,
-//! `definedName` and `workbookView`, and the small helpers they and the walk
+//! `definedName`, `workbookView`, the root's `conformance` and `workbookPr`'s
+//! `date1904`, and the small helpers they and the walk
 //! share.
 //!
 //! An attribute is the one the model holds only when it has no prefix
@@ -73,6 +74,40 @@ fn attributes<'s>(
 fn unsigned(key: &str, value: &str, offset: u64) -> Result<u32, Diagnostic> {
     let parsed = value.trim_matches(is_space).parse::<u32>();
     parsed.map_err(|_| refuse(offset, SchemaReason::InvalidValue, key))
+}
+
+/// The `xsd:boolean` `value` is, its white space collapsed, else
+/// `xml_schema_invalid` at `offset` naming the attribute `key`.
+fn boolean(key: &str, value: &str, offset: u64) -> Result<bool, Diagnostic> {
+    match value.trim_matches(is_space) {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        _ => Err(refuse(offset, SchemaReason::InvalidValue, key)),
+    }
+}
+
+/// Whether the root `workbook` `start`, at `offset`, has the attribute
+/// `conformance` with the value `strict` (`transitional`, or no attribute,
+/// is not strict).
+pub(super) fn strict_conformance(start: &BytesStart<'_>, offset: u64) -> Result<bool, Diagnostic> {
+    let mut strict = false;
+    for (_, key, value) in attributes(start).filter(|(_, key, _)| key == "conformance") {
+        strict = match value.as_str() {
+            "strict" => true,
+            "transitional" => false,
+            _ => return Err(refuse(offset, SchemaReason::InvalidValue, &key)),
+        };
+    }
+    Ok(strict)
+}
+
+/// Whether the `workbookPr` `start`, at `offset`, has `date1904` true.
+pub(super) fn date1904(start: &BytesStart<'_>, offset: u64) -> Result<bool, Diagnostic> {
+    let mut date1904 = false;
+    for (_, key, value) in attributes(start).filter(|(_, key, _)| key == "date1904") {
+        date1904 = boolean(&key, &value, offset)?;
+    }
+    Ok(date1904)
 }
 
 /// The `sheet` `start`, at `offset`, in a root of `NAMESPACES[flavor]`:

@@ -1,0 +1,16 @@
+{"op":"create"}
+{"op":"addSheet","name":"Rows"}
+{"op":"addSheet","name":"Empty"}
+{"op":"style","name":"Head","font":{"bold":true},"fill":{"pattern":"solid","foreground":"#FFFF00"},"alignment":{"horizontal":"center"}}
+{"op":"style","name":"Money","numberFormat":"#,##0.00"}
+{"op":"style","name":"Day","numberFormat":"yyyy-mm-dd"}
+{"op":"rows","sheet":"Rows","columns":[{"type":"string","style":"Head"},{"type":"number","style":"Money"},{"type":"date","style":"Day"},{"type":"bool"},{"type":"duration"}],"rows":[{"cells":["Name",{"string":"Amount","style":"Head"},{"string":"Day","style":"Head"},{"string":"Flag","style":"Head"},{"string":"Elapsed","style":"Head"}]},{"cells":["apple",1234.5,"2026-01-02",true,"26:30:00"]},{"height":30,"cells":["banana",2,"2026-02-03",false,"0:45"]},{"cells":["cherry",null,"2026-03-04",{"error":"#N/A"},{"value":"1:00:00","style":"Head"}]},{"row":10,"cells":["{{LONG}}"]},{"cells":["_x0041_ and <tags> & \"quotes\"",3]}]}
+{"op":"cell","sheet":"Rows","at":"A13","string":"late"}
+{"op":"cell","sheet":"Rows","at":"C13","number":42,"style":"Money"}
+{"op":"cell","sheet":"Rows","at":"A15","datetime":"2026-12-02T09:30:00","style":"Day"}
+{"op":"merge","sheet":"Rows","range":"G1:H2"}
+{"op":"columnWidth","sheet":"Rows","columns":"A:B","width":14}
+{"op":"columnWidth","sheet":"Rows","columns":"C","width":12.5}
+{"op":"freezePanes","sheet":"Rows","rows":1}
+{"op":"protectSheet","sheet":"Rows","password":"secret","salt":"AAECAwQFBgcICQoLDA0ODw==","spinCount":100,"allow":{"formatCells":true}}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

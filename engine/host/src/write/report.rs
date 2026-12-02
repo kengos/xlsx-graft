@@ -10,7 +10,11 @@
 //!   "error": null,
 //!   "diagnostics": [ { "code": "op_invalid", "severity": "error" } ],
 //!   "carriedDiagnostics": [],
-//!   "sheets": [ { "name": "Data" } ]
+//!   "stylesPart": { "cellFormats": 1240, "cellFormatsAdded": 37 },
+//!   "sheets": [
+//!     { "name": "Data", "added": true, "firstRow": 1, "lastRow": 5 },
+//!     { "name": "Notes", "added": false, "firstRow": null, "lastRow": null }
+//!   ]
 //! }
 //! ```
 //!
@@ -21,10 +25,40 @@
 //! and `carriedDiagnostics` is empty. A session writes no workbook when its
 //! result is not `ok`.
 //!
+//! `stylesPart` counts the cell formats (`xf` elements of `cellXfs`) of the
+//! styles part (`xl/styles.xml`) of the workbook written: `cellFormats` is how
+//! many it has, and `cellFormatsAdded` is that number less the number the
+//! workbook had before the session (for a created workbook, the built-in blank
+//! one). A workbook that has no styles part has 0 cell formats; one that is
+//! given the built-in styles part because an op used a style has all the
+//! built-in part's cell formats counted as added. The key is always there,
+//! after `carriedDiagnostics` and before `sheets`. It is `null` when the result
+//! is not `ok` and when the styles part of a result that is `ok` cannot be read
+//! to count its cell formats, and never changes `ok`.
+//!
+//! The numbers are those of `xl/styles.xml`, not of the `style` ops: a
+//! `style` that no op used adds nothing, two styles that are the same cell
+//! format add one, and a style used on an existing cell (a later op) lays over
+//! that cell's format, so the cell formats added can be more than the styles
+//! declared. A caller that watches the limit of cell formats Excel opens
+//! (65,490) tests the total, and `null` is smaller than any number in `jq`, so
+//! the test has to look at `ok` too:
+//!
+//! ```text
+//! jq -e '.ok and .stylesPart.cellFormats < 60000'
+//! ```
+//!
+//! A number for another list of the styles part follows the same rule, and
+//! only for a list the writer limits (`fonts`, `numberFormats`): it is the
+//! list's name and `<list>Added`, as the names of `StyleKind` are written.
+//!
 //! `sheets` lists the sheets of the workbook written, in their order and
-//! hidden ones included, each as an object with its `name`. It is empty when
-//! the result is not `ok`, and when the workbook part of an opened workbook
-//! cannot be read and no sheet op was given.
+//! hidden ones included, each as an object with its `name`, `added` (the
+//! session added the sheet) and, for a sheet added, `firstRow` and `lastRow`,
+//! the first and last row it wrote, a row with only a height included (`null`
+//! for both when the session wrote no row to it, and for a sheet it did not
+//! add). It is empty when the result is not `ok`, and when the workbook part
+//! of an opened workbook cannot be read and no sheet op was given.
 
 use crate::report::{Counts, FailOn, Failure};
 use serde::Serialize;
@@ -51,15 +85,62 @@ pub struct WriteReport {
     /// The diagnostics of problems that were in the input workbook and are
     /// written unchanged into the output.
     pub carried_diagnostics: Vec<Record>,
+    /// The cell formats of the styles part of the workbook written; `None`
+    /// (`null`) when the result is not `ok` and when the styles part cannot be
+    /// read to count them.
+    pub styles_part: Option<StylesPartReport>,
     /// The sheets of the workbook written, in their order.
     pub sheets: Vec<SheetEntry>,
 }
 
+/// The cell formats of the styles part of the workbook a session wrote.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StylesPartReport {
+    /// How many cell formats (`xf` in `cellXfs`) the styles part has; 0 for a
+    /// workbook with no styles part.
+    pub cell_formats: u32,
+    /// `cell_formats` less how many the workbook had before the session.
+    pub cell_formats_added: u32,
+}
+
 /// A sheet of the workbook a session wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SheetEntry {
     /// The sheet's name.
     pub name: String,
+    /// Whether the session added the sheet.
+    pub added: bool,
+    /// The first row written to the sheet, a row with only a height included;
+    /// `None` for a sheet the session did not add, and for one it wrote no
+    /// row to.
+    pub first_row: Option<u32>,
+    /// The last row written to the sheet, as `first_row` is the first.
+    pub last_row: Option<u32>,
+}
+
+impl SheetEntry {
+    /// A sheet the workbook had before the session.
+    pub(super) fn existing(name: String) -> Self {
+        Self {
+            name,
+            added: false,
+            first_row: None,
+            last_row: None,
+        }
+    }
+
+    /// A sheet the session added, to which it wrote the rows `first` to
+    /// `last` (`None` for no row).
+    pub(super) fn added(name: String, rows: Option<(u32, u32)>) -> Self {
+        Self {
+            name,
+            added: true,
+            first_row: rows.map(|(first, _)| first),
+            last_row: rows.map(|(_, last)| last),
+        }
+    }
 }
 
 impl WriteReport {
@@ -89,15 +170,22 @@ impl WriteReport {
             error,
             diagnostics,
             carried_diagnostics: Vec::new(),
+            styles_part: None,
             sheets: Vec::new(),
         }
     }
 
-    /// The result with the `names` of the sheets of the workbook written as
-    /// its `sheets`, when it is `ok`; a result that is not `ok` lists none.
-    pub(super) fn named(mut self, names: Vec<String>) -> Self {
+    /// The result with `sheets` as its `sheets` and `styles_part` as its
+    /// `stylesPart`, when it is `ok`; a result that is not `ok` lists no sheet
+    /// and has no styles part.
+    pub(super) fn described(
+        mut self,
+        sheets: Vec<SheetEntry>,
+        styles_part: Option<StylesPartReport>,
+    ) -> Self {
         if self.ok {
-            self.sheets = names.into_iter().map(|name| SheetEntry { name }).collect();
+            self.sheets = sheets;
+            self.styles_part = styles_part;
         }
         self
     }

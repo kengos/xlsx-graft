@@ -1,7 +1,7 @@
 //! The elements the walk reads ([`Frame`]) and which child of each it
 //! reads ([`Walk::child`]).
 
-use super::attributes::{defined_name, refuse, sheet, view};
+use super::attributes::{date1904, defined_name, refuse, sheet, view};
 use super::{MAX_DEFINED_NAMES, Walk};
 use crate::structure::model::DefinedName;
 use xlsx_graft_diagnostics::{Diagnostic, SchemaReason};
@@ -20,8 +20,8 @@ pub(super) enum Frame {
     BookViews,
     /// A `definedName`, whose text is taken in.
     DefinedName(DefinedName),
-    /// An element whose children are skipped: a `sheet`, a `workbookView`
-    /// or `calcPr` (their attributes are read), or a `definedName` past
+    /// An element whose children are skipped: a `sheet`, a `workbookView`,
+    /// `workbookPr` or `calcPr` (their attributes are read), or a `definedName` past
     /// `MAX_DEFINED_NAMES` (its attributes are not read either).
     Leaf,
 }
@@ -63,6 +63,11 @@ impl Walk {
         let name = start.name();
         let name = name.as_ref();
         Ok(Some(match (parent, local) {
+            ("workbook", "workbookPr") => {
+                once(&mut self.seen.workbook_pr, name, offset)?;
+                self.date1904 = date1904(start, offset)?;
+                Frame::Leaf
+            }
             ("workbook", "sheets") => {
                 once(&mut self.seen.sheets, name, offset)?;
                 Frame::Sheets { offset }

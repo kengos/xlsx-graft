@@ -103,10 +103,18 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `ops-sheets.xlsx` (`create`, `addSheet` of three sheets, `renameSheet`,
   `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName`,
   `removeDefinedName`, a `style` declaration and `save` with created and
-  modified dates), and for each workbook of `fixtures/`
-  `<stem>-opened.<ext>` (`open` and `save` with a new modified date) and
-  `<stem>-sheets.<ext>` (`open`, `addSheet` at position 1, `setDefinedName`,
-  `activateSheet` and `save` with a new modified date).
+  modified dates), `ops-rows.xlsx` (`create`, `addSheet` of `Rows` and
+  `Empty`, three `style` declarations and, in `Rows`, a `rows` op with typed
+  columns and cell formats, a row without its `row`, a row 30 points high, a
+  string of 32,768 characters, which is cut by one, three `cell` ops, a
+  `merge`, two `columnWidth` ops, a `freezePanes`, a `protectSheet` with a
+  password and a fixed salt, and `save` with created and modified dates), and
+  for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
+  with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
+  position 1, `setDefinedName`, `activateSheet` and `save` with a new
+  modified date) and `<stem>-rows.<ext>` (`open`, `addSheet` at position 1,
+  two `style` declarations, a `rows` op that uses them and `save` with a new
+  modified date).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for

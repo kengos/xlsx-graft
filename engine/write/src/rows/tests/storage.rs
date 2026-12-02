@@ -5,12 +5,14 @@
 use super::{num, render};
 use crate::tests::{Sink, Unreadables};
 use crate::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
+use std::cell::Cell;
 use std::io;
-use xlsx_graft_cell::{CellValue, DateSystem};
+use std::rc::Rc;
+use xlsx_graft_cell::{CellValue, DateSystem, Written};
 use xlsx_graft_spool::{MemorySpools, SpillBuffer, Spool, SpoolFactory};
 
 /// Spools that cannot be made.
-struct Failing;
+pub(super) struct Failing;
 
 impl SpoolFactory for Failing {
     fn create(&mut self) -> io::Result<Box<dyn Spool>> {
@@ -100,6 +102,56 @@ fn a_spool_that_cannot_be_made_fails_the_push_and_then_the_finish() {
     assert!(matches!(error, WriteError::Spool(_)), "{error:?}");
 }
 
+/// Spools of memory that count how many were made, shared by the writer
+/// that owns the factory and the test that reads the count.
+struct Counting(Rc<Cell<usize>>);
+
+impl SpoolFactory for Counting {
+    fn create(&mut self) -> io::Result<Box<dyn Spool>> {
+        self.0.set(self.0.get() + 1);
+        MemorySpools.create()
+    }
+}
+
+#[test]
+fn a_writer_that_owns_its_spools_writes_the_same_rows_as_one_that_borrows_them() {
+    let (strings, expected) = rows_and_text();
+    let made = Rc::new(Cell::new(0));
+    let spools = Box::new(Counting(Rc::clone(&made)));
+    let mut writer = RowsWriter::with_spools(spools, 0, DateSystem::Base1900);
+    for (i, text) in strings.iter().enumerate() {
+        let cells = [
+            num(1, (i + 1) as f64),
+            RowCell::new(2, None, CellValue::String(text)),
+        ];
+        writer.push(&Row::new(i as u32 + 1, &cells)).unwrap();
+    }
+    let mut owned = writer.finish().unwrap();
+    assert!(owned.buffer.is_spilled());
+    assert_eq!(made.get(), 1);
+    assert_eq!(render(&mut owned), expected);
+
+    // With a spill size past the output, the owned factory is not asked.
+    let made = Rc::new(Cell::new(0));
+    let spools = Box::new(Counting(Rc::clone(&made)));
+    let mut writer = RowsWriter::with_spools(spools, u64::MAX, DateSystem::Base1900);
+    writer.push(&Row::new(1, &[num(1, 1.0)])).unwrap();
+    let mut memory = writer.finish().unwrap();
+    assert_eq!(made.get(), 0);
+    assert_eq!(
+        render(&mut memory),
+        r#"<row r="1"><c r="A1"><v>1</v></c></row>"#
+    );
+}
+
+#[test]
+fn a_writer_that_owns_spools_that_cannot_be_made_fails_the_finish() {
+    let mut writer = RowsWriter::with_spools(Box::new(Failing), 0, DateSystem::Base1900);
+    writer.push(&Row::new(1, &[num(1, 1.0)])).unwrap();
+    let error = writer.finish().err().unwrap();
+    assert!(matches!(error, WriteError::Spool(_)), "{error:?}");
+}
+
 /// A `SpooledRows` whose stored bytes are `bytes`, which no writer made.
 fn stored(bytes: &[u8]) -> SpooledRows {
     let mut buffer = SpillBuffer::new();
@@ -173,4 +225,77 @@ fn rows_that_inflate_to_many_chunks_from_one_read_of_stored_bytes_are_written_wh
     let mut rows = writer.finish().unwrap();
     assert!(rows.buffer.len() < 16_384 && expected.len() > 2 * 16_384);
     assert_eq!(render(&mut rows), expected);
+}
+
+#[test]
+fn the_row_buffer_is_shrunk_to_64_kib_after_a_row_larger_than_that_is_written() {
+    // `<` is written as `&lt;`, so one cell of 32,767 of them is 131,068
+    // bytes of XML, and a row of three is 393,204 bytes.
+    let text = "<".repeat(32_767);
+    let cells: Vec<RowCell<'_>> = (1..=3)
+        .map(|column| RowCell::new(column, None, CellValue::String(&text)))
+        .collect();
+    let mut spools = MemorySpools;
+    let mut writer = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Base1900);
+    writer.push(&Row::new(1, &cells)).unwrap();
+    assert!(
+        writer.buffer.capacity() <= 65_536,
+        "{}",
+        writer.buffer.capacity()
+    );
+
+    // A cell of a row opened and written one cell at a time, and the end of
+    // the row.
+    writer.open_row(2).unwrap();
+    assert_eq!(writer.push_cell(&cells[0]).unwrap(), Written::Whole);
+    assert!(
+        writer.buffer.capacity() <= 65_536,
+        "{}",
+        writer.buffer.capacity()
+    );
+    writer.close_row().unwrap();
+    assert!(
+        writer.buffer.capacity() <= 65_536,
+        "{}",
+        writer.buffer.capacity()
+    );
+
+    // A row of two strings of 48,767 characters in all fits in 64 KiB, so the
+    // buffer stays at 64 KiB and is not shrunk below the row's XML; the rows
+    // written are the same as with a buffer that is not shrunk.
+    let (first, second) = ("a".repeat(32_767), "a".repeat(16_000));
+    let fits = [
+        RowCell::new(1, None, CellValue::String(&first)),
+        RowCell::new(2, None, CellValue::String(&second)),
+    ];
+    writer.push(&Row::new(3, &fits)).unwrap();
+    assert!(
+        writer.buffer.capacity() >= 48_000,
+        "{}",
+        writer.buffer.capacity()
+    );
+    assert!(
+        writer.buffer.capacity() <= 65_536,
+        "{}",
+        writer.buffer.capacity()
+    );
+    let small = [num(1, 1.5)];
+    writer.push(&Row::new(4, &small)).unwrap();
+    let mut rows = writer.finish().unwrap();
+    let xml = render(&mut rows);
+    assert_eq!(xml.matches("<row ").count(), 4);
+    assert!(xml.ends_with(r#"<row r="4"><c r="A4"><v>1.5</v></c></row>"#));
+}
+
+#[test]
+fn no_string_is_reported_cut_by_a_push_that_failed_on_the_scratch_storage() {
+    let long = letters(7, 40_000);
+    let cells: Vec<RowCell<'_>> = (1..=3)
+        .map(|column| RowCell::new(column, None, CellValue::String(&long)))
+        .collect();
+    let mut failing = Failing;
+    let mut writer = RowsWriter::new(&mut failing, 0, DateSystem::Base1900);
+    let error = writer.push(&Row::new(1, &cells)).unwrap_err();
+    assert!(matches!(error, WriteError::Spool(_)), "{error:?}");
+    assert_eq!(writer.last_truncated(), &[] as &[u16]);
 }

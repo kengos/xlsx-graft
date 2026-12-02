@@ -75,8 +75,8 @@ pub enum RowsJsonReason {
     /// The batch, a row or a column is not a JSON object.
     #[error("not a JSON object")]
     NotObject,
-    /// An object lacks a key it needs: `rows` of the batch, `row` or
-    /// `cells` of a row.
+    /// An object lacks a key it needs: `rows` of the batch, `cells` of a
+    /// row.
     #[error("the key `{0}` is missing")]
     MissingKey(&'static str),
     /// An object has a key it does not allow (cut to 64 bytes).
@@ -85,9 +85,14 @@ pub enum RowsJsonReason {
     /// `columns`, `rows` or `cells` is not a JSON array.
     #[error("not a JSON array")]
     NotArray,
-    /// A row's `row` is not an integer from 1 to 1,048,576.
+    /// A row's `row` is not an integer from 1 to 1,048,576, or a row that
+    /// leaves out `row` is after row 1,048,576 (the row before it is row
+    /// 1,048,576).
     #[error("the row number is not an integer from 1 to 1048576")]
     RowNumber,
+    /// A row's `height` is not a number from 0 to 409.
+    #[error("the row height is not a number from 0 to 409")]
+    RowHeight,
     /// A column's `type` is not the name of a [`ColumnType`] (cut to 64
     /// bytes).
     #[error("{0:?} is not a column type")]

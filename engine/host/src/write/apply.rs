@@ -3,6 +3,7 @@
 //! styles.
 
 use super::book::Book;
+use super::content_op;
 use super::fields::OpFault;
 use super::op::{self, Raw};
 use super::sheet_op;
@@ -14,7 +15,7 @@ use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_write::WriteLimits;
 
 /// The op names a line after the first may give.
-const VALID: [&str; 10] = [
+const VALID: [&str; 16] = [
     "addSheet",
     "renameSheet",
     "deleteSheet",
@@ -24,32 +25,59 @@ const VALID: [&str; 10] = [
     "setDefinedName",
     "removeDefinedName",
     "style",
+    "rows",
+    "cell",
+    "merge",
+    "columnWidth",
+    "freezePanes",
+    "protectSheet",
     "save",
 ];
 
-/// Applies the op `raw` on line `line` to `book`. `create` and `open` after
+/// What an op is applied to: the workbook, the styles declared so far, the
+/// limits, the diagnostics to push findings to, and where the salt of a
+/// protection password comes from.
+pub(super) struct Env<'a, 'b, R> {
+    pub(super) book: &'a mut Book<'b, R>,
+    pub(super) styles: &'a mut Styles,
+    pub(super) limits: &'a WriteLimits,
+    pub(super) diagnostics: &'a mut Diagnostics,
+    pub(super) salt: &'a mut dyn FnMut() -> [u8; 16],
+}
+
+/// Applies the op `raw` on line `line` to `env`. `create` and `open` after
 /// the first line are `open_not_first`, and a name not in `VALID` is
-/// `unknown_value`.
+/// `unknown_value`. The JSON of the rows or the cell of a content op is taken
+/// out of `raw`.
 pub(super) fn op<R: Read + Seek>(
-    raw: &Raw,
+    raw: &mut Raw,
     line: u64,
-    book: &mut Book<R>,
-    styles: &mut Styles,
-    limits: &WriteLimits,
-    diagnostics: &mut Diagnostics,
+    env: &mut Env<'_, '_, R>,
 ) -> Result<(), Stop> {
-    let invalid = |fault| Stop::in_op(line, &raw.name, fault);
-    if matches!(raw.name.as_str(), "create" | "open") {
+    let name = raw.name.clone();
+    let invalid = |fault| Stop::in_op(line, &name, fault);
+    if matches!(name.as_str(), "create" | "open") {
         return Err(invalid(OpFault::at(OpReason::OpenNotFirst, "/op", "")));
     }
-    if raw.name == "style" {
+    if name == "style" {
         let declared = style_op::read(raw).map_err(invalid)?;
-        return styles
+        return env
+            .styles
             .declare(&declared.name, declared.style)
             .map_err(invalid);
     }
-    match sheet_op::read(raw).map_err(invalid)? {
-        Some(sheet) => book.sheet(line, &sheet, limits, diagnostics),
+    if let Some(sheet) = sheet_op::read(raw).map_err(invalid)? {
+        return env.book.sheet(line, &sheet, env.limits, env.diagnostics);
+    }
+    match content_op::read(raw, env.salt).map_err(invalid)? {
+        Some(content) => env.book.content(
+            line,
+            &name,
+            content,
+            env.styles,
+            env.limits,
+            env.diagnostics,
+        ),
         None => Err(invalid(op::unknown(raw, &VALID))),
     }
 }

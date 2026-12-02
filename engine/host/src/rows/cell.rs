@@ -9,7 +9,7 @@ use xlsx_graft_cell::{CellValue, Date, DateTime, Elapsed, ErrorValue, Time, Valu
 
 /// A cell to write: its cell format and its value; `None` for a cell that is
 /// not written (`null`).
-pub(super) type Decoded<'a> = Option<(Option<u32>, CellValue<'a>)>;
+pub(crate) type Decoded<'a> = Option<(Option<u32>, CellValue<'a>)>;
 
 /// The number `styles` gives to the cell format named by the string `value`:
 /// [`RowsJsonReason::Mismatch`] when `value` is not a string,
@@ -25,7 +25,7 @@ pub(super) fn style_name(value: &Value, styles: Styles<'_>) -> Result<u32, RowsJ
 /// Decodes the cell `value` with the type and the cell format of the declared
 /// column `column`; `column` is `None` for a column that is not declared,
 /// which is read as `auto` with no cell format.
-pub(super) fn decode<'a>(
+pub(crate) fn decode<'a>(
     value: &'a Value,
     column: Option<&Column>,
     styles: Styles<'_>,
