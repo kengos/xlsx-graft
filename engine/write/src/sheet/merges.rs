@@ -7,6 +7,9 @@ use super::{CellRange, SheetError, write_attributes};
 use std::io::{self, Write};
 
 pub(crate) use sweep::first_overlap;
+// Only the tests use it until a caller of the positions comes.
+#[cfg(test)]
+pub(crate) use sweep::overlap_indices;
 
 /// The ranges of cells a sheet merges: none of one cell, none that share a
 /// cell, and no more than a sheet holds.

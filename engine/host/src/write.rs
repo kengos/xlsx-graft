@@ -175,6 +175,7 @@
 mod added;
 mod apply;
 mod book;
+mod column_runs;
 mod content_op;
 mod fields;
 mod lines;
@@ -190,6 +191,7 @@ mod stop;
 mod style_op;
 mod styles;
 mod styles_part;
+mod totals;
 
 pub use report::{SheetEntry, StylesPartReport, WriteReport};
 

@@ -18,12 +18,13 @@ mod content;
 mod refusal;
 mod run;
 
-use super::added::{AddedSheet, Maker, Totals};
+use super::added::{AddedSheet, Maker};
 use super::fields::OpFault;
 use super::report::SheetEntry;
 use super::sheet_op::SheetOp;
 use super::spools::Spools;
 use super::stop::Stop;
+use super::totals::Totals;
 use added_sheets::{AddedSheets, key};
 use refusal::Refusal;
 use std::io::{Read, Seek};

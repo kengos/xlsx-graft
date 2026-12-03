@@ -1,5 +1,5 @@
-//! [`first_overlap`]: two ranges that share a cell, found by sweeping the
-//! rows from the top in O(n log n).
+//! [`first_overlap`] and [`overlap_indices`]: two ranges that share a cell,
+//! found by sweeping the rows from the top in O(n log n).
 
 use super::super::CellRange;
 use std::cmp::Reverse;
@@ -20,6 +20,17 @@ struct Live {
 /// as `(later, earlier)` by their order in that list: the pair found first
 /// when the ranges are taken by top row, then left column; `None` when no
 /// two do. It also reports two ranges of `existing` that overlap each other.
+pub(crate) fn first_overlap(
+    existing: &[CellRange],
+    added: &[CellRange],
+) -> Option<(CellRange, CellRange)> {
+    let all: Vec<CellRange> = existing.iter().chain(added).copied().collect();
+    let (later, earlier) = overlap_indices(existing, added)?;
+    Some((all[later], all[earlier]))
+}
+
+/// The positions of the pair [`first_overlap`] finds, as `(later, earlier)`
+/// in `existing` followed by `added`.
 ///
 /// The ranges are taken by their top row, down the sheet. The ranges whose
 /// rows include the top row of the range being checked are kept by their
@@ -27,10 +38,10 @@ struct Live {
 /// already have been returned), so a new range can only overlap the live
 /// range with the nearest left column at or before its own, or the nearest
 /// after it.
-pub(crate) fn first_overlap(
+pub(crate) fn overlap_indices(
     existing: &[CellRange],
     added: &[CellRange],
-) -> Option<(CellRange, CellRange)> {
+) -> Option<(usize, usize)> {
     let all: Vec<CellRange> = existing.iter().chain(added).copied().collect();
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by_key(|&i| (all[i].first().row(), all[i].first().column(), i));
@@ -54,7 +65,7 @@ pub(crate) fn first_overlap(
             .filter(|(_, other)| other.right >= left)
             .or_else(|| at_right.filter(|(start, _)| **start <= right));
         if let Some((_, other)) = hit {
-            return Some((all[index.max(other.index)], all[index.min(other.index)]));
+            return Some((index.max(other.index), index.min(other.index)));
         }
         live.insert(left, Live { right, index });
         by_bottom.push(Reverse((range.last().row(), left)));

@@ -2,8 +2,9 @@
 //! their names as the workbook compares them (letter case aside), and kept
 //! under the name a `renameSheet` gave.
 
-use super::super::added::{AddedSheet, Totals};
+use super::super::added::AddedSheet;
 use super::super::stop::Stop;
+use super::super::totals::Totals;
 use std::collections::BTreeMap;
 
 /// The first and last row written to each sheet added, by the sheet's name in

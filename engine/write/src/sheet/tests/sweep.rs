@@ -3,7 +3,7 @@
 
 use super::range;
 use crate::sheet::CellRange;
-use crate::sheet::merges::first_overlap;
+use crate::sheet::merges::{first_overlap, overlap_indices};
 use proptest::prelude::*;
 use xlsx_graft_cell::CellRef;
 
@@ -22,6 +22,17 @@ fn an_added_range_that_overlaps_an_existing_one_is_the_later_of_the_pair() {
     assert_eq!(got, Some((range("B3:B6"), range("A1:C3"))));
     let got = first_overlap(&existing, &[range("F2:G3")]);
     assert_eq!(got, Some((range("F2:G3"), range("E1:F2"))));
+}
+
+#[test]
+fn the_overlap_is_given_as_positions_in_the_existing_ranges_followed_by_the_added_ones() {
+    let existing = [range("A1:C3"), range("E1:F2")];
+    let added = [range("H1:H2"), range("B3:B6")];
+    assert_eq!(overlap_indices(&existing, &added), Some((3, 0)));
+    assert_eq!(overlap_indices(&existing, &[range("F2:G3")]), Some((2, 1)));
+    let twice = [range("J1:K2"), range("J1:K2")];
+    assert_eq!(overlap_indices(&existing, &twice), Some((3, 2)));
+    assert_eq!(overlap_indices(&existing, &[range("H1:H2")]), None);
 }
 
 #[test]

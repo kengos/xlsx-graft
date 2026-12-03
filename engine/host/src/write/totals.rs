@@ -2,7 +2,7 @@
 //! the limits are held against. A session keeps what each sheet holds until it
 //! saves, so the limits are on the session and not on each sheet.
 
-use super::AddedSheet;
+use super::added::AddedSheet;
 
 /// The most merged ranges the sheets of a session hold in all: the most one
 /// sheet may hold in Excel, which `MergedCells::new` also refuses.
@@ -19,7 +19,7 @@ pub(super) const MAX_SHEETS_WITH_ROWS: usize = 8;
 
 /// What the sheets of a session that were added and not deleted hold in all.
 #[derive(Default)]
-pub(in super::super) struct Totals {
+pub(super) struct Totals {
     /// The merged ranges.
     pub(super) merges: usize,
     /// The runs of columns that have a width.
@@ -30,7 +30,7 @@ pub(in super::super) struct Totals {
 
 impl Totals {
     /// Stops counting what `sheet`, which the session deleted, held.
-    pub(in super::super) fn remove(&mut self, sheet: &AddedSheet<'_>) {
+    pub(super) fn remove(&mut self, sheet: &AddedSheet<'_>) {
         self.merges -= sheet.merge_count();
         self.column_runs -= sheet.column_run_count();
         self.sheets_with_rows -= usize::from(sheet.has_rows());
