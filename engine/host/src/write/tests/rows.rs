@@ -311,13 +311,8 @@ fn the_ops_of_a_sheet_the_workbook_had_are_refused() {
         found(&[OPEN, &rows, SAVE], Some(&input)),
         refused("rows", "rows_on_existing_sheet")
     );
-    let others = [
-        ("cell", json!({"at": "A1", "value": 1})),
-        ("merge", json!({"range": "A1:B2"})),
-        ("columnWidth", json!({"columns": "A", "width": 3})),
-        ("freezePanes", json!({"rows": 1})),
-        ("protectSheet", json!({})),
-    ];
+    // The layout ops write to such a sheet (`tests/layout.rs`); `cell` does not.
+    let others = [("cell", json!({"at": "A1", "value": 1}))];
     for (name, keys) in others {
         let mut op = keys;
         op["op"] = json!(name);

@@ -1,7 +1,9 @@
 //! Writing the workbook of a session at its `save`: the rows and the layout
-//! of the sheets added are finished, the sheet ops are applied, the cell
-//! formats the ops used are written into the styles part, then the dates of
-//! the core properties are set and the zip is written, to a file or to memory.
+//! of the sheets added are finished, the sheet ops are applied, then the
+//! edits of the worksheets the workbook had (the sheet ops first, as the
+//! engine's `SheetEdit::apply` asks), the cell formats the ops used are
+//! written into the styles part, then the dates of the core properties are set
+//! and the zip is written, to a file or to memory.
 
 mod dates;
 mod output;
@@ -15,6 +17,7 @@ use super::stop::Stop;
 use dates::{refusal, set_dates};
 use output::{outcome, output};
 use std::io::{Read, Seek};
+use xlsx_graft_write::sheet::SheetEdit;
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::{PackageEdit, WriteError};
 
@@ -38,6 +41,7 @@ impl Session<'_> {
         let Saved {
             mut package,
             structure,
+            sheet_edits,
             sheets,
             mut spools,
         } = saved;
@@ -48,6 +52,7 @@ impl Session<'_> {
         // part is reported as the engine's failure.
         let failed = apply_structure(structure, &mut edit)
             .err()
+            .or_else(|| apply_sheets(sheet_edits, &mut edit).err())
             .or_else(|| styles.write(&mut edit).err())
             .map(Stop::from);
         let stop = failed.or_else(|| {
@@ -80,4 +85,15 @@ fn apply_structure<R: Read + Seek>(
     edit: &mut PackageEdit<'static, R>,
 ) -> Result<(), WriteError> {
     structure.map_or(Ok(()), |structure| structure.apply(edit).map(drop))
+}
+
+/// Applies the edits `sheet_edits` of the worksheets the workbook had to
+/// `edit`, in their order, after the sheet ops.
+fn apply_sheets<R: Read + Seek>(
+    sheet_edits: Vec<SheetEdit>,
+    edit: &mut PackageEdit<'static, R>,
+) -> Result<(), WriteError> {
+    sheet_edits
+        .into_iter()
+        .try_for_each(|sheet_edit| sheet_edit.apply(edit))
 }

@@ -10,27 +10,33 @@
 //!
 //! The sheets the session adds are held in a table by name, each with the
 //! rows and the layout the ops write to it; they are finished when the
-//! workbook is saved. The ops that write the content of a sheet are in
-//! `content.rs`.
+//! workbook is saved. The worksheets the workbook had that a layout op names
+//! are held by the index of their part, each as a [`SheetEdit`] that is
+//! applied after the sheet ops. The ops that write the content of a sheet are
+//! in `content.rs`, and those for a sheet the workbook had in `existing.rs`.
 
 mod added_sheets;
 mod content;
+mod existing;
 mod refusal;
 mod run;
 
-use super::added::{AddedSheet, Maker, Totals};
+use super::added::{AddedSheet, Maker};
+use super::existing::ExistingSheet;
 use super::fields::OpFault;
 use super::report::SheetEntry;
 use super::sheet_op::SheetOp;
 use super::spools::Spools;
 use super::stop::Stop;
+use super::totals::Totals;
 use added_sheets::{AddedSheets, key};
 use refusal::Refusal;
+use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpReason, OpRefusal};
 use xlsx_graft_package::Package;
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::SheetFormat;
+use xlsx_graft_write::sheet::{SheetEdit, SheetFormat};
 use xlsx_graft_write::structure::StructureEdit;
 
 /// The workbook of a session.
@@ -46,6 +52,13 @@ pub(super) struct Book<'s, R> {
     format: Option<SheetFormat>,
     /// The sheets the session added and has not deleted.
     added: AddedSheets<'s>,
+    /// The worksheets the workbook had that a layout op named and the session
+    /// has not deleted, by the index of their part in `Package::parts`, which
+    /// a `renameSheet` or a `moveSheet` does not change. Each one is held
+    /// open until the session saves, and the number of them is not limited:
+    /// the memory they take grows with the merged ranges (`mergeCells`) of
+    /// the sheets opened.
+    existing: BTreeMap<usize, ExistingSheet>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
     /// What the sheets added hold in all, which the session limits.
@@ -53,11 +66,13 @@ pub(super) struct Book<'s, R> {
 }
 
 /// What is left of a [`Book`] to write: the package, the sheet ops to apply to
-/// it (none when no sheet op ran), the sheets the workbook has and the scratch
-/// storage the parts that are large are held in.
+/// it (none when no sheet op ran), the edits of the worksheets the workbook
+/// had, which are applied after them, the sheets the workbook has and the
+/// scratch storage the parts that are large are held in.
 pub(super) struct Saved<'s, R> {
     pub(super) package: Package<R>,
     pub(super) structure: Option<StructureEdit<'static>>,
+    pub(super) sheet_edits: Vec<SheetEdit>,
     pub(super) sheets: Vec<SheetEntry>,
     pub(super) spools: Spools<'s>,
 }
@@ -79,6 +94,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             placeholder: created,
             format,
             added: AddedSheets::default(),
+            existing: BTreeMap::new(),
             spools,
             totals: Totals::default(),
         }
@@ -120,6 +136,12 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         }
         let (placeholder, format) = (self.placeholder, self.format);
         let edit = self.edit(limits, diagnostics)?;
+        // The part of a sheet the op deletes, which `sheet_part` no longer finds
+        // after the `deleteSheet` is applied.
+        let deleted = match op {
+            SheetOp::Delete { sheet } => edit.sheet_part(sheet).map(|(part, _)| part),
+            _ => None,
+        };
         let done = match op {
             SheetOp::Add { name, .. } if placeholder => {
                 run::replace_built_in(edit, name, format).map(Some)
@@ -128,15 +150,22 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         };
         let made = done.map_err(|error| refuse(refusal::of(error, op)))?;
         self.placeholder = false;
-        self.follow(op, made, limits);
+        self.follow(op, made, deleted, limits);
         Ok(())
     }
 
     /// Makes the table of the sheets added follow the op `op` the workbook
     /// took: an `addSheet` (`made` is the sheet it added) puts a sheet in, a
     /// `renameSheet` gives its name to the sheet that was renamed, and a
-    /// `deleteSheet` takes the sheet out.
-    fn follow(&mut self, op: &SheetOp, made: Option<run::Made>, limits: &WriteLimits) {
+    /// `deleteSheet` takes the sheet out (`deleted` is the index of the part
+    /// of the sheet if the workbook had it).
+    fn follow(
+        &mut self,
+        op: &SheetOp,
+        made: Option<run::Made>,
+        deleted: Option<usize>,
+        limits: &WriteLimits,
+    ) {
         match (op, made) {
             (SheetOp::Add { name, .. }, Some(made)) => {
                 let spools = self.spools.clone();
@@ -144,7 +173,13 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 self.added.insert(AddedSheet::new(name, made.shared, maker));
             }
             (SheetOp::Rename { sheet, name }, _) => self.added.rename(sheet, name),
-            (SheetOp::Delete { sheet }, _) => self.added.remove(sheet, &mut self.totals),
+            (SheetOp::Delete { sheet }, _) => {
+                self.added.remove(sheet, &mut self.totals);
+                let removed = deleted.and_then(|part| self.existing.remove(&part));
+                removed
+                    .iter()
+                    .for_each(|sheet| self.totals.remove_existing(sheet));
+            }
             _ => {}
         }
     }
@@ -171,6 +206,10 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// The `Stop` of a sheet added that cannot be finished.
     pub(super) fn saved(mut self, limits: &WriteLimits) -> Result<Saved<'s, R>, Stop> {
         let rows = self.added.finish()?;
+        // In the order of the parts, so the edits are applied in that order.
+        let sheet_edits = (self.existing.into_values())
+            .map(ExistingSheet::finish)
+            .collect::<Result<Vec<_>, _>>()?;
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
@@ -182,6 +221,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         Ok(Saved {
             package: self.package,
             structure: self.structure,
+            sheet_edits,
             sheets: sheets.collect(),
             spools: self.spools,
         })

@@ -2,10 +2,14 @@
 //! `unmerge` removed and those `merge` added, checked as each call is made.
 //! `merges/stream.rs` writes them.
 
+mod all;
 mod stream;
+
+pub use all::MergeAllError;
 
 use super::SheetEdit;
 use crate::sheet::{CellRange, MergedCells, SheetError};
+use std::collections::HashMap;
 use std::io::{self, Write};
 
 /// A `mergeCell` of the part.
@@ -28,6 +32,15 @@ impl Entry {
     }
 }
 
+/// Where a range the sheet holds is kept.
+#[derive(Debug, Clone, Copy)]
+enum Slot {
+    /// The position in `Merges::entries`.
+    Part(usize),
+    /// The position in `Merges::added`.
+    Added(usize),
+}
+
 /// The merged ranges of the sheet and what the calls did to them.
 #[derive(Debug)]
 pub(super) struct Merges {
@@ -36,8 +49,12 @@ pub(super) struct Merges {
     /// (`SheetEdit::apply` refuses it), so the position of a `mergeCell` is
     /// its number among all the `mergeCell`s of the part.
     entries: Vec<Entry>,
-    /// The ranges `merge` added, in order.
-    added: Vec<CellRange>,
+    /// The ranges `merge` added, in order; one that `unmerge` removed stays,
+    /// marked `removed`, so that the positions in `index` hold.
+    added: Vec<Entry>,
+    /// The ranges the sheet holds now, by their corners, with the places
+    /// that keep them, so that `unmerge` does not look at every range.
+    index: HashMap<CellRange, Vec<Slot>>,
     /// The `ref` of each table of the sheet.
     tables: Vec<CellRange>,
     /// Whether a call changed the ranges.
@@ -46,9 +63,16 @@ pub(super) struct Merges {
 
 impl Merges {
     pub(super) fn new(entries: Vec<Entry>, tables: Vec<CellRange>) -> Self {
+        let mut index: HashMap<CellRange, Vec<Slot>> = HashMap::new();
+        for (position, entry) in entries.iter().enumerate() {
+            if let Some(range) = entry.range {
+                index.entry(range).or_default().push(Slot::Part(position));
+            }
+        }
         Self {
             entries,
             added: Vec::new(),
+            index,
             tables,
             changed: false,
         }
@@ -62,8 +86,8 @@ impl Merges {
     /// then those added.
     fn current(&self) -> impl Iterator<Item = CellRange> + '_ {
         let kept = self.entries.iter().filter(|entry| !entry.removed);
-        kept.filter_map(|entry| entry.range)
-            .chain(self.added.iter().copied())
+        let added = self.added.iter().filter(|entry| !entry.removed);
+        kept.chain(added).filter_map(|entry| entry.range)
     }
 
     /// Merges `range`, as `SheetEdit::merge` says.
@@ -84,25 +108,36 @@ impl Merges {
         if let Some(&table) = self.tables.iter().find(|table| table.overlaps(range)) {
             return Err(SheetError::MergeTable { range, table });
         }
-        self.added.push(range);
-        self.changed = true;
+        self.push(range);
         Ok(())
+    }
+
+    /// Adds `range`, which the checks of `merge` allowed, to the ranges the
+    /// sheet holds.
+    fn push(&mut self, range: CellRange) {
+        let slot = Slot::Added(self.added.len());
+        self.index.entry(range).or_default().push(slot);
+        self.added.push(Entry::new(Some(range)));
+        self.changed = true;
     }
 
     /// Whether the sheet holds a range with the corners of `range` now.
     pub(super) fn holds(&self, range: CellRange) -> bool {
-        self.current().any(|current| current == range)
+        self.index.contains_key(&range)
     }
 
     /// Removes every range equal to `range`, as `SheetEdit::unmerge` says.
     pub(super) fn unmerge(&mut self, range: CellRange) -> Result<(), SheetError> {
-        if !self.holds(range) {
+        let Some(slots) = self.index.remove(&range) else {
             return Err(SheetError::MergeMissing { range });
+        };
+        for slot in slots {
+            let entry = match slot {
+                Slot::Part(position) => self.entries.get_mut(position),
+                Slot::Added(position) => self.added.get_mut(position),
+            };
+            entry.into_iter().for_each(|entry| entry.removed = true);
         }
-        for entry in self.entries.iter_mut() {
-            entry.removed |= entry.range == Some(range);
-        }
-        self.added.retain(|added| *added != range);
         self.changed = true;
         Ok(())
     }
@@ -113,7 +148,8 @@ impl Merges {
         // `merge` kept `added` to what `MergedCells::new` checks (no range of one
         // cell, none that share a cell, no more than the sheet holds), so `new`
         // returns `Ok`; an `Err` would write nothing.
-        let added = MergedCells::new(self.added.clone());
+        let added = self.added.iter().filter(|entry| !entry.removed);
+        let added = MergedCells::new(added.filter_map(|entry| entry.range).collect());
         added
             .into_iter()
             .try_for_each(|ranges| ranges.write(out, prefix))
@@ -124,9 +160,8 @@ impl SheetEdit {
     /// Merges the cells of `range`.
     ///
     /// The check is O(n) in the ranges the sheet holds, so a caller that
-    /// merges many ranges into a sheet that holds many pays O(k(n + k)); a
-    /// `merge_all` that finds an overlap with `first_overlap` in
-    /// O((n + k) log (n + k)) can serve it later.
+    /// merges many ranges into a sheet that holds many pays O(k(n + k)):
+    /// [`merge_all`](Self::merge_all) serves it in O((n + k) log 16,384).
     ///
     /// # Errors
     ///

@@ -5,6 +5,7 @@
 //! delete rewrite the formulas of the defined names, `views` where the
 //! views point after a delete, `apply` what `apply` does to the parts of the
 //! package, `date_system` the date system of the workbook opened,
+//! `sheet_part` the part and kind of a sheet,
 //! `parts` the formulas of the other parts it rewrites and the
 //! report it returns, and `rewrite` the workbook part it writes.
 
@@ -20,6 +21,7 @@ mod operand;
 mod parts;
 mod rewrite;
 mod sharing;
+mod sheet_part;
 mod sheets;
 mod tabs;
 mod views;

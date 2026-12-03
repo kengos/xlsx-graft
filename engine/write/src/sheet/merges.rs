@@ -1,12 +1,16 @@
 //! [`MergedCells`]: the `mergeCells` of a sheet (ECMA-376-1:2016
 //! §18.3.1.55 and §18.3.1.54).
 
+mod columns_tree;
 mod sweep;
 
 use super::{CellRange, SheetError, write_attributes};
 use std::io::{self, Write};
 
+#[cfg(test)]
+pub(crate) use columns_tree::ColumnsTree;
 pub(crate) use sweep::first_overlap;
+pub(crate) use sweep::overlap_indices;
 
 /// The ranges of cells a sheet merges: none of one cell, none that share a
 /// cell, and no more than a sheet holds.

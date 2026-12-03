@@ -1507,7 +1507,8 @@ diagnostics! {
         hint: Echo,
         /// The largest value the op may give, when the reason has one
         /// (`position_out_of_range`, `merges_too_many`,
-        /// `sheets_with_rows_too_many`, `column_widths_too_many`); for
+        /// `sheets_with_rows_too_many`, `column_widths_too_many`,
+        /// `row_heights_too_many`); for
         /// `style_items_too_many`, the most items the list of the styles
         /// part that `hint` names may have; left out of `args` otherwise.
         max: OptionalNumber,

@@ -54,10 +54,10 @@ mod visibility;
 mod tests;
 
 use super::StructureError;
-use super::model::{SheetState, Workbook};
+use super::model::{SheetKind, SheetState, Workbook};
 use crate::{PartWriter, WriteError, WriteLimits};
 use snapshot::Snapshot;
-use state::State;
+use state::{Origin, State};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::Diagnostics;
@@ -113,6 +113,19 @@ impl<'r> StructureEdit<'r> {
     /// very hidden sheets included), as the edits so far left them.
     pub fn sheet_names(&self) -> impl Iterator<Item = &str> {
         self.state.sheets.iter().map(|sheet| sheet.name.as_str())
+    }
+
+    /// The index in `Package::parts` of the part of the sheet `name` (letter
+    /// case aside) and its kind, for a sheet of the workbook that was opened,
+    /// under the name it has now. `None` for a sheet this edit added and for a
+    /// name no sheet has.
+    #[must_use]
+    pub fn sheet_part(&self, name: &str) -> Option<(usize, SheetKind)> {
+        let (_, sheet) = self.state.find_sheet(name).ok()?;
+        match sheet.origin {
+            Origin::Original { part, kind, .. } => Some((part, kind)),
+            Origin::Added { .. } => None,
+        }
     }
 
     /// Adds a sheet named `name` at position `at` (after the last sheet when

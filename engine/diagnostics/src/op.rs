@@ -194,6 +194,29 @@ pub(crate) fn refused_message(
         OpRefusal::StyleItemsTooMany => {
             format!("the styles part would hold more than {max} {hint}")
         }
+        OpRefusal::MergeTable => {
+            format!("the range overlaps the table `{hint}`, and cells of a table cannot be merged")
+        }
+        OpRefusal::MergeMissing => String::from(
+            "the sheet has no merged range with these corners, so there is nothing to unmerge",
+        ),
+        OpRefusal::NotWorksheet => String::from(
+            "the sheet is not a worksheet, and the op is for the cells and layout of a worksheet",
+        ),
+        OpRefusal::RowHeightsTooMany => {
+            format!(
+                "the sheets of the session would hold more than {max} rows with a height in all"
+            )
+        }
+        OpRefusal::UnmergeOnAddedSheet => String::from(
+            "`unmerge` removes a merged range the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::RowHeightOnAddedSheet => format!(
+            "`rowHeight` sets the height of a row of a sheet the workbook has; a row of a sheet the session added takes its height from the `{hint}` of the row in `rows`"
+        ),
+        OpRefusal::UnprotectOnAddedSheet => String::from(
+            "`unprotectSheet` removes a protection the workbook has, and a sheet the session added has none",
+        ),
     }
 }
 

@@ -161,19 +161,22 @@ reasons! {
         /// A row of a `rows` op is not after the last row written: `row`
         /// is its number and `lastRow` the last row's.
         RowOutOfOrder => "row_out_of_order",
-        /// A `cell`, `merge`, `columnWidth`, `freezePanes` or `protectSheet`
-        /// op names a sheet that is in the workbook, and these ops write only
-        /// to a sheet the session added. A refusal that holds until the ops
-        /// can edit the sheets of the workbook: the reason is removed when
-        /// these ops write to the sheets the workbook had.
+        /// A `cell` op, or a `merge` op with `clearValues`, names a sheet that
+        /// is in the workbook. The cells of a sheet the workbook had are not
+        /// written by these ops, which write only to a sheet the session
+        /// added.
         SheetNotAdded => "sheet_not_added",
         /// A date, time, date-time or elapsed time has no serial date-time in
         /// the date system of the workbook: before the first day of the
         /// system, or past 9999-12-31T23:59:59.999.
         DateOutOfRange => "date_out_of_range",
-        /// A `merge` range overlaps one merged before it in the same sheet;
-        /// `hint` is the range it overlaps. Found when the workbook is
-        /// saved, so another fault of a later op may be reported first.
+        /// A `merge` range overlaps one merged before it in the same sheet,
+        /// one the sheet had in the workbook included; `hint` is the range it
+        /// overlaps. Found when the workbook is saved, after every `unmerge`
+        /// (a range an `unmerge` removed is not compared), so another fault of
+        /// a later op may be reported first. When several pairs overlap, it is
+        /// the first pair found when the ranges are taken from the top row of
+        /// the sheet down.
         MergeOverlap => "merge_overlap",
         /// The sheets of the session would hold more than `max` merged ranges
         /// in all.
@@ -201,5 +204,29 @@ reasons! {
         /// the item (`cell_formats`, `fonts`, `fills`, `borders` or
         /// `number_formats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
+        /// A `merge` range of a sheet the workbook has overlaps a table of the
+        /// sheet; `hint` is the table's `ref`. Found when the workbook is
+        /// saved.
+        MergeTable => "merge_table",
+        /// An `unmerge` range is not a range the sheet merges, with these
+        /// corners: not one of the workbook's, and not one an earlier `merge`
+        /// op gave and no `unmerge` removed.
+        MergeMissing => "merge_missing",
+        /// An op for the cells and the layout of a worksheet names a sheet of
+        /// the workbook that is not a worksheet (a chartsheet, a dialogsheet
+        /// or a macro sheet).
+        NotWorksheet => "not_worksheet",
+        /// A `rowHeight` op would leave the sheets of the session with more
+        /// than `max` rows that have a height set by an op, in all.
+        RowHeightsTooMany => "row_heights_too_many",
+        /// An `unmerge` op names a sheet the session added, which has no
+        /// merged range of the workbook to remove.
+        UnmergeOnAddedSheet => "unmerge_on_added_sheet",
+        /// A `rowHeight` op names a sheet the session added, whose rows take
+        /// their height from their `height` in `rows`; `hint` is `height`.
+        RowHeightOnAddedSheet => "row_height_on_added_sheet",
+        /// An `unprotectSheet` op names a sheet the session added, which has
+        /// no protection of the workbook to remove.
+        UnprotectOnAddedSheet => "unprotect_on_added_sheet",
     }
 }

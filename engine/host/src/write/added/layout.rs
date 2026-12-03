@@ -2,8 +2,8 @@
 //! cells, column widths, frozen panes and protection, held until the sheet is
 //! finished and written into its [`NewWorksheet`].
 
+use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;
-use std::collections::BTreeMap;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{
     CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet, SheetError,
@@ -15,11 +15,9 @@ use xlsx_graft_write::sheet::{
 pub(super) struct Layout {
     /// The ranges to merge, each with the line of the op that gave it.
     merges: Vec<(CellRange, u64)>,
-    /// The columns that have a width, as runs: the first column of each run
-    /// to its last column and its width. The runs do not overlap, and a later
-    /// op's width replaces an earlier one's, so a run it overlaps is shortened or
-    /// removed.
-    widths: BTreeMap<u16, (u16, f64)>,
+    /// The columns that have a width, as runs. A later op's width replaces an
+    /// earlier one's.
+    widths: ColumnRuns<f64>,
     panes: Option<FrozenPanes>,
     protection: Option<SheetProtection>,
 }
@@ -40,34 +38,10 @@ impl Layout {
         self.widths.len()
     }
 
-    /// Gives the columns `first` to `last` the width `width`. The runs that
-    /// overlap them are removed, and the part of one that lies outside is
-    /// kept, so the time it takes grows with the number of runs the op
-    /// replaces.
+    /// Gives the columns `first` to `last` the width `width`, in place of the
+    /// widths the runs they overlap had.
     pub(super) fn column_width(&mut self, first: u16, last: u16, width: f64) {
-        // The run that starts before `first` may end at or after `first`, and
-        // so overlap the columns.
-        let before = self.widths.range(..first).next_back();
-        let overlapping_before = before
-            .filter(|(_, (end, _))| *end >= first)
-            .map(|(&key, &run)| (key, run));
-        let inside: Vec<(u16, (u16, f64))> = (self.widths.range(first..=last))
-            .map(|(&key, &run)| (key, run))
-            .collect();
-        // At most one of these runs ends past `last`, and the part past it is
-        // a run of its own.
-        let tail = (overlapping_before.iter().chain(&inside)).find(|(_, (end, _))| *end > last);
-        let tail = tail.map(|&(_, (end, old))| (end, old));
-        if let Some((key, (_, old))) = overlapping_before {
-            self.widths.insert(key, (first - 1, old));
-        }
-        for (key, _) in &inside {
-            self.widths.remove(key);
-        }
-        if let Some((end, old)) = tail {
-            self.widths.insert(last + 1, (end, old));
-        }
-        self.widths.insert(first, (last, width));
+        self.widths.set(first, last, width);
     }
 
     /// Freezes `panes`, in place of the panes an earlier op froze.
@@ -100,7 +74,7 @@ impl Layout {
     /// the same width that follow one another being one run.
     fn runs(&self) -> Vec<(u16, u16, f64)> {
         let mut runs: Vec<(u16, u16, f64)> = Vec::new();
-        for (&first, &(last, width)) in &self.widths {
+        for (first, last, width) in self.widths.iter() {
             match runs.last_mut() {
                 Some((_, end, run)) if *end + 1 == first && run.to_bits() == width.to_bits() => {
                     *end = last;

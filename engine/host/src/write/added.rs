@@ -8,7 +8,6 @@
 //! was added, which the session shares with the sheet through [`Shared`].
 
 mod layout;
-mod limits;
 mod refusal;
 mod setup;
 mod stream;
@@ -16,12 +15,12 @@ mod stream;
 use super::fields::OpFault;
 use super::rows_fault;
 use super::stop::{Extra, Stop};
+use super::totals::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS, Totals};
 use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
 use crate::rows::read_with;
 use layout::Layout;
-use limits::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS};
-use refusal::{Pushed, cell_stop, rows_stop, too_many};
+use refusal::{Pushed, cell_stop, rows_stop};
 use serde_json::Value;
 use stream::Stream;
 use xlsx_graft_cell::{CellRef, CellValue, Written};
@@ -29,7 +28,7 @@ use xlsx_graft_diagnostics::{OpReason, OpRefusal};
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 use xlsx_graft_write::{Row, RowCell};
 
-pub(super) use limits::Totals;
+pub(super) use refusal::too_many;
 pub(super) use setup::{Maker, Shared, SharedSheet};
 
 /// A cell of which a string was cut to the 32,767 UTF-16 code units a cell

@@ -82,7 +82,7 @@ impl<R: Read + Seek> Book<'_, R> {
         let strict = self.edit(limits, diagnostics)?.strict();
         let Content { sheet, op } = content;
         let Some(added) = self.added.get_mut(&sheet) else {
-            return Err(self.not_added(line, name, &sheet, &op));
+            return self.existing_content(line, name, (&sheet, op), limits, diagnostics);
         };
         let refuse = |pointer: &str, reason| Err(Stop::refused(line, name, pointer, reason, ""));
         let mut run = Run {
@@ -112,6 +112,18 @@ impl<R: Read + Seek> Book<'_, R> {
             ContentOp::Merge { clear_values, .. } if clear_values => {
                 refuse("/clearValues", OpRefusal::ClearOnAddedSheet)
             }
+            ContentOp::Unmerge(_) => refuse("/op", OpRefusal::UnmergeOnAddedSheet),
+            ContentOp::RowHeight { .. } => {
+                let hint = "height";
+                Err(Stop::refused(
+                    line,
+                    name,
+                    "/op",
+                    OpRefusal::RowHeightOnAddedSheet,
+                    hint,
+                ))
+            }
+            ContentOp::Unprotect => refuse("/op", OpRefusal::UnprotectOnAddedSheet),
             ContentOp::Merge { range, .. } => added.merge(&run, range, &mut self.totals),
             ContentOp::ColumnWidth { width: None, .. } => {
                 refuse("/width", OpRefusal::WidthResetOnAddedSheet)
@@ -149,25 +161,5 @@ impl<R: Read + Seek> Book<'_, R> {
             diagnostics.push(truncated, location);
         }
         outcome
-    }
-
-    /// The refusal of a content op for the sheet `sheet`, which the session
-    /// did not add: the workbook has no such sheet, or has it and the op writes
-    /// only to a sheet the session added.
-    fn not_added(&self, line: u64, name: &str, sheet: &str, op: &ContentOp) -> Stop {
-        let folded = sheet.to_lowercase();
-        let names = (self.structure.iter()).flat_map(|edit| edit.sheet_names());
-        let exists = names.into_iter().any(|name| name.to_lowercase() == folded);
-        let rows = matches!(op, ContentOp::Rows(_));
-        let reason = match (exists, rows) {
-            (false, _) => OpRefusal::SheetMissing,
-            (true, true) => OpRefusal::RowsOnExistingSheet,
-            // `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-            // write only to a sheet the session added so far, so this arm
-            // refuses them. Remove the arm when they write to the sheets the
-            // workbook had.
-            (true, false) => OpRefusal::SheetNotAdded,
-        };
-        Stop::refused(line, name, "/sheet", reason, "")
     }
 }

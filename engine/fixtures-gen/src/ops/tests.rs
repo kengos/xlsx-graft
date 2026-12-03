@@ -2,7 +2,7 @@
 //! the font the sessions give, and the command lines and failures `run`
 //! returns an error for.
 
-use crate::ops::session;
+use crate::ops::{first_worksheet, session};
 use crate::tests::Refuses;
 use crate::{FixturesGenError, run};
 use std::ffi::OsString;
@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_and_three_sessions_of_each_fixture_and_prints_each_path() {
+fn run_writes_the_created_workbooks_and_four_sessions_of_each_fixture_and_prints_each_path() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -71,7 +71,7 @@ fn run_writes_the_created_workbooks_and_three_sessions_of_each_fixture_and_print
         .collect();
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 4 + 3 * sources.len());
+    assert_eq!(lines.len(), 4 + 4 * sources.len());
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -81,6 +81,8 @@ fn run_writes_the_created_workbooks_and_three_sessions_of_each_fixture_and_print
     assert!(to.join("macro-sheets.xlsm").is_file());
     assert!(to.join("table-rows.xlsx").is_file());
     assert!(to.join("macro-rows.xlsm").is_file());
+    assert!(to.join("table-layout.xlsx").is_file());
+    assert!(to.join("macro-layout.xlsm").is_file());
 }
 
 #[test]
@@ -296,4 +298,45 @@ fn a_workbook_without_a_styles_part_is_given_one_when_its_session_uses_a_style()
     assert!(styles.contains("<b/>"), "{styles}");
     let relationships = entry(&target, "xl/_rels/workbook.xml.rels").unwrap();
     assert!(relationships.contains("styles.xml"), "{relationships}");
+}
+
+#[test]
+fn an_opened_workbook_has_the_layout_of_its_first_worksheet_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let sheet = |name: &str| entry(&dir.path().join(name), "xl/worksheets/sheet1.xml").unwrap();
+    let table = sheet("table-layout.xlsx");
+    for expected in [
+        r#"<mergeCells count="1"><mergeCell ref="AA1000:AB1001"/></mergeCells>"#,
+        r#"<col min="2" max="2" width="20" customWidth="1"/><col min="4" max="4" width="20" customWidth="1"/>"#,
+        r#"<row r="1" spans="1:6" ht="30" customHeight="1">"#,
+        r#"<row r="500" ht="24" customHeight="1"/>"#,
+        r#"<pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"/>"#,
+        r#"<sheetProtection algorithmName="SHA-512""#,
+        r#"spinCount="100""#,
+    ] {
+        assert!(table.contains(expected), "{expected}: {table}");
+    }
+    assert!(!table.contains("AD1000"), "{table}");
+    // The ranges the sheet merged are kept, and the one the session gave is
+    // merged after them.
+    let merged = sheet("merged-layout.xlsx");
+    assert!(merged.contains(r#"<mergeCells count="3">"#), "{merged}");
+    assert!(merged.contains(r#"<mergeCell ref="A1:C1"/>"#), "{merged}");
+    assert!(
+        merged.contains(r#"<mergeCell ref="AA1000:AB1001"/>"#),
+        "{merged}"
+    );
+    let core = entry(&dir.path().join("table-layout.xlsx"), "docProps/core.xml").unwrap();
+    assert!(core.contains("2026-11-30T12:00:00Z"), "{core}");
+}
+
+#[test]
+fn the_first_worksheet_is_found_by_its_name_and_a_workbook_that_cannot_be_read_has_none() {
+    assert_eq!(first_worksheet(&fixtures().join("table.xlsx")), "Data");
+    let dir = tempfile::tempdir().unwrap();
+    let broken = dir.path().join("broken.xlsx");
+    fs::write(&broken, b"not a zip").unwrap();
+    assert_eq!(first_worksheet(&broken), "");
+    assert_eq!(first_worksheet(&dir.path().join("none.xlsx")), "");
 }

@@ -65,7 +65,12 @@ fn push_stop(error: WriteError, run: &Run<'_>, index: usize, row_given: bool) ->
 
 /// The `Stop` for the op `run` that would take what the sheets of the session
 /// hold in all past `max`: the refusal `reason`, at `pointer` of the op.
-pub(super) fn too_many(run: &Run<'_>, pointer: &str, reason: OpRefusal, max: usize) -> Stop {
+pub(in super::super) fn too_many(
+    run: &Run<'_>,
+    pointer: &str,
+    reason: OpRefusal,
+    max: usize,
+) -> Stop {
     let extra = Extra {
         max: u64::try_from(max).ok(),
         ..Extra::default()
