@@ -9,6 +9,11 @@ use crate::{Echo, OpReason, OpRefusal, OptionalNumber};
 pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> String {
     match reason {
         OpReason::TooLarge => format!("the line is longer than the {hint} bytes an op may take"),
+        OpReason::ValuesTooMany => {
+            format!(
+                "the op `{op}` holds more than the {hint} values an op may (for a `rows` op, the values in its `rows` and `columns` are not counted)"
+            )
+        }
         OpReason::Malformed => format!("the line is not JSON ({hint})"),
         OpReason::NotObject => String::from("the op is not a JSON object"),
         OpReason::Required => format!("the op has no `{hint}`"),

@@ -1,25 +1,13 @@
-//! What a row's object and the other objects of a batch share: the check of
-//! their keys and the reading of a row's number and height.
+//! The check of a row once its object is read: its keys, its number and its
+//! height, up to its cells.
 
 use super::error::{JsonAt, RowsJsonError, RowsJsonReason, echo};
 use super::raw::{RawCell, RawCells, RawRow, RawScalar};
-use serde_json::{Map, Value};
 use xlsx_graft_cell::CellRef;
 
 /// The greatest height a row has, in points: the greatest row height Excel
 /// accepts. `RowsWriter::push` refuses a height past it as well.
 const MAX_HEIGHT: f64 = 409.0;
-
-/// A key of `object` that is not in `allowed` is an error naming it.
-pub(super) fn check_keys(
-    object: &Map<String, Value>,
-    allowed: &[&str],
-) -> Result<(), RowsJsonReason> {
-    match object.keys().find(|key| !allowed.contains(&key.as_str())) {
-        Some(key) => Err(RowsJsonReason::UnknownKey(echo(key))),
-        None => Ok(()),
-    }
-}
 
 /// What a row object says besides its cells' values: the row's number and
 /// height, and its `cells`.
@@ -64,14 +52,15 @@ pub(super) fn read_head<'a, 'r>(
 /// The `row` of a row object: a row number (see `row_number`), or, when the
 /// key is left out, the row after `previous` (the number of the row before
 /// it, or the last row of an earlier batch for the first). An error when the
-/// number is not one, or when the row after `previous` is past row 1,048,576.
+/// number is not one, or (`RowAfterLast`) when the row after `previous` is
+/// past row 1,048,576.
 fn read_number(value: Option<&RawScalar<'_>>, previous: u32) -> Result<u32, RowsJsonReason> {
     match value {
         Some(value) => row_number(value).ok_or(RowsJsonReason::RowNumber),
         None => previous
             .checked_add(1)
             .filter(|number| *number <= CellRef::MAX_ROW)
-            .ok_or(RowsJsonReason::RowNumber),
+            .ok_or(RowsJsonReason::RowAfterLast),
     }
 }
 

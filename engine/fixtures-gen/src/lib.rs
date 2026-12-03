@@ -133,13 +133,22 @@
 //! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
 //! styles, and `save`), to see whether Excel opens what the sessions write.
 //!
+//! `xlsx-graft-fixtures-gen ops-worst <dir>` and
+//! `xlsx-graft-fixtures-gen write-ops <ops.ndjson> <out.xlsx>` are the
+//! fourteenth and fifteenth commands (`make bench:memory` runs them): the
+//! first writes the NDJSON of a write session whose lines are the most work
+//! to read (`src/ops_worst.rs` says which), the second runs a session from a
+//! file with the host's `write_path`, so that the benchmark measures the peak
+//! memory of reading the lines of a session.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout`, `cells-edit` or `ops` is not followed by two
 //! directories, when `cells`, `blank`, `rows` or `row-height` is not followed
 //! by one directory, or when `write-shared` or `write-shared-verified` is not followed by a
-//! directory and a `shared-<n>` book, and 1 when a workbook cannot be written
+//! directory and a `shared-<n>` book, or when `ops-worst` is not followed by one directory
+//! or `write-ops` by two paths, and 1 when a workbook cannot be written
 //! (for `write-shared-verified`, also when its verification finds a finding the
 //! write introduced that is as strong as `failOn`, or findings dropped past
 //! `maxDiagnostics` that are) or its path cannot be printed ([`FixturesGenError::exit_status`]).
@@ -151,6 +160,7 @@ mod cells_edit;
 mod error;
 mod layout;
 mod ops;
+mod ops_worst;
 mod repack;
 mod row_height;
 mod rows;
@@ -232,6 +242,12 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
         }
         if command == "ops" {
             return ops::run(rest, out);
+        }
+        if command == "ops-worst" {
+            return ops_worst::generate(rest, out);
+        }
+        if command == "write-ops" {
+            return ops_worst::write(rest, out);
         }
         if let Some(verified) = command.to_str().and_then(write_shared::verified) {
             return write_shared::run(rest, out, verified);

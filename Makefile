@@ -20,7 +20,9 @@
 #                               shared-100000.xlsx and shared-1000000.xlsx, in
 #                               Docker: the peak memory on 1,000,000 rows is at
 #                               most 64 MiB and at most the peak on 100,000
-#                               rows plus 32 MiB (docs/benchmarks.md)
+#                               rows plus 32 MiB; and a write session of the
+#                               worst ops (lines of nearly 1 MiB), whose peak
+#                               is at most 32 MiB (docs/benchmarks.md)
 #     make release:dry-run      version:check and each registry's dry run (the
 #                               registry's own package checks and the license
 #                               files in each package); nothing is published;

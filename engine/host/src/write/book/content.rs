@@ -100,8 +100,8 @@ impl<R: Read + Seek> Book<'_, R> {
             op: name,
         };
         let outcome = match op {
-            ContentOp::Rows(json) => styled(styles, open, |lookup| {
-                added.rows(&mut run, &json, lookup, &mut self.totals)
+            ContentOp::Rows(line) => styled(styles, open, |lookup| {
+                added.rows(&mut run, &line, lookup, &mut self.totals)
             }),
             ContentOp::Cell(cell) if cell.replace_format => {
                 refuse("/replaceFormat", OpRefusal::FormatReplaceOnAddedSheet)

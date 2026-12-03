@@ -14,6 +14,7 @@ use xlsx_graft_spool::MemorySpools;
 mod rows;
 mod sheets;
 mod styles;
+mod values;
 
 const CREATE: &str = r#"{"op":"create"}"#;
 const ADD: &str = r#"{"op":"addSheet","name":"Sheet1"}"#;

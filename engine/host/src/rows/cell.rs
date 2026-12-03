@@ -3,9 +3,40 @@
 
 use super::Styles;
 use super::column::{Column, ColumnType};
-use super::error::{RowsJsonReason, echo};
+use super::error::{RowsJsonReason, ValueForm, echo};
 use super::raw::{RawCell, RawNumber, RawScalar, RawTagged};
 use xlsx_graft_cell::{CellValue, Date, DateTime, Elapsed, ErrorValue, Time, ValueError};
+
+/// What is wrong with a cell: the reason, and how the text of the cell is
+/// meant to be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct CellFault {
+    pub(crate) reason: RowsJsonReason,
+    pub(crate) form: ValueForm,
+}
+
+impl From<RowsJsonReason> for CellFault {
+    fn from(reason: RowsJsonReason) -> Self {
+        Self {
+            reason,
+            form: ValueForm::Other,
+        }
+    }
+}
+
+/// The fault `reason` of the text of a value read as a `kind`.
+fn typed_fault(kind: ColumnType) -> impl Fn(RowsJsonReason) -> CellFault {
+    move |reason| CellFault {
+        reason,
+        form: match kind {
+            ColumnType::Date => ValueForm::Date,
+            ColumnType::Time => ValueForm::Time,
+            ColumnType::DateTime => ValueForm::DateTime,
+            ColumnType::Duration => ValueForm::Duration,
+            _ => ValueForm::Other,
+        },
+    }
+}
 
 /// A cell to write: its cell format and its value; `None` for a cell that is
 /// not written (`null`).
@@ -26,10 +57,10 @@ pub(super) fn style_name(value: &RawScalar<'_>, styles: Styles<'_>) -> Result<u3
 /// column `column`; `column` is `None` for a column that is not declared,
 /// which is read as `auto` with no cell format.
 pub(crate) fn decode<'a>(
-    cell: &RawCell<'a>,
+    cell: &'a RawCell<'_>,
     column: Option<&Column>,
     styles: Styles<'_>,
-) -> Result<Decoded<'a>, RowsJsonReason> {
+) -> Result<Decoded<'a>, CellFault> {
     let kind = column.map_or(ColumnType::Auto, |column| column.kind);
     let column_style = column.and_then(|column| column.style);
     match cell {
@@ -38,44 +69,52 @@ pub(crate) fn decode<'a>(
             let (style, value) = tagged(object, kind, styles)?;
             Ok(Some((style.or(column_style), value)))
         }
-        RawCell::Plain(plain) => Ok(Some((column_style, typed(plain, kind)?))),
+        RawCell::Plain(plain) => {
+            let value = typed(plain, kind).map_err(typed_fault(kind))?;
+            Ok(Some((column_style, value)))
+        }
     }
 }
 
 /// The cell format and the value of a tagged object.
 fn tagged<'a>(
-    object: &RawTagged<'a>,
+    object: &'a RawTagged<'_>,
     kind: ColumnType,
     styles: Styles<'_>,
-) -> Result<(Option<u32>, CellValue<'a>), RowsJsonReason> {
+) -> Result<(Option<u32>, CellValue<'a>), CellFault> {
     let style = object
         .style
         .as_ref()
         .map(|name| style_name(name, styles))
         .transpose()?;
     if object.many_tags {
-        return Err(RowsJsonReason::TagCount);
+        return Err(RowsJsonReason::TagCount.into());
     }
     let Some((tag, value)) = &object.tag else {
         return Ok((style, CellValue::Empty));
     };
-    let value = match (*tag, value) {
+    let value = match (&**tag, value) {
         ("value", RawScalar::Null) => CellValue::Empty,
-        ("value", value) => typed(value, kind)?,
+        ("value", value) => typed(value, kind).map_err(typed_fault(kind))?,
         ("error", RawScalar::Str(text)) => ErrorValue::from_text(text)
             .map(CellValue::Error)
-            .ok_or(ValueError::Form)?,
-        ("error", other) => return Err(mismatch(ColumnType::String, other)),
+            .ok_or(CellFault {
+                reason: ValueError::Form.into(),
+                form: ValueForm::Error,
+            })?,
+        ("error", other) => return Err(mismatch(ColumnType::String, other).into()),
         (name, value) => match ColumnType::from_name(name) {
-            Some(tag_type) if tag_type != ColumnType::Auto => typed(value, tag_type)?,
-            _ => return Err(RowsJsonReason::UnknownKey(echo(name))),
+            Some(tag_type) if tag_type != ColumnType::Auto => {
+                typed(value, tag_type).map_err(typed_fault(tag_type))?
+            }
+            _ => return Err(RowsJsonReason::UnknownKey(echo(name)).into()),
         },
     };
     Ok((style, value))
 }
 
 /// `value` read as a `kind`.
-fn typed<'a>(value: &RawScalar<'a>, kind: ColumnType) -> Result<CellValue<'a>, RowsJsonReason> {
+fn typed<'a>(value: &'a RawScalar<'_>, kind: ColumnType) -> Result<CellValue<'a>, RowsJsonReason> {
     Ok(match (kind, value) {
         (ColumnType::Auto | ColumnType::String, RawScalar::Str(text)) => CellValue::String(text),
         (ColumnType::Auto | ColumnType::Number, RawScalar::Number(number)) => {

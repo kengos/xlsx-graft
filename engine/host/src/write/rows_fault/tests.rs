@@ -2,8 +2,8 @@
 //! place in the op and the hint of each.
 
 use super::{of, of_cell, row_pointer};
-use crate::rows::{ColumnType, JsonAt, JsonKind, RowsJsonError, RowsJsonReason};
-use serde_json::{Value, json};
+use crate::rows::cell::CellFault;
+use crate::rows::{ColumnType, JsonAt, JsonKind, RowsJsonError, RowsJsonReason, ValueForm};
 use xlsx_graft_cell::ValueError;
 use xlsx_graft_diagnostics::OpReason;
 
@@ -19,17 +19,18 @@ fn row(index: usize) -> JsonAt {
     JsonAt::Row { index }
 }
 
-fn cell(row_index: usize, cell_index: usize) -> JsonAt {
+fn cell(row_index: usize, cell_index: usize, form: ValueForm) -> JsonAt {
     JsonAt::Cell {
         row_index,
         cell_index,
         row: 1,
+        form,
     }
 }
 
-/// The reason, the pointer and the hint of the fault `reason` at `at` of `batch`.
-fn seen(batch: &Value, at: JsonAt, reason: RowsJsonReason) -> (OpReason, String, String) {
-    let fault = of(&RowsJsonError { at, reason }, batch);
+/// The reason, the pointer and the hint of the fault `reason` at `at`.
+fn seen(at: JsonAt, reason: RowsJsonReason) -> (OpReason, String, String) {
+    let fault = of(&RowsJsonError { at, reason });
     (fault.reason, fault.pointer.unwrap(), fault.hint)
 }
 
@@ -43,12 +44,16 @@ fn unknown(key: &str) -> RowsJsonReason {
 
 #[test]
 fn a_fault_of_the_batch_is_at_the_op_or_at_its_key() {
-    let batch = json!({"rows": []});
     let cases = [
         (
             root(),
             RowsJsonReason::NotObject,
             is(OpReason::NotObject, "", ""),
+        ),
+        (
+            root(),
+            RowsJsonReason::NotJson(7),
+            is(OpReason::Malformed, "", "column 7"),
         ),
         (
             root(),
@@ -70,25 +75,19 @@ fn a_fault_of_the_batch_is_at_the_op_or_at_its_key() {
             RowsJsonReason::NotArray,
             is(OpReason::WrongType, "/rows", "an array"),
         ),
+        (
+            JsonAt::Columns,
+            RowsJsonReason::NotArray,
+            is(OpReason::WrongType, "/columns", "an array"),
+        ),
     ];
     for (at, reason, expected) in cases {
-        assert_eq!(seen(&batch, at, reason.clone()), expected, "{reason:?}");
+        assert_eq!(seen(at, reason.clone()), expected, "{reason:?}");
     }
-    let columns = json!({"columns": {}, "rows": []});
-    assert_eq!(
-        seen(&columns, root(), RowsJsonReason::NotArray),
-        is(OpReason::WrongType, "/columns", "an array")
-    );
-    let rows = json!({"columns": [], "rows": 1});
-    assert_eq!(
-        seen(&rows, root(), RowsJsonReason::NotArray),
-        is(OpReason::WrongType, "/rows", "an array")
-    );
 }
 
 #[test]
 fn a_fault_of_a_column_is_at_the_column_or_at_its_key() {
-    let batch = json!({"columns": [{}, {"type": 1}], "rows": []});
     let cases = [
         (
             column(16_384),
@@ -125,13 +124,12 @@ fn a_fault_of_a_column_is_at_the_column_or_at_its_key() {
         ),
     ];
     for (at, reason, expected) in cases {
-        assert_eq!(seen(&batch, at, reason.clone()), expected, "{reason:?}");
+        assert_eq!(seen(at, reason.clone()), expected, "{reason:?}");
     }
 }
 
 #[test]
 fn a_fault_of_a_row_is_at_the_row_or_at_its_key() {
-    let batch = json!({"rows": [{"row": 1, "cells": []}, {"cells": []}]});
     let cases = [
         (
             row(1),
@@ -150,7 +148,7 @@ fn a_fault_of_a_row_is_at_the_row_or_at_its_key() {
         ),
         (
             row(1),
-            RowsJsonReason::RowNumber,
+            RowsJsonReason::RowAfterLast,
             is(OpReason::OutOfRange, "/rows/1", "1 to 1048576"),
         ),
         (
@@ -175,41 +173,40 @@ fn a_fault_of_a_row_is_at_the_row_or_at_its_key() {
         ),
     ];
     for (at, reason, expected) in cases {
-        assert_eq!(seen(&batch, at, reason.clone()), expected, "{reason:?}");
+        assert_eq!(seen(at, reason.clone()), expected, "{reason:?}");
     }
-    assert_eq!(row_pointer(&batch, 0), "/rows/0/row");
-    assert_eq!(row_pointer(&batch, 1), "/rows/1");
-    assert_eq!(row_pointer(&batch, 9), "/rows/9");
+}
+
+#[test]
+fn the_place_of_a_row_the_writer_refuses_is_its_row_key_when_it_gave_one() {
+    assert_eq!(row_pointer(0, true), "/rows/0/row");
+    assert_eq!(row_pointer(1, false), "/rows/1");
+    assert_eq!(row_pointer(9, false), "/rows/9");
 }
 
 #[test]
 fn a_fault_of_a_cell_is_at_the_cell_and_says_how_its_value_is_written() {
-    let batch = json!({
-        "columns": [{"type": "date"}, {"type": "time"}, {}, {"type": "datetime"}, {"type": "duration"}],
-        "rows": [{"cells": ["x", "x", {"error": "x"}, "x", "x", {"date": "x"}, {"value": "x", "style": "S"}]}],
-    });
     let value = || RowsJsonReason::Value(ValueError::Form);
     let cases = [
-        (0, "YYYY-MM-DD"),
-        (1, "hh:mm:ss"),
-        (2, "#N/A"),
-        (3, "YYYY-MM-DDThh:mm:ss"),
-        (4, "h:mm:ss"),
-        (5, "YYYY-MM-DD"),
-        (6, ""),
+        (ValueForm::Date, "YYYY-MM-DD"),
+        (ValueForm::Time, "hh:mm:ss"),
+        (ValueForm::Error, "#N/A"),
+        (ValueForm::DateTime, "YYYY-MM-DDThh:mm:ss"),
+        (ValueForm::Duration, "h:mm:ss"),
+        (ValueForm::Other, ""),
     ];
-    for (index, form) in cases {
+    for (index, (form, hint)) in cases.into_iter().enumerate() {
         assert_eq!(
-            seen(&batch, cell(0, index), value()),
+            seen(cell(0, index, form), value()),
             is(
                 OpReason::ValueTextInvalid,
                 &format!("/rows/0/cells/{index}"),
-                form
+                hint
             ),
-            "{index}"
+            "{form:?}"
         );
     }
-    let at = cell(0, 2);
+    let at = cell(0, 2, ValueForm::Error);
     let more = [
         (
             RowsJsonReason::StyleName(String::new()),
@@ -231,40 +228,37 @@ fn a_fault_of_a_cell_is_at_the_cell_and_says_how_its_value_is_written() {
     ];
     for (reason, expected, hint) in more {
         assert_eq!(
-            seen(&batch, at, reason.clone()),
+            seen(at, reason.clone()),
             is(expected, "/rows/0/cells/2", hint),
             "{reason:?}"
         );
     }
-    // A cell that is not in the batch, in a column that is not declared, has
-    // no form to name.
-    assert_eq!(
-        seen(&batch, cell(5, 9), value()),
-        is(OpReason::ValueTextInvalid, "/rows/5/cells/9", "")
-    );
 }
 
 #[test]
 fn a_fault_of_a_cell_op_is_at_its_key() {
-    let tagged = json!({"datetime": "x", "style": "S"});
-    let plain = |reason: &RowsJsonReason| {
-        let fault = of_cell(reason, &tagged);
+    let plain = |reason: RowsJsonReason, form| {
+        let fault = of_cell(&CellFault { reason, form });
         (fault.reason, fault.pointer.unwrap(), fault.hint)
     };
+    let range = RowsJsonReason::Value(ValueError::Range);
     assert_eq!(
-        plain(&RowsJsonReason::Value(ValueError::Range)),
+        plain(range, ValueForm::DateTime),
         is(OpReason::ValueTextInvalid, "", "YYYY-MM-DDThh:mm:ss")
     );
     assert_eq!(
-        plain(&unknown("dat_e")),
+        plain(unknown("dat_e"), ValueForm::Other),
         is(OpReason::UnknownKey, "/dat_e", "")
     );
     assert_eq!(
-        plain(&RowsJsonReason::StyleName(String::from("S"))),
+        plain(
+            RowsJsonReason::StyleName(String::from("S")),
+            ValueForm::Other
+        ),
         is(OpReason::StyleUndeclared, "/style", "")
     );
     assert_eq!(
-        plain(&RowsJsonReason::TagCount),
+        plain(RowsJsonReason::TagCount, ValueForm::Other),
         is(OpReason::TagsTooMany, "", "")
     );
 }

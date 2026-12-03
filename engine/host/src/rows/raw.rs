@@ -4,9 +4,9 @@
 //! is read without a `serde_json::Value` tree. The checks are in `cell.rs`,
 //! `column.rs` and `row.rs`.
 
-use super::MAX_CELLS;
 use super::error::JsonKind;
 use serde_json::{Number, Value};
+use std::borrow::Cow;
 
 /// A JSON number as the parser read it: a non-negative integer, a negative
 /// integer, or a floating point number (a decimal, an exponent, or an integer
@@ -50,11 +50,19 @@ impl RawNumber {
         }
     }
 
+    /// The number of an `i64`: the parser gives a negative integer as one.
+    pub(crate) fn from_i64(number: i64) -> Self {
+        u64::try_from(number).map_or(Self::Neg(number), Self::Pos)
+    }
+
     fn of(number: &Number) -> Self {
         number
             .as_u64()
             .map(Self::Pos)
             .or_else(|| number.as_i64().map(Self::Neg))
+            // `as_f64` returns no number only for a number `serde_json`'s
+            // `arbitrary_precision` holds, which this crate does not enable; a
+            // NaN would be refused by `RowsWriter::push_cell` (`NotFinite`).
             .unwrap_or_else(|| Self::Float(number.as_f64().unwrap_or(f64::NAN)))
     }
 }
@@ -66,7 +74,7 @@ pub(crate) enum RawScalar<'a> {
     Null,
     Bool(bool),
     Number(RawNumber),
-    Str(&'a str),
+    Str(Cow<'a, str>),
     Array,
     Object,
 }
@@ -77,14 +85,14 @@ impl<'a> RawScalar<'a> {
             Value::Null => Self::Null,
             Value::Bool(flag) => Self::Bool(*flag),
             Value::Number(number) => Self::Number(RawNumber::of(number)),
-            Value::String(text) => Self::Str(text),
+            Value::String(text) => Self::Str(Cow::Borrowed(text)),
             Value::Array(_) => Self::Array,
             Value::Object(_) => Self::Object,
         }
     }
 
     /// The text, when the value is a string.
-    pub(crate) fn as_str(&self) -> Option<&'a str> {
+    pub(crate) fn as_str(&self) -> Option<&str> {
         match self {
             Self::Str(text) => Some(text),
             _ => None,
@@ -120,7 +128,7 @@ pub(crate) enum RawCell<'a> {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct RawTagged<'a> {
     pub(crate) style: Option<RawScalar<'a>>,
-    pub(crate) tag: Option<(&'a str, RawScalar<'a>)>,
+    pub(crate) tag: Option<(Cow<'a, str>, RawScalar<'a>)>,
     pub(crate) many_tags: bool,
 }
 
@@ -136,7 +144,7 @@ impl<'a> RawCell<'a> {
         let mut tags = object.iter().filter(|(key, _)| key.as_str() != "style");
         tagged.tag = tags
             .next()
-            .map(|(key, value)| (key.as_str(), RawScalar::of(value)));
+            .map(|(key, value)| (Cow::Borrowed(key.as_str()), RawScalar::of(value)));
         tagged.many_tags = tags.next().is_some();
         Self::Tagged(tagged)
     }
@@ -148,28 +156,11 @@ pub(crate) struct RawColumn<'a> {
     /// Whether the column is an object.
     pub(crate) object: bool,
     /// The first key, in dictionary order, that is not `type` or `style`.
-    pub(crate) unknown: Option<&'a str>,
+    pub(crate) unknown: Option<Cow<'a, str>>,
     /// The `type`.
     pub(crate) kind: Option<RawScalar<'a>>,
     /// The `style`.
     pub(crate) style: Option<RawScalar<'a>>,
-}
-
-impl<'a> RawColumn<'a> {
-    pub(crate) fn of(value: &'a Value) -> Self {
-        let Value::Object(object) = value else {
-            return Self::default();
-        };
-        let unknown = object
-            .keys()
-            .find(|key| !["type", "style"].contains(&key.as_str()));
-        Self {
-            object: true,
-            unknown: unknown.map(String::as_str),
-            kind: object.get("type").map(RawScalar::of),
-            style: object.get("style").map(RawScalar::of),
-        }
-    }
 }
 
 /// The `cells` of a row.
@@ -192,32 +183,11 @@ pub(crate) enum RawCells<'a> {
 pub(crate) struct RawRow<'a> {
     /// The first key, in dictionary order, that is not `row`, `height` or
     /// `cells`.
-    pub(crate) unknown: Option<&'a str>,
+    pub(crate) unknown: Option<Cow<'a, str>>,
     pub(crate) row: Option<RawScalar<'a>>,
     pub(crate) height: Option<RawScalar<'a>>,
     pub(crate) cells: RawCells<'a>,
 }
 
-impl<'a> RawRow<'a> {
-    /// The row `value` is; `None` when it is not an object.
-    pub(crate) fn of(value: &'a Value) -> Option<Self> {
-        let object = value.as_object()?;
-        let unknown = object
-            .keys()
-            .find(|key| !["row", "height", "cells"].contains(&key.as_str()));
-        let cells = match object.get("cells") {
-            None => RawCells::Missing,
-            Some(Value::Array(array)) => RawCells::Array {
-                cells: array.iter().take(MAX_CELLS).map(RawCell::of).collect(),
-                too_many: array.len() > MAX_CELLS,
-            },
-            Some(_) => RawCells::NotArray,
-        };
-        Some(Self {
-            unknown: unknown.map(String::as_str),
-            row: object.get("row").map(RawScalar::of),
-            height: object.get("height").map(RawScalar::of),
-            cells,
-        })
-    }
-}
+#[cfg(test)]
+mod tests;

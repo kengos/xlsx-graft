@@ -13,6 +13,12 @@ reasons! {
         /// A line is longer than the most bytes an op may take; `hint` is
         /// that number. The session stops at it.
         TooLarge => "too_large",
+        /// A line holds more JSON values than an op may: more than 1,024
+        /// (every object, array, string, number, boolean and `null`; the keys
+        /// and the object that is the line itself are not counted), or, for a
+        /// `rows` op, more than that outside its `rows` and `columns`; `hint`
+        /// is that number. The session stops at it.
+        ValuesTooMany => "values_too_many",
         /// A line is not JSON; `hint` is where the parser stopped in the line,
         /// as `column 7`.
         Malformed => "malformed",

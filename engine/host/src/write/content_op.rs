@@ -5,7 +5,8 @@
 //! `merge`, `columnWidth`, `freezePanes` and `protectSheet` are read whole:
 //! the keys the op does not take are reported first, the first in byte order
 //! of the key names; then each key it takes, in the order the engine checks
-//! them. `rows` is read only as far as its `sheet`, and `cell` as far as its
+//! them. `rows` is read only as far as its `sheet` (the first pass over its
+//! line, which builds no JSON value, finds it), and `cell` as far as its
 //! `sheet`, `at` and `replaceFormat`; the keys of the op that are left (the
 //! rows and the columns of a `rows` op, the value, the type tag and the
 //! `style` of a `cell` op) are checked when the op is applied, since a style
@@ -19,6 +20,7 @@ mod protect;
 
 use super::fields::{Object, OpFault};
 use super::op::Raw;
+use super::skeleton::Field;
 use serde_json::Value;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
@@ -34,9 +36,10 @@ pub(super) struct Content {
 
 /// An op that writes the content of a sheet.
 pub(super) enum ContentOp {
-    /// `rows`: the JSON of a batch of rows, `rows` and `columns`, with the
-    /// `op` and `sheet` taken out.
-    Rows(Value),
+    /// `rows`: the bytes of the line, which hold the `op`, the `sheet`, and
+    /// the batch of rows, `rows` and `columns`; they are read as the op is
+    /// applied, one row at a time.
+    Rows(Vec<u8>),
     /// `cell`.
     Cell(CellOp),
     /// `merge`: the range, and whether the values it covers are to be cleared.
@@ -69,7 +72,7 @@ pub(super) fn read(
     salt: &mut dyn FnMut() -> [u8; 16],
 ) -> Result<Option<Content>, OpFault> {
     let content = match raw.name.as_str() {
-        "rows" => rows(&mut raw.value)?,
+        "rows" => rows(raw)?,
         "cell" => cell::read(&mut raw.value)?,
         "merge" => keyed(&raw.value, &["op", "sheet", "range", "clearValues"], merge)?,
         "columnWidth" => keyed(&raw.value, &["op", "sheet", "columns", "width"], width)?,
@@ -103,18 +106,17 @@ fn keyed(
     })
 }
 
-/// A `rows` op: its `sheet`, and the rest of the JSON, whose keys the batch
-/// checks.
-fn rows(value: &mut Value) -> Result<Content, OpFault> {
-    let sheet = text(&Object::root(value)?, "sheet")?.to_owned();
-    value.as_object_mut().into_iter().for_each(|map| {
-        map.remove("op");
-        map.remove("sheet");
-    });
-    let batch = std::mem::take(value);
+/// A `rows` op: its `sheet`, and its line, whose keys the batch checks.
+fn rows(raw: &mut Raw) -> Result<Content, OpFault> {
+    let line = raw.rows.take().unwrap_or_default();
+    let sheet = match line.sheet {
+        Some(Field::Str(sheet)) => sheet,
+        Some(Field::Other) => return Err(OpFault::at(OpReason::WrongType, "/sheet", "a string")),
+        None => return Err(OpFault::at(OpReason::Required, "", "sheet")),
+    };
     Ok(Content {
         sheet,
-        op: ContentOp::Rows(batch),
+        op: ContentOp::Rows(line.bytes),
     })
 }
 

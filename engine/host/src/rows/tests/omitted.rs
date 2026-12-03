@@ -1,20 +1,20 @@
-//! `RowsBatch::decode_after` and the rows whose `row` is left out: a row
+//! `last_row` and the rows whose `row` is left out: a row
 //! without `row` is the row after the one before it (the first is the row
 //! after `last_row`), and one that would pass row 1,048,576 is refused.
 
-use super::{decoded, refused, styles};
-use crate::rows::{JsonAt, RowsBatch, RowsJsonReason};
+use super::{decoded, read, refused};
+use crate::rows::{JsonAt, RowsJsonReason, ValueForm};
 use serde_json::{Value, json};
 
 /// The row numbers of `value` read after `last_row`.
 fn numbers_after(value: &Value, last_row: u32) -> Vec<u32> {
-    let batch = RowsBatch::decode_after(value, &styles, last_row).unwrap();
+    let batch = read(value, last_row).unwrap();
     batch.rows().map(|row| row.number).collect()
 }
 
 /// The error `value` is refused with when read after `last_row`.
 fn refused_after(value: &Value, last_row: u32) -> (JsonAt, RowsJsonReason) {
-    let error = RowsBatch::decode_after(value, &styles, last_row).unwrap_err();
+    let error = read(value, last_row).unwrap_err();
     (error.at, error.reason)
 }
 
@@ -33,7 +33,7 @@ fn a_row_without_row_is_the_row_after_the_one_before_it_and_the_first_is_row_1()
 }
 
 #[test]
-fn decode_numbers_rows_left_out_from_row_1_as_decode_after_with_last_row_0() {
+fn rows_left_out_are_numbered_from_row_1_as_they_are_after_last_row_0() {
     let value = json!({"rows": [{"cells": [1]}, {"cells": []}, {"row": 5, "cells": [2]}]});
     assert_eq!(numbers_after(&value, 0), [1, 2, 5]);
 }
@@ -56,13 +56,13 @@ fn a_row_after_row_1048576_is_refused_at_the_row_that_would_be_there() {
     let value = json!({"rows": [{"cells": [1]}, {"cells": [2]}, {"cells": [3]}]});
     assert_eq!(
         refused_after(&value, 1_048_574),
-        (JsonAt::Row { index: 2 }, RowsJsonReason::RowNumber)
+        (JsonAt::Row { index: 2 }, RowsJsonReason::RowAfterLast)
     );
     let value = json!({"rows": [{"cells": [1]}]});
     for last_row in [1_048_576, 1_048_577, u32::MAX] {
         assert_eq!(
             refused_after(&value, last_row),
-            (JsonAt::Row { index: 0 }, RowsJsonReason::RowNumber),
+            (JsonAt::Row { index: 0 }, RowsJsonReason::RowAfterLast),
             "{last_row}"
         );
     }
@@ -72,7 +72,7 @@ fn a_row_after_row_1048576_is_refused_at_the_row_that_would_be_there() {
         refused(&value),
         crate::rows::RowsJsonError {
             at: JsonAt::Row { index: 1 },
-            reason: RowsJsonReason::RowNumber,
+            reason: RowsJsonReason::RowAfterLast,
         }
     );
 }
@@ -97,13 +97,14 @@ fn a_row_without_row_still_needs_its_cells_and_a_row_with_a_wrong_row_is_refused
 #[test]
 fn a_cell_of_a_row_without_row_is_reported_with_the_number_it_has() {
     let value = json!({"rows": [{"cells": [1]}, {"cells": [1, {"number": "x"}]}]});
-    let error = RowsBatch::decode_after(&value, &styles, 4).unwrap_err();
+    let error = read(&value, 4).unwrap_err();
     assert_eq!(
         error.at,
         JsonAt::Cell {
             row_index: 1,
             cell_index: 1,
-            row: 6
+            row: 6,
+            form: ValueForm::Other,
         }
     );
 }

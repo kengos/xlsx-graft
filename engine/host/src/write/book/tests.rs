@@ -202,10 +202,10 @@ fn the_merged_ranges_of_all_the_sheets_added_count_and_a_sheet_deleted_no_longer
 }
 
 fn rows(sheet: &str) -> Content {
-    let json = json!({"rows": [{"cells": [1]}]});
+    let line = json!({"rows": [{"cells": [1]}]}).to_string();
     Content {
         sheet: sheet.to_owned(),
-        op: ContentOp::Rows(json),
+        op: ContentOp::Rows(line.into_bytes()),
     }
 }
 
@@ -268,7 +268,7 @@ fn the_sheets_of_a_session_that_hold_rows_are_at_most_eight_in_all_and_a_sheet_d
     // counted and is not refused.
     let empty = Content {
         sheet: "S9".to_owned(),
-        op: ContentOp::Rows(json!({"rows": []})),
+        op: ContentOp::Rows(br#"{"rows": []}"#.to_vec()),
     };
     assert!(apply_named(&mut book, "rows", empty).is_ok());
     for content in [rows("S9"), cell("S9", "A1")] {

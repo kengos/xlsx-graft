@@ -16,18 +16,18 @@ mod stream;
 use super::fields::OpFault;
 use super::rows_fault;
 use super::stop::{Extra, Stop};
-use crate::rows::RowsBatch;
 use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
+use crate::rows::read_with;
 use layout::Layout;
 use limits::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS};
-use refusal::{cell_stop, push_stop, too_many};
+use refusal::{Pushed, cell_stop, rows_stop, too_many};
 use serde_json::Value;
 use stream::Stream;
 use xlsx_graft_cell::{CellRef, CellValue, Written};
 use xlsx_graft_diagnostics::{OpReason, OpRefusal};
-use xlsx_graft_write::RowCell;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
+use xlsx_graft_write::{Row, RowCell};
 
 pub(super) use limits::Totals;
 pub(super) use setup::{Maker, Shared, SharedSheet};
@@ -97,44 +97,48 @@ impl<'s> AddedSheet<'s> {
         self.stream.is_some()
     }
 
-    /// Writes the rows of the batch `json`, a row without a `row` following
-    /// the last row given. `styles` gives the cell format of a style name.
+    /// Writes the rows of the batch the line `line` holds, a row without a
+    /// `row` following the last row given. `styles` gives the cell format of a
+    /// style name. The line is read one row at a time, and each row is pushed
+    /// to the sheet's writer as it is read, so the rows before the one that
+    /// has a fault are written when the fault is found.
     ///
     /// # Errors
     ///
     /// `op_invalid` for what the batch holds that is not valid;
     /// `row_out_of_order` and `date_out_of_range` for what the sheet refuses;
     /// `sheets_with_rows_too_many` for the sheet that is the first past the
-    /// most the session writes rows to (`totals` counts them).
+    /// most the session writes rows to (`totals` counts them), when its first
+    /// row is read.
     pub(super) fn rows(
         &mut self,
         run: &mut Run<'_>,
-        json: &Value,
+        line: &[u8],
         styles: &dyn Fn(&str) -> Option<u32>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        let last = self.stream.as_ref().map_or(0, Stream::last_row);
-        let batch = RowsBatch::decode_after(json, styles, last)
-            .map_err(|error| Stop::in_op(run.line, run.op, rows_fault::of(&error, json)))?;
-        if self.stream.is_none() && batch.rows().next().is_none() {
-            // No row to write, and no open row to close: the sheet gets no
-            // writer, so it is not counted as a sheet with rows.
-            return Ok(());
+        // An op that has no row still closes the row the `cell` ops opened.
+        if let Some(stream) = self.stream.as_mut() {
+            stream.close().map_err(Stop::from)?;
         }
-        let stream = self.stream(run, totals)?;
-        stream.close().map_err(Stop::from)?;
-        for (index, row) in batch.rows().enumerate() {
-            stream
-                .push(&row)
-                .map_err(|error| push_stop(error, run, json, index))?;
+        let last = self.stream.as_ref().map_or(0, Stream::last_row);
+        let mut index = 0;
+        // The writer is opened by the first row, so a batch with no row opens
+        // none and the sheet is not counted as a sheet with rows.
+        let mut push = |row: &Row<'_>| -> Result<(), Pushed> {
+            let stream = self.stream(run, totals).map_err(Pushed::Stop)?;
+            stream.push(row).map_err(Pushed::Write)?;
             let cuts = stream.cut().iter().filter_map(|&column| {
                 let place = CellRef::new(column, row.number)?;
                 let pointer = format!("/rows/{index}/cells/{}", column.saturating_sub(1));
                 Some(Cut { pointer, place })
             });
             run.cuts.extend(cuts);
-        }
-        Ok(())
+            index += 1;
+            Ok(())
+        };
+        read_with(line, &["op", "sheet"], styles, last, &mut push)
+            .map_err(|error| rows_stop(error, run))
     }
 
     /// Writes the cell at `at` whose JSON is `tagged` (see
@@ -155,7 +159,7 @@ impl<'s> AddedSheet<'s> {
         styles: &dyn Fn(&str) -> Option<u32>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        let invalid = |reason| Stop::in_op(run.line, run.op, rows_fault::of_cell(&reason, tagged));
+        let invalid = |fault| Stop::in_op(run.line, run.op, rows_fault::of_cell(&fault));
         let raw = RawCell::of(tagged);
         let decoded = decode(&raw, None, styles).map_err(invalid)?;
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));

@@ -9,7 +9,7 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::structure::model::SheetState;
 
 fn op_of(value: &Value) -> Result<Option<SheetOp>, OpFault> {
-    read(&op::read(value.to_string().as_bytes()).unwrap())
+    read(&op::read(1, value.to_string().into_bytes()).unwrap())
 }
 
 fn fault(reason: OpReason, pointer: &str, hint: &str) -> Result<Option<SheetOp>, OpFault> {

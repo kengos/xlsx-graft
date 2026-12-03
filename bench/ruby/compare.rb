@@ -9,6 +9,8 @@
 # (status, peak memory, time), the status of the pair, the largest peak memory
 # and the median time; <prefix>.md the same as tables (report.rb).
 # `--only cli` keeps the readers that run a program of the engine, with no Ruby.
+# The book `ops-worst` is a write session of the worst ops, which only the
+# reader engine_ops runs (compare.rb has fixtures-gen write the session first).
 # `make bench:compare` and `make bench:cli` run it in the image bench/ruby builds.
 #
 # Each pair of a book (fixtures/generated/) and a reader (plan.rb) runs RUNS
@@ -50,6 +52,7 @@ module Bench
     end
 
     def call
+      prepare_ops
       results = startups + readings
       data = {
         "conditions" => conditions, "runs" => @options[:runs], "timeout_seconds" => @options[:timeout],
@@ -62,6 +65,15 @@ module Bench
     end
 
     private
+
+    # Has fixtures-gen write the worst session of ops (Plan::OPS_FILE) when a
+    # reader is to run it.
+    def prepare_ops
+      return unless @books.include?(Plan::OPS_BOOK) && @readers.include?("engine_ops")
+
+      ok = system(Plan.fixtures_gen, "ops-worst", Plan::OPS_DIR, out: File::NULL)
+      abort "ops-worst failed: the session engine_ops runs was not written" unless ok
+    end
 
     def startups
       @readers.map { |r| Plan.startup_of(r) }.uniq.map do |startup|

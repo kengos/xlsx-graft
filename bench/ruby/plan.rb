@@ -8,13 +8,15 @@
 # row, "shared" 3, and each has one header row, so <rows> + 1 rows hold
 # 5 * (<rows> + 1) and 3 * (<rows> + 1) values. A reader that reads a book
 # reads that file; engine_write and engine_write_verified write a "shared" book
-# of the same name into WRITE_DIR instead.
+# of the same name into WRITE_DIR instead. The book OPS_BOOK is not a workbook
+# but the worst session of ops (`ops-worst` of fixtures-gen writes its NDJSON,
+# OPS_FILE), which only engine_ops runs, as a write session into WRITE_DIR.
 
 require "json"
 
 module Bench
   module Plan
-    BOOKS = %w[rows-100000 rows-1000000 shared-100000 shared-1000000].freeze
+    BOOKS = %w[rows-100000 rows-1000000 shared-100000 shared-1000000 ops-worst].freeze
     COLUMNS = { "rows" => 5, "shared" => 3 }.freeze
 
     READ_SCRIPT = File.join(__dir__, "read.rb")
@@ -31,18 +33,27 @@ module Bench
       "xlsx_graft_verify" => ["xlsx-graft Ruby SDK, verify", "xlsx_graft"]
     }.freeze
     # The readers that run a program of the engine and no Ruby (`--only cli`):
-    # the CLI's read and verify, and the fixtures-gen binary's write and its
-    # write that verifies the workbook it wrote.
+    # the CLI's read and verify, and the fixtures-gen binary's write, its
+    # write that verifies the workbook it wrote, and its write session of the
+    # worst ops.
     CLI_READERS = {
       "cli_read" => ["xlsx-graft CLI, read", "cli"],
       "cli_verify" => ["xlsx-graft CLI, verify", "cli"],
       "engine_write" => ["xlsx-graft engine, write", "fixtures_gen"],
-      "engine_write_verified" => ["xlsx-graft engine, write + self-verify", "fixtures_gen"]
+      "engine_write_verified" => ["xlsx-graft engine, write + self-verify", "fixtures_gen"],
+      "engine_ops" => ["xlsx-graft engine, write session of the worst ops", "fixtures_gen"]
     }.freeze
     READERS = RUBY_READERS.merge(CLI_READERS).freeze
 
     # The readers that write a workbook of the rows of a book and read no path.
     WRITERS = %w[engine_write engine_write_verified].freeze
+
+    # The book engine_ops runs on, the folder fixtures-gen's `ops-worst` writes
+    # its session to (fixtures/generated/ is ignored by git) and the session's
+    # file in it.
+    OPS_BOOK = "ops-worst"
+    OPS_DIR = "fixtures/generated/ops-worst"
+    OPS_FILE = File.join(OPS_DIR, "ops-worst.ndjson")
 
     # The loading-only runs, one per library: the key is the startup name.
     STARTUPS = {
@@ -52,9 +63,9 @@ module Bench
       "fixtures_gen" => "xlsx-graft engine, write (one row)"
     }.freeze
 
-    # Where engine_write and engine_write_verified put the workbooks they write:
-    # in fixtures/generated/, which git ignores, apart from the books the readers
-    # read.
+    # Where engine_write, engine_write_verified and engine_ops put the workbooks
+    # they write: in fixtures/generated/, which git ignores, apart from the
+    # books the readers read.
     WRITE_DIR = "fixtures/generated/written"
 
     module_function
@@ -71,8 +82,12 @@ module Bench
       ENV.fetch("XLSX_GRAFT_FIXTURES_GEN") { abort "XLSX_GRAFT_FIXTURES_GEN is not set: it names the xlsx-graft-fixtures-gen binary that engine_write, engine_write_verified and the run that measures their loading start" }
     end
 
-    # Whether `reader` runs on `book`: the two writes write "shared" books only.
+    # Whether `reader` runs on `book`: the two writes write "shared" books only,
+    # and engine_ops runs on OPS_BOOK alone, which no other reader runs on.
     def applies?(reader, book)
+      return reader == "engine_ops" if book == OPS_BOOK
+      return false if reader == "engine_ops"
+
       !WRITERS.include?(reader) || book.start_with?("shared-")
     end
 
@@ -88,8 +103,16 @@ module Bench
       File.join(dir, "#{book}.xlsx")
     end
 
+    # The workbook engine_ops writes.
+    def ops_output
+      File.join(WRITE_DIR, "#{OPS_BOOK}.xlsx")
+    end
+
     # [rows, values] the book must give, or nil for a name that is not a book's.
+    # OPS_BOOK has no rows to count: it gives an empty pair.
     def expected_counts(book)
+      return [] if book == OPS_BOOK
+
       kind, rows = book.match(/\A(rows|shared)-(\d+)\z/)&.captures
       return nil if kind.nil?
 
@@ -105,6 +128,7 @@ module Bench
       when "fixtures_gen" then [fixtures_gen, "write-shared", WRITE_DIR, "shared-1"]
       when "engine_write" then [fixtures_gen, "write-shared", WRITE_DIR, book]
       when "engine_write_verified" then [fixtures_gen, "write-shared-verified", WRITE_DIR, book]
+      when "engine_ops" then [fixtures_gen, "write-ops", OPS_FILE, ops_output]
       when "cli_read" then [cli, "--format", "json", "read", path]
       when "cli_verify" then [cli, "--format", "json", "verify", path]
       else [RbConfig.ruby, "-rbundler/setup", READ_SCRIPT, reader, path || "--require-only"]
@@ -117,6 +141,7 @@ module Bench
       rows, cells = book && expected_counts(book)
       case reader
       when "engine_write", "engine_write_verified" then ->(line) { line == File.join(WRITE_DIR, "#{book}.xlsx") }
+      when "engine_ops" then ->(line) { line == ops_output }
       when "xlsx_graft_verify", "cli_verify" then ->(line) { json(line)["ok"] == true }
       when "cli_read" then ->(line) { json(line).values_at("ok", "rows") == [true, rows] }
       when "xlsx_graft" then ->(line) { json(line).values_at("ok", "rows", "cells") == [true, rows, cells] }
