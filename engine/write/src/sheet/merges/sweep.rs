@@ -1,74 +1,65 @@
 //! [`first_overlap`] and [`overlap_indices`]: two ranges that share a cell,
-//! found by sweeping the rows from the top in O(n log n).
+//! found in O((n + k) log 16,384) with two [`ColumnsTree`]s, one for the
+//! ranges the sheet holds and one for the ranges given.
 
 use super::super::CellRange;
-use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
-use std::ops::Bound::{Excluded, Unbounded};
+use super::columns_tree::ColumnsTree;
 
-/// A range whose top row is at or above the top row of the range being
-/// checked and whose bottom row is at or below it.
-#[derive(Debug, Clone, Copy)]
-struct Live {
-    /// The range's last column.
-    right: u16,
-    /// Its position among the ranges given.
-    index: usize,
-}
-
-/// A pair of ranges among `existing` followed by `added` that share a cell,
-/// as `(later, earlier)` by their order in that list: the pair found first
-/// when the ranges are taken by top row, then left column; `None` when no
-/// two do. It also reports two ranges of `existing` that overlap each other.
+/// A pair of ranges among `held` followed by `given` that share a cell, as
+/// `(refused, other)`: `refused` is a range of `given` and `other` a range
+/// that is in the list before it or is a range of `held`. `None` when no
+/// range of `given` shares a cell with another range of `given` or with a
+/// range of `held`. Two ranges of `held` are not compared.
 pub(crate) fn first_overlap(
-    existing: &[CellRange],
-    added: &[CellRange],
+    held: &[CellRange],
+    given: &[CellRange],
 ) -> Option<(CellRange, CellRange)> {
-    let all: Vec<CellRange> = existing.iter().chain(added).copied().collect();
-    let (later, earlier) = overlap_indices(existing, added)?;
-    Some((all[later], all[earlier]))
+    let (later, earlier) = overlap_indices(held, given)?;
+    let all = || held.iter().chain(given).copied();
+    Some((all().nth(later)?, all().nth(earlier)?))
 }
 
 /// The positions of the pair [`first_overlap`] finds, as `(later, earlier)`
-/// in `existing` followed by `added`.
+/// in `held` followed by `given`; `later` is always a position of `given`,
+/// and of two ranges of `given` the one later in the list.
 ///
-/// The ranges are taken by their top row, down the sheet. The ranges whose
-/// rows include the top row of the range being checked are kept by their
-/// left column, and no two of them share a column (two that did would
-/// already have been returned), so a new range can only overlap the live
-/// range with the nearest left column at or before its own, or the nearest
-/// after it.
-pub(crate) fn overlap_indices(
-    existing: &[CellRange],
-    added: &[CellRange],
-) -> Option<(usize, usize)> {
-    let all: Vec<CellRange> = existing.iter().chain(added).copied().collect();
+/// The ranges are taken by top row, then left column, then position, down
+/// the sheet. A range of `held` looks for a range of `given` in a tree of
+/// the columns, which holds for each column the bottom row (and the
+/// position) of the greatest bottom row among the ranges of `given` already
+/// taken; one of `given` looks in that tree and in the one of `held`. A
+/// range overlaps one taken before it when the greatest bottom row in its
+/// columns is not less than the number of its top row, because the ranges
+/// taken before it start at or above its top row. A range of `given` that
+/// overlaps nothing is written to the tree of `given`, so no range of the
+/// tree of `given` shares a cell with another, and a range of `held` is
+/// written to the tree of `held` whether it overlaps a range of `held` or
+/// not.
+pub(crate) fn overlap_indices(held: &[CellRange], given: &[CellRange]) -> Option<(usize, usize)> {
+    let all: Vec<CellRange> = held.iter().chain(given).copied().collect();
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by_key(|&i| (all[i].first().row(), all[i].first().column(), i));
-    // The live ranges by left column, and by bottom row to remove the ones
-    // whose bottom row is above the top row of the range being checked.
-    let mut live: BTreeMap<u16, Live> = BTreeMap::new();
-    let mut by_bottom: BinaryHeap<Reverse<(u32, u16)>> = BinaryHeap::new();
-    for index in order {
-        let range = all[index];
-        let (left, right) = (range.first().column(), range.last().column());
-        while let Some(&Reverse((bottom, gone))) = by_bottom.peek() {
-            if bottom >= range.first().row() {
-                break;
-            }
-            by_bottom.pop();
-            live.remove(&gone);
+    let (mut in_held, mut in_given) = (ColumnsTree::new(), ColumnsTree::new());
+    for position in order {
+        let range = all[position];
+        let columns = (range.first().column(), range.last().column());
+        let top = range.first().row();
+        let is_held = position < held.len();
+        let in_given_tree = in_given.max(columns);
+        let found = if is_held {
+            in_given_tree
+        } else {
+            in_given_tree.max(in_held.max(columns))
+        };
+        if let Some((_, other)) = found.filter(|&(bottom, _)| bottom >= top) {
+            return Some(if is_held {
+                (other, position)
+            } else {
+                (position.max(other), position.min(other))
+            });
         }
-        let at_left = live.range(..=left).next_back();
-        let at_right = live.range((Excluded(left), Unbounded)).next();
-        let hit = at_left
-            .filter(|(_, other)| other.right >= left)
-            .or_else(|| at_right.filter(|(start, _)| **start <= right));
-        if let Some((_, other)) = hit {
-            return Some((index.max(other.index), index.min(other.index)));
-        }
-        live.insert(left, Live { right, index });
-        by_bottom.push(Reverse((range.last().row(), left)));
+        let tree = if is_held { &mut in_held } else { &mut in_given };
+        tree.raise(columns, (range.last().row(), position));
     }
     None
 }

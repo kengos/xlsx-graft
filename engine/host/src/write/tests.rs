@@ -11,6 +11,7 @@ use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use xlsx_graft_spool::MemorySpools;
 
+mod layout;
 mod rows;
 mod sheets;
 mod styles;

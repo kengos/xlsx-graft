@@ -131,7 +131,10 @@
 //! and `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
 //! added first, a defined name set and the sheet made active, and `save`) and
 //! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
-//! styles, and `save`), to see whether Excel opens what the sessions write.
+//! styles, and `save`) and `<stem>-layout.<ext>` (`open`, then on its first
+//! worksheet a `merge`, an `unmerge`, two `columnWidth` ops, three `rowHeight`
+//! ops, a `freezePanes` and a `protectSheet` with a password, and `save`), to
+//! see whether Excel opens what the sessions write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` and
 //! `xlsx-graft-fixtures-gen write-ops <ops.ndjson> <out.xlsx>` are the

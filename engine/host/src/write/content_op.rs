@@ -1,8 +1,9 @@
-//! [`Content`]: the ops that write the content of a sheet the session added,
-//! read from their JSON by [`read`]: `rows`, `cell`, `merge`, `columnWidth`,
-//! `freezePanes` and `protectSheet`. Each names its `sheet`.
+//! [`Content`]: the ops that write the content of a sheet, read from their
+//! JSON by [`read`]: `rows`, `cell`, `merge`, `unmerge`, `columnWidth`,
+//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet`. Each names
+//! its `sheet`.
 //!
-//! `merge`, `columnWidth`, `freezePanes` and `protectSheet` are read whole:
+//! The ops other than `rows` and `cell` are read whole:
 //! the keys the op does not take are reported first, the first in byte order
 //! of the key names; then each key it takes, in the order the engine checks
 //! them. `rows` is read only as far as its `sheet` (the first pass over its
@@ -16,15 +17,15 @@
 //! "bogus":1}` is `not_cell_reference`.
 
 mod cell;
+mod layout;
 mod protect;
 
 use super::fields::{Object, OpFault};
 use super::op::Raw;
 use super::skeleton::Field;
 use serde_json::Value;
-use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetError, SheetProtection};
+use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
 
@@ -47,6 +48,8 @@ pub(super) enum ContentOp {
         range: CellRange,
         clear_values: bool,
     },
+    /// `unmerge`: the range whose merge is removed.
+    Unmerge(CellRange),
     /// `columnWidth`: the columns `first` to `last` have the width, or no
     /// width of their own (`None`, written `null`).
     ColumnWidth {
@@ -54,15 +57,16 @@ pub(super) enum ContentOp {
         last: u16,
         width: Option<f64>,
     },
+    /// `rowHeight`: the row has the height in points, or none of its own
+    /// (`None`, written `null`).
+    RowHeight { row: u32, height: Option<f64> },
     /// `freezePanes`.
     Freeze(FrozenPanes),
     /// `protectSheet`.
     Protect(SheetProtection),
+    /// `unprotectSheet`.
+    Unprotect,
 }
-
-/// The greatest number of rows and of columns that are frozen.
-const MAX_FROZEN_ROWS: &str = "0 to 1048575";
-const MAX_FROZEN_COLUMNS: &str = "0 to 16383";
 
 /// The content op `raw` is, with the JSON of its rows or its cell taken out of
 /// `raw`: `None` when its name is not one of them. `salt` gives the 16 bytes
@@ -74,9 +78,25 @@ pub(super) fn read(
     let content = match raw.name.as_str() {
         "rows" => rows(raw)?,
         "cell" => cell::read(&mut raw.value)?,
-        "merge" => keyed(&raw.value, &["op", "sheet", "range", "clearValues"], merge)?,
-        "columnWidth" => keyed(&raw.value, &["op", "sheet", "columns", "width"], width)?,
-        "freezePanes" => keyed(&raw.value, &["op", "sheet", "rows", "columns"], freeze)?,
+        "merge" => {
+            let keys = ["op", "sheet", "range", "clearValues"];
+            keyed(&raw.value, &keys, layout::merge)?
+        }
+        "unmerge" => keyed(&raw.value, &["op", "sheet", "range"], layout::unmerge)?,
+        "columnWidth" => {
+            let keys = ["op", "sheet", "columns", "width"];
+            keyed(&raw.value, &keys, layout::width)?
+        }
+        "rowHeight" => keyed(
+            &raw.value,
+            &["op", "sheet", "row", "height"],
+            layout::row_height,
+        )?,
+        "freezePanes" => {
+            let keys = ["op", "sheet", "rows", "columns"];
+            keyed(&raw.value, &keys, layout::freeze)?
+        }
+        "unprotectSheet" => keyed(&raw.value, &["op", "sheet"], layout::unprotect)?,
         "protectSheet" => {
             let keys = ["op", "sheet", "password", "salt", "spinCount", "allow"];
             keyed(&raw.value, &keys, |root| protect::read(root, salt))?
@@ -118,82 +138,6 @@ fn rows(raw: &mut Raw) -> Result<Content, OpFault> {
         sheet,
         op: ContentOp::Rows(line.bytes),
     })
-}
-
-/// `merge`.
-fn merge(root: &Object<'_>) -> Result<ContentOp, OpFault> {
-    let pointer = root.child("range");
-    let range = text(root, "range")?;
-    let range =
-        CellRange::parse(range).map_err(|_| OpFault::at(OpReason::NotRange, &pointer, ""))?;
-    if range.is_single_cell() {
-        return Err(OpFault::at(OpReason::SingleCellRange, &pointer, ""));
-    }
-    let clear_values = root.boolean("clearValues")?.unwrap_or(false);
-    Ok(ContentOp::Merge {
-        range,
-        clear_values,
-    })
-}
-
-/// `columnWidth`.
-fn width(root: &Object<'_>) -> Result<ContentOp, OpFault> {
-    let pointer = root.child("columns");
-    let (first, last) = columns(text(root, "columns")?)
-        .ok_or_else(|| OpFault::at(OpReason::NotColumns, &pointer, ""))?;
-    let width = match root.need("width", root.get("width"))? {
-        Value::Null => None,
-        other => Some(number(root, other)?),
-    };
-    Ok(ContentOp::ColumnWidth { first, last, width })
-}
-
-/// The width `value` is: a number from 0 to 255.
-fn number(root: &Object<'_>, value: &Value) -> Result<f64, OpFault> {
-    let pointer = root.child("width");
-    let number = value
-        .as_f64()
-        .ok_or_else(|| OpFault::at(OpReason::WrongType, &pointer, "a number or null"))?;
-    if (0.0..=255.0).contains(&number) {
-        Ok(number)
-    } else {
-        Err(OpFault::at(OpReason::OutOfRange, &pointer, "0 to 255"))
-    }
-}
-
-/// The columns `first` and `last` (in either order) that `B` or `B:D` name.
-fn columns(text: &str) -> Option<(u16, u16)> {
-    match text.split_once(':') {
-        Some((a, b)) => {
-            let (a, b) = (column(a)?, column(b)?);
-            Some((a.min(b), a.max(b)))
-        }
-        None => column(text).map(|only| (only, only)),
-    }
-}
-
-/// The column that the letters `text` name.
-fn column(text: &str) -> Option<u16> {
-    let letters = !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_alphabetic());
-    let cell = letters.then(|| CellRef::parse(&format!("{text}1")));
-    cell?.ok().map(CellRef::column)
-}
-
-/// `freezePanes`: the rows and the columns left out are 0, and 0 and 0 freeze
-/// nothing.
-fn freeze(root: &Object<'_>) -> Result<ContentOp, OpFault> {
-    let range = |key: &str, hint: &str| OpFault::at(OpReason::OutOfRange, &root.child(key), hint);
-    let rows = root.whole("rows")?.unwrap_or(0);
-    let rows = u32::try_from(rows).map_err(|_| range("rows", MAX_FROZEN_ROWS))?;
-    let columns = root.whole("columns")?.unwrap_or(0);
-    let columns = u16::try_from(columns).map_err(|_| range("columns", MAX_FROZEN_COLUMNS))?;
-    let panes = FrozenPanes::new(rows, columns).map_err(|error| match error {
-        SheetError::FreezeRange { rows, .. } if rows > CellRef::MAX_ROW - 1 => {
-            range("rows", MAX_FROZEN_ROWS)
-        }
-        _ => range("columns", MAX_FROZEN_COLUMNS),
-    })?;
-    Ok(ContentOp::Freeze(panes))
 }
 
 #[cfg(test)]

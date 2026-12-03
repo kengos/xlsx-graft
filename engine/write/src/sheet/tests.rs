@@ -2,12 +2,13 @@
 //! `child` covers the order of a worksheet's children, `placer` where the
 //! kinds a caller writes go among them, `range` the cell range, `values`
 //! what each value type refuses at its boundaries, `sweep` the search for
-//! overlapping ranges, `password` and `base64` the password hash and the
-//! text it is written as, and `writers` the bytes each element is written
-//! as.
+//! overlapping ranges, `columns_tree` the trees it uses, `password` and
+//! `base64` the password hash and the text it is written as, and `writers`
+//! the bytes each element is written as.
 
 mod base64;
 mod child;
+mod columns_tree;
 mod dimension;
 mod password;
 mod placer;

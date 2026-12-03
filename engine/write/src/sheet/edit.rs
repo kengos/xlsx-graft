@@ -53,6 +53,7 @@ use crate::limits::WriteLimits;
 use append::Appended;
 use cells::CellOps;
 use columns::ColumnOps;
+pub use merges::MergeAllError;
 use merges::Merges;
 use panes::PaneEdit;
 use protection::ProtectionEdit;

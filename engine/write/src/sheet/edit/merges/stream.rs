@@ -14,7 +14,7 @@ impl Merges {
     /// removed, and those added.
     fn kept(&self) -> usize {
         let part = self.entries.iter().filter(|entry| !entry.removed);
-        part.count() + self.added.len()
+        part.count() + self.added.iter().filter(|entry| !entry.removed).count()
     }
 
     /// Whether `child`, a child of the `mergeCells`, is a `mergeCell` that
@@ -31,7 +31,8 @@ impl Merges {
 
     /// Writes the ranges added as `mergeCell`s.
     fn write_added(&self, rw: &mut Rw<'_>, prefix: &str) -> Result<(), WriteError> {
-        for range in &self.added {
+        let kept = self.added.iter().filter(|entry| !entry.removed);
+        for range in kept.filter_map(|entry| entry.range) {
             let name = format!("{prefix}mergeCell");
             write_empty(rw, &name, &[("ref", range.to_string())])?;
         }

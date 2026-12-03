@@ -279,7 +279,11 @@
 #                               position 1, a defined name, the sheet made
 #                               active, and save) and <stem>-rows.<ext> (open,
 #                               a sheet with rows added at position 1, and
-#                               save); then, on a Mac, make excel:check
+#                               save) and <stem>-layout.<ext> (open, then on
+#                               its first worksheet merge, unmerge,
+#                               columnWidth, rowHeight, freezePanes and
+#                               protectSheet ops, and save); then, on a Mac,
+#                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair
 #                               (engine/fixtures-gen ops)

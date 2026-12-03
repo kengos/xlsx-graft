@@ -68,14 +68,15 @@
 //! write to the sheet they name as `sheet` (letter case aside) when the
 //! session added it with `addSheet` and has not deleted it; a `renameSheet`
 //! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
-//! before the session is refused as `rows_on_existing_sheet`, and each of the
-//! other five that names one is refused as `sheet_not_added`, a refusal that
-//! is temporary: it ends once these ops write to the sheets the workbook had.
-//! A name that is no sheet of the workbook is `sheet_missing`. A sheet the
-//! session added holds no value, width, merge or protection to change, so
-//! `clearValues: true`, `width: null` and `replaceFormat: true` are refused as
-//! `clear_on_added_sheet`, `width_reset_on_added_sheet` and
-//! `format_replace_on_added_sheet`.
+//! before the session is refused as `rows_on_existing_sheet`, and a `cell` op
+//! as `sheet_not_added`; the other four write to such a sheet too, as
+//! `existing.rs` says. A name that is no sheet of the workbook is
+//! `sheet_missing`. A sheet the session added holds no value, width, merge,
+//! row height or protection to change, so `clearValues: true`, `width: null`
+//! and `replaceFormat: true` are refused as `clear_on_added_sheet`,
+//! `width_reset_on_added_sheet` and `format_replace_on_added_sheet`, and
+//! `unmerge`, `rowHeight` and `unprotectSheet` as `unmerge_on_added_sheet`,
+//! `row_height_on_added_sheet` and `unprotect_on_added_sheet`.
 //!
 //! - `rows` writes the `rows` of a batch, and may give the `columns` that
 //!   say the type and cell format of columns 1, 2, …; the shape, the types
@@ -126,6 +127,10 @@
 //!   what `allow` says is allowed (fifteen booleans named as the dialog of
 //!   Excel names them); the protection of a later op replaces that of an
 //!   earlier one.
+//! - `unmerge`, `rowHeight` and `unprotectSheet` are for a sheet the workbook
+//!   had: `unmerge` removes a merged range (`range`), `rowHeight` gives a
+//!   `row` the `height` in points (0 to 409) or none (`null`), and
+//!   `unprotectSheet` removes the protection.
 //!
 //! The memory a sheet takes does not grow with the number of its rows or of
 //! its cells: a sheet that was given a row holds, until the session saves,
@@ -177,6 +182,7 @@ mod apply;
 mod book;
 mod column_runs;
 mod content_op;
+mod existing;
 mod fields;
 mod lines;
 mod op;

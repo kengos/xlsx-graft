@@ -201,3 +201,59 @@ fn the_most_ranges_a_sheet_holds_are_262144() {
         })
     );
 }
+
+#[test]
+fn every_range_of_a_part_that_holds_the_most_can_be_unmerged_one_by_one() {
+    let ranges: String = (1..=262_144)
+        .map(|row| format!(r#"<mergeCell ref="A{row}:B{row}"/>"#))
+        .collect();
+    let xml = sheet(&format!(
+        r#"<mergeCells count="262144">{ranges}</mergeCells>"#
+    ));
+    let mut edit = open(&xml);
+    for row in 1..=262_144 {
+        edit.unmerge(r(&format!("A{row}:B{row}"))).unwrap();
+    }
+    let missing = edit.unmerge(r("A1:B1"));
+    assert_eq!(missing, Err(SheetError::MergeMissing { range: r("A1:B1") }));
+    // Every range is removed, so the sheet is empty and holds a new one.
+    assert_eq!(edit.merge(r("A1:B1")), Ok(()));
+}
+
+#[test]
+fn a_range_merged_and_unmerged_is_not_written_and_one_merged_again_is_written_once() {
+    let part = sheet(r#"<sheetData/><mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>"#);
+    let got = text(&part, |edit| {
+        edit.merge(r("G1:H2")).unwrap();
+        edit.unmerge(r("G1:H2")).unwrap();
+        edit.merge(r("G1:H2")).unwrap();
+        edit.merge(r("J1:K2")).unwrap();
+        edit.unmerge(r("J1:K2")).unwrap();
+    });
+    let expected = sheet(
+        r#"<sheetData/><mergeCells count="2"><mergeCell ref="A1:B2"/><mergeCell ref="G1:H2"/></mergeCells>"#,
+    );
+    assert_eq!(got, expected);
+    // A part with no `mergeCells`: one is written for the ranges kept only.
+    let bare = sheet("<sheetData/>");
+    let got = text(&bare, |edit| {
+        edit.merge(r("G1:H2")).unwrap();
+        edit.merge(r("J1:K2")).unwrap();
+        edit.unmerge(r("G1:H2")).unwrap();
+    });
+    let expected =
+        sheet(r#"<sheetData/><mergeCells count="1"><mergeCell ref="J1:K2"/></mergeCells>"#);
+    assert_eq!(got, expected);
+    let got = text(&bare, |edit| {
+        edit.merge(r("G1:H2")).unwrap();
+        edit.unmerge(r("G1:H2")).unwrap();
+    });
+    assert_eq!(got, bare);
+    // A range merged twice by merge_all is removed by one `unmerge`.
+    let got = text(&part, |edit| {
+        edit.merge_all(&[r("G1:H2")]).unwrap();
+        edit.unmerge(r("A1:B2")).unwrap();
+        edit.unmerge(r("G1:H2")).unwrap();
+    });
+    assert_eq!(got, sheet("<sheetData/>"));
+}

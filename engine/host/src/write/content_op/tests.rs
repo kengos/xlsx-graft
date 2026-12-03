@@ -403,3 +403,115 @@ fn each_fault_of_protect_sheet_is_at_its_key() {
         )
     );
 }
+
+#[test]
+fn unmerge_takes_a_range_of_more_than_one_cell() {
+    let ContentOp::Unmerge(range) = content(r#"{"op":"unmerge","sheet":"S","range":"B2:A1"}"#).op
+    else {
+        panic!("not unmerge");
+    };
+    assert_eq!(range.to_string(), "A1:B2");
+    let cases = [
+        (
+            r#"{"op":"unmerge","sheet":"S","range":"A1:B2","clearValues":true}"#,
+            is(OpReason::UnknownKey, "/clearValues", ""),
+        ),
+        (
+            r#"{"op":"unmerge","sheet":"S"}"#,
+            is(OpReason::Required, "", "range"),
+        ),
+        (
+            r#"{"op":"unmerge","sheet":"S","range":"A1:"}"#,
+            is(OpReason::NotRange, "/range", ""),
+        ),
+        (
+            r#"{"op":"unmerge","sheet":"S","range":"C3"}"#,
+            is(OpReason::SingleCellRange, "/range", ""),
+        ),
+    ];
+    for (op, expected) in cases {
+        assert_eq!(fault(op), expected, "{op}");
+    }
+}
+
+#[test]
+fn row_height_takes_a_row_and_a_height_or_null() {
+    let height = |text: &str| {
+        let ContentOp::RowHeight { row, height } = content(text).op else {
+            panic!("not rowHeight");
+        };
+        (row, height)
+    };
+    let op = |row: &str, height: &str| {
+        format!(r#"{{"op":"rowHeight","sheet":"S","row":{row},"height":{height}}}"#)
+    };
+    assert_eq!(height(&op("1", "0")), (1, Some(0.0)));
+    assert_eq!(height(&op("1048576", "409")), (1_048_576, Some(409.0)));
+    assert_eq!(height(&op("7", "15.5")), (7, Some(15.5)));
+    assert_eq!(height(&op("7", "null")), (7, None));
+    let cases = [
+        (
+            op("0", "1"),
+            is(OpReason::OutOfRange, "/row", "1 to 1048576"),
+        ),
+        (
+            op("1048577", "1"),
+            is(OpReason::OutOfRange, "/row", "1 to 1048576"),
+        ),
+        (
+            op("4294967297", "1"),
+            is(OpReason::OutOfRange, "/row", "1 to 1048576"),
+        ),
+        (op("-1", "1"), is(OpReason::WrongType, "/row", "an integer")),
+        (
+            op("1.5", "1"),
+            is(OpReason::WrongType, "/row", "an integer"),
+        ),
+        (
+            op("\"1\"", "1"),
+            is(OpReason::WrongType, "/row", "an integer"),
+        ),
+        (
+            op("1", "\"tall\""),
+            is(OpReason::WrongType, "/height", "a number or null"),
+        ),
+        (
+            op("1", "410"),
+            is(OpReason::OutOfRange, "/height", "0 to 409"),
+        ),
+        (
+            op("1", "-0.5"),
+            is(OpReason::OutOfRange, "/height", "0 to 409"),
+        ),
+        (
+            r#"{"op":"rowHeight","sheet":"S","height":1}"#.to_owned(),
+            is(OpReason::Required, "", "row"),
+        ),
+        (
+            r#"{"op":"rowHeight","sheet":"S","row":1}"#.to_owned(),
+            is(OpReason::Required, "", "height"),
+        ),
+        (
+            r#"{"op":"rowHeight","sheet":"S","row":1,"height":1,"width":1}"#.to_owned(),
+            is(OpReason::UnknownKey, "/width", ""),
+        ),
+    ];
+    for (op, expected) in &cases {
+        assert_eq!(fault(op), *expected, "{op}");
+    }
+}
+
+#[test]
+fn unprotect_sheet_takes_only_its_sheet() {
+    let read = content(r#"{"op":"unprotectSheet","sheet":"S"}"#);
+    assert_eq!(read.sheet, "S");
+    assert!(matches!(read.op, ContentOp::Unprotect));
+    assert_eq!(
+        fault(r#"{"op":"unprotectSheet","sheet":"S","password":"x"}"#),
+        is(OpReason::UnknownKey, "/password", "")
+    );
+    assert_eq!(
+        fault(r#"{"op":"unprotectSheet"}"#),
+        is(OpReason::Required, "", "sheet")
+    );
+}

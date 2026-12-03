@@ -290,3 +290,44 @@ fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
         "the styles part would hold more than 512 fonts"
     );
 }
+
+#[test]
+fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
+    use OpRefusal::*;
+    let none = OptionalNumber(None);
+    assert_eq!(
+        refused(MergeTable, "J10:K12"),
+        "the range overlaps the table `J10:K12`, and cells of a table cannot be merged"
+    );
+    assert_eq!(
+        refused(MergeMissing, ""),
+        "the sheet has no merged range with these corners, so there is nothing to unmerge"
+    );
+    assert_eq!(
+        refused(NotWorksheet, ""),
+        "the sheet is not a worksheet, and the op is for the cells and layout of a worksheet"
+    );
+    assert_eq!(
+        refused_message(
+            RowHeightsTooMany,
+            &Echo::new(""),
+            some(65_536),
+            none,
+            none,
+            none
+        ),
+        "the sheets of the session would hold more than 65536 rows with a height in all"
+    );
+    assert_eq!(
+        refused(UnmergeOnAddedSheet, ""),
+        "`unmerge` removes a merged range the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(RowHeightOnAddedSheet, "height"),
+        "`rowHeight` sets the height of a row of a sheet the workbook has; a row of a sheet the session added takes its height from the `height` of the row in `rows`"
+    );
+    assert_eq!(
+        refused(UnprotectOnAddedSheet, ""),
+        "`unprotectSheet` removes a protection the workbook has, and a sheet the session added has none"
+    );
+}

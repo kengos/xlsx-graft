@@ -25,9 +25,11 @@ impl<W: Copy> ColumnRuns<W> {
             .map(|(&first, &(last, value))| (first, last, value))
     }
 
-    /// Gives the columns `first` to `last` the value `value`. The runs that
-    /// overlap them are removed, and the part of one that lies outside is
-    /// kept, so the time it takes grows with the number of runs it replaces.
+    /// Gives the columns `first` to `last` the value `value`; the caller
+    /// guarantees `first <= last` (`BTreeMap::range` panics for `first > last`).
+    /// The runs that overlap them are removed, and the part of one that lies
+    /// outside is kept, so the time it takes grows with the number of runs it
+    /// replaces.
     pub(super) fn set(&mut self, first: u16, last: u16, value: W) {
         // The run that starts before `first` may end at or after `first`, and
         // so overlap the columns.

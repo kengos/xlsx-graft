@@ -1,7 +1,7 @@
 //! Tests for `SheetEdit`, on workbooks built in memory, opened with
 //! `SheetEdit::open`, changed through its calls and written by a
 //! `PackageEdit`: `open` covers what is read of the part and refused,
-//! `merges`, `columns`, `rows`, `panes`, `protection`, `cells` (with
+//! `merges`, `merge_all`, `columns`, `rows`, `panes`, `protection`, `cells` (with
 //! `cells_rows` for the rows they are in, `cells_formula` for the cells a
 //! formula owns), `append` (the rows added at the end and `last_row`),
 //! `append_heights` (the rows appended that have a height), `replace` (the
@@ -22,6 +22,7 @@ mod clear;
 mod columns;
 mod dimension;
 mod edges;
+mod merge_all;
 mod merges;
 mod open;
 mod order;

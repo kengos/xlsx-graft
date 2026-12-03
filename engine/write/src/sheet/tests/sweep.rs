@@ -1,5 +1,6 @@
-//! `first_overlap`: the ranges that overlap found by sweeping the rows, and
-//! its agreement with comparing every pair.
+//! `first_overlap`: the ranges that overlap found with trees of the columns
+//! taken by top row, and its agreement with comparing every pair that
+//! involves a range given.
 
 use super::range;
 use crate::sheet::CellRange;
@@ -36,6 +37,12 @@ fn the_overlap_is_given_as_positions_in_the_existing_ranges_followed_by_the_adde
 }
 
 #[test]
+fn ranges_with_the_same_top_row_are_taken_from_the_left_column_first() {
+    let given = [range("C1:E1"), range("A1:C1"), range("B1:C1")];
+    assert_eq!(overlap_indices(&[], &given), Some((2, 1)));
+}
+
+#[test]
 fn the_same_range_twice_and_a_range_inside_another_overlap() {
     let got = first_overlap(&[], &[range("A1:B2"), range("A1:B2")]);
     assert_eq!(got, Some((range("A1:B2"), range("A1:B2"))));
@@ -61,6 +68,49 @@ fn a_range_whose_bottom_row_is_above_a_later_range_does_not_overlap_it() {
     assert_eq!(first_overlap(&[], &added), None);
 }
 
+#[test]
+fn ranges_of_the_held_list_that_overlap_each_other_are_not_compared() {
+    let held = [range("A1:B2"), range("B2:C3"), range("B1:B4")];
+    let given = [range("E1:F2"), range("A5:A6")];
+    assert_eq!(first_overlap(&held, &given), None);
+    assert_eq!(overlap_indices(&held, &[]), None);
+}
+
+#[test]
+fn a_given_range_that_overlaps_one_of_held_ranges_that_overlap_each_other_is_found() {
+    // The given range overlaps both; `other` is the one whose bottom
+    // row is the greatest, which is later in the list.
+    let held = [range("B1:C2"), range("A1:B3")];
+    let got = first_overlap(&held, &[range("B2:B3")]);
+    assert_eq!(got, Some((range("B2:B3"), range("A1:B3"))));
+    assert_eq!(overlap_indices(&held, &[range("B2:B3")]), Some((2, 1)));
+    let got = first_overlap(&held, &[range("C1:C2")]);
+    assert_eq!(got, Some((range("C1:C2"), range("B1:C2"))));
+    // `A1:B2` is taken before the range given, and `B2:C3` after it.
+    let held = [range("A1:B2"), range("B2:C3")];
+    let got = first_overlap(&held, &[range("B1:B3")]);
+    assert_eq!(got, Some((range("B1:B3"), range("A1:B2"))));
+}
+
+#[test]
+fn a_held_range_taken_after_a_given_range_it_overlaps_reports_the_given_one_as_later() {
+    let held = [range("A3:B4")];
+    let given = [range("A2:A3")];
+    assert_eq!(overlap_indices(&held, &given), Some((1, 0)));
+    assert_eq!(first_overlap(&held, &given), Some((given[0], held[0])));
+}
+
+#[test]
+fn the_pair_is_the_first_found_from_the_top_row_down() {
+    let given = [
+        range("G10:H11"),
+        range("H11:I12"),
+        range("G1:H2"),
+        range("H2:I3"),
+    ];
+    assert_eq!(overlap_indices(&[], &given), Some((3, 2)));
+}
+
 fn any_range() -> impl Strategy<Value = CellRange> {
     ((1_u16..=7, 1_u32..=7), (1_u16..=7, 1_u32..=7)).prop_map(|((c1, r1), (c2, r2))| {
         CellRange::new(CellRef::new(c1, r1).unwrap(), CellRef::new(c2, r2).unwrap())
@@ -69,21 +119,19 @@ fn any_range() -> impl Strategy<Value = CellRange> {
 
 proptest! {
     #[test]
-    fn the_sweep_agrees_with_comparing_every_pair(
-        existing in prop::collection::vec(any_range(), 0..6),
-        added in prop::collection::vec(any_range(), 0..10),
+    fn the_search_agrees_with_comparing_every_pair_that_has_a_given_range(
+        held in prop::collection::vec(any_range(), 0..6),
+        given in prop::collection::vec(any_range(), 0..10),
     ) {
-        let all: Vec<_> = existing.iter().chain(&added).copied().collect();
-        let brute = (0..all.len()).any(|j| (0..j).any(|i| all[i].overlaps(all[j])));
-        match first_overlap(&existing, &added) {
+        let all: Vec<_> = held.iter().chain(&given).copied().collect();
+        let brute = (held.len()..all.len()).any(|j| (0..j).any(|i| all[i].overlaps(all[j])));
+        match overlap_indices(&held, &given) {
             None => prop_assert!(!brute),
             Some((later, earlier)) => {
                 prop_assert!(brute);
-                prop_assert!(later.overlaps(earlier));
-                let in_order = (0..all.len()).any(|j| {
-                    (0..j).any(|i| all[i] == earlier && all[j] == later)
-                });
-                prop_assert!(in_order);
+                prop_assert!(later >= held.len());
+                prop_assert!(earlier < later);
+                prop_assert!(all[later].overlaps(all[earlier]));
             }
         }
     }

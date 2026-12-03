@@ -43,6 +43,16 @@
 //!   styles part of the workbook is written again with the cell formats the
 //!   rows use.
 //!
+//! - `<stem>-layout.<ext>` (`ops-layout-opened.ndjson`) for each workbook of
+//!   the fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in
+//!   the session stands for its name) a `merge` of `AA1000:AB1001` and of
+//!   `AD1000:AE1001` that an `unmerge` removes, a `columnWidth` of `B:D`
+//!   and a `columnWidth` of `C` that is `null`, a `rowHeight` of rows 1 and 500
+//!   and a `rowHeight` of row 2 that is `null`, a `freezePanes`, a
+//!   `protectSheet` with a password whose salt is fixed, and `save` with the
+//!   modified date. No workbook of the folder has a cell, a merged range or a
+//!   table at those ranges.
+//!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
 
@@ -52,10 +62,13 @@ mod tests;
 use crate::FixturesGenError;
 use crate::repack::{io_error, workbooks};
 use std::ffi::OsString;
-use std::fs;
+use std::fs::{self, File};
 use std::io::Write;
 use std::path::Path;
+use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_host::{Policy, WriteLimits, WriteRequest, write_path};
+use xlsx_graft_package::{Limits, Package};
+use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
 const CREATED: [(&str, &str); 4] = [
@@ -70,12 +83,18 @@ const CREATED: [(&str, &str); 4] = [
 
 /// The sessions that open a workbook, and the suffix of the name each writes
 /// it under: one that saves it with a new modified date, one that adds a
-/// sheet and a defined name first, and one that adds a sheet with rows.
-const OPENED: [(&str, &str); 3] = [
+/// sheet and a defined name first, one that adds a sheet with rows, and one
+/// that changes the layout of its first worksheet.
+const OPENED: [(&str, &str); 4] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
+    ("layout", include_str!("ops/ops-layout-opened.ndjson")),
 ];
+
+/// What stands for the name of the first worksheet of the workbook in a
+/// session, written to sit inside a JSON string.
+const SHEET: &str = "{{SHEET}}";
 
 /// What stands for a string of 32,768 characters in a session, the most
 /// UTF-16 code units plus one that a cell holds, so a cell of it is cut.
@@ -99,13 +118,39 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
     for source in workbooks(Path::new(from))? {
         let stem = source.file_stem().unwrap_or_default().to_string_lossy();
         let ext = source.extension().unwrap_or_default().to_string_lossy();
+        let sheet = first_worksheet(&source)
+            .replace('\\', "\\\\")
+            .replace('"', "\\\"");
         for (suffix, ops) in OPENED {
             let target = to.join(format!("{stem}-{suffix}.{ext}"));
-            session(ops, Some(&source), &target)?;
+            session(&ops.replace(SHEET, &sheet), Some(&source), &target)?;
             writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
         }
     }
     Ok(())
+}
+
+/// The name of the first worksheet of the workbook at `source`, empty when
+/// the workbook cannot be read or has none: the session that names it is then
+/// refused, and its report says why.
+fn first_worksheet(source: &Path) -> String {
+    let find = || {
+        let file = File::open(source).ok()?;
+        let mut diagnostics = Diagnostics::new();
+        let mut package = Package::open(file, &Limits::default(), &mut diagnostics).ok()??;
+        let workbook = Workbook::find(&package, &mut diagnostics)?;
+        let limits = ReadLimits::default();
+        let read = WorkbookPart::read(&mut package, &workbook, &limits, &mut diagnostics);
+        let book = read.ok()??;
+        let sheets = book.sheets().iter();
+        let mut worksheets = sheets.filter(|sheet| {
+            sheet
+                .part()
+                .is_some_and(|part| part.kind() == SheetKind::Worksheet)
+        });
+        worksheets.next().map(|sheet| sheet.name().to_owned())
+    };
+    find().unwrap_or_default()
 }
 
 /// Runs the session `ops` over the workbook at `input` (none for a session
