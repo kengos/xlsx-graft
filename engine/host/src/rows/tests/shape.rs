@@ -1,8 +1,8 @@
 //! The batch object, its rows and its columns: what is accepted and where a
 //! fault is reported.
 
-use super::{decoded, reason, refused};
-use crate::rows::{ColumnType, JsonAt, JsonKind, RowsBatch, RowsJsonReason};
+use super::{decoded, read, reason, refused};
+use crate::rows::{ColumnType, JsonAt, JsonKind, RowsJsonReason, ValueForm};
 use serde_json::{Value, json};
 use xlsx_graft_cell::CellValue;
 
@@ -51,11 +51,6 @@ fn the_root_that_is_not_an_object_or_has_another_key_is_refused_at_the_root() {
         (json!({}), RowsJsonReason::MissingKey("rows")),
         (json!({"rows": {}}), RowsJsonReason::NotArray),
         (json!({"rows": "x"}), RowsJsonReason::NotArray),
-        (json!({"columns": {}, "rows": []}), RowsJsonReason::NotArray),
-        (
-            json!({"columns": null, "rows": []}),
-            RowsJsonReason::NotArray,
-        ),
     ] {
         let error = refused(&value);
         assert_eq!(
@@ -64,6 +59,20 @@ fn the_root_that_is_not_an_object_or_has_another_key_is_refused_at_the_root() {
             "{value}"
         );
     }
+}
+
+#[test]
+fn a_columns_that_is_not_an_array_is_refused_at_the_key_columns() {
+    for columns in [json!({}), json!(null), json!("x"), json!(1)] {
+        let value = json!({"columns": columns, "rows": []});
+        let error = refused(&value);
+        assert_eq!(
+            (error.at, error.reason),
+            (JsonAt::Columns, RowsJsonReason::NotArray),
+            "{value}"
+        );
+    }
+    assert_eq!(JsonAt::Columns.to_string(), "columns");
 }
 
 #[test]
@@ -162,7 +171,8 @@ fn a_cell_is_refused_at_its_row_its_position_and_the_row_number() {
         JsonAt::Cell {
             row_index: 1,
             cell_index: 2,
-            row: 7
+            row: 7,
+            form: ValueForm::Other,
         }
     );
     assert_eq!(
@@ -189,6 +199,6 @@ fn columns_are_optional_and_may_be_fewer_than_the_cells() {
 #[test]
 fn a_batch_with_one_cell_of_the_wrong_kind_is_refused_whole() {
     let value: Value = json!({"rows": [{"row": 1, "cells": [1]}, {"row": 2, "cells": [[]]}]});
-    assert!(RowsBatch::decode(&value, &|_| None).is_err());
+    assert!(read(&value, 0).is_err());
     assert!(matches!(reason(&value), RowsJsonReason::Mismatch { .. }));
 }

@@ -33,7 +33,8 @@ An op of a write session is not valid, or the ops are not in the order a session
 
 | `reason` | What is wrong | `hint` | `location.pointer` |
 | --- | --- | --- | --- |
-| `too_large` | A line is longer than the most bytes a line may take, not counting its line break. The session stops there and reads no more. Parsing a line builds a JSON value tree that can take an order of magnitude more memory than the line's bytes, so a host sets the limit with that in mind. | The most bytes a line may take | none |
+| `too_large` | A line is longer than the most bytes a line may take, not counting its line break. The session stops there and reads no more. `values_too_many` bounds a line that holds many short values. | The most bytes a line may take | none |
+| `values_too_many` | A line holds more JSON values than an op may: more than 1,024 (each object, array, string, number, boolean and `null` counts as one, the keys and the object that is the line itself do not), or, for a `rows` op, more than 1,024 outside its `rows` and `columns`, whose values are not counted. The session stops there. | The most values, `1024` | none |
 | `malformed` | A line is not JSON. | Where the parser stopped in the line, as `column 7` | none |
 | `not_object` | A line is JSON but not an object. | empty | the whole op (`""`) |
 | `required` | An object lacks a key it needs. | The key | the object that lacks it |

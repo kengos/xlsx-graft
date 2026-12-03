@@ -1,8 +1,8 @@
-//! Tests for `RowsBatch`, driven through `decode` and `rows`: `shape` covers
+//! Tests for `read_rows`, driven through `read` and `Batch::rows`: `shape` covers
 //! the object, the rows and the columns and where each fault is reported,
 //! `types` the column types and the tags, `styles` the cell formats,
 //! `numbers` the integers and floating point numbers, `bounds` the limits
-//! of a row number and of the cells of a row, `omitted` `decode_after` and
+//! of a row number and of the cells of a row, `omitted` `last_row` and
 //! the rows without `row`, `height` a row's height, `messages` the text of
 //! an error, and `writer` the rows written by a `RowsWriter`.
 
@@ -12,13 +12,16 @@ mod messages;
 mod numbers;
 mod omitted;
 mod shape;
+mod stream;
 mod styles;
 mod types;
 mod writer;
 
-use crate::rows::{RowsBatch, RowsJsonError, RowsJsonReason};
+use crate::rows::{RowsJsonError, RowsJsonReason, RowsReadError, read_rows};
 use serde_json::{Value, json};
-use xlsx_graft_write::RowCell;
+use std::convert::Infallible;
+use xlsx_graft_cell::CellValue;
+use xlsx_graft_write::{Row, RowCell};
 
 /// The cell formats of the tests: `date1` is 1, `text1` is 2.
 pub(super) fn styles(name: &str) -> Option<u32> {
@@ -34,14 +37,74 @@ pub(super) fn one_cell(columns: &Value, cell: &Value) -> Value {
     json!({"columns": columns, "rows": [{"row": 1, "cells": [cell]}]})
 }
 
+/// The rows a batch was read into, kept after the reading: the text of a cell
+/// is leaked, which a test may do and the reading itself never does.
+#[derive(Debug)]
+pub(super) struct Batch {
+    rows: Vec<Row<'static>>,
+}
+
+impl Batch {
+    /// The rows, in the order of the JSON.
+    pub(super) fn rows(&self) -> impl Iterator<Item = Row<'static>> {
+        self.rows.iter().copied()
+    }
+}
+
+/// `value` with the lifetime of a leaked copy of the text it borrows.
+fn leaked(value: CellValue<'_>) -> CellValue<'static> {
+    match value {
+        CellValue::String(text) => CellValue::String(Box::leak(text.to_owned().into_boxed_str())),
+        CellValue::Empty => CellValue::Empty,
+        CellValue::Number(number) => CellValue::Number(number),
+        CellValue::Integer(number) => CellValue::Integer(number),
+        CellValue::Bool(flag) => CellValue::Bool(flag),
+        CellValue::Error(error) => CellValue::Error(error),
+        CellValue::Date(date) => CellValue::Date(date),
+        CellValue::Time(time) => CellValue::Time(time),
+        CellValue::DateTime(date_time) => CellValue::DateTime(date_time),
+        CellValue::Elapsed(elapsed) => CellValue::Elapsed(elapsed),
+        other => panic!("a cell read from JSON is not {other:?}"),
+    }
+}
+
+/// A copy of `row` that does not borrow what it was read from.
+fn kept(row: &Row<'_>) -> Row<'static> {
+    let cells: Vec<RowCell<'static>> = (row.cells.iter())
+        .map(|cell| RowCell::new(cell.column, cell.style, leaked(cell.value)))
+        .collect();
+    let mut copy = Row::new(row.number, Box::leak(cells.into_boxed_slice()));
+    copy.height = row.height;
+    copy
+}
+
+/// The bytes `json` read after `last_row`, which keeps the rows it pushes.
+pub(super) fn read_bytes(json: &[u8], last_row: u32) -> Result<Batch, RowsJsonError> {
+    let mut rows = Vec::new();
+    let outcome = read_rows(json, &styles, last_row, &mut |row| {
+        rows.push(kept(row));
+        Ok::<(), Infallible>(())
+    });
+    match outcome {
+        Ok(()) => Ok(Batch { rows }),
+        Err(RowsReadError::Json(error)) => Err(error),
+        Err(RowsReadError::Push { error, .. }) => match error {},
+    }
+}
+
+/// `value` read after `last_row`.
+pub(super) fn read(value: &Value, last_row: u32) -> Result<Batch, RowsJsonError> {
+    read_bytes(value.to_string().as_bytes(), last_row)
+}
+
 /// `value` read, which must be accepted.
-pub(super) fn decoded(value: &Value) -> RowsBatch<'_> {
-    RowsBatch::decode(value, &styles).unwrap()
+pub(super) fn decoded(value: &Value) -> Batch {
+    read(value, 0).unwrap()
 }
 
 /// The error `value` is refused with.
 pub(super) fn refused(value: &Value) -> RowsJsonError {
-    RowsBatch::decode(value, &styles).unwrap_err()
+    read(value, 0).unwrap_err()
 }
 
 /// Why `value` is refused.
@@ -50,7 +113,7 @@ pub(super) fn reason(value: &Value) -> RowsJsonReason {
 }
 
 /// The only cell of a batch, `None` when it holds no cell.
-pub(super) fn only<'a>(batch: &'a RowsBatch<'_>) -> Option<RowCell<'a>> {
+pub(super) fn only(batch: &Batch) -> Option<RowCell<'static>> {
     let mut rows = batch.rows();
     let cells = rows.next().unwrap().cells;
     assert!(rows.next().is_none());

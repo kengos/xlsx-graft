@@ -12,7 +12,7 @@ use xlsx_graft_style::{
 };
 
 fn declared(value: &Value) -> Result<Declared, OpFault> {
-    read(&op::read(value.to_string().as_bytes()).unwrap())
+    read(&op::read(1, value.to_string().into_bytes()).unwrap())
 }
 
 fn refused(value: &Value) -> OpFault {

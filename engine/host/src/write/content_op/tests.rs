@@ -10,7 +10,7 @@ use xlsx_graft_diagnostics::OpReason;
 /// What reading the op `text` gives, with `salt` as the salt the engine asks
 /// for when the op gives none.
 fn parse(text: &str, salt: u8) -> Result<Option<Content>, OpFault> {
-    let mut raw: Raw = op::read(text.as_bytes()).unwrap();
+    let mut raw: Raw = op::read(1, text.as_bytes().to_vec()).unwrap();
     read(&mut raw, &mut || [salt; 16])
 }
 
@@ -40,13 +40,14 @@ fn an_op_that_is_not_a_content_op_is_none() {
 }
 
 #[test]
-fn rows_is_the_batch_without_its_op_and_sheet() {
-    let read = content(r#"{"op":"rows","sheet":"S","columns":[{}],"rows":[]}"#);
+fn rows_is_the_line_and_the_sheet_it_names() {
+    let line = r#"{"op":"rows","sheet":"S","columns":[{}],"rows":[]}"#;
+    let read = content(line);
     assert_eq!(read.sheet, "S");
-    let ContentOp::Rows(batch) = read.op else {
+    let ContentOp::Rows(bytes) = read.op else {
         panic!("not rows");
     };
-    assert_eq!(batch, json!({"columns": [{}], "rows": []}));
+    assert_eq!(bytes, line.as_bytes());
     assert_eq!(
         fault(r#"{"op":"rows","rows":[]}"#),
         is(OpReason::Required, "", "sheet")

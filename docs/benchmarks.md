@@ -22,6 +22,13 @@ package's writer of the zip), and past that moves them to a temporary
 file. Writing 1,000,000 rows therefore costs at most about 16 MiB more
 than writing 100,000.
 
+Reading the lines of a write session holds a promise too: a `rows` op is
+read one row at a time with no JSON value tree, and any other op holds at
+most 1,024 values (the line's own object not counted), so what reading a line takes does not grow with the
+values the line writes. Measured: the peak of the whole process that writes
+the worst ops (lines of nearly 1 MiB, the most a line may take) is 14 to 15
+MiB; no ratio to the size of a line is claimed.
+
 Writing a workbook and verifying it before it is kept (`save_verified_path`
 of the host) holds the promise too: the check reads the file written, a row
 at a time like `verify`, once the write is done, so the peak is about the
@@ -149,6 +156,26 @@ not print the path of the workbook it wrote fails it too). For each of
    table may reach before it moves to a temporary file. Ten times the rows
    may not cost ten times the memory.
 
+The worst ops are the `ops-worst` book: `ops-worst` of `engine/fixtures-gen`
+writes NDJSON of `create`, 8 sheets and, on each, lines of nearly 1 MiB (the
+most a line may take): rows with no cell, rows of 16,384 tagged cells, a row
+of cells of strings of 32,767 characters written as `\uXXXX` escapes, rows of
+16,384 cells that are each the string `"a"` written as an escape, and the
+declaration of 16,384 columns; then a `style` with a number format and a
+`setDefinedName` with a formula, each of nearly 1 MiB, and `save`. `write-ops`
+runs it with `write_path` under the default policy and limits (three runs; it
+fails unless the session ends `ok`). Measured on 2026-12-03 in the same
+container: 15 MiB, 1.1 s (about 42 MiB of NDJSON).
+
+For the engine's write session of the worst ops the peak is at most
+**32 MiB** (`BENCH_MEMORY_OPS_PEAK_MIB`): twice the measured 15 MiB, rounded
+up to a multiple of 16 MiB. A reader that built a tree of each line would take
+dozens of times the line (about 99 MB for one line of `{"":0},`), far past it.
+The input has no non-rows op of 1,024 values: the `Value` of such an op holds
+at most 1,025 nodes and the strings of a line of at most 1 MiB, and the
+`style` and `setDefinedName` lines measured above already build a `Value` of
+nearly 1 MiB of strings, so the 1,024 nodes more are not measured apart.
+
 For each of the engine's two writes (`write-shared` and
 `write-shared-verified`):
 
@@ -199,5 +226,5 @@ All three run in Docker; none needs Ruby or Rust on the host.
 
 `make bench:cli` measures the CLI alone on the four workbooks, and the
 engine's write, with and without its self-verification, of the rows of the
-two shared workbooks, for a machine
+two shared workbooks and a write session of the worst ops, for a machine
 where the gems are not wanted.

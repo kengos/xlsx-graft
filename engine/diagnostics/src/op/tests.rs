@@ -25,6 +25,10 @@ fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
         "the line is longer than the 1024 bytes an op may take"
     );
     assert_eq!(
+        invalid_message(ValuesTooMany, &Echo::new("rows"), &Echo::new("1024")),
+        "the op `rows` holds more than the 1024 values an op may (for a `rows` op, the values in its `rows` and `columns` are not counted)"
+    );
+    assert_eq!(
         said(Malformed, "column 7"),
         "the line is not JSON (column 7)"
     );

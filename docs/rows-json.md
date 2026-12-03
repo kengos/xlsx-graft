@@ -2,7 +2,7 @@
 
 > **Audience: SDK and host authors.** The JSON a caller gives to write rows of a
 > worksheet. The schema is [rows-json.schema.json](rows-json.schema.json) (JSON
-> Schema draft 2020-12); the decoder is `xlsx_graft_host::rows::RowsBatch` in
+> Schema draft 2020-12); the decoder is `xlsx_graft_host::rows::read_rows` in
 > `engine/host/src/rows.rs`. Where the schema and the decoder differ, the
 > decoder is right: the schema cannot state that a style name is declared, that
 > a text is a real date, that rows come in ascending order, that a row left
@@ -33,10 +33,9 @@
     `integer` has it; `2.5` is not). It may be left out: the row is then the
     row after the row before it in the batch, and the first row of a batch is
     the row after `last_row`, the last row written before the batch, which the
-    caller gives to `RowsBatch::decode_after` (`decode` is `decode_after` with
-    `last_row` 0, so the first row left out of `row` is row 1). A row
-    that would be after row 1,048,576 is refused as a row number out of
-    range, at that row.
+    caller gives to `read_rows` (0 when the rows follow none, so the first row
+    left out of `row` is then row 1). A row left out of `row` that would be
+    after row 1,048,576 is refused at that row (`RowAfterLast`).
   - `height` is the height of the row in points, a number from 0 to 409 (the
     greatest row height Excel accepts). It may be left out: the row has no
     height of its own. A number out of that range, `null` and a value that is
@@ -47,8 +46,9 @@
     written ascend, as each cell's column is its position plus 1.
 - The order of the rows (each after the one before, across batches too) is
   not checked when the batch is read: `RowsWriter::push` refuses a row that
-  is not after the last row pushed. A row left out of `row` is always after
-  the row before it, so only a row that gives its `row` can be refused.
+  is not after the last row pushed, when `read_rows` has pushed it. A row
+  left out of `row` is always after the row before it, so only a row that
+  gives its `row` can be refused.
 
 ## Column types
 
@@ -109,22 +109,54 @@ an error. A cell's format is the cell's own `style`, otherwise its column's
 `style`, otherwise none. A cell that is `null` has no format since it is not
 written.
 
-## Errors
+## Reading and errors
 
-The decoder checks all of the batch and returns either all its rows or one
-error: the first fault in a fixed order, which is not the order of the
-document. The keys of an object are taken in the order of `serde_json::Map`: dictionary
-order unless `serde_json`'s `preserve_order` is enabled (so the first unknown
-key of an object is the first in that order), the elements of an array
-from the first. The order is: the keys of the batch, `columns`, `rows`; in a
-row, its keys, `row`, `height`, `cells`, then each cell; in a tagged cell, `style`, then
-the number of tags, then the tag. An error has where it is (`JsonAt`: the batch, a
-column, a row, or a cell with its row's position and number) and why
-(`RowsJsonReason`): not an object or array, a missing or unknown key, a row
-number out of range (or a row left out of `row` that is after row 1,048,576),
-a row height out of range, an unknown column type, an undeclared style, more than
-one tag, a value of the wrong kind for its type, a text that is not the date,
-time, date-time, elapsed time or error value it stands for, an integer past
-2^53 in absolute value, or more than 16,384
-cells or columns. A name an error holds (a key, a type, a style) is cut to 64
-bytes, and is displayed escaped, in quotes.
+`read_rows` reads the bytes of the batch and calls the caller's `push` with
+each row as soon as the row is read and checked, in the order of the JSON, so
+the memory it takes does not grow with the number of rows: it holds the
+`columns` and the one row being read, which has at most 16,384 cells. It builds
+no `serde_json::Value` of the batch. The bytes are read up to three times, by
+parsers that keep only what each needs: the keys of the object, the last
+`columns`, and the last `rows`. A key that an object writes twice has the value
+written last, as it has in a `serde_json::Value` (a value that is not the last
+is read for the syntax of the JSON and then dropped).
+
+The reading stops at the first fault, in this order:
+
+1. The bytes are not JSON (`NotJson`, with the column the parser stopped at) or
+   not an object (`NotObject`). Nothing is pushed.
+2. The keys of the batch that it does not take: the first unknown key, in
+   dictionary order (byte order of the names).
+3. `columns`: its type (`NotArray`, at the key `columns`), then the number of
+   its elements (more than 16,384 is `TooManyCells`, before any column is
+   checked), then each column from the first; in a column, its keys, then
+   `type`, then `style`.
+4. `rows`: whether it is there (`MissingKey`) and an array (`NotArray`).
+5. Then each row, in the order the document writes them. Each is read
+   whole, checked, and then pushed, so a fault of a row is found after the rows
+   before it were pushed, and the error `push` returns for a row is found before
+   the fault of a row after it: row 2's `row_out_of_order` is reported before a
+   type fault in row 3. In a row the order of the checks does not depend on
+   the order the row writes its keys in: its keys, `row`, `height`, `cells`
+   (whether it is there, an array, and has at most 16,384 elements), then each
+   cell; in a tagged cell, `style`, then the number of tags, then the tag. An
+   element of `rows` that is not an object is `NotObject`.
+
+The rows before a fault stay pushed when the fault is found. A caller that
+pushes them to a `RowsWriter` has pushed those rows; the write session that
+reads a `rows` op this way ends in failure at the fault, writes no workbook,
+and so the result does not change.
+
+An error is a `RowsReadError`: `Json` with a `RowsJsonError`, or `Push` with the
+error `push` returned, the position of the row in `rows` and whether the row
+gave its `row`. A `RowsJsonError` has where it is (`JsonAt`: the batch, the
+`columns` key, a column, a row, or a cell with its row's position and number
+and how the text of the cell is written) and why (`RowsJsonReason`): not JSON,
+not an object or array, a missing or unknown key, a row number that is not an
+integer from 1 to 1,048,576 (or, `RowAfterLast`, a row left out of `row` that
+is after row 1,048,576), a row height out of range, an unknown column type, an
+undeclared style, more than one tag, a value of the wrong kind for its type, a
+text that is not the date, time, date-time, elapsed time or error value it
+stands for, an integer past 2^53 in absolute value, or more than 16,384 cells or
+columns. A name an error holds (a key, a type, a style) is cut to 64 bytes, and
+is displayed escaped, in quotes.

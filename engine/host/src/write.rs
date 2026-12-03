@@ -9,7 +9,13 @@
 //! each has an `op` that names it. A line of only ASCII white space is
 //! skipped, and still counts in the line numbers a diagnostic gives. A line is
 //! at most [`WriteLimits::max_line_bytes`] bytes, not counting its line break
-//! (`\n` or `\r\n`).
+//! (`\n` or `\r\n`), and holds at most 1,024 JSON values (each object,
+//! array, string, number, boolean and `null`; the keys are not counted, and
+//! neither is the object that is the line itself), or, for a `rows` op, at
+//! most 1,024 outside its `rows` and `columns`, whose values are not counted: a line with more is `values_too_many` (hint
+//! `1024`, no pointer). A short line can write many values (`{"":0},` is 6
+//! bytes for 2), so the number of bytes alone does not bound what reading it
+//! takes.
 //!
 //! The first op is `create` or `open`, the last is `save`, and none follows
 //! `save`:
@@ -78,7 +84,13 @@
 //!   the row after the last row the sheet was given. A row is written when it
 //!   is given, so the rows must come from the top of the sheet to the bottom:
 //!   a row that is not after the last one is `row_out_of_order`, with its
-//!   `row` and `lastRow`.
+//!   `row` and `lastRow`. The line is read one row at a time, each row pushed
+//!   to the sheet as it is read, so the faults of a `rows` op come in the order
+//!   of the document: the keys of the op, its `columns`, whether `rows` is there
+//!   and an array, then each row from the first (a refusal of row 2,
+//!   `row_out_of_order`, comes before a fault of row 3). The rows before the
+//!   one with the fault are pushed to the sheet when it is found; the session
+//!   fails and writes no workbook.
 //! - `cell` writes the cell `at` (`B3`) with the value and the `style` a
 //!   tagged cell of a row gives (`{"op":"cell","sheet":"S","at":"B3",
 //!   "number":5,"style":"Head"}`), at once: the sheet holds none of the cells
@@ -172,6 +184,7 @@ mod rows_fault;
 mod save;
 mod session;
 mod sheet_op;
+mod skeleton;
 mod spools;
 mod stop;
 mod style_op;
@@ -206,14 +219,13 @@ pub struct WriteRequest<'a> {
 pub struct WriteLimits {
     /// The most bytes a line of ops may take, not counting its line break:
     /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set.
-    /// Parsing a line builds a JSON value tree, which can take dozens of
-    /// times the memory of the line's bytes (an array element written in 2
-    /// bytes takes 32, and an object written in 3 takes hundreds), so this
-    /// limit does not bound the memory of reading a line. That memory is
-    /// bounded when a `rows` op is read with a typed decoder that builds no
-    /// tree, which the engine does not have yet; until then a host that
-    /// takes ops from a source it does not trust sets the limit with that in
-    /// mind.
+    /// A `rows` op is read one row at a time (a row has at most 16,384 cells)
+    /// with no JSON value tree, and any other op holds at most 1,024 values
+    /// (the line's own object not counted), so what reading a line takes does not grow with the values the line
+    /// writes. Measured: the peak of the whole process that writes a session
+    /// of the worst ops (lines of nearly 1 MiB) is 14 to 15 MiB, which
+    /// `make bench:memory` checks against `BENCH_MEMORY_OPS_PEAK_MIB`
+    /// (docs/benchmarks.md).
     pub max_line_bytes: u64,
     /// The limits the engine writes under: how much of a part stays in memory
     /// and what the XML it reads is held to.
@@ -223,8 +235,8 @@ pub struct WriteLimits {
 impl WriteLimits {
     /// The most bytes a line of ops may take unless set: 1 MiB. A caller
     /// that sends many rows splits them over several `rows` ops of at most
-    /// this size. The memory of parsing a line of this size is not bounded by
-    /// the size (see [`max_line_bytes`](WriteLimits::max_line_bytes)).
+    /// this size. What reading a line of this size takes is in
+    /// [`max_line_bytes`](WriteLimits::max_line_bytes).
     pub const DEFAULT_MAX_LINE_BYTES: u64 = 1 << 20;
 }
 

@@ -221,7 +221,7 @@ fn every_op_reason_prints_as_its_wire_string() {
     assert_wire(
         OpReason::ALL,
         concat!(
-            r#"["too_large","malformed","not_object","required","unknown_key","wrong_type","#,
+            r#"["too_large","values_too_many","malformed","not_object","required","unknown_key","wrong_type","#,
             r#""out_of_range","not_date","unknown_value","missing_open","open_not_first","#,
             r#""missing_save","line_after_save","input_given","input_missing","created_on_open","#,
             r#""no_sheet_added","style_name_taken","not_color","style_undeclared","tags_too_many","#,

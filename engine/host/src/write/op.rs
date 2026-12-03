@@ -7,8 +7,10 @@
 //! writes them): whether it is there, its type, its range.
 
 use super::fields::{Object, OpFault};
+use super::skeleton::{self, Field};
+use super::stop::Stop;
 use crate::walk::camel_case;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use xlsx_graft_cell::DateTime;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::blank::{DefaultFont, DefaultFontError, Defaults};
@@ -19,13 +21,29 @@ const NAME_RANGE: &str = "a name of one or more characters XML 1.0 can hold";
 /// The form of a date of `properties`.
 const DATE_FORM: &str = "YYYY-MM-DDThh:mm:ssZ";
 
+/// The most JSON values an op may hold: a `rows` op, outside its `rows` and
+/// `columns`; any other op, in all. An op with more is `values_too_many`.
+const MAX_VALUES: usize = 1_024;
+
 /// A line read as an op of which only the name is known.
 pub(super) struct Raw {
     /// What `op` says: `create`, `open`, `save` or a name the engine does
     /// not take.
     pub(super) name: String,
-    /// The whole line, which the keys of the op are read from.
+    /// The whole line, which the keys of the op are read from. An empty
+    /// object for a `rows` op, which is read from its bytes as it is applied.
     pub(super) value: Value,
+    /// The line of a `rows` op; `None` for any other op.
+    pub(super) rows: Option<RowsLine>,
+}
+
+/// The line of a `rows` op, which is not built into a JSON value.
+#[derive(Default)]
+pub(super) struct RowsLine {
+    /// The bytes of the line.
+    pub(super) bytes: Vec<u8>,
+    /// What the line says as its `sheet`.
+    pub(super) sheet: Option<Field>,
 }
 
 /// The dates `save` gives the workbook, each when the op says it.
@@ -37,26 +55,64 @@ pub(super) struct Properties {
     pub(super) modified: Option<DateTime>,
 }
 
-/// The op the JSON `bytes` hold, its name read: `malformed` when it is not
-/// JSON, `not_object` when it is not an object, and `required` or
-/// `wrong_type` for the `op` key.
-pub(super) fn read(bytes: &[u8]) -> Result<Raw, OpFault> {
-    let value: Value = serde_json::from_slice(bytes).map_err(|error| {
-        let at = format!("column {}", error.column());
-        OpFault::bare(OpReason::Malformed, &at)
-    })?;
-    let root = Object::root(&value)?;
-    let name = root.need("op", root.string("op")?)?.to_owned();
-    Ok(Raw { name, value })
+/// The op the line `number`, whose bytes are `bytes`, holds, its name read:
+/// `malformed` when it is not JSON, `not_object` when it is not an object,
+/// `required` or `wrong_type` for the `op` key, and `values_too_many` when it
+/// holds more than 1,024 values (for a `rows` op, the values in its `rows`
+/// and `columns` are not counted). The line is read in a first pass that
+/// builds no JSON value; a `rows` op is kept as its bytes, and any other op is
+/// then read into a JSON value, which has at most 1,025 nodes (1,024 values
+/// and the line's own object).
+pub(super) fn read(number: u64, bytes: Vec<u8>) -> Result<Raw, Stop> {
+    let invalid = |fault| Stop::at(number, fault);
+    let found = skeleton::read(&bytes).map_err(malformed).map_err(invalid)?;
+    let skeleton = found.ok_or_else(|| invalid(OpFault::at(OpReason::NotObject, "", "")))?;
+    let name = match &skeleton.op {
+        None => return Err(invalid(OpFault::at(OpReason::Required, "", "op"))),
+        Some(Field::Other) => {
+            return Err(invalid(OpFault::at(OpReason::WrongType, "/op", "a string")));
+        }
+        Some(Field::Str(name)) => name.clone(),
+    };
+    let rows = name == "rows";
+    let values = skeleton.outside + if rows { 0 } else { skeleton.inside };
+    if values > MAX_VALUES {
+        let fault = OpFault::bare(OpReason::ValuesTooMany, &MAX_VALUES.to_string());
+        return Err(Stop::in_op(number, &name, fault));
+    }
+    if rows {
+        let line = RowsLine {
+            bytes,
+            sheet: skeleton.sheet,
+        };
+        let (value, rows) = (Value::Object(Map::new()), Some(line));
+        return Ok(Raw { name, value, rows });
+    }
+    let value = serde_json::from_slice(&bytes)
+        .map_err(malformed)
+        .map_err(invalid)?;
+    Ok(Raw {
+        name,
+        value,
+        rows: None,
+    })
+}
+
+/// The fault of a line that is not JSON, at the column the parser stopped.
+fn malformed(error: serde_json::Error) -> OpFault {
+    OpFault::bare(OpReason::Malformed, &format!("column {}", error.column()))
 }
 
 /// The name `bytes` write for their op, or empty when they are not a JSON
-/// object whose `op` is a string.
+/// object whose `op` is a string. The line is not built into a JSON value.
 pub(super) fn name(bytes: &[u8]) -> String {
-    serde_json::from_slice::<Value>(bytes)
-        .ok()
-        .and_then(|value| value.get("op")?.as_str().map(str::to_owned))
-        .unwrap_or_default()
+    match skeleton::read(bytes) {
+        Ok(Some(skeleton::Skeleton {
+            op: Some(Field::Str(name)),
+            ..
+        })) => name,
+        _ => String::new(),
+    }
 }
 
 /// The fault of an op whose name the engine does not take. The hint is the

@@ -67,10 +67,12 @@
 //!
 //! # Rows
 //!
-//! [`rows::RowsBatch`] reads one batch of rows from JSON (`columns`, the
+//! [`rows::read_rows`] reads one batch of rows from JSON (`columns`, the
 //! column types and cell formats, and `rows`, each with its number and cells)
-//! into the `Row` values a `RowsWriter` takes, and checks all of it before it
-//! returns any. The JSON's shape is in `docs/rows-json.md`.
+//! into the `Row` values a `RowsWriter` takes, one row at a time: each row is
+//! checked and given to the caller's `push` as soon as it is read, and no JSON
+//! value tree of the batch is built. The JSON's shape and the order of its
+//! faults are in `docs/rows-json.md`.
 //!
 //! # Writing
 //!
@@ -104,6 +106,7 @@ pub mod rows;
 mod rules;
 mod save;
 mod sheet;
+mod skip;
 #[cfg(test)]
 mod support;
 mod text;

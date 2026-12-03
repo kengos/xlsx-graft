@@ -12,6 +12,7 @@ use xlsx_graft_diagnostics::{
 use xlsx_graft_write::WriteError;
 
 /// An op the engine refuses for what the workbook holds.
+#[derive(Debug)]
 pub(super) struct Refused {
     /// The line's number.
     pub(super) line: u64,
@@ -28,6 +29,7 @@ pub(super) struct Refused {
 }
 
 /// The first thing that ended a session.
+#[derive(Debug)]
 pub(super) enum Stop {
     /// The op on line `line` is not valid.
     Invalid {

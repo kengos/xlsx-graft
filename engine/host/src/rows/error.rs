@@ -1,7 +1,6 @@
 //! [`RowsJsonError`]: where in a batch of rows' JSON a fault is and what it
-//! is.
+//! is, and [`RowsReadError`], what ends the reading of a batch.
 
-use serde_json::Value;
 use std::fmt;
 use thiserror::Error;
 use xlsx_graft_cell::ValueError;
@@ -24,6 +23,26 @@ pub struct RowsJsonError {
     pub reason: RowsJsonReason,
 }
 
+/// What ends the reading of a batch of rows ([`read_rows`](super::read_rows)):
+/// a fault of the JSON, or the error of the caller's `push`.
+#[derive(Debug, Error)]
+pub enum RowsReadError<E> {
+    /// The JSON has a fault, at the first place the document has one.
+    #[error(transparent)]
+    Json(RowsJsonError),
+    /// `push` returned an error for the element `index` of `rows`, which the
+    /// rows before it were pushed to.
+    #[error("rows[{index}]: {error}")]
+    Push {
+        /// The position of the row in `rows`.
+        index: usize,
+        /// Whether the row gave its `row`.
+        row_given: bool,
+        /// What `push` returned.
+        error: E,
+    },
+}
+
 /// Where in a batch of rows' JSON a fault is. Indexes count from 0, as the
 /// JSON arrays do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +50,8 @@ pub struct RowsJsonError {
 pub enum JsonAt {
     /// The object holding `columns` and `rows`.
     Root,
+    /// The `columns` key itself, which is not an array.
+    Columns,
     /// The element `index` of `columns`; the column is `index + 1`.
     Column {
         /// The position in `columns`.
@@ -50,6 +71,9 @@ pub enum JsonAt {
         cell_index: usize,
         /// The row's number (its `row`).
         row: u32,
+        /// How the text of the cell is meant to be written, which a fault of
+        /// the text ([`RowsJsonReason::Value`]) says how to write.
+        form: ValueForm,
     },
 }
 
@@ -57,6 +81,7 @@ impl fmt::Display for JsonAt {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Root => f.write_str("the batch"),
+            Self::Columns => f.write_str("columns"),
             Self::Column { index } => write!(f, "columns[{index}]"),
             Self::Row { index } => write!(f, "rows[{index}]"),
             Self::Cell {
@@ -68,10 +93,34 @@ impl fmt::Display for JsonAt {
     }
 }
 
+/// What the text of a cell is meant to be, by its tag or, for a plain value
+/// or a `value` tag, by the type of its column: how a text that is not a value
+/// of it is to be written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ValueForm {
+    /// Text of no particular form.
+    Other,
+    /// A date, `YYYY-MM-DD`.
+    Date,
+    /// A time of day.
+    Time,
+    /// A date and a time of day.
+    DateTime,
+    /// An elapsed time.
+    Duration,
+    /// An error value, such as `#N/A`.
+    Error,
+}
+
 /// What is wrong at a [`JsonAt`].
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 #[non_exhaustive]
 pub enum RowsJsonReason {
+    /// The bytes are not JSON; the parser stopped at the column that the
+    /// field holds, counted from 1, of the line.
+    #[error("not JSON (the parser stopped at column {0})")]
+    NotJson(usize),
     /// The batch, a row or a column is not a JSON object.
     #[error("not a JSON object")]
     NotObject,
@@ -85,11 +134,13 @@ pub enum RowsJsonReason {
     /// `columns`, `rows` or `cells` is not a JSON array.
     #[error("not a JSON array")]
     NotArray,
-    /// A row's `row` is not an integer from 1 to 1,048,576, or a row that
-    /// leaves out `row` is after row 1,048,576 (the row before it is row
-    /// 1,048,576).
+    /// A row's `row` is not an integer from 1 to 1,048,576.
     #[error("the row number is not an integer from 1 to 1048576")]
     RowNumber,
+    /// A row that leaves out `row` is after row 1,048,576 (the row before it
+    /// is row 1,048,576).
+    #[error("a row that leaves out `row` follows row 1048576, the last row")]
+    RowAfterLast,
     /// A row's `height` is not a number from 0 to 409.
     #[error("the row height is not a number from 0 to 409")]
     RowHeight,
@@ -143,21 +194,6 @@ pub enum JsonKind {
     Array,
     /// An object.
     Object,
-}
-
-impl JsonKind {
-    /// The kind of `value`.
-    #[must_use]
-    pub fn of(value: &Value) -> Self {
-        match value {
-            Value::Null => Self::Null,
-            Value::Bool(_) => Self::Bool,
-            Value::Number(_) => Self::Number,
-            Value::String(_) => Self::String,
-            Value::Array(_) => Self::Array,
-            Value::Object(_) => Self::Object,
-        }
-    }
 }
 
 impl fmt::Display for JsonKind {

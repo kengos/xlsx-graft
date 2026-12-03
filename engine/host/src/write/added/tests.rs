@@ -1,7 +1,10 @@
 //! `AddedSheet`: the rows and the cells written to a sheet the session added,
 //! the order they must come in, and the sheet finished into its worksheet.
 
-use super::{AddedSheet, Cut, MAX_MERGES, Maker, Run, SharedSheet, Totals, cell_stop, push_stop};
+use super::{
+    AddedSheet, Cut, MAX_MERGES, Maker, Pushed, Run, SharedSheet, Totals, cell_stop, rows_stop,
+};
+use crate::rows::RowsReadError;
 use crate::write::session::Sink;
 use crate::write::spools::Spools;
 use crate::write::spools::split;
@@ -32,6 +35,11 @@ fn run(op: &str) -> Run<'_> {
     }
 }
 
+/// The line of a `rows` op that holds the batch `rows`.
+fn line(rows: &Value) -> Vec<u8> {
+    rows.to_string().into_bytes()
+}
+
 fn none(_: &str) -> Option<u32> {
     None
 }
@@ -55,13 +63,13 @@ fn rows_follow_the_last_row_given_and_the_first_row_of_a_batch_follows_the_batch
     let first = json!({"rows": [{"cells": [1]}, {"cells": [2]}]});
     assert!(
         sheet
-            .rows(&mut run, &first, &none, &mut Totals::default())
+            .rows(&mut run, &line(&first), &none, &mut Totals::default())
             .is_ok()
     );
     let second = json!({"rows": [{"cells": [3]}, {"row": 9, "cells": [4]}, {"cells": [5]}]});
     assert!(
         sheet
-            .rows(&mut run, &second, &none, &mut Totals::default())
+            .rows(&mut run, &line(&second), &none, &mut Totals::default())
             .is_ok()
     );
     let (rows, xml) = written(sheet, &shared);
@@ -76,7 +84,8 @@ fn a_row_that_is_not_after_the_row_before_is_refused_with_both_numbers() {
     let (mut sheet, _) = sheet();
     let mut run = run("rows");
     let rows = json!({"rows": [{"row": 4, "cells": [1]}, {"row": 4, "cells": [2]}]});
-    let Err(Stop::Refused(refused)) = sheet.rows(&mut run, &rows, &none, &mut Totals::default())
+    let Err(Stop::Refused(refused)) =
+        sheet.rows(&mut run, &line(&rows), &none, &mut Totals::default())
     else {
         panic!("not refused");
     };
@@ -92,9 +101,12 @@ fn a_row_that_is_not_after_the_row_before_is_refused_with_both_numbers() {
 fn a_date_out_of_range_is_refused_at_its_cell() {
     let (mut sheet, _) = sheet();
     let rows = json!({"columns": [{}, {"type": "date"}], "rows": [{"cells": [1, "1800-01-01"]}]});
-    let Err(Stop::Refused(refused)) =
-        sheet.rows(&mut run("rows"), &rows, &none, &mut Totals::default())
-    else {
+    let Err(Stop::Refused(refused)) = sheet.rows(
+        &mut run("rows"),
+        &line(&rows),
+        &none,
+        &mut Totals::default(),
+    ) else {
         panic!("not refused");
     };
     assert_eq!(refused.reason, OpRefusal::DateOutOfRange);
@@ -105,9 +117,12 @@ fn a_date_out_of_range_is_refused_at_its_cell() {
 fn a_fault_of_the_batch_is_an_invalid_op() {
     let (mut sheet, _) = sheet();
     let rows = json!({"rows": 1});
-    let Err(Stop::Invalid { line, op, fault }) =
-        sheet.rows(&mut run("rows"), &rows, &none, &mut Totals::default())
-    else {
+    let Err(Stop::Invalid { line, op, fault }) = sheet.rows(
+        &mut run("rows"),
+        &line(&rows),
+        &none,
+        &mut Totals::default(),
+    ) else {
         panic!("not invalid");
     };
     assert_eq!((line, op.as_str()), (5, "rows"));
@@ -127,7 +142,7 @@ fn cells_open_a_row_that_the_next_rows_op_or_the_save_closes() {
     let rows = json!({"rows": [{"cells": ["after"]}]});
     assert!(
         sheet
-            .rows(&mut run, &rows, &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
             .is_ok()
     );
     assert!(put(&mut sheet, &mut run, "C9", json!({"bool": true})).is_ok());
@@ -186,7 +201,7 @@ fn a_cell_in_a_row_already_pushed_is_refused_with_the_last_row_alone() {
     let rows = json!({"rows": [{"cells": [1]}, {"cells": [2]}]});
     assert!(
         sheet
-            .rows(&mut run, &rows, &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
             .is_ok()
     );
     let Err(Stop::Refused(refused)) = sheet.cell(
@@ -258,7 +273,7 @@ fn a_string_cut_to_the_length_of_a_cell_is_recorded_with_its_pointer_and_cell_re
     let rows = json!({"rows": [{"cells": [null, long]}]});
     assert!(
         sheet
-            .rows(&mut rows_run, &rows, &none, &mut Totals::default())
+            .rows(&mut rows_run, &line(&rows), &none, &mut Totals::default())
             .is_ok()
     );
     assert_eq!(
@@ -383,8 +398,12 @@ fn a_sheet_with_a_merge_that_overlaps_is_refused_as_merge_overlap() {
 
 #[test]
 fn an_error_of_pushing_a_row_other_than_the_callers_mistakes_is_the_engines_failure() {
-    let json = json!({"rows": []});
-    let stop = push_stop(WriteError::Unusable, &run("rows"), &json, 0);
+    let error = RowsReadError::Push {
+        index: 0,
+        row_given: false,
+        error: Pushed::Write(WriteError::Unusable),
+    };
+    let stop = rows_stop(error, &run("rows"));
     assert!(matches!(stop, Stop::Failed(_)));
 }
 
@@ -531,7 +550,7 @@ fn a_string_cut_in_an_earlier_push_is_not_a_cut_of_the_next_one() {
     let rows = json!({"rows": [{"cells": [long]}, {"cells": [1]}, {"cells": [2, long]}]});
     assert!(
         sheet
-            .rows(&mut run, &rows, &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
             .is_ok()
     );
     let cuts: Vec<_> = run.cuts.iter().map(|cut| cut.place.to_string()).collect();
@@ -582,7 +601,7 @@ fn a_rows_op_with_no_row_closes_the_open_row_so_no_cell_follows_it_in_that_row()
         sheet
             .rows(
                 &mut run,
-                &json!({"rows": []}),
+                &line(&json!({"rows": []})),
                 &none,
                 &mut Totals::default()
             )

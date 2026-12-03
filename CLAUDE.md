@@ -172,7 +172,16 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   bench/ruby/memory.rb), and fails when the peak RSS on 1,000,000 rows passes
   `BENCH_MEMORY_PEAK_MIB` (64; `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for each of
   the two writes) or the one on 100,000
-  rows plus `BENCH_MEMORY_GROWTH_MIB` (32). It checks no time. The limits and how they
+  rows plus `BENCH_MEMORY_GROWTH_MIB` (32). It also runs a write session of
+  the worst ops: fixtures-gen's `ops-worst` writes the NDJSON (`create`, 8
+  sheets and, on each, `rows` lines of nearly 1 MiB of rows with no cell, of
+  rows of 16,384 tagged cells, of rows of 16,384 cells that are the string
+  `"a"` written as an escape, and of cells of strings of 32,767 characters
+  written as `\uXXXX` escapes, the declaration of 16,384 columns, a `style`
+  and a `setDefinedName` of nearly 1 MiB, `save`) and its `write-ops` runs it
+  with `write_path` under the default policy and limits; its peak RSS (14 to
+  15 MiB measured) must stay under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It
+  checks no time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.
 - **Never wrap a gate** in a pipe (`| tail`), in `; echo $?`, or in `make -n`.

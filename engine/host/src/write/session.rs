@@ -117,7 +117,7 @@ impl Session<'_> {
             return Err(self.at_end(OpReason::MissingOpen));
         };
         let number = line.number;
-        let raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+        let raw = op::read(number, line.bytes)?;
         let fault = |reason| Stop::in_op(number, &raw.name, OpFault::at(reason, "/op", ""));
         let invalid = |fault| Stop::in_op(number, &raw.name, fault);
         match raw.name.as_str() {
@@ -170,7 +170,7 @@ impl Session<'_> {
                 return Err(self.at_end(OpReason::MissingSave));
             };
             let number = line.number;
-            let mut raw = op::read(&line.bytes).map_err(|fault| Stop::at(number, fault))?;
+            let mut raw = op::read(number, line.bytes)?;
             if raw.name != "save" {
                 let mut env = apply::Env {
                     book,

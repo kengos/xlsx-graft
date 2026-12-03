@@ -1,9 +1,9 @@
 //! [`ColumnType`] and the declaration of the columns of a batch.
 
 use super::cell::style_name;
-use super::error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason, echo};
-use super::{MAX_CELLS, Styles, at, check_keys};
-use serde_json::Value;
+use super::error::{JsonAt, RowsJsonError, RowsJsonReason, echo};
+use super::raw::{RawColumn, RawScalar};
+use super::{MAX_CELLS, Styles, at};
 use std::fmt;
 
 /// How a column's plain JSON values are read: the value a cell holds when it
@@ -85,7 +85,7 @@ pub(crate) struct Column {
 
 /// The columns `array` declares, the element `i` being column `i + 1`.
 pub(super) fn decode_columns(
-    array: &[Value],
+    array: &[RawColumn<'_>],
     styles: Styles<'_>,
 ) -> Result<Vec<Column>, RowsJsonError> {
     if array.len() > MAX_CELLS {
@@ -97,29 +97,34 @@ pub(super) fn decode_columns(
     array
         .iter()
         .enumerate()
-        .map(|(index, value)| {
-            decode_column(value, styles).map_err(|reason| at(JsonAt::Column { index }, reason))
+        .map(|(index, raw)| {
+            decode_column(raw, styles).map_err(|reason| at(JsonAt::Column { index }, reason))
         })
         .collect()
 }
 
-fn decode_column(value: &Value, styles: Styles<'_>) -> Result<Column, RowsJsonReason> {
-    let object = value.as_object().ok_or(RowsJsonReason::NotObject)?;
-    check_keys(object, &["type", "style"])?;
-    let kind = match object.get("type") {
+fn decode_column(raw: &RawColumn<'_>, styles: Styles<'_>) -> Result<Column, RowsJsonReason> {
+    if !raw.object {
+        return Err(RowsJsonReason::NotObject);
+    }
+    if let Some(key) = &raw.unknown {
+        return Err(RowsJsonReason::UnknownKey(echo(key)));
+    }
+    let kind = match &raw.kind {
         None => ColumnType::Auto,
-        Some(Value::String(name)) => {
+        Some(RawScalar::Str(name)) => {
             ColumnType::from_name(name).ok_or_else(|| RowsJsonReason::ColumnType(echo(name)))?
         }
         Some(other) => {
             return Err(RowsJsonReason::Mismatch {
                 expected: ColumnType::String,
-                found: JsonKind::of(other),
+                found: other.kind(),
             });
         }
     };
-    let style = object
-        .get("style")
+    let style = raw
+        .style
+        .as_ref()
         .map(|name| style_name(name, styles))
         .transpose()?;
     Ok(Column { kind, style })

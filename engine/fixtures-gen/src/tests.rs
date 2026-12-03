@@ -266,7 +266,7 @@ fn run_refuses_a_command_line_without_a_directory() {
     assert_eq!(err.exit_status(), 2);
     assert_eq!(
         err.to_string(),
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | write-shared <dir> shared-<n> | write-shared-verified <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | ops-worst <dir> | write-ops <ops.ndjson> <out.xlsx> | write-shared <dir> shared-<n> | write-shared-verified <dir> shared-<n>"
     );
 }
 
@@ -342,4 +342,24 @@ fn run_returns_an_output_error_when_writing_the_path_to_the_output_fails() {
     assert_eq!(err.exit_status(), 1);
     assert_eq!(err.to_string(), "writing to the output failed: refused");
     assert!(dir.path().join("rows-1.xlsx").exists());
+}
+
+#[test]
+fn run_dispatches_ops_worst_and_write_ops() {
+    let dir = tempfile::tempdir().unwrap();
+    let worst = dir.path().join("worst");
+    let mut out = Vec::new();
+    run(&args(&["ops-worst", worst.to_str().unwrap()]), &mut out).unwrap();
+    assert!(worst.join("ops-worst.ndjson").is_file());
+    let ops = dir.path().join("small.ndjson");
+    std::fs::write(
+        &ops,
+        "{\"op\":\"create\"}\n{\"op\":\"addSheet\",\"name\":\"S\"}\n{\"op\":\"save\"}\n",
+    )
+    .unwrap();
+    let target = dir.path().join("out.xlsx");
+    let mut out = Vec::new();
+    let words = ["write-ops", ops.to_str().unwrap(), target.to_str().unwrap()];
+    run(&args(&words), &mut out).unwrap();
+    assert!(target.is_file());
 }

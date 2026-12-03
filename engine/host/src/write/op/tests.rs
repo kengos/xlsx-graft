@@ -1,8 +1,9 @@
 //! The ops read from their JSON: what each takes, and the fault, with its
 //! reason, pointer and hint, of each way a line is not an op.
 
-use super::{Properties, create, name, open, read, save, unknown};
+use super::{Properties, create, name, open, save, unknown};
 use crate::write::fields::OpFault;
+use crate::write::stop::Stop;
 use serde_json::json;
 use xlsx_graft_cell::DateTime;
 use xlsx_graft_diagnostics::OpReason;
@@ -10,6 +11,19 @@ use xlsx_graft_write::blank::Defaults;
 
 /// Every op the engine takes.
 const OPS: [&str; 3] = ["create", "open", "save"];
+
+/// The line `bytes` read as the first line of a session: the op, or the fault
+/// of the op.
+fn read(bytes: &[u8]) -> Result<super::Raw, OpFault> {
+    match super::read(1, bytes.to_vec()) {
+        Ok(raw) => Ok(raw),
+        Err(Stop::Invalid { line, fault, .. }) => {
+            assert_eq!(line, 1);
+            Err(fault)
+        }
+        Err(other) => panic!("not a fault of an op: {other:?}"),
+    }
+}
 
 fn raw(text: &str) -> super::Raw {
     read(text.as_bytes()).unwrap()

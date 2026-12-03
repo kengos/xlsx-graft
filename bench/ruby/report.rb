@@ -58,6 +58,7 @@ module Bench
       note += "."
       note += " The engine's write writes a workbook of the rows of a shared-<rows> book." if readers.include?("engine_write")
       note += " The engine's write + self-verify does the same, then verifies the file it wrote before it keeps it." if readers.include?("engine_write_verified")
+      note += " The engine's write session of the worst ops runs the NDJSON of ops-worst (lines of nearly 1 MiB that would take the most memory for a parser that builds a tree of JSON values of each line) as a write session." if readers.include?("engine_ops")
       note
     end
 

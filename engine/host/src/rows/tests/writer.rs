@@ -1,7 +1,7 @@
 //! The rows of a batch pushed into a `RowsWriter`.
 
 use super::{decoded, styles};
-use crate::rows::RowsBatch;
+use crate::rows::{RowsReadError, read_rows};
 use serde_json::json;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_spool::MemorySpools;
@@ -37,20 +37,58 @@ fn the_rows_of_a_batch_are_written_as_the_sheet_data_of_those_cells() {
 }
 
 #[test]
-fn a_row_out_of_order_is_decoded_and_refused_by_the_writer() {
-    let value = json!({"rows": [
-        {"row": 4, "cells": [1]},
-        {"row": 4, "cells": [1]},
-    ]});
-    let batch = RowsBatch::decode(&value, &styles).unwrap();
+fn a_row_out_of_order_is_refused_by_the_writer_at_the_row_and_the_rows_before_it_are_pushed() {
+    let json = br#"{"rows": [{"row": 4, "cells": [1]}, {"row": 4, "cells": [1]}, {"cells": [{"number": "x"}]}]}"#;
     let mut spools = MemorySpools;
     let mut writer = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Base1900);
-    let rows: Vec<_> = batch.rows().collect();
-    writer.push(&rows[0]).unwrap();
+    let outcome = read_rows(json, &styles, 0, &mut |row| writer.push(row));
+    let Err(RowsReadError::Push {
+        index,
+        row_given,
+        error,
+    }) = outcome
+    else {
+        panic!("not refused by the writer");
+    };
+    assert_eq!((index, row_given), (1, true));
     assert!(matches!(
-        writer.push(&rows[1]),
-        Err(WriteError::RowOutOfOrder { row: 4, last: 4 })
+        error,
+        WriteError::RowOutOfOrder { row: 4, last: 4 }
     ));
+    // The row before the refused one is written, and the fault of the row after
+    // it was not read.
+    let mut rows = writer.finish().unwrap();
+    let mut xml = Vec::new();
+    rows.write_sheet_data(&mut xml).unwrap();
+    assert_eq!(
+        String::from_utf8(xml).unwrap(),
+        r#"<row r="4"><c r="A4"><v>1</v></c></row>"#
+    );
+}
+
+#[test]
+fn a_push_error_says_whether_the_row_gave_its_number() {
+    let json = br#"{"rows": [{"row": 4, "cells": []}, {"cells": []}]}"#;
+    let outcome = read_rows(json, &styles, 4, &mut |_| Err::<(), _>("refused"));
+    let Err(RowsReadError::Push {
+        index, row_given, ..
+    }) = outcome
+    else {
+        panic!("not refused by push");
+    };
+    assert_eq!((index, row_given), (0, true));
+    let mut count = 0;
+    let outcome = read_rows(json, &styles, 4, &mut |_| {
+        count += 1;
+        if count == 2 { Err("refused") } else { Ok(()) }
+    });
+    let Err(RowsReadError::Push {
+        index, row_given, ..
+    }) = outcome
+    else {
+        panic!("not refused by push");
+    };
+    assert_eq!((index, row_given), (1, false));
 }
 
 #[test]
