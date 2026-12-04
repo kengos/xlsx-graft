@@ -1,9 +1,9 @@
 //! `AddedSheet`: the rows and the cells written to a sheet the session added,
 //! the order they must come in, and the sheet finished into its worksheet.
 
-use super::{AddedSheet, Maker, Pushed, SharedSheet, Totals, cell_stop, rows_stop};
-use crate::rows::RowsReadError;
+use super::{AddedSheet, SharedSheet, Totals, cell_stop};
 use crate::write::op_run::{Cut, Run};
+use crate::write::row_stream::Maker;
 use crate::write::session::Sink;
 use crate::write::spools::Spools;
 use crate::write::spools::split;
@@ -397,17 +397,6 @@ fn a_sheet_with_a_merge_that_overlaps_is_refused_as_merge_overlap() {
 }
 
 #[test]
-fn an_error_of_pushing_a_row_other_than_the_callers_mistakes_is_the_engines_failure() {
-    let error = RowsReadError::Push {
-        index: 0,
-        row_given: false,
-        error: Pushed::Write(WriteError::Unusable),
-    };
-    let stop = rows_stop(error, &run("rows"));
-    assert!(matches!(stop, Stop::Failed(_)));
-}
-
-#[test]
 fn an_error_of_writing_a_cell_other_than_a_date_out_of_range_is_the_engines_failure() {
     let refused = |source| WriteError::CellRefused {
         at: at("A1"),
@@ -569,17 +558,6 @@ fn a_string_cut_in_an_earlier_push_is_not_a_cut_of_the_next_one() {
             .is_ok()
     );
     assert!(run.cuts.is_empty());
-}
-
-#[test]
-fn rows_written_to_a_file_spill_from_the_first_byte_and_rows_written_to_memory_at_the_limit() {
-    let (files, _) = split(Sink::Path(std::path::Path::new("out.xlsx")));
-    let maker = Maker::new(files, 1 << 20, DateSystem::Base1900);
-    assert_eq!(maker.spill_at, 0);
-    let mut factory = MemorySpools;
-    let (memory, _) = split(Sink::Bytes(&mut factory));
-    let maker = Maker::new(memory, 1 << 20, DateSystem::Base1900);
-    assert_eq!(maker.spill_at, 1 << 20);
 }
 
 #[test]

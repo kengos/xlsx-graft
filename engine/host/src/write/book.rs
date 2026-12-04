@@ -21,10 +21,11 @@ mod existing;
 mod refusal;
 mod run;
 
-use super::added::{AddedSheet, Maker};
+use super::added::AddedSheet;
 use super::existing::ExistingSheet;
 use super::fields::OpFault;
 use super::report::SheetEntry;
+use super::row_stream::Maker;
 use super::sheet_op::SheetOp;
 use super::spools::Spools;
 use super::stop::Stop;
