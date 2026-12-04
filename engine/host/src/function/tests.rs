@@ -178,6 +178,24 @@ fn safety_names_the_class_and_the_danger() {
 }
 
 #[test]
+fn every_kind_of_danger_is_written_under_its_published_name() {
+    // The names are part of the JSON contract: a client branches on them.
+    for (function, danger) in [
+        ("WEBSERVICE", "network"),
+        ("CUBEVALUE", "external_data"),
+        ("CALL", "external_code"),
+        ("CELL", "machine_info"),
+        ("HYPERLINK", "opens_link"),
+    ] {
+        assert_eq!(
+            described(function)["safety"],
+            json!({"class": "dangerous", "danger": danger}),
+            "{function}"
+        );
+    }
+}
+
+#[test]
 fn a_name_the_table_does_not_list_is_unknown() {
     assert_eq!(
         described("NOPE"),

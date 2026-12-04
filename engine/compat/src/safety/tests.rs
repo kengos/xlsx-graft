@@ -5,18 +5,19 @@ use super::{Danger, Scheduled};
 use std::collections::HashSet;
 
 #[test]
-fn every_kind_of_danger_has_a_snake_case_name_of_its_own() {
-    let names: Vec<_> = Danger::ALL.iter().map(|danger| danger.as_str()).collect();
-    assert_eq!(
-        names,
-        [
-            "network",
-            "external_data",
-            "external_code",
-            "machine_info",
-            "opens_link"
-        ]
-    );
+fn every_kind_of_danger_has_a_name_of_lowercase_letters_and_underscores_of_its_own() {
+    // The spelling of each name is fixed by
+    // `every_kind_of_danger_is_written_under_its_published_name` in
+    // xlsx-graft-host, which writes the name as `safety.danger`.
+    let mut seen = HashSet::new();
+    for &danger in Danger::ALL {
+        let name = danger.as_str();
+        assert!(
+            name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+            "{name}"
+        );
+        assert!(seen.insert(name), "{name} is given twice");
+    }
 }
 
 #[test]
