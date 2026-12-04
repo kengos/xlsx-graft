@@ -132,7 +132,12 @@ impl<'r> StructureEdit<'r> {
             let id = edit.add(name, media.clone(), writer, Some(link))?;
             rids.insert(index, id.unwrap_or_default());
         }
-        let removed = removals(&snapshot.graph, &roots, snapshot.calc_chain);
+        let removed = removals(
+            &snapshot.graph,
+            &roots,
+            snapshot.calc_chain,
+            !roots.is_empty(),
+        );
         for name in &removed {
             edit.remove(name)?;
         }

@@ -15,8 +15,8 @@ use xlsx_graft_package::PartName;
 ///   relationship of the package never is); parts that target each other stay
 ///   when a part that stays targets one of them, or when only the parts of the
 ///   cycle target them;
-/// - the calcChain part at `calc_chain`, last, when there is a root and it is
-///   not among those.
+/// - the calcChain part at `calc_chain`, last, when `drop_chain` is set and it
+///   is not among those.
 ///
 /// The work is one pass over the relationships: each part counts the
 /// relationships that target it and are not declared by a part left out, and a
@@ -25,6 +25,7 @@ pub(super) fn removals<'g>(
     graph: &'g [Node],
     roots: &[usize],
     calc_chain: Option<usize>,
+    drop_chain: bool,
 ) -> Vec<&'g PartName> {
     let mut pending: Vec<usize> = graph.iter().map(|node| node.incoming.len()).collect();
     let mut left: BTreeSet<usize> = roots.iter().copied().collect();
@@ -44,7 +45,7 @@ pub(super) fn removals<'g>(
         }
     }
     let chain = calc_chain
-        .filter(|chain| !roots.is_empty() && !left.contains(chain))
+        .filter(|chain| drop_chain && !left.contains(chain))
         .into_iter();
     left.iter()
         .copied()

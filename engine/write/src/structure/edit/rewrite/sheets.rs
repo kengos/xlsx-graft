@@ -6,8 +6,9 @@
 //! order, as it was. So is a comment or a processing instruction between the
 //! `sheet` elements; whitespace text between them is not written.
 
+use super::SheetOut;
 use super::insert::with_attributes;
-use super::{Run, Section, SheetOut, namespace};
+use super::run::{Run, Section, namespace};
 use crate::WriteError;
 use crate::structure::edit::ns::RELATIONSHIPS;
 use xlsx_graft_xml::XmlVersion;

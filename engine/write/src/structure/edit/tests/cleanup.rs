@@ -32,7 +32,7 @@ fn a_chain_of_five_thousand_parts_is_removed_and_the_part_they_share_is_kept() {
         link(n, shared);
     }
     link(survivor, shared);
-    let removed = removals(&graph, &[0], None);
+    let removed = removals(&graph, &[0], None, true);
     let expected: Vec<PartName> = (0..=chain).map(name).collect();
     assert_eq!(removed, expected.iter().collect::<Vec<_>>());
 }
