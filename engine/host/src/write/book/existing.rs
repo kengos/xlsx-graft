@@ -12,7 +12,6 @@ use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::SheetEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
 impl<R: Read + Seek> Book<'_, R> {
@@ -45,16 +44,8 @@ impl<R: Read + Seek> Book<'_, R> {
         let existing = match self.existing.entry(index) {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
-                let part = self
-                    .package
-                    .parts()
-                    .get(index)
-                    .map(|part| part.name().clone());
-                let missing = Stop::io(format!("the part {index} of the package is missing"));
-                let part = part.ok_or(missing)?;
-                let opened = SheetEdit::open(&mut self.package, &part, limits, diagnostics);
-                let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
-                vacant.insert(ExistingSheet::new(opened))
+                let opened = ExistingSheet::open(&mut self.package, index, limits, diagnostics);
+                vacant.insert(opened?)
             }
         };
         existing.apply(run, op, &mut self.totals)
