@@ -5,8 +5,9 @@
 /// without regard to letter case: `_xlfn.` on a function newer than the
 /// file format, `_xlws.` on one only a worksheet allows ([MS-XLSX] §2.2.2),
 /// `_xludf.` on a user-defined one, `_xleta.` on a function passed as a
-/// value, `_xlpm.` on a LAMBDA parameter (Excel's own files).
-const PREFIXES: [&str; 5] = ["_xlfn.", "_xlws.", "_xludf.", "_xleta.", "_xlpm."];
+/// value, `_xlpm.` on a LAMBDA parameter and `_xlop.` on one that may be
+/// left out (`[y]` in the LAMBDA a user writes), both from Excel's own files.
+const PREFIXES: [&str; 6] = ["_xlfn.", "_xlws.", "_xludf.", "_xleta.", "_xlpm.", "_xlop."];
 
 /// The last column, `XFD`.
 const MAX_COLUMN: u32 = 16_384;
@@ -27,11 +28,12 @@ pub(crate) fn split_prefix(word: &str) -> (&str, &str) {
     (word.get(..taken).unwrap_or(""), base)
 }
 
-/// Whether `prefix` makes a LAMBDA parameter: `_xlpm.` and nothing else.
-/// Mixed with a function's prefix (`_xlfn._xlpm.WEBSERVICE`) the word is a
-/// function, which is the closed side.
+/// Whether `prefix` makes a LAMBDA parameter: `_xlpm.` or `_xlop.` (a
+/// parameter that may be left out) and nothing else. Mixed with a
+/// function's prefix (`_xlfn._xlpm.WEBSERVICE`) the word is a function,
+/// which is the closed side.
 pub(crate) fn is_param(prefix: &str) -> bool {
-    prefix.eq_ignore_ascii_case("_xlpm.")
+    prefix.eq_ignore_ascii_case("_xlpm.") || prefix.eq_ignore_ascii_case("_xlop.")
 }
 
 /// Whether `word` is one cell: `A1`, `$A$1`, up to `XFD1048576`.

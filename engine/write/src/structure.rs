@@ -18,9 +18,8 @@
 //!   UTF-16 code units, not of the form of a cell reference (`A1`, `R1C1`)
 //!   and not `TRUE` or `FALSE`, no `_xlnm.` prefix except for seven of
 //!   the built-in names, not `_xlnm.Database` (which a sheet holds, never
-//!   the workbook), no `_xlfn.`,
-//!   `_xlws.`, `_xludf.`, `_xleta.` or `_xlpm.` prefix, and no table's name,
-//!   letter case aside.
+//!   the workbook), no `_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`, `_xlpm.` or
+//!   `_xlop.` prefix, and no table's name, letter case aside.
 //!   A defined name accepted here passes `Structure::check` when its scope
 //!   is a sheet the workbook has and its formula names only sheets the
 //!   workbook has.

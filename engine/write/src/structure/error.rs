@@ -137,8 +137,8 @@ pub enum DefinedNameFault {
     /// It starts with `_xlnm.` and is not one of the seven built-in names the
     /// writer writes (`_xlnm.Database` is not), or starts with a prefix the
     /// reader takes off a word before reading it as a function or a LAMBDA
-    /// parameter (`_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`, `_xlpm.`); ASCII
-    /// letter case aside.
+    /// parameter (`_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`, `_xlpm.`,
+    /// `_xlop.`); ASCII letter case aside.
     ReservedPrefix,
     /// A built-in name scoped to the workbook; a built-in name is scoped to a sheet.
     BuiltinScope,
