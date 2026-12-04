@@ -1,11 +1,56 @@
-//! [`Stream`]: the rows of a sheet the session added, written to a
-//! [`RowsWriter`] as the ops give them. A `cell` op writes its cell to the
-//! open row at once, so the stream holds the number of the row and the column
-//! of its last cell and nothing else: the memory does not grow with the number
-//! of rows or of cells.
+//! The writer of the rows of a sheet the session added: the [`Maker`] that
+//! makes it when the first row or cell is given, and the [`Stream`] that
+//! writes the rows to it as the ops give them. A `cell` op writes its cell to
+//! the open row at once, so the stream holds the number of the row and the
+//! column of its last cell and nothing else: the memory does not grow with
+//! the number of rows or of cells. [`batch()`] reads the rows of a `rows` op and
+//! pushes them to a stream.
 
-use xlsx_graft_cell::Written;
+mod batch;
+
+use super::spools::Spools;
+use super::stop::Stop;
+use xlsx_graft_cell::{DateSystem, Written};
 use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
+
+pub(super) use batch::batch;
+
+/// What a sheet added needs to open the writer of its rows when the first
+/// row or cell is given.
+pub(super) struct Maker<'s> {
+    /// Where the writer deflates the rows to once they pass `spill_at`.
+    spools: Spools<'s>,
+    /// How many deflated bytes of rows stay in memory.
+    spill_at: u64,
+    /// The date system the workbook counts dates in.
+    system: DateSystem,
+}
+
+impl<'s> Maker<'s> {
+    /// A maker whose writers deflate into `spools`. For a workbook written to
+    /// a file the writer spills from the first byte, because a session keeps
+    /// the writer of every sheet added open at once and the sheets together
+    /// would otherwise hold `memory_spill_at` bytes each; for a workbook
+    /// written to memory the writer keeps `memory_spill_at` bytes before it
+    /// spills, as the host's own scratch storage decides.
+    pub(super) fn new(spools: Spools<'s>, memory_spill_at: u64, system: DateSystem) -> Self {
+        let spill_at = match spools {
+            Spools::Files => 0,
+            Spools::Memory(_) => memory_spill_at,
+        };
+        Self {
+            spools,
+            spill_at,
+            system,
+        }
+    }
+
+    /// A writer of rows with no row.
+    pub(super) fn writer(&self) -> RowsWriter<'s> {
+        let spools = Box::new(self.spools.clone());
+        RowsWriter::with_spools(spools, self.spill_at, self.system)
+    }
+}
 
 /// The rows of a sheet added, written as they are given.
 pub(super) struct Stream<'s> {
@@ -26,6 +71,23 @@ impl<'s> Stream<'s> {
             last_row: 0,
             open_column: None,
         }
+    }
+
+    /// The stream in `slot`, made with the writer `open` gives when the slot
+    /// holds none.
+    ///
+    /// # Errors
+    ///
+    /// The `Stop` of `open`, which leaves the slot empty.
+    pub(super) fn opened<'a>(
+        slot: &'a mut Option<Self>,
+        open: impl FnOnce() -> Result<RowsWriter<'s>, Stop>,
+    ) -> Result<&'a mut Self, Stop> {
+        let stream = match slot.take() {
+            Some(stream) => stream,
+            None => Self::new(open()?),
+        };
+        Ok(slot.insert(stream))
     }
 
     /// The number of the last row given.
@@ -93,3 +155,6 @@ impl<'s> Stream<'s> {
         self.writer.finish()
     }
 }
+
+#[cfg(test)]
+mod tests;

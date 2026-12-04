@@ -21,11 +21,11 @@
 //! op gave a width (a `null` width is a run too), and the rows an op gave a
 //! height (a `null` height too).
 
-use super::added::{Run, too_many};
 use super::column_runs::ColumnRuns;
 use super::content_op::ContentOp;
+use super::op_run::Run;
 use super::stop::{Extra, Stop};
-use super::totals::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_ROW_HEIGHTS, Totals};
+use super::totals::{Held, Totals};
 use std::collections::{BTreeSet, HashMap};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, MergeAllError, SheetEdit, SheetError};
@@ -131,21 +131,13 @@ impl ExistingSheet {
     ///
     /// `merges_too_many` when the session holds the most ranges already.
     fn merge(&mut self, run: &Run<'_>, range: CellRange, totals: &mut Totals) -> Result<(), Stop> {
-        if totals.merges >= MAX_MERGES {
-            return Err(too_many(
-                run,
-                "/range",
-                OpRefusal::MergesTooMany,
-                MAX_MERGES,
-            ));
-        }
+        totals.add_merge(run)?;
         self.by_range
             .entry(range)
             .or_default()
             .push(self.merges.len());
         self.merges.push(Some((range, run.line)));
         self.merge_count += 1;
-        totals.merges += 1;
         Ok(())
     }
 
@@ -198,12 +190,7 @@ impl ExistingSheet {
         engine(self.edit.set_column_width(first, last, width))?;
         let before = self.widths.len();
         self.widths.set(first, last, width);
-        totals.column_runs = totals.column_runs + self.widths.len() - before;
-        if totals.column_runs > MAX_COLUMN_RUNS {
-            let reason = OpRefusal::ColumnWidthsTooMany;
-            return Err(too_many(run, "/columns", reason, MAX_COLUMN_RUNS));
-        }
-        Ok(())
+        totals.count_column_runs(before, self.widths.len(), run)
     }
 
     /// Gives the row `row` the height `height`, or none when it is `None`.
@@ -221,10 +208,7 @@ impl ExistingSheet {
         height: Option<f64>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        if !self.heights.contains(&row) && totals.row_heights >= MAX_ROW_HEIGHTS {
-            let reason = OpRefusal::RowHeightsTooMany;
-            return Err(too_many(run, "/row", reason, MAX_ROW_HEIGHTS));
-        }
+        totals.row_height_refusal(!self.heights.contains(&row), run)?;
         engine(self.edit.set_row_height(row, height))?;
         totals.row_heights += usize::from(self.heights.insert(row));
         Ok(())
@@ -235,19 +219,15 @@ impl ExistingSheet {
         engine(self.edit.freeze_panes(panes.rows(), panes.columns()))
     }
 
-    /// How many ranges are held to merge.
-    pub(super) fn merge_count(&self) -> usize {
-        self.merge_count
-    }
-
-    /// How many runs of columns an op gave a width.
-    pub(super) fn column_run_count(&self) -> usize {
-        self.widths.len()
-    }
-
-    /// How many rows an op gave a height.
-    pub(super) fn row_height_count(&self) -> usize {
-        self.heights.len()
+    /// What the sheet holds, for [`Totals::remove`] when the session deletes
+    /// it.
+    pub(super) fn held(&self) -> Held {
+        Held {
+            merges: self.merge_count,
+            column_runs: self.widths.len(),
+            sheets_with_rows: 0,
+            row_heights: self.heights.len(),
+        }
     }
 
     /// The edit with the ranges held merged, when the session saves.

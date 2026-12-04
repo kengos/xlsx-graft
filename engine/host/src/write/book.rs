@@ -21,10 +21,11 @@ mod existing;
 mod refusal;
 mod run;
 
-use super::added::{AddedSheet, Maker};
+use super::added::AddedSheet;
 use super::existing::ExistingSheet;
 use super::fields::OpFault;
 use super::report::SheetEntry;
+use super::row_stream::Maker;
 use super::sheet_op::SheetOp;
 use super::spools::Spools;
 use super::stop::Stop;
@@ -106,6 +107,20 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         self.placeholder
     }
 
+    /// Refuses the op named `op` of line `line` when the workbook was created
+    /// and no `addSheet` has added a sheet yet.
+    ///
+    /// # Errors
+    ///
+    /// `no_sheet_added` while the workbook is the built-in blank one.
+    pub(super) fn require_sheet(&self, line: u64, op: &str) -> Result<(), Stop> {
+        if self.placeholder {
+            let fault = OpFault::at(OpReason::NoSheetAdded, "/op", "addSheet");
+            return Err(Stop::in_op(line, op, fault));
+        }
+        Ok(())
+    }
+
     /// Applies the op `op` of line `line`.
     pub(super) fn sheet(
         &mut self,
@@ -114,9 +129,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
     ) -> Result<(), Stop> {
-        if self.placeholder && !matches!(op, SheetOp::Add { .. }) {
-            let fault = OpFault::at(OpReason::NoSheetAdded, "/op", "addSheet");
-            return Err(Stop::in_op(line, op.name(), fault));
+        if !matches!(op, SheetOp::Add { .. }) {
+            self.require_sheet(line, op.name())?;
         }
         let refuse = |found: Refusal| found.stop(line, op.name());
         let position = op.position();
@@ -178,7 +192,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 let removed = deleted.and_then(|part| self.existing.remove(&part));
                 removed
                     .iter()
-                    .for_each(|sheet| self.totals.remove_existing(sheet));
+                    .for_each(|sheet| self.totals.remove(sheet.held()));
             }
             _ => {}
         }

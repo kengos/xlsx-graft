@@ -5,12 +5,58 @@ use super::fields::OpFault;
 use super::report::StylesPartReport;
 use super::stop::Stop;
 use super::styles_part::{Open, StylesPart};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_package::Package;
 use xlsx_graft_style::Style;
 use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
+
+/// Looks the style names of a `rows` or `cell` op up in the styles the session
+/// holds, and keeps the first failure of that: the styles part cannot be
+/// opened, or takes no more cell formats.
+struct Resolver<'a, R> {
+    styles: &'a mut Styles,
+    open: Open<'a, R>,
+    failure: Option<Stop>,
+}
+
+impl<R: Read + Seek> Resolver<'_, R> {
+    /// The cell format of the style `name`; `None` when it is not declared,
+    /// and when the styles part fails (the failure is kept).
+    fn lookup(&mut self, name: &str) -> Option<u32> {
+        match self.styles.resolve(name, &mut self.open) {
+            Ok(format) => format,
+            Err(stop) => {
+                self.failure.get_or_insert(stop);
+                None
+            }
+        }
+    }
+}
+
+/// What `read` makes of an op whose style names `lookup` resolves. When a
+/// lookup failed because the styles part failed, `read` was given no cell
+/// format for that name and may have returned an error for an undeclared
+/// style; this function then returns the `Stop` of the styles part failure in
+/// its place, and `read`'s result otherwise.
+pub(super) fn styled<R: Read + Seek, T>(
+    styles: &mut Styles,
+    open: Open<'_, R>,
+    read: impl FnOnce(&dyn Fn(&str) -> Option<u32>) -> Result<T, Stop>,
+) -> Result<T, Stop> {
+    let resolver = RefCell::new(Resolver {
+        styles,
+        open,
+        failure: None,
+    });
+    let outcome = read(&|name| resolver.borrow_mut().lookup(name));
+    match resolver.into_inner().failure {
+        Some(stop) => Err(stop),
+        None => outcome,
+    }
+}
 
 /// A declared style: what it changes, and the cell format it is once an op
 /// has used it.

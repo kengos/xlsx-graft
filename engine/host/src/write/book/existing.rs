@@ -3,9 +3,9 @@
 //! the op is not for it, opened as an [`ExistingSheet`] by the first op that
 //! changes it, and given the op.
 
-use super::super::added::Run;
 use super::super::content_op::ContentOp;
 use super::super::existing::{ExistingSheet, refusal};
+use super::super::op_run::Run;
 use super::super::stop::Stop;
 use super::Book;
 use std::collections::btree_map::Entry;
@@ -16,9 +16,9 @@ use xlsx_graft_write::sheet::SheetEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
 impl<R: Read + Seek> Book<'_, R> {
-    /// Applies the content op of line `line`, named `name`, to the sheet
-    /// `target.0` of the workbook, which the session did not add; `target.1`
-    /// is the op.
+    /// Applies the content op `target.1` to the sheet `target.0` of the
+    /// workbook, which the session did not add; `run` holds the op's line and
+    /// name.
     ///
     /// # Errors
     ///
@@ -28,8 +28,7 @@ impl<R: Read + Seek> Book<'_, R> {
     /// of the ops that change the layout, and the failure to read the part.
     pub(super) fn existing_content(
         &mut self,
-        line: u64,
-        name: &str,
+        run: &mut Run<'_>,
         target: (&str, ContentOp),
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
@@ -37,16 +36,11 @@ impl<R: Read + Seek> Book<'_, R> {
         let (sheet, op) = target;
         let found = (self.structure.as_ref()).and_then(|edit| edit.sheet_part(sheet));
         let Some((index, kind)) = found else {
-            return Err(Stop::refused(
-                line,
-                name,
-                "/sheet",
-                OpRefusal::SheetMissing,
-                "",
-            ));
+            let missing = OpRefusal::SheetMissing;
+            return Err(Stop::refused(run.line, run.op, "/sheet", missing, ""));
         };
         if let Some((pointer, reason)) = refusal(&op, kind == SheetKind::Worksheet) {
-            return Err(Stop::refused(line, name, pointer, reason, ""));
+            return Err(Stop::refused(run.line, run.op, pointer, reason, ""));
         }
         let existing = match self.existing.entry(index) {
             Entry::Occupied(occupied) => occupied.into_mut(),
@@ -63,11 +57,6 @@ impl<R: Read + Seek> Book<'_, R> {
                 vacant.insert(ExistingSheet::new(opened))
             }
         };
-        let run = Run {
-            line,
-            op: name,
-            cuts: Vec::new(),
-        };
-        existing.apply(&run, op, &mut self.totals)
+        existing.apply(run, op, &mut self.totals)
     }
 }

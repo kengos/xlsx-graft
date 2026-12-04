@@ -1,63 +1,19 @@
-//! The ops that write the content of a sheet the session added, as the
-//! [`Book`] applies them: which sheet they are for, the style names they use,
-//! and the refusals for what a sheet added cannot take.
+//! The ops that write the content of a sheet, as the [`Book`] applies them:
+//! the sheet is looked up by its name, and the op is applied to the sheet the
+//! session added (once the ops such a sheet does not take are refused, and
+//! with the style names of the op resolved) or to the sheet the workbook had.
+//! The cells whose strings were cut are then reported.
 
-use super::super::added::Run;
-use super::super::content_op::{Content, ContentOp};
-use super::super::fields::OpFault;
+use super::super::added::accepted;
+use super::super::content_op::Content;
+use super::super::op_run::Run;
 use super::super::stop::Stop;
-use super::super::styles::Styles;
+use super::super::styles::{Styles, styled};
 use super::super::styles_part::Open;
 use super::Book;
-use std::cell::RefCell;
 use std::io::{Read, Seek};
-use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, OpReason, OpRefusal};
+use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_write::WriteLimits;
-
-/// Looks the style names of a `rows` or `cell` op up in the styles the session
-/// holds, and keeps the first failure of that: the styles part cannot be
-/// opened, or takes no more cell formats.
-struct Resolver<'a, R> {
-    styles: &'a mut Styles,
-    open: Open<'a, R>,
-    failure: Option<Stop>,
-}
-
-impl<R: Read + Seek> Resolver<'_, R> {
-    /// The cell format of the style `name`; `None` when it is not declared,
-    /// and when the styles part fails (the failure is kept).
-    fn lookup(&mut self, name: &str) -> Option<u32> {
-        match self.styles.resolve(name, &mut self.open) {
-            Ok(format) => format,
-            Err(stop) => {
-                self.failure.get_or_insert(stop);
-                None
-            }
-        }
-    }
-}
-
-/// What `read` makes of an op whose style names `lookup` resolves. When a
-/// lookup failed because the styles part failed, `read` was given no cell
-/// format for that name and may have returned an error for an undeclared
-/// style; this function then returns the `Stop` of the styles part failure in
-/// its place, and `read`'s result otherwise.
-fn styled<R: Read + Seek, T>(
-    styles: &mut Styles,
-    open: Open<'_, R>,
-    read: impl FnOnce(&dyn Fn(&str) -> Option<u32>) -> Result<T, Stop>,
-) -> Result<T, Stop> {
-    let resolver = RefCell::new(Resolver {
-        styles,
-        open,
-        failure: None,
-    });
-    let outcome = read(&|name| resolver.borrow_mut().lookup(name));
-    match resolver.into_inner().failure {
-        Some(stop) => Err(stop),
-        None => outcome,
-    }
-}
 
 impl<R: Read + Seek> Book<'_, R> {
     /// Applies the content op `content`, named `name`, of line `line`.
@@ -75,91 +31,37 @@ impl<R: Read + Seek> Book<'_, R> {
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
     ) -> Result<(), Stop> {
-        if self.placeholder {
-            let fault = OpFault::at(OpReason::NoSheetAdded, "/op", "addSheet");
-            return Err(Stop::in_op(line, name, fault));
-        }
+        self.require_sheet(line, name)?;
         let strict = self.edit(limits, diagnostics)?.strict();
         let Content { sheet, op } = content;
-        let Some(added) = self.added.get_mut(&sheet) else {
-            return self.existing_content(line, name, (&sheet, op), limits, diagnostics);
-        };
-        let refuse = |pointer: &str, reason| Err(Stop::refused(line, name, pointer, reason, ""));
         let mut run = Run {
             line,
             op: name,
             cuts: Vec::new(),
         };
+        let Some(added) = self.added.get_mut(&sheet) else {
+            let outcome = self.existing_content(&mut run, (&sheet, op), limits, diagnostics);
+            run.truncations(&sheet, outcome.is_ok(), diagnostics);
+            return outcome;
+        };
         let sheet = added.name.clone();
-        let open = Open {
-            package: &mut self.package,
-            strict,
-            limits,
-            diagnostics: &mut *diagnostics,
-            line,
-            op: name,
-        };
-        let outcome = match op {
-            ContentOp::Rows(line) => styled(styles, open, |lookup| {
-                added.rows(&mut run, &line, lookup, &mut self.totals)
-            }),
-            ContentOp::Cell(cell) if cell.replace_format => {
-                refuse("/replaceFormat", OpRefusal::FormatReplaceOnAddedSheet)
-            }
-            ContentOp::Cell(cell) => styled(styles, open, |lookup| {
-                added.cell(&mut run, cell.at, &cell.tagged, lookup, &mut self.totals)
-            }),
-            ContentOp::Merge { clear_values, .. } if clear_values => {
-                refuse("/clearValues", OpRefusal::ClearOnAddedSheet)
-            }
-            ContentOp::Unmerge(_) => refuse("/op", OpRefusal::UnmergeOnAddedSheet),
-            ContentOp::RowHeight { .. } => {
-                let hint = "height";
-                Err(Stop::refused(
+        let outcome = match accepted(op) {
+            Err((pointer, reason, hint)) => Err(Stop::refused(line, name, pointer, reason, hint)),
+            Ok(op) => {
+                let open = Open {
+                    package: &mut self.package,
+                    strict,
+                    limits,
+                    diagnostics: &mut *diagnostics,
                     line,
-                    name,
-                    "/op",
-                    OpRefusal::RowHeightOnAddedSheet,
-                    hint,
-                ))
-            }
-            ContentOp::Unprotect => refuse("/op", OpRefusal::UnprotectOnAddedSheet),
-            ContentOp::Merge { range, .. } => added.merge(&run, range, &mut self.totals),
-            ContentOp::ColumnWidth { width: None, .. } => {
-                refuse("/width", OpRefusal::WidthResetOnAddedSheet)
-            }
-            ContentOp::ColumnWidth {
-                first,
-                last,
-                width: Some(width),
-            } => added.column_width(&run, (first, last, width), &mut self.totals),
-            ContentOp::Freeze(panes) => {
-                added.freeze(panes);
-                Ok(())
-            }
-            ContentOp::Protect(protection) => {
-                added.protect(protection);
-                Ok(())
+                    op: name,
+                };
+                styled(styles, open, |lookup| {
+                    added.apply(&mut run, op, lookup, &mut self.totals)
+                })
             }
         };
-        // An op that is refused ends the session with a failure, so the
-        // cells it cut are not reported.
-        let cuts = if outcome.is_ok() {
-            run.cuts
-        } else {
-            Vec::new()
-        };
-        for cut in cuts {
-            let place = cut.place.to_string();
-            let location = Location::default()
-                .with_line(line)
-                .with_pointer(&cut.pointer)
-                .with_place(&place);
-            let truncated = Diagnostic::CellTruncated {
-                sheet: Echo::new(&sheet),
-            };
-            diagnostics.push(truncated, location);
-        }
+        run.truncations(&sheet, outcome.is_ok(), diagnostics);
         outcome
     }
 }
