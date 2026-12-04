@@ -2,7 +2,7 @@
 //! the engine for a value the ops were not checked for, and the refusal of
 //! the ranges held at the save.
 
-use super::{ExistingSheet, refusal, refusal_of};
+use super::{ExistingSheet, refusal};
 use crate::support::package;
 use crate::write::content_op::{CellOp, ContentOp};
 use crate::write::op_run::Run;
@@ -14,7 +14,7 @@ use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, MergeAllError, SheetEdit, SheetError};
+use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit};
 
 const SHEET: &str = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"#;
 
@@ -196,77 +196,6 @@ fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_sessio
     assert_eq!((sheet.held().merges, totals.merges), (4, 4));
     totals.remove(sheet.held());
     assert_eq!(totals.merges, 0);
-}
-
-#[test]
-fn the_ranges_held_are_refused_at_the_line_of_their_op_with_the_hint_the_error_gives() {
-    let held = [(range("A1:B2"), 4), (range("D1:E2"), 6)];
-    let max = |limit: usize| Extra {
-        max: Some(limit as u64),
-        ..Extra::default()
-    };
-    let cases = [
-        (
-            MergeAllError {
-                index: 1,
-                error: SheetError::MergeOverlap {
-                    range: range("D1:E2"),
-                    other: range("A1:C3"),
-                },
-            },
-            (6, OpRefusal::MergeOverlap, "A1:C3", Extra::default()),
-        ),
-        (
-            MergeAllError {
-                index: 0,
-                error: SheetError::MergeTable {
-                    range: range("A1:B2"),
-                    table: range("J10:K12"),
-                },
-            },
-            (4, OpRefusal::MergeTable, "J10:K12", Extra::default()),
-        ),
-        (
-            MergeAllError {
-                index: 1,
-                error: SheetError::TooManyMerges {
-                    count: 262_145,
-                    limit: 262_144,
-                },
-            },
-            (6, OpRefusal::MergesTooMany, "", max(262_144)),
-        ),
-    ];
-    for (error, (line, reason, hint, extra)) in cases {
-        let got = refused(refusal_of(&held, error));
-        let expected = (line, "/range".to_owned(), reason, hint.to_owned(), extra);
-        assert_eq!(got, expected);
-    }
-    // An error that has no range of the ops, or a position they do not have,
-    // is the failure of the engine, and the line is 0.
-    let single = SheetError::MergeSingleCell {
-        range: range("C3:C3"),
-    };
-    let stop = refusal_of(
-        &held,
-        MergeAllError {
-            index: 0,
-            error: single,
-        },
-    );
-    assert!(matches!(stop, Stop::Failed(_)));
-    let past = SheetError::MergeOverlap {
-        range: range("A1:B2"),
-        other: range("A1:B2"),
-    };
-    let stop = refusal_of(
-        &held,
-        MergeAllError {
-            index: 9,
-            error: past,
-        },
-    );
-    assert_eq!(refused(stop).0, 0);
 }
 
 #[test]

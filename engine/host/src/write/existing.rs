@@ -21,27 +21,26 @@
 //! op gave a width (a `null` width is a run too), and the rows an op gave a
 //! height (a `null` height too).
 
+mod merges;
+
+use self::merges::HeldMerges;
 use super::column_runs::ColumnRuns;
 use super::content_op::ContentOp;
 use super::op_run::Run;
-use super::stop::{Extra, Stop};
+use super::stop::Stop;
 use super::totals::{Held, Totals};
-use std::collections::{BTreeSet, HashMap};
-use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, MergeAllError, SheetEdit, SheetError};
+use std::collections::BTreeSet;
+use std::io::{Read, Seek};
+use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
+use xlsx_graft_package::Package;
+use xlsx_graft_write::WriteLimits;
+use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit, SheetError};
 
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet {
     edit: SheetEdit,
-    /// The ranges to merge when the session saves, each with the line of the
-    /// op that gave it, in the order given; one that an `unmerge` removed is
-    /// `None`, so that the positions in `by_range` hold.
-    merges: Vec<Option<(CellRange, u64)>>,
-    /// The positions in `merges` of the ranges not removed, by their
-    /// corners, so that `unmerge` does not look at every range.
-    by_range: HashMap<CellRange, Vec<usize>>,
-    /// How many ranges in `merges` are not removed.
-    merge_count: usize,
+    /// The ranges to merge when the session saves.
+    merges: HeldMerges,
     /// The columns an op gave a width, or no width, as runs: held to count
     /// them.
     widths: ColumnRuns<Option<f64>>,
@@ -76,12 +75,33 @@ impl ExistingSheet {
     pub(super) fn new(edit: SheetEdit) -> Self {
         Self {
             edit,
-            merges: Vec::new(),
-            by_range: HashMap::new(),
-            merge_count: 0,
+            merges: HeldMerges::default(),
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
         }
+    }
+
+    /// The [`ExistingSheet`] of the worksheet at the part `index` of
+    /// `package`.
+    ///
+    /// # Errors
+    ///
+    /// `Stop::Failed` when `package` has no part `index` or reading the part
+    /// fails; `Stop::Closed` when `SheetEdit::open` pushed a diagnostic for
+    /// the part (damaged, not well formed, its root not a `worksheet`, or a
+    /// table part that cannot be read).
+    pub(super) fn open<R: Read + Seek>(
+        package: &mut Package<R>,
+        index: usize,
+        limits: &WriteLimits,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Self, Stop> {
+        let part = package.parts().get(index).map(|part| part.name().clone());
+        let missing = Stop::io(format!("the part {index} of the package is missing"));
+        let part = part.ok_or(missing)?;
+        let opened = SheetEdit::open(package, &part, limits, diagnostics);
+        let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
+        Ok(Self::new(opened))
     }
 
     /// Applies the layout op `op` of `run`; an op `refusal` refuses is
@@ -132,12 +152,7 @@ impl ExistingSheet {
     /// `merges_too_many` when the session holds the most ranges already.
     fn merge(&mut self, run: &Run<'_>, range: CellRange, totals: &mut Totals) -> Result<(), Stop> {
         totals.add_merge(run)?;
-        self.by_range
-            .entry(range)
-            .or_default()
-            .push(self.merges.len());
-        self.merges.push(Some((range, run.line)));
-        self.merge_count += 1;
+        self.merges.hold(range, run.line);
         Ok(())
     }
 
@@ -153,15 +168,7 @@ impl ExistingSheet {
         range: CellRange,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        let positions = self.by_range.remove(&range).unwrap_or_default();
-        for position in &positions {
-            self.merges
-                .get_mut(*position)
-                .into_iter()
-                .for_each(|held| *held = None);
-        }
-        let removed = positions.len();
-        self.merge_count -= removed;
+        let removed = self.merges.release(range);
         let in_part = self.edit.unmerge(range).is_ok();
         if removed == 0 && !in_part {
             let reason = OpRefusal::MergeMissing;
@@ -223,7 +230,7 @@ impl ExistingSheet {
     /// it.
     pub(super) fn held(&self) -> Held {
         Held {
-            merges: self.merge_count,
+            merges: self.merges.count(),
             column_runs: self.widths.len(),
             sheets_with_rows: 0,
             row_heights: self.heights.len(),
@@ -234,43 +241,10 @@ impl ExistingSheet {
     ///
     /// # Errors
     ///
-    /// `merge_overlap` or `merge_table` at the line of the op of the range
-    /// the engine refuses, and `merges_too_many` when the ranges and the sheet's
-    /// own are more than a sheet holds. The ranges are checked against the
-    /// ranges the sheet holds now, after every `unmerge`, and the overlap
-    /// reported is the first found from the top row of the sheet down, so its
-    /// op is not always the first that overlaps.
-    pub(super) fn finish(mut self) -> Result<SheetEdit, Stop> {
-        let held: Vec<(CellRange, u64)> = self.merges.iter().flatten().copied().collect();
-        let ranges: Vec<CellRange> = held.iter().map(|(range, _)| *range).collect();
-        match self.edit.merge_all(&ranges) {
-            Ok(()) => Ok(self.edit),
-            Err(error) => Err(refusal_of(&held, error)),
-        }
+    /// See [`HeldMerges::merge_into`].
+    pub(super) fn finish(self) -> Result<SheetEdit, Stop> {
+        self.merges.merge_into(self.edit)
     }
-}
-
-/// The `Stop` for the error `error` of merging the ranges `held`, each with
-/// the line of its op.
-fn refusal_of(held: &[(CellRange, u64)], error: MergeAllError) -> Stop {
-    let MergeAllError { index, error } = error;
-    let line = held.get(index).map_or(0, |(_, line)| *line);
-    let (reason, hint, max) = match &error {
-        SheetError::MergeOverlap { other, .. } => {
-            (OpRefusal::MergeOverlap, other.to_string(), None)
-        }
-        SheetError::MergeTable { table, .. } => (OpRefusal::MergeTable, table.to_string(), None),
-        SheetError::TooManyMerges { limit, .. } => {
-            let max = u64::try_from(*limit).ok();
-            (OpRefusal::MergesTooMany, String::new(), max)
-        }
-        other => return Stop::io(other.to_string()),
-    };
-    let extra = Extra {
-        max,
-        ..Extra::default()
-    };
-    Stop::refused_with(line, "merge", "/range", reason, &hint, extra)
 }
 
 #[cfg(test)]
