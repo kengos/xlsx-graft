@@ -169,7 +169,7 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
         (
             totals.column_runs,
             totals.row_heights,
-            sheet.row_height_count()
+            sheet.held().row_heights
         ),
         (0, 0, 0)
     );
@@ -186,15 +186,15 @@ fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_sessio
     for text in ["A1:B2", "D1:E2", "A1:B2", "G1:H2", "J1:K2"] {
         sheet.apply(&run(), merge(text), &mut totals).unwrap();
     }
-    assert_eq!((sheet.merge_count(), totals.merges), (5, 5));
+    assert_eq!((sheet.held().merges, totals.merges), (5, 5));
     // Both ranges with the corners `A1:B2` are removed by one `unmerge`.
     let unmerge = ContentOp::Unmerge(range("B2:A1"));
     sheet.apply(&run(), unmerge, &mut totals).unwrap();
-    assert_eq!((sheet.merge_count(), totals.merges), (3, 3));
+    assert_eq!((sheet.held().merges, totals.merges), (3, 3));
     // A range removed and merged again is held once.
     sheet.apply(&run(), merge("A1:B2"), &mut totals).unwrap();
-    assert_eq!((sheet.merge_count(), totals.merges), (4, 4));
-    totals.remove_existing(&sheet);
+    assert_eq!((sheet.held().merges, totals.merges), (4, 4));
+    totals.remove(sheet.held());
     assert_eq!(totals.merges, 0);
 }
 
@@ -304,7 +304,7 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
 }
 
 #[test]
-fn remove_existing_subtracts_the_merges_runs_and_rows_of_the_sheet() {
+fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
     let ops = [
@@ -338,12 +338,12 @@ fn remove_existing_subtracts_the_merges_runs_and_rows_of_the_sheet() {
     assert_eq!(counted(&totals), (1, 2, 1));
     assert_eq!(
         (
-            sheet.merge_count(),
-            sheet.column_run_count(),
-            sheet.row_height_count()
+            sheet.held().merges,
+            sheet.held().column_runs,
+            sheet.held().row_heights
         ),
         (1, 2, 1)
     );
-    totals.remove_existing(&sheet);
+    totals.remove(sheet.held());
     assert_eq!(counted(&totals), (0, 0, 0));
 }

@@ -1,13 +1,14 @@
 //! `AddedSheet`: the rows and the cells written to a sheet the session added,
 //! the order they must come in, and the sheet finished into its worksheet.
 
-use super::{AddedSheet, MAX_MERGES, Maker, Pushed, SharedSheet, Totals, cell_stop, rows_stop};
+use super::{AddedSheet, Maker, Pushed, SharedSheet, Totals, cell_stop, rows_stop};
 use crate::rows::RowsReadError;
 use crate::write::op_run::{Cut, Run};
 use crate::write::session::Sink;
 use crate::write::spools::Spools;
 use crate::write::spools::split;
 use crate::write::stop::Stop;
+use crate::write::totals::MAX_MERGES;
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::io;
@@ -322,7 +323,7 @@ fn the_sheets_of_a_session_hold_no_more_merged_ranges_than_a_sheet_can_in_all() 
     }
     assert_eq!(totals.merges, 262_144);
     assert_eq!(
-        (first.merge_count(), second.merge_count()),
+        (first.held().merges, second.held().merges),
         (131_072, 131_072)
     );
     for sheet in [&mut first, &mut second] {

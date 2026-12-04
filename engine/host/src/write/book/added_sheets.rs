@@ -45,7 +45,7 @@ impl<'s> AddedSheets<'s> {
     /// held is no longer counted in `totals`.
     pub(in super::super) fn remove(&mut self, name: &str, totals: &mut Totals) {
         let removed = self.by_name.remove(&key(name));
-        removed.iter().for_each(|sheet| totals.remove(sheet));
+        removed.iter().for_each(|sheet| totals.remove(sheet.held()));
     }
 
     /// Finishes each sheet, as the session saves.

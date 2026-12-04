@@ -2,8 +2,9 @@
 //! the limits are held against. A session keeps what each sheet holds until it
 //! saves, so the limits are on the session and not on each sheet.
 
-use super::added::AddedSheet;
-use super::existing::ExistingSheet;
+use super::op_run::Run;
+use super::stop::{Extra, Stop};
+use xlsx_graft_diagnostics::OpRefusal;
 
 /// The most merged ranges the sheets of a session hold in all: the most one
 /// sheet may hold in Excel, which `MergedCells::new` also refuses.
@@ -36,19 +37,105 @@ pub(super) struct Totals {
     pub(super) row_heights: usize,
 }
 
+/// What one sheet of a session holds: the counts [`Totals`] adds up.
+pub(super) struct Held {
+    /// The merged ranges.
+    pub(super) merges: usize,
+    /// The runs of columns that have a width.
+    pub(super) column_runs: usize,
+    /// `1` when the sheet was written a row or a cell, else `0`.
+    pub(super) sheets_with_rows: usize,
+    /// The rows that an op gave a height.
+    pub(super) row_heights: usize,
+}
+
 impl Totals {
-    /// Stops counting what `sheet`, which the session deleted, held.
-    pub(super) fn remove(&mut self, sheet: &AddedSheet<'_>) {
-        self.merges -= sheet.merge_count();
-        self.column_runs -= sheet.column_run_count();
-        self.sheets_with_rows -= usize::from(sheet.has_rows());
+    /// Subtracts `held`, what a sheet the session deleted held, from the
+    /// counts.
+    pub(super) fn remove(&mut self, held: Held) {
+        self.merges -= held.merges;
+        self.column_runs -= held.column_runs;
+        self.sheets_with_rows -= held.sheets_with_rows;
+        self.row_heights -= held.row_heights;
     }
 
-    /// Stops counting what `sheet`, a sheet the workbook had that the
-    /// session deleted, held.
-    pub(super) fn remove_existing(&mut self, sheet: &ExistingSheet) {
-        self.merges -= sheet.merge_count();
-        self.column_runs -= sheet.column_run_count();
-        self.row_heights -= sheet.row_height_count();
+    /// Counts one more merged range, for the op `run`.
+    ///
+    /// # Errors
+    ///
+    /// `merges_too_many` when the sheets of the session hold the most ranges
+    /// already; nothing is counted then.
+    pub(super) fn add_merge(&mut self, run: &Run<'_>) -> Result<(), Stop> {
+        if self.merges >= MAX_MERGES {
+            let reason = OpRefusal::MergesTooMany;
+            return Err(too_many(run, "/range", reason, MAX_MERGES));
+        }
+        self.merges += 1;
+        Ok(())
     }
+
+    /// Changes the count of the runs of columns that have a width by what the
+    /// op `run` changed on one sheet: the sheet held `before` runs before the
+    /// op and holds `after` runs now. The count is changed before it is
+    /// compared with `MAX_COLUMN_RUNS`, and stays changed when the op is
+    /// refused.
+    ///
+    /// # Errors
+    ///
+    /// `column_widths_too_many` when the sheets of the session hold more than
+    /// the most runs.
+    pub(super) fn count_column_runs(
+        &mut self,
+        before: usize,
+        after: usize,
+        run: &Run<'_>,
+    ) -> Result<(), Stop> {
+        self.column_runs = self.column_runs + after - before;
+        if self.column_runs > MAX_COLUMN_RUNS {
+            let reason = OpRefusal::ColumnWidthsTooMany;
+            return Err(too_many(run, "/columns", reason, MAX_COLUMN_RUNS));
+        }
+        Ok(())
+    }
+
+    /// Counts a sheet that is written its first row or cell, for the op
+    /// `run`.
+    ///
+    /// # Errors
+    ///
+    /// `sheets_with_rows_too_many` when the session writes rows to the most
+    /// sheets already; nothing is counted then.
+    pub(super) fn open_rows_sheet(&mut self, run: &Run<'_>) -> Result<(), Stop> {
+        if self.sheets_with_rows >= MAX_SHEETS_WITH_ROWS {
+            let reason = OpRefusal::SheetsWithRowsTooMany;
+            return Err(too_many(run, "/sheet", reason, MAX_SHEETS_WITH_ROWS));
+        }
+        self.sheets_with_rows += 1;
+        Ok(())
+    }
+
+    /// Checks the op `run` that gives a row a height: `uncounted` is whether
+    /// no op gave that row a height before. Nothing is counted.
+    ///
+    /// # Errors
+    ///
+    /// `row_heights_too_many` when `uncounted` is true and the sheets of the
+    /// session hold `MAX_ROW_HEIGHTS` rows that an op gave a height already.
+    pub(super) fn row_height_refusal(&self, uncounted: bool, run: &Run<'_>) -> Result<(), Stop> {
+        if uncounted && self.row_heights >= MAX_ROW_HEIGHTS {
+            let reason = OpRefusal::RowHeightsTooMany;
+            return Err(too_many(run, "/row", reason, MAX_ROW_HEIGHTS));
+        }
+        Ok(())
+    }
+}
+
+/// The `Stop` for the op `run` that would take what the sheets of the session
+/// hold in all past `max`: the refusal `reason`, at `pointer` of the op.
+fn too_many(run: &Run<'_>, pointer: &str, reason: OpRefusal, max: usize) -> Stop {
+    let extra = Extra {
+        max: u64::try_from(max).ok(),
+        ..Extra::default()
+    };
+    Stop::refused_with(run.line, run.op, pointer, reason, "", extra)
 }

@@ -178,7 +178,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 let removed = deleted.and_then(|part| self.existing.remove(&part));
                 removed
                     .iter()
-                    .for_each(|sheet| self.totals.remove_existing(sheet));
+                    .for_each(|sheet| self.totals.remove(sheet.held()));
             }
             _ => {}
         }

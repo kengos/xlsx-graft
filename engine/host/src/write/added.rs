@@ -16,7 +16,7 @@ use super::fields::OpFault;
 use super::op_run::{Cut, Run};
 use super::rows_fault;
 use super::stop::{Extra, Stop};
-use super::totals::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS, Totals};
+use super::totals::{Held, Totals};
 use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
 use crate::rows::read_with;
@@ -29,7 +29,6 @@ use xlsx_graft_diagnostics::{OpReason, OpRefusal};
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 use xlsx_graft_write::{Row, RowCell};
 
-pub(super) use refusal::too_many;
 pub(super) use setup::{Maker, Shared, SharedSheet};
 
 /// A sheet the session added.
@@ -63,11 +62,7 @@ impl<'s> AddedSheet<'s> {
     /// session writes rows to the most sheets already.
     fn stream(&mut self, run: &Run<'_>, totals: &mut Totals) -> Result<&mut Stream<'s>, Stop> {
         if self.stream.is_none() {
-            if totals.sheets_with_rows >= MAX_SHEETS_WITH_ROWS {
-                let reason = OpRefusal::SheetsWithRowsTooMany;
-                return Err(too_many(run, "/sheet", reason, MAX_SHEETS_WITH_ROWS));
-            }
-            totals.sheets_with_rows += 1;
+            totals.open_rows_sheet(run)?;
         }
         let maker = &self.maker;
         Ok(self
@@ -75,9 +70,15 @@ impl<'s> AddedSheet<'s> {
             .get_or_insert_with(|| Stream::new(maker.writer())))
     }
 
-    /// Whether the sheet was written a row or a cell.
-    pub(super) fn has_rows(&self) -> bool {
-        self.stream.is_some()
+    /// What the sheet holds, for [`Totals::remove`] when the session deletes
+    /// it.
+    pub(super) fn held(&self) -> Held {
+        Held {
+            merges: self.layout.merge_count(),
+            column_runs: self.layout.run_count(),
+            sheets_with_rows: usize::from(self.stream.is_some()),
+            row_heights: 0,
+        }
     }
 
     /// Writes the rows of the batch the line `line` holds, a row without a
@@ -192,18 +193,9 @@ impl<'s> AddedSheet<'s> {
         range: CellRange,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        if totals.merges >= MAX_MERGES {
-            let reason = OpRefusal::MergesTooMany;
-            return Err(too_many(run, "/range", reason, MAX_MERGES));
-        }
+        totals.add_merge(run)?;
         self.layout.merge(range, run.line);
-        totals.merges += 1;
         Ok(())
-    }
-
-    /// How many merged ranges the sheet holds.
-    pub(super) fn merge_count(&self) -> usize {
-        self.layout.merge_count()
     }
 
     /// Gives the columns `first` to `last` the width `width`. `totals` counts
@@ -223,17 +215,7 @@ impl<'s> AddedSheet<'s> {
     ) -> Result<(), Stop> {
         let before = self.layout.run_count();
         self.layout.column_width(first, last, width);
-        totals.column_runs = totals.column_runs + self.layout.run_count() - before;
-        if totals.column_runs > MAX_COLUMN_RUNS {
-            let reason = OpRefusal::ColumnWidthsTooMany;
-            return Err(too_many(run, "/columns", reason, MAX_COLUMN_RUNS));
-        }
-        Ok(())
-    }
-
-    /// How many runs of columns that have a width the sheet holds.
-    pub(super) fn column_run_count(&self) -> usize {
-        self.layout.run_count()
+        totals.count_column_runs(before, self.layout.run_count(), run)
     }
 
     /// Freezes `panes`.
