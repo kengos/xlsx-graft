@@ -66,14 +66,20 @@ pub(super) struct Book<'s, R> {
     totals: Totals,
 }
 
-/// What is left of a [`Book`] to write: the package, the sheet ops to apply to
-/// it (none when no sheet op ran), the edits of the worksheets the workbook
-/// had, which are applied after them, the sheets the workbook has and the
-/// scratch storage the parts that are large are held in.
-pub(super) struct Saved<'s, R> {
+/// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
+/// when no sheet op ran), then the edits of the worksheets the workbook had,
+/// in the order of their parts.
+pub(super) struct Edits<R> {
     pub(super) package: Package<R>,
     pub(super) structure: Option<StructureEdit<'static>>,
     pub(super) sheet_edits: Vec<SheetEdit>,
+}
+
+/// What is left of a [`Book`] to write: the package with the edits to apply
+/// to it, the sheets the workbook has and the scratch storage the parts that
+/// are large are held in.
+pub(super) struct Saved<'s, R> {
+    pub(super) edits: Edits<R>,
     pub(super) sheets: Vec<SheetEntry>,
     pub(super) spools: Spools<'s>,
 }
@@ -233,9 +239,11 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             None => SheetEntry::existing(name),
         });
         Ok(Saved {
-            package: self.package,
-            structure: self.structure,
-            sheet_edits,
+            edits: Edits {
+                package: self.package,
+                structure: self.structure,
+                sheet_edits,
+            },
             sheets: sheets.collect(),
             spools: self.spools,
         })
