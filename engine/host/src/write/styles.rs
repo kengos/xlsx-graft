@@ -1,5 +1,12 @@
 //! The styles a session declared, and the cell formats they become in the
 //! styles part of the workbook.
+//!
+//! A `style` is added to the styles part of the workbook (the part is read,
+//! or, for a workbook that has none, made from the built-in one, named
+//! `/xl/styles.xml` or, when a part of the package has that name already, the
+//! first of `/xl/styles2.xml`, `/xl/styles3.xml`, … that is free) when the
+//! first `rows` or `cell` op uses it: a style that no op uses changes
+//! nothing.
 
 use super::fields::OpFault;
 use super::report::StylesPartReport;

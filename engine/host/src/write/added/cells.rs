@@ -1,6 +1,49 @@
 //! The `rows` and `cell` ops of an [`AddedSheet`]: the rows and cells pushed to
 //! the sheet's writer, which is opened by the first of them, and what an error
 //! of writing a cell is as a [`Stop`].
+//!
+//! - `rows` writes the `rows` of a batch, and may give the `columns` that
+//!   say the type and cell format of columns 1, 2, …; the shape, the types
+//!   and the tags are in `docs/rows-json.md`. A row that leaves out its `row`
+//!   is the row after the row before it, and the first row of a `rows` op is
+//!   the row after the last row the sheet was given. A row is written when it
+//!   is given, so the rows must come from the top of the sheet to the bottom:
+//!   a row that is not after the last one is `row_out_of_order`, with its
+//!   `row` and `lastRow`. The line is read one row at a time, each row pushed
+//!   to the sheet as it is read, so the faults of a `rows` op come in the order
+//!   of the document: the keys of the op, its `columns`, whether `rows` is there
+//!   and an array, then each row from the first (a refusal of row 2,
+//!   `row_out_of_order`, comes before a fault of row 3). The rows before the
+//!   one with the fault are pushed to the sheet when it is found; the session
+//!   fails and writes no workbook.
+//! - `cell` writes the cell `at` (`B3`) with the value and the `style` a
+//!   tagged cell of a row gives (`{"op":"cell","sheet":"S","at":"B3",
+//!   "number":5,"style":"Head"}`), at once: the sheet holds none of the cells
+//!   of the row. A cell with no value and no `style` (`{"value":null}`) is
+//!   `required`, with the hint `value`. It must be after what the sheet
+//!   holds: in a row after the last row given, or, in the row a `cell` op
+//!   opened, in a column after the last cell's; any other cell is
+//!   `cell_behind_rows` with the `lastRow` and, in the open row, the
+//!   `lastColumn`. The open row is the row that `cell` ops are adding cells
+//!   to, and it has no height. A `rows` op closes the open row, and its first
+//!   row follows it.
+//!
+//! The memory a sheet takes does not grow with the number of its rows or of
+//! its cells: a sheet that was given a row holds, until the session saves,
+//! the state of one compressor (about 0.45 MiB with its buffers) and the bytes
+//! of the row or the cell being written, which are at most 64 KiB once the row
+//! is written. A workbook written to a file (`write_path`) keeps the
+//! compressed rows of each sheet in a temporary file, open from the first
+//! byte; one written to memory (`write_bytes`) keeps up to
+//! [`part_spill_bytes`](xlsx_graft_write::WriteLimits::part_spill_bytes) of
+//! them for each sheet in memory before the host's scratch storage takes them.
+//! So the sheets of a session that were given a row are at most 8, the sheets
+//! a session deleted not counted: a `rows` or `cell` op that gives a row to a
+//! ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
+//! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
+//! not counted. Once the limit is reached, a sheet that holds rows is still given
+//! more rows, and every sheet, with rows or not, is still given `merge`,
+//! `columnWidth`, `freezePanes` and `protectSheet`.
 
 use super::AddedSheet;
 use crate::rows::cell::decode;

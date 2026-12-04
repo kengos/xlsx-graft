@@ -1,6 +1,31 @@
 //! [`Layout`]: what the ops of a sheet the session added say of its merged
 //! cells, column widths, frozen panes and protection, held until the sheet is
 //! finished and written into its [`NewWorksheet`].
+//!
+//! - `merge` merges the `range` (`A1:B2`; one cell is `single_cell_range`).
+//!   The sheets of a session hold at most 262,144 ranges in all (the most one
+//!   sheet may hold in Excel), because the session keeps each range until it
+//!   saves, and a sheet that is deleted is no longer counted; a range past
+//!   that is `merges_too_many`. A range that overlaps another is found when the
+//!   workbook is saved, as `merge_overlap` at the line of the later range of
+//!   the first overlap the engine finds, which is not always the first op that
+//!   overlaps: a fault of another op after it is reported first.
+//! - `columnWidth` gives the `columns` (`B` or `B:D`) the `width`, from 0 to
+//!   255; a later op replaces the width of a column. The session keeps the
+//!   columns that have a width as runs, each a column or neighbouring columns
+//!   that one op gave a width, and a later op shortens or removes the runs it
+//!   overlaps. The sheets of a session hold at most 65,536 runs in all, and a
+//!   sheet that is deleted is no longer counted; an op that leaves more is
+//!   `column_widths_too_many`.
+//! - `freezePanes` freezes the first `rows` rows and `columns` columns (each
+//!   0 when left out; 0 and 0 freeze nothing); the panes of a later op replace
+//!   those of an earlier one.
+//! - `protectSheet` protects the sheet, with the `password` (hashed with the
+//!   `salt`, 16 bytes in base64 or, when left out, those of
+//!   [`WriteRequest::salt`](crate::write::WriteRequest::salt), and the
+//!   `spinCount`, 100000 when left out) and what `allow` says is allowed
+//!   (fifteen booleans named as the dialog of Excel names them); the
+//!   protection of a later op replaces that of an earlier one.
 
 use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;

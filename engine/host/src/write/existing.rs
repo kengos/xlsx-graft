@@ -4,17 +4,19 @@
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names
 //! it, and each op but `merge` is applied to the `SheetEdit` when the op is
-//! read: `unmerge` removes a range the part merges (or one an earlier `merge`
-//! op gave), `columnWidth` and `rowHeight` set or remove a width or a height,
-//! and `freezePanes`, `protectSheet` and `unprotectSheet` replace the panes
-//! and the protection. The `merge` ops are held, each with the line of its op, and
-//! given to the edit together when the session saves, so that the ranges are
-//! checked in `O((n + k) log 16,384)` and not one at a time: a range that
-//! overlaps a range the sheet holds is then `merge_overlap` (hint: that
-//! range), and one that overlaps a table of the sheet `merge_table` (hint: the
-//! table's `ref`), at the line of its op. A `cell` op, a `merge` op with
-//! `clearValues` and a `rows` op write the cells of the sheet, which these
-//! ops do not: they are refused (see [`refusal`]).
+//! read: `unmerge` removes the merged range `range`, a range the part merges
+//! (or one an earlier `merge` op gave), `columnWidth` and `rowHeight` set or
+//! remove a width or a height (the `height` of a `row` is in points, 0 to 409,
+//! or `null` for none), `freezePanes` and `protectSheet` replace the panes and
+//! the protection, and `unprotectSheet` removes the protection. The `merge`
+//! ops are held, each with the line of its op, and given to the edit together
+//! when the session saves, so that the ranges are checked in
+//! `O((n + k) log 16,384)` and not one at a time: a range that overlaps a
+//! range the sheet holds is then `merge_overlap` (hint: that range), and one
+//! that overlaps a table of the sheet `merge_table` (hint: the table's `ref`),
+//! at the line of its op. A `cell` op, a `merge` op with `clearValues` and a
+//! `rows` op write the cells of the sheet, which these ops do not: they are
+//! refused (see [`refusal`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the `merge` ops not yet saved, the runs of columns an
