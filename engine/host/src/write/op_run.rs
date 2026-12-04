@@ -1,7 +1,9 @@
-//! [`Run`]: the op being applied, as its line and name and the cells of it
-//! that were cut, which the ops that write a sheet's content share.
+//! [`Run`]: the content op being applied, as its line, its name and the cells
+//! whose strings were cut to the 32,767 UTF-16 code units a cell holds. It is
+//! given both to a sheet the session added and to a sheet the workbook had.
 
 use xlsx_graft_cell::CellRef;
+use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location};
 
 /// A cell of which a string was cut to the 32,767 UTF-16 code units a cell
 /// holds, as the op's place and the cell's reference.
@@ -18,4 +20,27 @@ pub(super) struct Run<'a> {
     pub(super) line: u64,
     pub(super) op: &'a str,
     pub(super) cuts: Vec<Cut>,
+}
+
+impl Run<'_> {
+    /// Pushes one `CellTruncated` diagnostic for the sheet `sheet` for each
+    /// cell in `cuts`, when `ok` is true (the op returned no `Stop`). An op
+    /// that is refused ends the session with a failure, so the cells whose
+    /// strings were cut while it was applied are not reported.
+    pub(super) fn truncations(self, sheet: &str, ok: bool, diagnostics: &mut Diagnostics) {
+        if !ok {
+            return;
+        }
+        for cut in self.cuts {
+            let place = cut.place.to_string();
+            let location = Location::default()
+                .with_line(self.line)
+                .with_pointer(&cut.pointer)
+                .with_place(&place);
+            let truncated = Diagnostic::CellTruncated {
+                sheet: Echo::new(sheet),
+            };
+            diagnostics.push(truncated, location);
+        }
+    }
 }

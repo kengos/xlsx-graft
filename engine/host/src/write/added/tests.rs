@@ -1,7 +1,7 @@
 //! `AddedSheet`: the merged ranges, the layout and the sheet finished into its
 //! worksheet.
 
-use super::{AddedSheet, SharedSheet, Totals};
+use super::{AddedOp, AddedSheet, SharedSheet, Totals};
 use crate::write::op_run::Run;
 use crate::write::row_stream::Maker;
 use crate::write::spools::Spools;
@@ -77,8 +77,16 @@ fn the_layout_is_written_into_the_worksheet_when_the_sheet_is_finished() {
     let totals = &mut Totals::default();
     let width = sheet.column_width(&run("columnWidth"), (2, 3, 9.0), totals);
     assert!(width.is_ok());
-    sheet.freeze(xlsx_graft_write::sheet::FrozenPanes::new(1, 1).unwrap());
-    sheet.protect(xlsx_graft_write::sheet::SheetProtection::default());
+    let panes = xlsx_graft_write::sheet::FrozenPanes::new(1, 1).unwrap();
+    let protection = xlsx_graft_write::sheet::SheetProtection::default();
+    let mut layout_run = run("freezePanes");
+    let none = &|_: &str| None;
+    sheet
+        .apply(&mut layout_run, AddedOp::Freeze(panes), none, totals)
+        .unwrap();
+    sheet
+        .apply(&mut layout_run, AddedOp::Protect(protection), none, totals)
+        .unwrap();
     assert!(
         sheet
             .merge(

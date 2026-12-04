@@ -9,6 +9,7 @@
 
 mod cells;
 mod layout;
+mod refusal;
 mod shared;
 
 use super::op_run::Run;
@@ -16,8 +17,9 @@ use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
 use super::totals::{Held, Totals};
 use layout::Layout;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
+use xlsx_graft_write::sheet::CellRange;
 
+pub(super) use refusal::{AddedOp, accepted};
 pub(super) use shared::{Shared, SharedSheet};
 
 /// A sheet the session added.
@@ -92,14 +94,36 @@ impl<'s> AddedSheet<'s> {
         totals.count_column_runs(before, self.layout.run_count(), run)
     }
 
-    /// Freezes `panes`.
-    pub(super) fn freeze(&mut self, panes: FrozenPanes) {
-        self.layout.freeze(panes);
-    }
-
-    /// Protects the sheet as `protection` says.
-    pub(super) fn protect(&mut self, protection: SheetProtection) {
-        self.layout.protect(protection);
+    /// Applies the op `op`. `styles` gives the cell format of a style name;
+    /// `totals` counts what the session's sheets hold in all.
+    ///
+    /// # Errors
+    ///
+    /// The `Stop` of the op, as [`rows`](Self::rows), [`cell`](Self::cell),
+    /// [`merge`](Self::merge) and [`column_width`](Self::column_width) say.
+    pub(in super::super) fn apply(
+        &mut self,
+        run: &mut Run<'_>,
+        op: AddedOp,
+        styles: &dyn Fn(&str) -> Option<u32>,
+        totals: &mut Totals,
+    ) -> Result<(), Stop> {
+        match op {
+            AddedOp::Rows(line) => self.rows(run, &line, styles, totals),
+            AddedOp::Cell(cell) => self.cell(run, cell.at, &cell.tagged, styles, totals),
+            AddedOp::Merge(range) => self.merge(run, range, totals),
+            AddedOp::ColumnWidth(first, last, width) => {
+                self.column_width(run, (first, last, width), totals)
+            }
+            AddedOp::Freeze(panes) => {
+                self.layout.freeze(panes);
+                Ok(())
+            }
+            AddedOp::Protect(protection) => {
+                self.layout.protect(protection);
+                Ok(())
+            }
+        }
     }
 
     /// Finishes the sheet when the session saves: the open row is pushed and
