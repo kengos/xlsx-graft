@@ -2,8 +2,8 @@
 //! `cell` ops of a sheet the session added: the refusals the sheet reports,
 //! and the engine's failure for any other error.
 
+use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};
-use super::Run;
 use super::rows_fault;
 use crate::rows::RowsReadError;
 use xlsx_graft_cell::CellError;

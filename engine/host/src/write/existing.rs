@@ -21,9 +21,10 @@
 //! op gave a width (a `null` width is a run too), and the rows an op gave a
 //! height (a `null` height too).
 
-use super::added::{Run, too_many};
+use super::added::too_many;
 use super::column_runs::ColumnRuns;
 use super::content_op::ContentOp;
+use super::op_run::Run;
 use super::stop::{Extra, Stop};
 use super::totals::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_ROW_HEIGHTS, Totals};
 use std::collections::{BTreeSet, HashMap};

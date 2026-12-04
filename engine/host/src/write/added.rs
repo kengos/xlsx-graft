@@ -13,6 +13,7 @@ mod setup;
 mod stream;
 
 use super::fields::OpFault;
+use super::op_run::{Cut, Run};
 use super::rows_fault;
 use super::stop::{Extra, Stop};
 use super::totals::{MAX_COLUMN_RUNS, MAX_MERGES, MAX_SHEETS_WITH_ROWS, Totals};
@@ -30,23 +31,6 @@ use xlsx_graft_write::{Row, RowCell};
 
 pub(super) use refusal::too_many;
 pub(super) use setup::{Maker, Shared, SharedSheet};
-
-/// A cell of which a string was cut to the 32,767 UTF-16 code units a cell
-/// holds, as the op's place and the cell's reference.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Cut {
-    /// The place of the cell in the op as a JSON Pointer: `/rows/3/cells/2`,
-    /// and empty for a `cell` op.
-    pub(super) pointer: String,
-    pub(super) place: CellRef,
-}
-
-/// The op being applied: its line and name, and the cut cells it found.
-pub(super) struct Run<'a> {
-    pub(super) line: u64,
-    pub(super) op: &'a str,
-    pub(super) cuts: Vec<Cut>,
-}
 
 /// A sheet the session added.
 pub(super) struct AddedSheet<'s> {

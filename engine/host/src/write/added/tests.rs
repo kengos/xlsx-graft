@@ -1,10 +1,9 @@
 //! `AddedSheet`: the rows and the cells written to a sheet the session added,
 //! the order they must come in, and the sheet finished into its worksheet.
 
-use super::{
-    AddedSheet, Cut, MAX_MERGES, Maker, Pushed, Run, SharedSheet, Totals, cell_stop, rows_stop,
-};
+use super::{AddedSheet, MAX_MERGES, Maker, Pushed, SharedSheet, Totals, cell_stop, rows_stop};
 use crate::rows::RowsReadError;
+use crate::write::op_run::{Cut, Run};
 use crate::write::session::Sink;
 use crate::write::spools::Spools;
 use crate::write::spools::split;
