@@ -48,7 +48,10 @@ pub(super) struct Snapshot {
     /// Whether the package read every Relationships part whole, so `graph`
     /// holds every relationship.
     pub(super) graph_complete: bool,
-    /// The index of the calcChain part.
+    /// The index of the calcChain part: the target of the first
+    /// relationship of the workbook part with a calcChain type. In a package
+    /// with a second such relationship, which Excel does not write, only the
+    /// part of the first is removed by `recalculate_on_load`.
     pub(super) calc_chain: Option<usize>,
     /// The app part, when it can be read.
     pub(super) app: Option<App>,
@@ -136,8 +139,9 @@ fn read_app<R: Read + Seek>(
 ) -> Result<Option<App>, WriteError> {
     let name = package.parts().get(index).map(|part| part.name().clone());
     let bytes = package.read_xml_part(index, limits.xml.max_bytes, &mut Diagnostics::new())?;
-    let dropped =
-        bytes.and_then(|bytes| app::rewrite(&mut bytes.as_slice(), &mut sink(), &limits.xml).ok());
+    let dropped = bytes.and_then(|bytes| {
+        app::rewrite(&mut bytes.as_slice(), &mut sink(), &limits.xml, true, false).ok()
+    });
     Ok(name
         .zip(dropped)
         .map(|(name, has_titles)| App { name, has_titles }))

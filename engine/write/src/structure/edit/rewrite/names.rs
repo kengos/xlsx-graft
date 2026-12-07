@@ -3,7 +3,7 @@
 //! left or written in full when it was an empty element.
 
 use super::insert::{text_of, with_attributes};
-use super::{Run, Section};
+use super::run::{Run, Section};
 use crate::WriteError;
 use xlsx_graft_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 

@@ -149,6 +149,10 @@ pub(super) struct State<'r> {
     pub(super) tables: Vec<String>,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
+    /// Whether `recalculate_on_load` was called.
+    pub(super) recalculate: bool,
+    /// Whether `set_application` was called.
+    pub(super) application: bool,
     /// The renames and deletes made, in the order of the calls, each as the
     /// `Change` that rewrote the defined names' formulas: what `apply` writes
     /// into the formulas of the other parts. A move and an add are no change
@@ -218,6 +222,8 @@ impl State<'_> {
             views,
             tables,
             ref_written: false,
+            recalculate: false,
+            application: false,
             changes: Vec::new(),
             sheet_ids,
         }

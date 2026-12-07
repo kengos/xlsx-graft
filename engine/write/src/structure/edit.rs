@@ -26,6 +26,8 @@
 //! - **`parts.rs`**: the formulas of the other parts of the package,
 //!   rewritten the same way, and what `apply` leaves as it was
 //!   ([`StructureReport`](super::StructureReport)).
+//! - **`recalc.rs`**: `recalculate_on_load` and `set_application`, and
+//!   [`APPLICATION_NAME`].
 //! - **`views.rs`**: the views, pointed at another sheet when theirs is
 //!   deleted or hidden.
 //! - **`visibility.rs`**: set the visibility of a sheet and make a sheet the
@@ -42,6 +44,7 @@ mod names;
 mod new_sheet;
 pub(crate) mod ns;
 mod parts;
+mod recalc;
 pub(crate) mod rewrite;
 mod sheets;
 mod snapshot;
@@ -52,6 +55,8 @@ mod visibility;
 
 #[cfg(test)]
 mod tests;
+
+pub use recalc::APPLICATION_NAME;
 
 use super::StructureError;
 use super::model::{SheetKind, SheetState, Workbook};
@@ -65,6 +70,11 @@ use xlsx_graft_package::Package;
 
 /// A structure edit of one workbook: the sheets added, renamed, deleted
 /// and moved and the defined names set and removed, so far.
+///
+/// A caller that writes formulas into the workbook (a worksheet with a
+/// formula in a cell, a defined name) calls
+/// [`recalculate_on_load`](Self::recalculate_on_load), since the formulas it
+/// writes have no cached value, or a stale one.
 pub struct StructureEdit<'r> {
     snapshot: Snapshot,
     state: State<'r>,

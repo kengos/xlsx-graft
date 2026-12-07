@@ -3,8 +3,8 @@
 //! `calcPr`, the `definedNames` and `calcPr` elements the part lacked, and
 //! the start tag [`with_attributes`] makes.
 
-use super::Run;
 use super::names::rebuild;
+use super::run::Run;
 use crate::WriteError;
 use std::convert::Infallible;
 use xlsx_graft_cell::{xml_attribute, xml_text};

@@ -4,7 +4,8 @@
 //! before `sheets`, the place CT_Workbook gives it (ECMA-376-1:2016
 //! §18.2.27). A `bookViews` the part has is used wherever it is.
 
-use super::{Run, with_attributes};
+use super::run::Run;
+use super::with_attributes;
 use crate::WriteError;
 use xlsx_graft_xml::events::{BytesEnd, BytesStart, Event};
 

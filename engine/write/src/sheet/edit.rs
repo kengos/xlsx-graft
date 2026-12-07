@@ -35,7 +35,7 @@ mod cells;
 mod columns;
 mod dimension;
 mod merges;
-mod name;
+pub(in crate::sheet) mod name;
 mod open;
 mod panes;
 mod pass;
@@ -44,7 +44,7 @@ mod refuse;
 mod replace;
 mod rows;
 mod tables;
-mod tag;
+pub(in crate::sheet) mod tag;
 mod wrapped;
 
 use crate::SpooledRows;

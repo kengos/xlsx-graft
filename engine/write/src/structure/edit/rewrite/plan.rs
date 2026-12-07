@@ -101,6 +101,7 @@ impl Plan {
             .filter(ViewOut::is_set);
         let removed: BTreeSet<usize> = state.removed_names.clone();
         let insert_names = !added.is_empty();
+        let full_calc = state.ref_written || state.recalculate;
         Self {
             sheets,
             titles,
@@ -113,8 +114,8 @@ impl Plan {
             views,
             views_block: insert_views.is_some() && !book.book_views_element(),
             insert_views,
-            ref_written: state.ref_written,
-            insert_calc: state.ref_written && !book.calc_pr(),
+            full_calc,
+            insert_calc: full_calc && !book.calc_pr(),
             insert_names: insert_names && !book.defined_names_element(),
         }
     }
@@ -139,7 +140,7 @@ impl Plan {
             || self.names_changed
             || self.views_changed
             || self.insert_views.is_some()
-            || self.ref_written
+            || self.full_calc
     }
 }
 
