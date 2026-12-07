@@ -300,3 +300,16 @@ fn an_overlap_is_found_against_every_targets_entry_added_up() {
     assert_eq!(names, ["2010, 365"]);
     assert_eq!(targets, None);
 }
+
+#[test]
+fn names_other_apps_is_true_for_any_version_of_an_app_other_than_excel() {
+    assert!(!Targets::default().names_other_apps());
+    assert!(!read(&["excel >= 2016"], &[]).names_other_apps());
+    assert!(!read(&["excel-mac >= 2019"], &[]).names_other_apps());
+    assert!(!read(&["excel >= 2016", "excel-mac >= 2019"], &["excel 2010"]).names_other_apps());
+    assert!(read(&["excel 2016", "libreoffice >= 24.8"], &[]).names_other_apps());
+    assert!(read(&["excel 2024"], &["libreoffice 26.8"]).names_other_apps());
+    assert!(read(&["excel 2024", "google-sheets"], &[]).names_other_apps());
+    assert!(read(&["excel 2024"], &["numbers >= 14.0"]).names_other_apps());
+    assert!(read(&["excel 2024"], &["onlyoffice >= 9.0"]).names_other_apps());
+}

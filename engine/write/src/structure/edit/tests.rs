@@ -7,8 +7,11 @@
 //! package, `date_system` the date system of the workbook opened,
 //! `sheet_part` the part and kind of a sheet,
 //! `parts` the formulas of the other parts it rewrites and the
-//! report it returns, and `rewrite` the workbook part it writes.
+//! report it returns, `recalc` what `recalculate_on_load` writes and removes,
+//! `application` what `set_application` writes to the app part, and `rewrite`
+//! the workbook part it writes.
 
+mod application;
 mod apply;
 mod change;
 mod cleanup;
@@ -19,6 +22,7 @@ mod names;
 mod new_worksheet;
 mod operand;
 mod parts;
+mod recalc;
 mod rewrite;
 mod sharing;
 mod sheet_part;
@@ -321,6 +325,15 @@ impl Output {
                 )
             })
             .collect()
+    }
+
+    /// The text of `[Content_Types].xml`.
+    pub(super) fn content_types(&self) -> String {
+        let mut archive = crate::tests::open(self.bytes.clone());
+        let index = (archive.entries().iter())
+            .position(|entry| entry.name() == b"[Content_Types].xml")
+            .unwrap();
+        String::from_utf8(crate::tests::read(&mut archive, index)).unwrap()
     }
 
     /// The names of the parts, in order.

@@ -92,6 +92,7 @@
 //! ```
 
 mod base64;
+mod cached;
 mod child;
 mod columns;
 mod dimension;
@@ -110,6 +111,7 @@ mod rows;
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
 
+pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit};

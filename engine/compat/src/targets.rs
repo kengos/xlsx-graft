@@ -104,6 +104,19 @@ impl Targets {
     pub fn best_effort<V: Version>(&self) -> impl Iterator<Item = V> {
         self.best_effort.get(V::APP).iter()
     }
+
+    /// Whether `targets:` or `bestEffort:` holds a version of an
+    /// application other than Excel for Windows and Excel for Mac
+    /// (LibreOffice, Google Sheets, Numbers or ONLYOFFICE). Such an
+    /// application may show a formula's cached value as it is, so the caller
+    /// removes the cached values of such a workbook (`sheet::CachedValues` of
+    /// xlsx-graft-write).
+    #[must_use]
+    pub fn names_other_apps(&self) -> bool {
+        [&self.required, &self.best_effort]
+            .iter()
+            .any(|list| list.others())
+    }
 }
 
 /// The versions [`DEFAULT_TARGETS`] holds. Its entries all name versions
@@ -187,6 +200,21 @@ impl PerApp {
             App::Numbers => self.numbers,
             App::OnlyOffice => self.onlyoffice,
         }
+    }
+
+    /// Whether any application but Excel and Excel for Mac has a version.
+    fn others(&self) -> bool {
+        let Self {
+            excel: _,
+            excel_mac: _,
+            libreoffice,
+            google_sheets,
+            numbers,
+            onlyoffice,
+        } = self;
+        [libreoffice, google_sheets, numbers, onlyoffice]
+            .iter()
+            .any(|versions| !versions.is_empty())
     }
 
     /// Adds `versions` to `app`'s set.

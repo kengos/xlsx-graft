@@ -4,14 +4,17 @@
 //! In this order: the sheets added become parts with a relationship from the
 //! workbook part; the parts of the sheets deleted and the parts that only they
 //! target through relationships are removed (`cleanup.rs`), and the calcChain
-//! part with them when a sheet that the opened workbook had is deleted; the
-//! formulas of the other parts are rewritten for the renames and deletes made,
-//! the `tabSelected` of their sheet views follows the active sheet and the
-//! sheets hidden, and what is left as it was goes in the report (`parts.rs`);
+//! part with them when a sheet that the opened workbook had is deleted or
+//! `recalculate_on_load` was called; the formulas of the other parts are
+//! rewritten for the renames and deletes made, the `tabSelected` of their
+//! sheet views follows the active sheet and the sheets hidden, and what is
+//! left as it was goes in the report (`parts.rs`);
 //! the app part is rewritten without its sheet lists when sheets are added,
-//! deleted, renamed or moved, not when only a state changes (`app.rs`); and
-//! the workbook part is rewritten when anything in it changed (`rewrite.rs`),
-//! with `fullCalcOnLoad` when a `#REF!` was written in any part.
+//! deleted, renamed or moved, not when only a state changes, and with its
+//! `Application` set after `set_application` (`app.rs`); and the workbook part
+//! is rewritten when anything in it changed (`rewrite.rs`), with
+//! `fullCalcOnLoad` when a `#REF!` was written in any part or
+//! `recalculate_on_load` was called.
 
 use super::StructureEdit;
 use super::app::AppRewriter;
@@ -80,8 +83,9 @@ impl<'r> StructureEdit<'r> {
     /// # Errors
     ///
     /// [`WriteError::GraphIncomplete`] when a sheet the opened workbook had was
-    /// deleted and the package's relationships were not all read, so the parts
-    /// to remove are not known: nothing was done to `edit`.
+    /// deleted, or `recalculate_on_load` was called on a workbook with a
+    /// calcChain part, and the package's relationships were not all read, so
+    /// the parts to remove are not known: nothing was done to `edit`.
     ///
     /// [`WriteError::Io`] when reading a part of the package fails.
     ///
@@ -106,7 +110,9 @@ impl<'r> StructureEdit<'r> {
                 Origin::Added { .. } => None,
             })
             .collect();
-        if !roots.is_empty() && !snapshot.graph_complete {
+        let drop_chain = !roots.is_empty() || state.recalculate;
+        let removes = !roots.is_empty() || (state.recalculate && snapshot.calc_chain.is_some());
+        if removes && !snapshot.graph_complete {
             return Err(WriteError::GraphIncomplete);
         }
         let strict = snapshot.workbook.strict();
@@ -132,12 +138,7 @@ impl<'r> StructureEdit<'r> {
             let id = edit.add(name, media.clone(), writer, Some(link))?;
             rids.insert(index, id.unwrap_or_default());
         }
-        let removed = removals(
-            &snapshot.graph,
-            &roots,
-            snapshot.calc_chain,
-            !roots.is_empty(),
-        );
+        let removed = removals(&snapshot.graph, &roots, snapshot.calc_chain, drop_chain);
         for name in &removed {
             edit.remove(name)?;
         }
@@ -148,10 +149,16 @@ impl<'r> StructureEdit<'r> {
         let found = parts::rewrite(edit, &snapshot, &state, (changes, ids), tabs, &removed)?;
         state.ref_written |= found.ref_written;
         let plan = Plan::build(&state, &snapshot.workbook, &rids);
-        let titles = (snapshot.app.as_ref()).filter(|app| plan.titles_changed() && app.has_titles);
-        if let Some(app) = titles {
+        let app = (snapshot.app.as_ref()).map(|app| (app, plan.titles_changed() && app.has_titles));
+        if let Some((app, titles)) = app.filter(|(_, titles)| *titles || state.application) {
             let limits = snapshot.limits;
-            edit.replace(&app.name, Box::new(AppRewriter { limits }))?;
+            let application = state.application;
+            let rewriter = AppRewriter {
+                limits,
+                titles,
+                application,
+            };
+            edit.replace(&app.name, Box::new(rewriter))?;
         }
         if plan.changed() {
             let limits = snapshot.limits;

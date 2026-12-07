@@ -12,7 +12,7 @@ use xlsx_graft_xml::events::BytesStart;
 
 /// The value of the attribute `key` (without a prefix, as written) of
 /// `start`, as the XML reader normalizes it.
-pub(super) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
+pub(in crate::sheet) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
     let found = start.attributes().flatten();
     let found = found.into_iter().find(|a| a.key.as_ref() == key);
     found.map(|a| {
@@ -49,7 +49,7 @@ fn push(text: &mut String, key: &str, value: &str) {
 /// (`None`): an attribute already there keeps its place and an absent one
 /// is added at the end. The other attributes, namespace declarations
 /// included, keep their values as written, single quotes aside.
-pub(super) fn retag(
+pub(in crate::sheet) fn retag(
     start: &BytesStart<'_>,
     changes: &[(&str, Option<String>)],
 ) -> BytesStart<'static> {
