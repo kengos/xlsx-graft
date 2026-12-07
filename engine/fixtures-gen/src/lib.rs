@@ -144,14 +144,27 @@
 //! file with the host's `write_path`, so that the benchmark measures the peak
 //! memory of reading the lines of a session.
 //!
+//! `xlsx-graft-fixtures-gen formulas <fixtures-dir> <dir>` is the sixteenth
+//! command (`make fixtures:formulas`): it writes each workbook of
+//! `<fixtures-dir>` twice, `<stem>-formulas.<ext>` (twelve formulas in
+//! `AA2000` to `AA2011` of its first worksheet, written with `prepare`,
+//! `SheetEdit::set_cell` and the dynamic array metadata, and calculated when
+//! Excel opens the workbook) and `<stem>-other-apps.<ext>` (that workbook with
+//! the cached values of every worksheet removed and `xlsx-graft` as the
+//! Application), and the same two from the built-in blank workbook
+//! (`formulas-new.xlsx` and `formulas-new-other-apps.xlsx`), to see whether
+//! Excel opens what the writer makes and which values it calculates. It says
+//! which workbooks it skipped and why.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
-//! `styles`, `structure`, `layout`, `cells-edit` or `ops` is not followed by two
-//! directories, when `cells`, `blank`, `rows` or `row-height` is not followed
-//! by one directory, or when `write-shared` or `write-shared-verified` is not followed by a
-//! directory and a `shared-<n>` book, or when `ops-worst` is not followed by one directory
-//! or `write-ops` by two paths, and 1 when a workbook cannot be written
+//! `styles`, `structure`, `layout`, `formulas`, `cells-edit` or `ops` is not
+//! followed by two directories, when `cells`, `blank`, `rows` or `row-height`
+//! is not followed by one directory, or when `write-shared` or
+//! `write-shared-verified` is not followed by a directory and a `shared-<n>`
+//! book, or when `ops-worst` is not followed by one directory or `write-ops`
+//! by two paths, and 1 when a workbook cannot be written
 //! (for `write-shared-verified`, also when its verification finds a finding the
 //! write introduced that is as strong as `failOn`, or findings dropped past
 //! `maxDiagnostics` that are) or its path cannot be printed ([`FixturesGenError::exit_status`]).
@@ -161,6 +174,7 @@ mod book;
 mod cells;
 mod cells_edit;
 mod error;
+mod formulas;
 mod layout;
 mod ops;
 mod ops_worst;
@@ -198,10 +212,11 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// workbook's path is written to `out` as a line.
 ///
 /// When the first argument is `repack`, `styles`, `structure`, `layout`,
-/// `cells-edit` or `ops`, the command is that one's instead: two directories
-/// follow it, and a directory named `repack`, `styles`, `structure`, `layout`,
-/// `cells-edit` or `ops` is written `./repack`, `./styles`, `./structure`,
-/// `./layout`, `./cells-edit` or `./ops`. When the first argument is `cells`, `blank`,
+/// `formulas`, `cells-edit` or `ops`, the command is that one's instead: two
+/// directories follow it, and a directory named `repack`, `styles`,
+/// `structure`, `layout`, `formulas`, `cells-edit` or `ops` is written
+/// `./repack`, `./styles`, `./structure`, `./layout`, `./formulas`,
+/// `./cells-edit` or `./ops`. When the first argument is `cells`, `blank`,
 /// `rows` or `row-height`, one directory follows it, and a directory named
 /// `cells`, `blank`, `rows` or `row-height` is written `./cells`, `./blank`,
 /// `./rows` or `./row-height`. When the first argument is `write-shared` or
@@ -228,6 +243,7 @@ pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenErro
             Some("styles") => return styles::run(rest, out),
             Some("structure") => return structure::run(rest, out),
             Some("layout") => return layout::run(rest, out),
+            Some("formulas") => return formulas::run(rest, out),
             Some("cells-edit") => return cells_edit::run(rest, out),
             Some("ops") => return ops::run(rest, out),
             Some("ops-worst") => return ops_worst::generate(rest, out),

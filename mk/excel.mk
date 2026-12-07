@@ -421,3 +421,35 @@ fixtures\:row-height: ## Write eleven workbooks of two rows under different font
 fixtures\:cells-edit: ## Write each workbook of fixtures/ with cells written in its first sheet, the hidden values of merged ranges cleared and rows appended, and pivot-refresh.xlsx from pivot.xlsx, into fixtures/generated/cells-edit/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- cells-edit fixtures fixtures/generated/cells-edit'
+
+# fixtures:formulas — writes each workbook of fixtures/ twice with twelve
+# formulas in its first worksheet (engine/write's `formula::prepare`,
+# `SheetEdit::set_cell` and `metadata::dynamic_array`) into
+# fixtures/generated/formulas/, which git ignores, for `make excel:check` to
+# open on a Mac and show that Excel accepts what the writer makes and which
+# values it calculates. AA2000 to AA2011 get, each as a formula with a cached
+# value but AA2002: SEQUENCE(1,3) and SORT as dynamic array formulas, XLOOKUP,
+# XMATCH, LET, LAMBDA (also with an optional parameter, as a dynamic array
+# formula), REGEXTEST, CONCAT, XLOOKUP that returns #N/A, an array formula
+# (AA2000:AC2000*2) and SUM. The workbook asks Excel to calculate on open
+# (StructureEdit::recalculate_on_load, which also removes the calcChain).
+# `<stem>-formulas.<ext>` is that workbook, and `<stem>-other-apps.<ext>` is
+# it with every worksheet written again by `CachedValues` (no formula cell
+# keeps its `<v>`, the formulas of the workbook too) and `xlsx-graft` as the
+# Application of docProps/app.xml. The same two are made from the built-in
+# blank workbook with one worksheet `Sheet1`: `formulas-new.xlsx` and
+# `formulas-new-other-apps.xlsx`. Standard output has the path of each
+# workbook written; a workbook the engine refuses or cannot read, or whose
+# first sheet is not a worksheet, is skipped, with `skipped`, its path and why
+# on a line, and the others are written. For a skipped workbook, the command
+# removes both of its workbooks from the folder: the one written before the
+# refusal and the ones a previous run left. Runs in the toolchain image like
+# fixtures:layout, and is not a gate and not a member of verify: it prints the
+# release build's output, and proves nothing. A workbook already there under
+# the same name is replaced.
+
+.PHONY: fixtures\:formulas
+
+fixtures\:formulas: ## Write each workbook of fixtures/ with twelve formulas in its first worksheet and a copy for other applications (no cached values, Application xlsx-graft), and the same two from the blank workbook, into fixtures/generated/formulas/ (gitignored), for make excel:check
+	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
+		--release --locked $(CARGO_JOBS) -- formulas fixtures fixtures/generated/formulas'

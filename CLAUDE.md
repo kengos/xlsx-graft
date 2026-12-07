@@ -166,6 +166,18 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   on load by engine/write's `PivotRefresh`) (engine/fixtures-gen, in Docker)
   into `fixtures/generated/cells-edit/`, for
   `make excel:check F='fixtures/generated/cells-edit/*'` to open on a Mac.
+- `make fixtures:formulas` is not a gate and not a member of `make verify`
+  either: it writes each workbook of `fixtures/` twice with twelve formulas in
+  `AA2000` to `AA2011` of its first worksheet (engine/write's
+  `formula::prepare`, `SheetEdit` and the dynamic array metadata, with
+  `StructureEdit::recalculate_on_load`): `<stem>-formulas.<ext>` and
+  `<stem>-other-apps.<ext>` (that workbook with `CachedValues` on every
+  worksheet and `set_application`), and the same two from the built-in blank
+  workbook (`formulas-new.xlsx`, `formulas-new-other-apps.xlsx`)
+  (engine/fixtures-gen, in Docker) into `fixtures/generated/formulas/`, for
+  `make excel:check F='fixtures/generated/formulas/*' CELLS='Sheet1!AA2000:AC2011'`
+  to open on a Mac (`pivot.xlsx` and `table.xlsx` have their first sheet
+  `Pivot` and `Data`, so name that sheet in `CELLS`).
 - `make bench:memory` is the one bench target that is a gate and a member of
   `make verify`: it runs the CLI's `read` and `verify` on
   `shared-100000.xlsx` and `shared-1000000.xlsx`, and the engine's write of
