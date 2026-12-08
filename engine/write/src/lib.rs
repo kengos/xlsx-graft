@@ -136,6 +136,9 @@
 //! type, its future metadata and a cell metadata, and otherwise written again
 //! with only what it lacks added. Call it once for one
 //! [`PackageEdit`]: a second call adds the same entries again.
+//! [`metadata::DynamicArray`] is the same in two halves, for a caller that
+//! needs the number before it has a [`PackageEdit`]: `open` reads it from the
+//! package, and `apply` gives the edit the part.
 //!
 //! # The zip it writes
 //!

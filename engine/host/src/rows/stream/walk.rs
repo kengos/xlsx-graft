@@ -1,7 +1,7 @@
 //! The third pass over a batch: the last `rows`, read one row at a time. Each
 //! row is read into raw values, checked, and pushed before the next is read.
 
-use super::super::Styles;
+use super::super::Lookups;
 use super::super::cell::decode as decode_cell;
 use super::super::column::Column;
 use super::super::error::{JsonAt, RowsJsonError, RowsReadError};
@@ -17,7 +17,7 @@ use xlsx_graft_write::{Row, RowCell};
 /// What is read of the rows so far, and what the rows are pushed to.
 struct Walk<'w, E> {
     columns: &'w [Column],
-    styles: Styles<'w>,
+    lookups: &'w Lookups<'w>,
     /// The number of the row pushed last, or the last row of the batch
     /// before.
     previous: u32,
@@ -34,13 +34,13 @@ pub(super) fn read<E>(
     json: &[u8],
     count: usize,
     columns: &[Column],
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
     last_row: u32,
     push: &mut dyn FnMut(&Row<'_>) -> Result<(), E>,
 ) -> Result<(), RowsReadError<E>> {
     let mut walk = Walk {
         columns,
-        styles,
+        lookups,
         previous: last_row,
         index: 0,
         push,
@@ -73,7 +73,7 @@ impl<E> Walk<'_, E> {
         // columns `1_u16..` that are zipped with them never overflow.
         for ((cell_index, cell), column) in head.cells.iter().enumerate().zip(1_u16..) {
             let found =
-                decode_cell(cell, self.columns.get(cell_index), self.styles).map_err(|fault| {
+                decode_cell(cell, self.columns.get(cell_index), self.lookups).map_err(|fault| {
                     let at = JsonAt::Cell {
                         row_index: index,
                         cell_index,

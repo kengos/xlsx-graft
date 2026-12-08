@@ -4,7 +4,7 @@
 //! error.
 
 use super::Stream;
-use crate::rows::{RowsReadError, read_with};
+use crate::rows::{Lookups, RowsReadError, read_with};
 use crate::write::op_run::{Cut, Run};
 use crate::write::rows_fault;
 use crate::write::stop::{Extra, Stop};
@@ -13,7 +13,7 @@ use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::{Row, RowsWriter, WriteError};
 
 /// Writes the rows of the batch the line `line` holds, a row without a `row`
-/// following the last row given. `styles` gives the cell format of a style
+/// following the last row given. `lookups` gives the cell format of a style
 /// name. The line is read one row at a time, and each row is pushed to the
 /// writer in `stream` as it is read, so the rows before the one that has a
 /// fault are written when the fault is found.
@@ -30,7 +30,7 @@ use xlsx_graft_write::{Row, RowsWriter, WriteError};
 /// `Stop` of `open` for the first row.
 pub(in super::super) fn batch<'s>(
     line: &[u8],
-    styles: &dyn Fn(&str) -> Option<u32>,
+    lookups: &Lookups<'_>,
     stream: &mut Option<Stream<'s>>,
     open: &mut dyn FnMut(&Run<'_>) -> Result<RowsWriter<'s>, Stop>,
     run: &mut Run<'_>,
@@ -49,7 +49,7 @@ pub(in super::super) fn batch<'s>(
         index += 1;
         Ok(())
     };
-    read_with(line, &["op", "sheet"], styles, last, &mut push)
+    read_with(line, &["op", "sheet"], lookups, last, &mut push)
         .map_err(|error| rows_stop(error, run))
 }
 

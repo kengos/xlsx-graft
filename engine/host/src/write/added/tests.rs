@@ -2,6 +2,7 @@
 //! worksheet.
 
 use super::{AddedOp, AddedSheet, SharedSheet, Totals};
+use crate::rows::Lookups;
 use crate::write::op_run::Run;
 use crate::write::row_stream::Maker;
 use crate::write::spools::Spools;
@@ -80,7 +81,7 @@ fn the_layout_is_written_into_the_worksheet_when_the_sheet_is_finished() {
     let panes = xlsx_graft_write::sheet::FrozenPanes::new(1, 1).unwrap();
     let protection = xlsx_graft_write::sheet::SheetProtection::default();
     let mut layout_run = run("freezePanes");
-    let none = &|_: &str| None;
+    let none = &Lookups { style: &|_| None };
     sheet
         .apply(&mut layout_run, AddedOp::Freeze(panes), none, totals)
         .unwrap();

@@ -12,6 +12,7 @@ use super::fields::OpFault;
 use super::report::StylesPartReport;
 use super::stop::Stop;
 use super::styles_part::{Open, StylesPart};
+use crate::rows::Lookups;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
@@ -51,14 +52,15 @@ impl<R: Read + Seek> Resolver<'_, R> {
 pub(super) fn styled<R: Read + Seek, T>(
     styles: &mut Styles,
     open: Open<'_, R>,
-    read: impl FnOnce(&dyn Fn(&str) -> Option<u32>) -> Result<T, Stop>,
+    read: impl FnOnce(&Lookups<'_>) -> Result<T, Stop>,
 ) -> Result<T, Stop> {
     let resolver = RefCell::new(Resolver {
         styles,
         open,
         failure: None,
     });
-    let outcome = read(&|name| resolver.borrow_mut().lookup(name));
+    let style = |name: &str| resolver.borrow_mut().lookup(name);
+    let outcome = read(&Lookups { style: &style });
     match resolver.into_inner().failure {
         Some(stop) => Err(stop),
         None => outcome,

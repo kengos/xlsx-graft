@@ -3,7 +3,7 @@
 use super::cell::style_name;
 use super::error::{JsonAt, RowsJsonError, RowsJsonReason, echo};
 use super::raw::{RawColumn, RawScalar};
-use super::{MAX_CELLS, Styles, at};
+use super::{Lookups, MAX_CELLS, at};
 use std::fmt;
 
 /// How a column's plain JSON values are read: the value a cell holds when it
@@ -86,7 +86,7 @@ pub(crate) struct Column {
 /// The columns `array` declares, the element `i` being column `i + 1`.
 pub(super) fn decode_columns(
     array: &[RawColumn<'_>],
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
 ) -> Result<Vec<Column>, RowsJsonError> {
     if array.len() > MAX_CELLS {
         return Err(at(
@@ -98,12 +98,12 @@ pub(super) fn decode_columns(
         .iter()
         .enumerate()
         .map(|(index, raw)| {
-            decode_column(raw, styles).map_err(|reason| at(JsonAt::Column { index }, reason))
+            decode_column(raw, lookups).map_err(|reason| at(JsonAt::Column { index }, reason))
         })
         .collect()
 }
 
-fn decode_column(raw: &RawColumn<'_>, styles: Styles<'_>) -> Result<Column, RowsJsonReason> {
+fn decode_column(raw: &RawColumn<'_>, lookups: &Lookups<'_>) -> Result<Column, RowsJsonReason> {
     if !raw.object {
         return Err(RowsJsonReason::NotObject);
     }
@@ -125,7 +125,7 @@ fn decode_column(raw: &RawColumn<'_>, styles: Styles<'_>) -> Result<Column, Rows
     let style = raw
         .style
         .as_ref()
-        .map(|name| style_name(name, styles))
+        .map(|name| style_name(name, lookups))
         .transpose()?;
     Ok(Column { kind, style })
 }

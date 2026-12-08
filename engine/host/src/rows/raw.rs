@@ -7,6 +7,7 @@
 use super::error::JsonKind;
 use serde_json::{Number, Value};
 use std::borrow::Cow;
+use std::cmp::Ordering;
 
 /// A JSON number as the parser read it: a non-negative integer, a negative
 /// integer, or a floating point number (a decimal, an exponent, or an integer
@@ -132,20 +133,39 @@ pub(crate) struct RawTagged<'a> {
     pub(crate) many_tags: bool,
 }
 
+impl<'a> RawTagged<'a> {
+    /// Adds the key `key` with the value `value`: the `style`, or a tag. Of
+    /// the tags the first in dictionary order is kept, and `many_tags` says
+    /// there was another; a key added again has the value added last.
+    pub(crate) fn insert(&mut self, key: Cow<'a, str>, value: RawScalar<'a>) {
+        if key == "style" {
+            self.style = Some(value);
+            return;
+        }
+        let Some((first, kept)) = &mut self.tag else {
+            self.tag = Some((key, value));
+            return;
+        };
+        match key.cmp(first) {
+            Ordering::Equal => *kept = value,
+            Ordering::Greater => self.many_tags = true,
+            Ordering::Less => {
+                self.many_tags = true;
+                self.tag = Some((key, value));
+            }
+        }
+    }
+}
+
 impl<'a> RawCell<'a> {
     pub(crate) fn of(value: &'a Value) -> Self {
         let Value::Object(object) = value else {
             return Self::Plain(RawScalar::of(value));
         };
-        let mut tagged = RawTagged {
-            style: object.get("style").map(RawScalar::of),
-            ..RawTagged::default()
-        };
-        let mut tags = object.iter().filter(|(key, _)| key.as_str() != "style");
-        tagged.tag = tags
-            .next()
-            .map(|(key, value)| (Cow::Borrowed(key.as_str()), RawScalar::of(value)));
-        tagged.many_tags = tags.next().is_some();
+        let mut tagged = RawTagged::default();
+        for (key, value) in object {
+            tagged.insert(Cow::Borrowed(key.as_str()), RawScalar::of(value));
+        }
         Self::Tagged(tagged)
     }
 }

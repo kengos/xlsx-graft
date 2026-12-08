@@ -17,7 +17,7 @@ mod styles;
 mod types;
 mod writer;
 
-use crate::rows::{RowsJsonError, RowsJsonReason, RowsReadError, read_rows};
+use crate::rows::{Lookups, RowsJsonError, RowsJsonReason, RowsReadError, read_rows};
 use serde_json::{Value, json};
 use std::convert::Infallible;
 use xlsx_graft_cell::CellValue;
@@ -81,7 +81,7 @@ fn kept(row: &Row<'_>) -> Row<'static> {
 /// The bytes `json` read after `last_row`, which keeps the rows it pushes.
 pub(super) fn read_bytes(json: &[u8], last_row: u32) -> Result<Batch, RowsJsonError> {
     let mut rows = Vec::new();
-    let outcome = read_rows(json, &styles, last_row, &mut |row| {
+    let outcome = read_rows(json, &Lookups { style: &styles }, last_row, &mut |row| {
         rows.push(kept(row));
         Ok::<(), Infallible>(())
     });

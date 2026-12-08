@@ -1,7 +1,7 @@
 //! The decoding of one cell of a row: `null`, a plain value read by the
 //! column's type, or a tagged object.
 
-use super::Styles;
+use super::Lookups;
 use super::column::{Column, ColumnType};
 use super::error::{RowsJsonReason, ValueForm, echo};
 use super::raw::{RawCell, RawNumber, RawScalar, RawTagged};
@@ -42,15 +42,18 @@ fn typed_fault(kind: ColumnType) -> impl Fn(RowsJsonReason) -> CellFault {
 /// not written (`null`).
 pub(crate) type Decoded<'a> = Option<(Option<u32>, CellValue<'a>)>;
 
-/// The number `styles` gives to the cell format named by the string `value`:
-/// [`RowsJsonReason::Mismatch`] when `value` is not a string,
-/// [`RowsJsonReason::StyleName`] when `styles` returns `None` for it.
-pub(super) fn style_name(value: &RawScalar<'_>, styles: Styles<'_>) -> Result<u32, RowsJsonReason> {
+/// The number `lookups.style` gives to the cell format named by the string
+/// `value`: [`RowsJsonReason::Mismatch`] when `value` is not a string,
+/// [`RowsJsonReason::StyleName`] when `lookups.style` returns `None` for it.
+pub(super) fn style_name(
+    value: &RawScalar<'_>,
+    lookups: &Lookups<'_>,
+) -> Result<u32, RowsJsonReason> {
     let name = value.as_str().ok_or(RowsJsonReason::Mismatch {
         expected: ColumnType::String,
         found: value.kind(),
     })?;
-    styles(name).ok_or_else(|| RowsJsonReason::StyleName(echo(name)))
+    (lookups.style)(name).ok_or_else(|| RowsJsonReason::StyleName(echo(name)))
 }
 
 /// Decodes the cell `cell` with the type and the cell format of the declared
@@ -59,14 +62,14 @@ pub(super) fn style_name(value: &RawScalar<'_>, styles: Styles<'_>) -> Result<u3
 pub(crate) fn decode<'a>(
     cell: &'a RawCell<'_>,
     column: Option<&Column>,
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
 ) -> Result<Decoded<'a>, CellFault> {
     let kind = column.map_or(ColumnType::Auto, |column| column.kind);
     let column_style = column.and_then(|column| column.style);
     match cell {
         RawCell::Plain(RawScalar::Null) => Ok(None),
         RawCell::Tagged(object) => {
-            let (style, value) = tagged(object, kind, styles)?;
+            let (style, value) = tagged(object, kind, lookups)?;
             Ok(Some((style.or(column_style), value)))
         }
         RawCell::Plain(plain) => {
@@ -80,12 +83,12 @@ pub(crate) fn decode<'a>(
 fn tagged<'a>(
     object: &'a RawTagged<'_>,
     kind: ColumnType,
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
 ) -> Result<(Option<u32>, CellValue<'a>), CellFault> {
     let style = object
         .style
         .as_ref()
-        .map(|name| style_name(name, styles))
+        .map(|name| style_name(name, lookups))
         .transpose()?;
     if object.many_tags {
         return Err(RowsJsonReason::TagCount.into());

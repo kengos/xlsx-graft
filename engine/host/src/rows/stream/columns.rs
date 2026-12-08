@@ -1,7 +1,7 @@
 //! The second pass over a batch: the last `columns`, read into raw columns
 //! and checked.
 
-use super::super::Styles;
+use super::super::Lookups;
 use super::super::column::{Column, decode_columns};
 use super::super::error::RowsJsonError;
 use super::super::raw::RawColumn;
@@ -17,10 +17,10 @@ use std::fmt;
 pub(super) fn read(
     json: &[u8],
     count: usize,
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
 ) -> Result<Vec<Column>, RowsJsonError> {
     let found = top_object(json, Top { target: count }).map_err(syntax)?;
-    decode_columns(&found.unwrap_or_default(), styles)
+    decode_columns(&found.unwrap_or_default(), lookups)
 }
 
 struct Top {

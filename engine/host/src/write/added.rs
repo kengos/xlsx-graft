@@ -31,6 +31,7 @@ use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
 use super::totals::{Held, Totals};
+use crate::rows::Lookups;
 use layout::Layout;
 use xlsx_graft_write::sheet::CellRange;
 
@@ -109,7 +110,7 @@ impl<'s> AddedSheet<'s> {
         totals.count_column_runs(before, self.layout.run_count(), run)
     }
 
-    /// Applies the op `op`. `styles` gives the cell format of a style name;
+    /// Applies the op `op`. `lookups` gives the cell format of a style name;
     /// `totals` counts what the session's sheets hold in all.
     ///
     /// # Errors
@@ -120,12 +121,12 @@ impl<'s> AddedSheet<'s> {
         &mut self,
         run: &mut Run<'_>,
         op: AddedOp,
-        styles: &dyn Fn(&str) -> Option<u32>,
+        lookups: &Lookups<'_>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         match op {
-            AddedOp::Rows(line) => self.rows(run, &line, styles, totals),
-            AddedOp::Cell(cell) => self.cell(run, cell.at, &cell.tagged, styles, totals),
+            AddedOp::Rows(line) => self.rows(run, &line, lookups, totals),
+            AddedOp::Cell(cell) => self.cell(run, cell.at, &cell.tagged, lookups, totals),
             AddedOp::Merge(range) => self.merge(run, range, totals),
             AddedOp::ColumnWidth(first, last, width) => {
                 self.column_width(run, (first, last, width), totals)

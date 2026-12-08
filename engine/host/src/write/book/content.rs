@@ -56,8 +56,8 @@ impl<R: Read + Seek> Book<'_, R> {
                     line,
                     op: name,
                 };
-                styled(styles, open, |lookup| {
-                    added.apply(&mut run, op, lookup, &mut self.totals)
+                styled(styles, open, |lookups| {
+                    added.apply(&mut run, op, lookups, &mut self.totals)
                 })
             }
         };

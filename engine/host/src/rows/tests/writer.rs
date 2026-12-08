@@ -1,7 +1,7 @@
 //! The rows of a batch pushed into a `RowsWriter`.
 
 use super::{decoded, styles};
-use crate::rows::{RowsReadError, read_rows};
+use crate::rows::{Lookups, RowsReadError, read_rows};
 use serde_json::json;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_spool::MemorySpools;
@@ -41,7 +41,9 @@ fn a_row_out_of_order_is_refused_by_the_writer_at_the_row_and_the_rows_before_it
     let json = br#"{"rows": [{"row": 4, "cells": [1]}, {"row": 4, "cells": [1]}, {"cells": [{"number": "x"}]}]}"#;
     let mut spools = MemorySpools;
     let mut writer = RowsWriter::new(&mut spools, u64::MAX, DateSystem::Base1900);
-    let outcome = read_rows(json, &styles, 0, &mut |row| writer.push(row));
+    let outcome = read_rows(json, &Lookups { style: &styles }, 0, &mut |row| {
+        writer.push(row)
+    });
     let Err(RowsReadError::Push {
         index,
         row_given,
@@ -69,7 +71,9 @@ fn a_row_out_of_order_is_refused_by_the_writer_at_the_row_and_the_rows_before_it
 #[test]
 fn a_push_error_says_whether_the_row_gave_its_number() {
     let json = br#"{"rows": [{"row": 4, "cells": []}, {"cells": []}]}"#;
-    let outcome = read_rows(json, &styles, 4, &mut |_| Err::<(), _>("refused"));
+    let outcome = read_rows(json, &Lookups { style: &styles }, 4, &mut |_| {
+        Err::<(), _>("refused")
+    });
     let Err(RowsReadError::Push {
         index, row_given, ..
     }) = outcome
@@ -78,7 +82,7 @@ fn a_push_error_says_whether_the_row_gave_its_number() {
     };
     assert_eq!((index, row_given), (0, true));
     let mut count = 0;
-    let outcome = read_rows(json, &styles, 4, &mut |_| {
+    let outcome = read_rows(json, &Lookups { style: &styles }, 4, &mut |_| {
         count += 1;
         if count == 2 { Err("refused") } else { Ok(()) }
     });
