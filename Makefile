@@ -337,6 +337,26 @@
 #                               F='fixtures/generated/cells-edit/*' tells
 #                               whether Excel opens them without a repair
 #                               (engine/fixtures-gen cells-edit)
+#     make fixtures:formulas    write each workbook of fixtures/ twice, with
+#                               twelve formulas in AA2000 to AA2011 of its
+#                               first worksheet (engine/write's formula
+#                               prepare, SheetEdit and the dynamic array
+#                               metadata; calculated when Excel opens it,
+#                               StructureEdit::recalculate_on_load) as
+#                               <stem>-formulas.<ext>, and that workbook with
+#                               the cached values of every worksheet removed
+#                               and xlsx-graft as its Application as
+#                               <stem>-other-apps.<ext>, and the same two from
+#                               a workbook made from the built-in blank one
+#                               (formulas-new.xlsx and
+#                               formulas-new-other-apps.xlsx), into
+#                               fixtures/generated/formulas/ (gitignored); on a
+#                               Mac, make excel:check
+#                               F='fixtures/generated/formulas/*'
+#                               CELLS='Sheet1!AA2000:AC2011' shows what Excel
+#                               calculates (pivot.xlsx and table.xlsx have
+#                               their first sheet Pivot and Data)
+#                               (engine/fixtures-gen formulas)
 #
 #   Benchmarks (in Docker; not a gate, not in verify: the result changes with
 #   the machine and the day; the one exception is bench:memory, a gate in
