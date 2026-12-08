@@ -18,7 +18,7 @@ mod envelope;
 mod visit;
 mod walk;
 
-use super::Styles;
+use super::Lookups;
 use super::error::{JsonAt, RowsJsonError, RowsJsonReason, RowsReadError, echo};
 use envelope::Seen;
 use xlsx_graft_write::Row;
@@ -29,7 +29,7 @@ use xlsx_graft_write::Row;
 pub(crate) fn read<E>(
     json: &[u8],
     extra: &[&str],
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
     last_row: u32,
     push: &mut dyn FnMut(&Row<'_>) -> Result<(), E>,
 ) -> Result<(), RowsReadError<E>> {
@@ -43,12 +43,12 @@ pub(crate) fn read<E>(
         Seen { array: false, .. } => {
             return Err(fault(JsonAt::Columns, RowsJsonReason::NotArray));
         }
-        Seen { count, .. } => columns::read(json, count, styles).map_err(RowsReadError::Json)?,
+        Seen { count, .. } => columns::read(json, count, lookups).map_err(RowsReadError::Json)?,
     };
     match envelope.rows {
         Seen { count: 0, .. } => Err(fault(JsonAt::Root, RowsJsonReason::MissingKey("rows"))),
         Seen { array: false, .. } => Err(fault(JsonAt::Root, RowsJsonReason::NotArray)),
-        Seen { count, .. } => walk::read(json, count, &columns, styles, last_row, push),
+        Seen { count, .. } => walk::read(json, count, &columns, lookups, last_row, push),
     }
 }
 

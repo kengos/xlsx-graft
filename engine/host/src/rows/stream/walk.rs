@@ -1,10 +1,10 @@
 //! The third pass over a batch: the last `rows`, read one row at a time. Each
 //! row is read into raw values, checked, and pushed before the next is read.
 
-use super::super::Styles;
+use super::super::Lookups;
 use super::super::cell::decode as decode_cell;
 use super::super::column::Column;
-use super::super::error::{JsonAt, RowsJsonError, RowsReadError};
+use super::super::error::{JsonAt, RowsJsonError, RowsJsonReason, RowsReadError};
 use super::super::raw::RawRow;
 use super::super::row::read_head;
 use super::syntax;
@@ -12,12 +12,13 @@ use super::visit::RowVisitor;
 use crate::skip::{Key, top_object};
 use serde::de::{self, DeserializeSeed, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::fmt;
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_write::{Row, RowCell};
 
 /// What is read of the rows so far, and what the rows are pushed to.
 struct Walk<'w, E> {
     columns: &'w [Column],
-    styles: Styles<'w>,
+    lookups: &'w Lookups<'w>,
     /// The number of the row pushed last, or the last row of the batch
     /// before.
     previous: u32,
@@ -34,13 +35,13 @@ pub(super) fn read<E>(
     json: &[u8],
     count: usize,
     columns: &[Column],
-    styles: Styles<'_>,
+    lookups: &Lookups<'_>,
     last_row: u32,
     push: &mut dyn FnMut(&Row<'_>) -> Result<(), E>,
 ) -> Result<(), RowsReadError<E>> {
     let mut walk = Walk {
         columns,
-        styles,
+        lookups,
         previous: last_row,
         index: 0,
         push,
@@ -72,8 +73,16 @@ impl<E> Walk<'_, E> {
         // `read_head` checks that a row has at most 16,384 cells, so the
         // columns `1_u16..` that are zipped with them never overflow.
         for ((cell_index, cell), column) in head.cells.iter().enumerate().zip(1_u16..) {
-            let found =
-                decode_cell(cell, self.columns.get(cell_index), self.styles).map_err(|fault| {
+            // `read_head` checks the row number, and the column is at most
+            // 16,384, so the cell is on the sheet and the error is not
+            // returned.
+            let off_sheet = RowsJsonError {
+                at: JsonAt::Row { index },
+                reason: RowsJsonReason::RowNumber,
+            };
+            let at = CellRef::new(column, head.number).ok_or(RowsReadError::Json(off_sheet))?;
+            let found = decode_cell(cell, self.columns.get(cell_index), at, self.lookups).map_err(
+                |fault| {
                     let at = JsonAt::Cell {
                         row_index: index,
                         cell_index,
@@ -84,7 +93,8 @@ impl<E> Walk<'_, E> {
                         at,
                         reason: fault.reason,
                     })
-                })?;
+                },
+            )?;
             if let Some((style, value)) = found {
                 cells.push(RowCell::new(column, style, value));
             }

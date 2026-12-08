@@ -67,6 +67,7 @@ fn a_cell_is_plain_or_a_tagged_object_with_its_style_and_its_first_tag() {
             style: Some(RawScalar::Str(Cow::Borrowed("S"))),
             tag: Some((Cow::Borrowed("string"), RawScalar::Str(Cow::Borrowed("a")))),
             many_tags: false,
+            ..RawTagged::default()
         })
     );
     let value = json!({"number": [1], "bool": {"a": 1}});
@@ -76,4 +77,31 @@ fn a_cell_is_plain_or_a_tagged_object_with_its_style_and_its_first_tag() {
     assert!(many.many_tags);
     assert_eq!(many.tag.unwrap().1, RawScalar::Object);
     assert_eq!(many.style, None);
+}
+
+#[test]
+fn a_tagged_object_keeps_its_result_its_array_and_the_formula_prepared() {
+    let value = json!({"formula": "SUM(A1)", "result": 1, "array": "A1:B2", "style": "S"});
+    let RawCell::Tagged(tagged) = RawCell::of(&value) else {
+        panic!("not tagged");
+    };
+    assert_eq!(tagged.result, Some(RawScalar::Number(RawNumber::Pos(1))));
+    assert_eq!(tagged.array, Some(RawScalar::Str(Cow::Borrowed("A1:B2"))));
+    assert_eq!(tagged.style, Some(RawScalar::Str(Cow::Borrowed("S"))));
+    assert_eq!(tagged.prepared.unwrap().unwrap().text, "SUM(A1)");
+    let value = json!({"formula": "=A1"});
+    let RawCell::Tagged(tagged) = RawCell::of(&value) else {
+        panic!("not tagged");
+    };
+    assert!(tagged.prepared.unwrap().is_err());
+    let value = json!({"formula": 5});
+    let RawCell::Tagged(tagged) = RawCell::of(&value) else {
+        panic!("not tagged");
+    };
+    assert!(tagged.prepared.is_none());
+    let value = json!({"string": "SUM(A1)"});
+    let RawCell::Tagged(tagged) = RawCell::of(&value) else {
+        panic!("not tagged");
+    };
+    assert!(tagged.prepared.is_none());
 }

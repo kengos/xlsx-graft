@@ -81,6 +81,10 @@
 //!   `engine/host/src/write/existing.rs`
 //! - the `style` ops and when the styles part is written:
 //!   `engine/host/src/write/styles.rs`
+//! - the formulas of `rows` and `cell` (the tag `formula`, with `result` and
+//!   `array`), the calculation the workbook asks for when it is opened and
+//!   the metadata part of the dynamic arrays:
+//!   `engine/host/src/write/book.rs` and `engine/host/src/write/arrays.rs`
 //!
 //! The result's `stylesPart` counts the cell formats of the styles part of
 //! the workbook written, as `cellFormats` (how many there are) and
@@ -105,6 +109,7 @@
 
 mod added;
 mod apply;
+mod arrays;
 mod book;
 mod column_runs;
 mod content_op;

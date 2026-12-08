@@ -95,6 +95,32 @@ reasons! {
         /// The `salt` of a `protectSheet` op is not the base64 of 16 bytes;
         /// `hint` is `16 bytes in base64`.
         NotSalt => "not_salt",
+        /// The formula of a cell starts with `=`, which a workbook does not
+        /// store.
+        FormulaLeadingEquals => "formula_leading_equals",
+        /// The formula of a cell cannot be read whole.
+        FormulaMalformed => "formula_malformed",
+        /// The formula of a cell calls a function whose prefix the compat
+        /// table does not say; `hint` is the function's name.
+        FormulaPrefixUnknown => "formula_prefix_unknown",
+        /// The formula of a cell has whitespace between a function's name and
+        /// its `(`; `hint` is the name and `(`, such as `SUM(`.
+        FormulaSpaceBeforeParen => "formula_space_before_paren",
+        /// A LAMBDA of the formula of a cell has a required parameter after
+        /// one that may be left out; `hint` is the first such parameter.
+        FormulaRequiredAfterOptional => "formula_required_after_optional",
+        /// The formula of a cell holds the spill range operator `#`; `hint`
+        /// is the function to write instead, `ANCHORARRAY`.
+        FormulaSpillOperator => "formula_spill_operator",
+        /// The formula of a cell holds the implicit intersection operator
+        /// `@`; `hint` is the function to write instead, `SINGLE`.
+        FormulaImplicitIntersection => "formula_implicit_intersection",
+        /// The formula of a cell is longer than Excel allows; `hint` is
+        /// empty and `max` is the most UTF-16 code units, 8192.
+        FormulaTooLong => "formula_too_long",
+        /// The `array` of a formula cell is a range whose top-left cell is not
+        /// the cell the formula is written in; `hint` is that cell.
+        ArrayNotAtCell => "array_not_at_cell",
     }
 
     /// Why the engine refuses an op that is valid: what `op_refused`
@@ -228,5 +254,8 @@ reasons! {
         /// An `unprotectSheet` op names a sheet the session added, which has
         /// no protection of the workbook to remove.
         UnprotectOnAddedSheet => "unprotect_on_added_sheet",
+        /// The metadata part of the workbook, which a dynamic array formula
+        /// needs, cannot be read; `hint` is the name of the part.
+        MetadataUnreadable => "metadata_unreadable",
     }
 }

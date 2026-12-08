@@ -1489,8 +1489,11 @@ diagnostics! {
         /// caller's is never in `hint`: it is in the `pointer` of the
         /// location.
         hint: Echo,
+        /// The most the reason allows, when it has one
+        /// (`formula_too_long`); left out of `args` otherwise.
+        max: OptionalNumber,
     } => "op_invalid", Error,
-        message: crate::op::invalid_message(*reason, op, hint),
+        message: crate::op::invalid_message(*reason, op, hint, *max),
         decided_by: None,
         fix: None;
 

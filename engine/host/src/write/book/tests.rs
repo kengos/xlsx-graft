@@ -18,7 +18,7 @@ use xlsx_graft_write::{WriteLimits, blank};
 
 fn created() -> Book<'static, std::io::Cursor<Vec<u8>>> {
     let package = blank::package(&blank::Defaults::default()).unwrap();
-    Book::new(package, true, None, Spools::Files)
+    Book::new(package, true, None, false, Spools::Files)
 }
 
 fn add(name: &str, position: Option<u64>) -> SheetOp {
@@ -133,13 +133,25 @@ fn without_a_readable_workbook() -> Package<std::io::Cursor<Vec<u8>>> {
 
 #[test]
 fn an_unreadable_workbook_part_ends_the_session_at_the_first_sheet_op_and_lists_no_names() {
-    let mut book = Book::new(without_a_readable_workbook(), false, None, Spools::Files);
+    let mut book = Book::new(
+        without_a_readable_workbook(),
+        false,
+        None,
+        false,
+        Spools::Files,
+    );
     let mut diagnostics = Diagnostics::new();
     let op = add("A", None);
     let ended = book.sheet(2, &op, &WriteLimits::default(), &mut diagnostics);
     assert!(matches!(ended, Err(Stop::Closed)));
     assert!(diagnostics.has_errors());
-    let book = Book::new(without_a_readable_workbook(), false, None, Spools::Files);
+    let book = Book::new(
+        without_a_readable_workbook(),
+        false,
+        None,
+        false,
+        Spools::Files,
+    );
     assert_eq!(names(book), Vec::<String>::new());
 }
 

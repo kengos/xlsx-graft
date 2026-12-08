@@ -46,6 +46,7 @@
 //! `columnWidth`, `freezePanes` and `protectSheet`.
 
 use super::AddedSheet;
+use crate::rows::Lookups;
 use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
 use crate::write::fields::OpFault;
@@ -75,7 +76,7 @@ impl<'s> AddedSheet<'s> {
     }
 
     /// Writes the rows of the batch the line `line` holds, a row without a
-    /// `row` following the last row given. `styles` gives the cell format of a
+    /// `row` following the last row given. `lookups` gives the cell format of a
     /// style name. The line is read one row at a time, and each row is pushed
     /// to the sheet's writer as it is read, so the rows before the one that
     /// has a fault are written when the fault is found.
@@ -91,7 +92,7 @@ impl<'s> AddedSheet<'s> {
         &mut self,
         run: &mut Run<'_>,
         line: &[u8],
-        styles: &dyn Fn(&str) -> Option<u32>,
+        lookups: &Lookups<'_>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         // An op that has no row still closes the row the `cell` ops opened.
@@ -101,7 +102,7 @@ impl<'s> AddedSheet<'s> {
         let maker = &self.maker;
         row_stream::batch(
             line,
-            styles,
+            lookups,
             &mut self.stream,
             &mut |run| {
                 totals.open_rows_sheet(run)?;
@@ -113,7 +114,7 @@ impl<'s> AddedSheet<'s> {
 
     /// Writes the cell at `at` whose JSON is `tagged` (see
     /// [`CellOp`](crate::write::content_op::CellOp)), which must be after the rows and
-    /// cells given. `styles` gives the cell format of a style name.
+    /// cells given. `lookups` gives the cell format of a style name.
     ///
     /// # Errors
     ///
@@ -126,13 +127,14 @@ impl<'s> AddedSheet<'s> {
         run: &mut Run<'_>,
         at: CellRef,
         tagged: &Value,
-        styles: &dyn Fn(&str) -> Option<u32>,
+        lookups: &Lookups<'_>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         let invalid = |fault| Stop::in_op(run.line, run.op, rows_fault::of_cell(&fault));
         let raw = RawCell::of(tagged);
-        let decoded = decode(&raw, None, styles).map_err(invalid)?;
+        let decoded = decode(&raw, None, at, lookups).map_err(invalid)?;
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
+        run.formulas |= matches!(value, CellValue::Formula { .. });
         if style.is_none() && value == CellValue::Empty {
             let fault = OpFault::at(OpReason::Required, "", "value");
             return Err(Stop::in_op(run.line, run.op, fault));
@@ -158,8 +160,11 @@ impl<'s> AddedSheet<'s> {
             .put(row, &RowCell::new(column, style, value))
             .map_err(|error| cell_stop(error, run))?;
         if written == Written::Truncated {
+            // A formula cell is cut only in its `result`, the one string it
+            // holds that is not limited to 8,192 units on its own.
+            let formula = matches!(value, CellValue::Formula { .. });
             run.cuts.push(Cut {
-                pointer: String::new(),
+                pointer: String::from(if formula { "/result" } else { "" }),
                 place: at,
             });
         }

@@ -12,12 +12,14 @@
 pub(crate) mod cell;
 pub(crate) mod column;
 mod error;
+mod formula;
 pub(crate) mod raw;
 mod row;
 mod stream;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
+use std::num::NonZeroU32;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_write::Row;
 
@@ -29,15 +31,28 @@ pub use error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason, RowsReadError, 
 /// The most cells a row has, and the most columns that are declared.
 const MAX_CELLS: usize = CellRef::MAX_COLUMN as usize;
 
-/// What a `style` name is: the number of the cell format it names, or
-/// `None` for a name that was not declared.
-type Styles<'s> = &'s dyn Fn(&str) -> Option<u32>;
+/// What the caller of [`read_rows`] gives for what a batch of rows refers to
+/// and writes.
+pub struct Lookups<'a> {
+    /// The number of the cell format a `style` name stands for, or `None`
+    /// for a name that was not declared.
+    pub style: &'a dyn Fn(&str) -> Option<u32>,
+    /// The `cm` of the cell of a dynamic array formula, counted from 1
+    /// (`xlsx_graft_write::metadata::DynamicArray::number`). It is called
+    /// only when a formula that spills is read, so a caller may open the
+    /// metadata then.
+    pub dynamic_array: &'a dyn Fn() -> NonZeroU32,
+    /// Whether the `result` of a formula is written. When it is not, the
+    /// `result` is checked as a value and dropped: the formula has no cached
+    /// value.
+    pub formula_results: bool,
+}
 
 /// Reads the batch of rows `json`, the object `{"columns": [...], "rows":
 /// [...]}`, and calls `push` with each row as soon as it is read and checked,
 /// in the order of the JSON, so that what the reading holds does not grow
 /// with the number of rows: at most the row being read, which has at most
-/// 16,384 cells, and the `columns`. `styles` gives the number of the cell
+/// 16,384 cells, and the `columns`. `lookups` gives the number of the cell
 /// format a `style` name stands for, or `None` for a name that was not
 /// declared. A row that leaves out `row` is the row after the row before it,
 /// and the first row of the batch is the row after `last_row` (0 when the
@@ -59,12 +74,17 @@ type Styles<'s> = &'s dyn Fn(&str) -> Option<u32>;
 /// day of the date system to 9999-12-31T23:59:59.999.
 ///
 /// ```
-/// use xlsx_graft_host::rows::read_rows;
+/// use xlsx_graft_host::rows::{Lookups, read_rows};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let json = br#"{"rows": [{"row": 2, "cells": ["a", null, 3]}]}"#;
 /// let mut seen = Vec::new();
-/// read_rows(json, &|_| None, 0, &mut |row| {
+/// let lookups = Lookups {
+///     style: &|_| None,
+///     dynamic_array: &|| std::num::NonZeroU32::MIN,
+///     formula_results: true,
+/// };
+/// read_rows(json, &lookups, 0, &mut |row| {
 ///     seen.push((row.number, row.cells.len()));
 ///     Ok::<(), std::convert::Infallible>(())
 /// })?;
@@ -89,11 +109,11 @@ type Styles<'s> = &'s dyn Fn(&str) -> Option<u32>;
 /// fault, [`RowsJsonReason::NotJson`], before any row is pushed.
 pub fn read_rows<E>(
     json: &[u8],
-    styles: &dyn Fn(&str) -> Option<u32>,
+    lookups: &Lookups<'_>,
     last_row: u32,
     push: &mut dyn FnMut(&Row<'_>) -> Result<(), E>,
 ) -> Result<(), RowsReadError<E>> {
-    stream::read(json, &[], styles, last_row, push)
+    stream::read(json, &[], lookups, last_row, push)
 }
 
 fn at(place: JsonAt, reason: RowsJsonReason) -> RowsJsonError {

@@ -71,6 +71,9 @@ pub(super) struct Session<'a> {
     opened: bool,
     /// The styles the ops declared.
     pub(super) styles: Styles,
+    /// The targets of the rules of the first op name an application other
+    /// than Excel (`Targets::names_other_apps`).
+    other_apps: bool,
     /// Gives the 16 random bytes of a protection's salt.
     salt: &'a mut dyn FnMut() -> [u8; 16],
 }
@@ -92,6 +95,7 @@ pub(super) fn run(request: WriteRequest<'_>, input: Option<Opener<'_>>, sink: Si
         diagnostics: Diagnostics::new(),
         opened: false,
         styles: Styles::default(),
+        other_apps: false,
         salt,
     };
     session.go(input, sink)
@@ -102,10 +106,12 @@ impl Session<'_> {
         let (spools, dest) = split(sink);
         match self.begin(input) {
             Ok(Started::Created(package, format)) => {
-                self.close(Book::new(package, true, format, spools), dest)
+                let book = Book::new(package, true, format, self.other_apps, spools);
+                self.close(book, dest)
             }
             Ok(Started::Opened(package)) => {
-                self.close(Book::new(package, false, None, spools), dest)
+                let book = Book::new(package, false, None, self.other_apps, spools);
+                self.close(book, dest)
             }
             Err(stop) => self.stopped(stop),
         }
@@ -212,6 +218,7 @@ impl Session<'_> {
         match prepare(self.policy, input) {
             Prepared::Ready(options) => {
                 self.fail_on = options.fail_on;
+                self.other_apps = options.targets.names_other_apps();
                 self.diagnostics = Diagnostics::with_limit(options.limits.max_diagnostics);
                 Ok(*options)
             }

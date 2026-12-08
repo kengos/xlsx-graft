@@ -3,7 +3,8 @@
 
 use std::fmt;
 use thiserror::Error;
-use xlsx_graft_cell::ValueError;
+use xlsx_graft_cell::{CellRef, ValueError};
+use xlsx_graft_write::formula::FormulaError;
 
 use super::column::ColumnType;
 
@@ -176,6 +177,24 @@ pub enum RowsJsonReason {
     /// A row's `cells` or the `columns` has more than 16,384 elements.
     #[error("more than 16384 elements")]
     TooManyCells,
+    /// The `formula` of a cell is refused by
+    /// [`prepare`](xlsx_graft_write::formula::prepare).
+    #[error("the formula is not valid: {0}")]
+    Formula(#[source] FormulaError),
+    /// The `result` of a formula cell is not a number, a string or a
+    /// boolean; `found` is its JSON kind.
+    #[error("the result is not a number, a string or a boolean: found {found}")]
+    ResultType {
+        /// The kind of the `result` that was given.
+        found: JsonKind,
+    },
+    /// The `array` of a formula cell is not a range of cells or a cell.
+    #[error("the array is not a range of cells such as A1:B2, or a cell")]
+    ArrayRange,
+    /// The `array` of a formula cell is a range whose top-left cell is not
+    /// the cell the formula is written in, which is the cell given.
+    #[error("the top-left cell of the array is not {0}, the cell of the formula")]
+    ArrayNotAtCell(CellRef),
 }
 
 /// The kind of a JSON value, as [`RowsJsonReason::Mismatch`] names it.

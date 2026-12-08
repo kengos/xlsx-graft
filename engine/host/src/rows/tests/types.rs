@@ -208,7 +208,7 @@ fn a_tagged_cell_with_two_tags_or_an_unknown_tag_is_refused() {
         let value = one_cell(&json!([]), &cell);
         assert_eq!(reason(&value), RowsJsonReason::TagCount, "{cell}");
     }
-    for tag in ["auto", "str", "formula", "String", ""] {
+    for tag in ["auto", "str", "Formula", "String", ""] {
         let value = one_cell(&json!([]), &json!({ tag: 1 }));
         assert_eq!(
             reason(&value),

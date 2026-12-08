@@ -38,6 +38,7 @@ fn run() -> Run<'static> {
         line: 9,
         op: "merge",
         cuts: Vec::new(),
+        formulas: false,
     }
 }
 
@@ -214,6 +215,7 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
             line,
             op: "merge",
             cuts: Vec::new(),
+            formulas: false,
         };
         let merge = ContentOp::Merge {
             range: range(text),

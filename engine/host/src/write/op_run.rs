@@ -1,6 +1,7 @@
-//! [`Run`]: the content op being applied, as its line, its name and the cells
-//! whose strings were cut to the 32,767 UTF-16 code units a cell holds. It is
-//! given both to a sheet the session added and to a sheet the workbook had.
+//! [`Run`]: the content op being applied, as its line, its name, the cells
+//! whose strings were cut to the 32,767 UTF-16 code units a cell holds, and
+//! whether it wrote a formula. It is given both to a sheet the session added
+//! and to a sheet the workbook had.
 
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location};
@@ -15,11 +16,15 @@ pub(super) struct Cut {
     pub(super) place: CellRef,
 }
 
-/// The op being applied: its line and name, and the cut cells it found.
+/// The op being applied: its line and name, the cut cells it found, and
+/// whether it wrote a formula.
 pub(super) struct Run<'a> {
     pub(super) line: u64,
     pub(super) op: &'a str,
     pub(super) cuts: Vec<Cut>,
+    /// The op wrote a formula, so the workbook is to be calculated again when
+    /// it is opened.
+    pub(super) formulas: bool,
 }
 
 impl Run<'_> {

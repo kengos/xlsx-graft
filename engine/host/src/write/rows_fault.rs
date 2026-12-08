@@ -6,6 +6,7 @@ use super::fields::{OpFault, token};
 use crate::rows::cell::CellFault;
 use crate::rows::{JsonAt, RowsJsonError, RowsJsonReason, ValueForm};
 use xlsx_graft_diagnostics::OpReason;
+use xlsx_graft_write::formula::{FormulaError, MAX_FORMULA_UNITS};
 
 /// The fault of a batch of rows, the JSON of a `rows` op, that `error` says.
 pub(super) fn of(error: &RowsJsonError) -> OpFault {
@@ -14,7 +15,7 @@ pub(super) fn of(error: &RowsJsonError) -> OpFault {
         _ => ValueForm::Other,
     };
     let (reason, hint) = describe(&error.reason, form);
-    OpFault::at(reason, &pointer(error), &hint)
+    OpFault::at(reason, &pointer(error), &hint).with_max(max_of(&error.reason))
 }
 
 /// The fault of the cell of a `cell` op, which is the JSON of the op without
@@ -22,12 +23,23 @@ pub(super) fn of(error: &RowsJsonError) -> OpFault {
 /// a key of the op.
 pub(super) fn of_cell(fault: &CellFault) -> OpFault {
     let (reason, hint) = describe(&fault.reason, fault.form);
-    let pointer = match &fault.reason {
-        RowsJsonReason::UnknownKey(key) => format!("/{}", token(key)),
-        RowsJsonReason::StyleName(_) => String::from("/style"),
+    let pointer = match (&fault.reason, fault.key) {
+        (RowsJsonReason::UnknownKey(key), _) => format!("/{}", token(key)),
+        (RowsJsonReason::StyleName(_), _) => String::from("/style"),
+        (_, Some(key)) => format!("/{key}"),
         _ => String::new(),
     };
-    OpFault::at(reason, &pointer, &hint)
+    OpFault::at(reason, &pointer, &hint).with_max(max_of(&fault.reason))
+}
+
+/// The most `reason` allows, for the reasons that have one: the UTF-16 code
+/// units of a formula.
+fn max_of(reason: &RowsJsonReason) -> Option<u64> {
+    let too_long = matches!(
+        reason,
+        RowsJsonReason::Formula(FormulaError::TooLong { .. })
+    );
+    too_long.then_some(MAX_FORMULA_UNITS as u64)
 }
 
 /// The reason and the hint of `reason`. `form` is how the cell's type writes a
@@ -53,6 +65,38 @@ fn describe(reason: &RowsJsonReason, form: ValueForm) -> (OpReason, String) {
         RowsJsonReason::Value(_) => (OpReason::ValueTextInvalid, hint(form_hint(form))),
         RowsJsonReason::InexactInteger => (OpReason::InexactInteger, hint("")),
         RowsJsonReason::TooManyCells => (OpReason::OutOfRange, hint("16384")),
+        RowsJsonReason::Formula(error) => formula_reason(error),
+        RowsJsonReason::ResultType { .. } => {
+            (OpReason::WrongType, hint("a number, a string or a boolean"))
+        }
+        RowsJsonReason::ArrayRange => (OpReason::NotRange, hint("")),
+        RowsJsonReason::ArrayNotAtCell(at) => (OpReason::ArrayNotAtCell, at.to_string()),
+    }
+}
+
+/// The reason and the hint of a formula that `prepare` refuses: the name of the
+/// function or parameter the error is about, or what to write instead.
+fn formula_reason(error: &FormulaError) -> (OpReason, String) {
+    match error {
+        FormulaError::LeadingEquals => (OpReason::FormulaLeadingEquals, String::new()),
+        FormulaError::PrefixUnknown { name } => (OpReason::FormulaPrefixUnknown, name.clone()),
+        FormulaError::SpaceBeforeParen { name } => {
+            (OpReason::FormulaSpaceBeforeParen, format!("{name}("))
+        }
+        FormulaError::RequiredAfterOptional { name } => {
+            (OpReason::FormulaRequiredAfterOptional, name.clone())
+        }
+        FormulaError::SpillOperator => {
+            (OpReason::FormulaSpillOperator, String::from("ANCHORARRAY"))
+        }
+        FormulaError::ImplicitIntersection => (
+            OpReason::FormulaImplicitIntersection,
+            String::from("SINGLE"),
+        ),
+        FormulaError::TooLong { .. } => (OpReason::FormulaTooLong, String::new()),
+        // `Malformed`, and any reason `FormulaError` gets later that has no
+        // reason of its own here.
+        _ => (OpReason::FormulaMalformed, String::new()),
     }
 }
 

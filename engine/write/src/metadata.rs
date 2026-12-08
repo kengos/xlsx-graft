@@ -3,27 +3,25 @@
 //! formula refers to with its `cm` attribute, adding the part when the
 //! workbook has none and the entries it lacks when it has one.
 //!
+//! - **`metadata/array.rs`**: [`DynamicArray`], the part read from a package
+//!   and then written into an edit of it.
 //! - **`metadata/scan.rs`**: the part read as a stream, for the numbers
 //!   it already has and where the missing entries go.
 //! - **`metadata/insert.rs`**: the rewriter that adds them.
 //! - **`metadata/blank.rs`**: the part written for a workbook that has none.
 
+mod array;
 mod blank;
 mod insert;
 mod scan;
 #[cfg(test)]
 mod tests;
 
-use crate::structure::model::Workbook;
-use crate::{Link, LinkSource, PackageEdit, WriteError, WriteLimits};
-use blank::Blank;
-use insert::Insert;
-use scan::{Found, scan};
-use std::io::{BufReader, Read, Seek};
+use crate::{PackageEdit, WriteError, WriteLimits};
+pub use array::DynamicArray;
+use std::io::{Read, Seek};
 use std::num::NonZeroU32;
 use xlsx_graft_diagnostics::Diagnostics;
-use xlsx_graft_package::{ContentType, PartName, Relationship, Target};
-use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// The name of the metadata type of a dynamic array (`XLDAPR`) and of the
 /// `futureMetadata` that holds its properties. Both are Excel's extension
@@ -94,7 +92,9 @@ const NEW_PART: &str = "metadata.xml";
 ///
 /// Call it once for one edit: a second call, on the same `PackageEdit`, adds
 /// the same entries again. The part is written when
-/// [`PackageEdit::finish`] runs.
+/// [`PackageEdit::finish`] runs. It is [`DynamicArray::open`] on the edit's
+/// package and then [`DynamicArray::apply`]; use those two when the number
+/// is needed before the edit exists.
 ///
 /// `Ok(None)` when [`Workbook::read`] gives `None`: the workbook cannot be
 /// read whole, and the problem is in `diagnostics`.
@@ -117,130 +117,12 @@ pub fn dynamic_array<R: Read + Seek>(
     limits: &WriteLimits,
     diagnostics: &mut Diagnostics,
 ) -> Result<Option<NonZeroU32>, WriteError> {
-    let Some(workbook) = Workbook::read(edit.package_mut(), limits, diagnostics)? else {
+    let Some(opened) = DynamicArray::open(edit.package_mut(), limits, diagnostics)? else {
         return Ok(None);
     };
-    let found = match target(edit, &workbook)? {
-        Some((index, name)) => update(edit, index, &name, limits)?,
-        None => add(edit, &workbook)?,
-    };
-    Ok(Some(found))
-}
-
-/// The part the workbook's first `sheetMetadata` relationship targets inside
-/// the package, as its index in `Package::parts` and its name; `None` when
-/// there is no such relationship.
-///
-/// # Errors
-///
-/// [`WriteError::MetadataUnreadable`] when the relationships of the type
-/// target outside the package only.
-fn target<R: Read + Seek>(
-    edit: &mut PackageEdit<'_, R>,
-    workbook: &Workbook,
-) -> Result<Option<(usize, PartName)>, WriteError> {
-    let parts = edit.package_mut().parts();
-    let of_kind: Vec<&Relationship> = (workbook.relationships().iter())
-        .filter(|relationship| KINDS.contains(&relationship.rel_type()))
-        .collect();
-    let internal = of_kind
-        .iter()
-        .find_map(|relationship| match relationship.target() {
-            Target::Internal(index) => parts.get(*index).map(|part| (*index, part.name().clone())),
-            Target::External(_) => None,
-        });
-    let external = of_kind
-        .iter()
-        .find_map(|relationship| match relationship.target() {
-            Target::External(target) => Some(target.clone()),
-            Target::Internal(_) => None,
-        });
-    match (internal, external) {
-        (Some(found), _) => Ok(Some(found)),
-        (None, Some(name)) => Err(WriteError::MetadataUnreadable { name }),
-        (None, None) => Ok(None),
-    }
-}
-
-/// Reads the part `name` (the entry `index`) and, when it lacks something,
-/// has `edit` write it again with it added. Returns the number of the cell's
-/// `bk`.
-fn update<R: Read + Seek>(
-    edit: &mut PackageEdit<'_, R>,
-    index: usize,
-    name: &PartName,
-    limits: &WriteLimits,
-) -> Result<NonZeroU32, WriteError> {
-    let unreadable = || WriteError::MetadataUnreadable {
-        name: name.to_string(),
-    };
-    let found = read(edit, index, limits)?.ok_or_else(unreadable)?;
-    if let Some(plan) = found.plan {
-        let limits = *limits;
-        edit.replace(name, Box::new(Insert { plan, limits }))?;
-    }
-    Ok(found.number)
-}
-
-/// What the part at `index` of the package of `edit` holds, read to its end as
-/// a stream. `None` when it cannot be read as a metadata part: its XML is
-/// refused, its root is not `metadata`, a number would pass 2147483647, or
-/// its zip entry is damaged (the diagnostic the zip reader pushes for that
-/// is not kept).
-///
-/// # Errors
-///
-/// [`WriteError::Io`] for a failure of the host.
-fn read<R: Read + Seek>(
-    edit: &mut PackageEdit<'_, R>,
-    index: usize,
-    limits: &WriteLimits,
-) -> Result<Option<Found>, WriteError> {
-    let mut diagnostics = Diagnostics::new();
-    let Some(entry) = edit.package_mut().open_part(index, &mut diagnostics)? else {
-        return Ok(None);
-    };
-    let mut reader = XmlStreamReader::new(BufReader::new(entry), &limits.xml);
-    let scanned = scan(&mut reader);
-    let stopped = reader.get_ref().get_ref().is_stopped();
-    let error = match scanned {
-        Ok(found) => return Ok(found),
-        Err(XmlStreamError::Invalid(_)) => return Ok(None),
-        Err(error) => error,
-    };
-    // The zip reader stopped the entry (`is_stopped`), so the error is the
-    // entry's, not the host's; any other error is the host's.
-    if stopped { Ok(None) } else { Err(error.into()) }
-}
-
-/// Adds `metadata.xml` in the folder of the workbook part, with a
-/// relationship to it from the workbook part. Returns 1, the number of the
-/// cell's `bk` in the part.
-fn add<R: Read + Seek>(
-    edit: &mut PackageEdit<'_, R>,
-    workbook: &Workbook,
-) -> Result<NonZeroU32, WriteError> {
-    let book = (edit.package_mut().parts().get(workbook.part())).map(|part| part.name().clone());
-    let book = built(book.ok_or(()), NEW_PART)?;
-    let folder = (book.as_str().rsplit_once('/')).map_or("", |(folder, _)| folder);
-    let path = format!("{folder}/{NEW_PART}");
-    let name = built(PartName::parse(&path), &path)?;
-    let media = built(ContentType::parse(MEDIA).ok_or(()), MEDIA)?;
-    let [transitional, strict] = KINDS;
-    let link = Link {
-        source: LinkSource::Part(book),
-        rel_type: (if workbook.strict() {
-            strict
-        } else {
-            transitional
-        })
-        .to_owned(),
-    };
-    let writer = Blank {
-        strict: workbook.strict(),
-    };
-    edit.add(name, media, Box::new(writer), Some(link))?;
-    Ok(NonZeroU32::MIN)
+    let number = opened.number();
+    opened.apply(edit)?;
+    Ok(Some(number))
 }
 
 /// `value`, or an error when it is an `Err`. The `Err` is never returned for

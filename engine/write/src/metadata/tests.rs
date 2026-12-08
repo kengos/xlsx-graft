@@ -5,9 +5,11 @@
 //! array's cell needs, or are given what they lack, `unreadable` the parts
 //! that cannot be read, `scan` the counting rules of the scan on their own,
 //! `walk` which elements and nesting the scan reads and `insert` the
-//! rewriter on its own.
+//! rewriter on its own, and `array` `DynamicArray`, the two halves of
+//! `dynamic_array` one at a time.
 
 mod absent;
+mod array;
 mod existing;
 mod insert;
 mod scan;

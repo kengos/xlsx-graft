@@ -11,7 +11,6 @@ use crate::skip::Key;
 use serde::Deserialize;
 use serde::de::{self, Deserializer, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::borrow::Cow;
-use std::cmp::Ordering;
 use std::fmt;
 
 /// Implements the `Visitor` methods of a boolean, a number, a string and
@@ -131,23 +130,7 @@ impl<'de> Visitor<'de> for CellVisitor {
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
         let mut tagged = RawTagged::default();
         while let Some(Key(key)) = map.next_key()? {
-            let value: RawScalar<'de> = map.next_value()?;
-            if key == "style" {
-                tagged.style = Some(value);
-                continue;
-            }
-            let Some((first, kept)) = &mut tagged.tag else {
-                tagged.tag = Some((key, value));
-                continue;
-            };
-            match key.cmp(first) {
-                Ordering::Equal => *kept = value,
-                Ordering::Greater => tagged.many_tags = true,
-                Ordering::Less => {
-                    tagged.many_tags = true;
-                    tagged.tag = Some((key, value));
-                }
-            }
+            tagged.insert(key, map.next_value()?);
         }
         Ok(RawCell::Tagged(tagged))
     }

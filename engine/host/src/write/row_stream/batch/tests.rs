@@ -11,6 +11,7 @@ fn run(op: &str) -> Run<'_> {
         line: 5,
         op,
         cuts: Vec::new(),
+        formulas: false,
     }
 }
 

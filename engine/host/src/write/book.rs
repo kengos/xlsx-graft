@@ -11,33 +11,36 @@
 //! The sheets the session adds are held in a table by name, each with the
 //! rows and the layout the ops write to it; they are finished when the
 //! workbook is saved. The worksheets the workbook had that a layout op names
-//! are held by the index of their part, each as a [`SheetEdit`] that is
+//! are held by the index of their part, each as a `SheetEdit` that is
 //! applied after the sheet ops. The ops that write the content of a sheet are
 //! in `content.rs`, and those for a sheet the workbook had in `existing.rs`.
+//! What is left of the book when the session saves is in `saved.rs`.
 
 mod added_sheets;
 mod content;
 mod existing;
 mod refusal;
 mod run;
+mod saved;
 
 use super::added::AddedSheet;
+use super::arrays::DynamicArrays;
 use super::existing::ExistingSheet;
 use super::fields::OpFault;
-use super::report::SheetEntry;
 use super::row_stream::Maker;
 use super::sheet_op::SheetOp;
 use super::spools::Spools;
 use super::stop::Stop;
 use super::totals::Totals;
-use added_sheets::{AddedSheets, key};
+use added_sheets::AddedSheets;
 use refusal::Refusal;
+pub(super) use saved::{Edits, Saved};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpReason, OpRefusal};
 use xlsx_graft_package::Package;
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::{SheetEdit, SheetFormat};
+use xlsx_graft_write::sheet::SheetFormat;
 use xlsx_graft_write::structure::StructureEdit;
 
 /// The workbook of a session.
@@ -62,37 +65,31 @@ pub(super) struct Book<'s, R> {
     existing: BTreeMap<usize, ExistingSheet>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
+    /// The targets name an application other than Excel, which may show the
+    /// cached value of a formula as it is: the formulas are not given one,
+    /// and the cached values of the formula cells of the worksheets the
+    /// workbook had are removed.
+    other_apps: bool,
+    /// An op wrote a formula, so the workbook is calculated again when it is
+    /// opened.
+    recalculated: bool,
+    /// The metadata the dynamic array formulas refer to.
+    arrays: DynamicArrays,
     /// What the sheets added hold in all, which the session limits.
     totals: Totals,
-}
-
-/// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the edits of the worksheets the workbook had,
-/// in the order of their parts.
-pub(super) struct Edits<R> {
-    pub(super) package: Package<R>,
-    pub(super) structure: Option<StructureEdit<'static>>,
-    pub(super) sheet_edits: Vec<SheetEdit>,
-}
-
-/// What is left of a [`Book`] to write: the package with the edits to apply
-/// to it, the sheets the workbook has and the scratch storage the parts that
-/// are large are held in.
-pub(super) struct Saved<'s, R> {
-    pub(super) edits: Edits<R>,
-    pub(super) sheets: Vec<SheetEntry>,
-    pub(super) spools: Spools<'s>,
 }
 
 impl<'s, R: Read + Seek> Book<'s, R> {
     /// The workbook `package`, which is the built-in blank one when `created`;
     /// each sheet added has the `format` given (the worksheets of a created
     /// workbook have the row height `create` says). The rows of the sheets
-    /// added are deflated into `spools`.
+    /// added are deflated into `spools`. `other_apps` says the targets name an
+    /// application other than Excel.
     pub(super) fn new(
         package: Package<R>,
         created: bool,
         format: Option<SheetFormat>,
+        other_apps: bool,
         spools: Spools<'s>,
     ) -> Self {
         Self {
@@ -104,7 +101,28 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             existing: BTreeMap::new(),
             spools,
             totals: Totals::default(),
+            other_apps,
+            recalculated: false,
+            arrays: DynamicArrays::default(),
         }
+    }
+
+    /// Makes the saved workbook calculate its formulas when it is opened (the
+    /// formulas written have no cached value, or the one the op gave). When
+    /// the targets name another application than Excel, the application the
+    /// workbook says wrote it is `xlsx-graft` too, and the worksheets the
+    /// workbook had have the cached values of their formula cells removed
+    /// when it is saved. `self.structure` is `Some` when this method is called:
+    /// `content` opens it before an op writes a formula.
+    fn recalculate(&mut self) {
+        let other_apps = self.other_apps;
+        self.structure.iter_mut().for_each(|edit| {
+            edit.recalculate_on_load();
+            if other_apps {
+                edit.set_application();
+            }
+        });
+        self.recalculated = true;
     }
 
     /// Whether the workbook is the built-in blank one that no `addSheet` has
@@ -217,54 +235,6 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         }
         self.structure.as_mut().ok_or(Stop::Closed)
     }
-
-    /// What the workbook is when the session saves it: the sheets added are
-    /// finished, and the sheets the workbook has are listed.
-    ///
-    /// # Errors
-    ///
-    /// The `Stop` of a sheet added that cannot be finished.
-    pub(super) fn saved(mut self, limits: &WriteLimits) -> Result<Saved<'s, R>, Stop> {
-        let rows = self.added.finish()?;
-        // In the order of the parts, so the edits are applied in that order.
-        let sheet_edits = (self.existing.into_values())
-            .map(ExistingSheet::finish)
-            .collect::<Result<Vec<_>, _>>()?;
-        let names: Vec<String> = match &self.structure {
-            Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
-            None => names_without_sheet_ops(&mut self.package, limits),
-        };
-        let sheets = names.into_iter().map(|name| match rows.get(&key(&name)) {
-            Some(range) => SheetEntry::added(name, *range),
-            None => SheetEntry::existing(name),
-        });
-        Ok(Saved {
-            edits: Edits {
-                package: self.package,
-                structure: self.structure,
-                sheet_edits,
-            },
-            sheets: sheets.collect(),
-            spools: self.spools,
-        })
-    }
-}
-
-/// The names of the sheets of a workbook no sheet op changed. The findings of
-/// `Workbook::read` are pushed into a `Diagnostics` that is dropped: this read
-/// only lists the sheet names for the result, and the session does not report
-/// the findings of the input workbook. A workbook part that cannot be read
-/// gives no names and does not refuse the save.
-fn names_without_sheet_ops<R: Read + Seek>(
-    package: &mut Package<R>,
-    limits: &WriteLimits,
-) -> Vec<String> {
-    let opened = StructureEdit::open(package, limits, &mut Diagnostics::new());
-    let edit = opened.ok().flatten();
-    edit.iter()
-        .flat_map(StructureEdit::sheet_names)
-        .map(str::to_owned)
-        .collect()
 }
 
 #[cfg(test)]

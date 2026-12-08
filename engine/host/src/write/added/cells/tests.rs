@@ -2,6 +2,8 @@
 //! a sheet the session added and the order they must come in.
 
 use super::cell_stop;
+use crate::rows::Lookups;
+use crate::rows::tests::lookups;
 use crate::write::added::{AddedSheet, SharedSheet};
 use crate::write::op_run::{Cut, Run};
 use crate::write::row_stream::Maker;
@@ -33,6 +35,7 @@ fn run(op: &str) -> Run<'_> {
         line: 5,
         op,
         cuts: Vec::new(),
+        formulas: false,
     }
 }
 
@@ -41,8 +44,9 @@ fn line(rows: &Value) -> Vec<u8> {
     rows.to_string().into_bytes()
 }
 
-fn none(_: &str) -> Option<u32> {
-    None
+/// The lookups of a batch that declares no style.
+fn none() -> Lookups<'static> {
+    lookups(&|_| None)
 }
 
 fn at(text: &str) -> CellRef {
@@ -64,13 +68,13 @@ fn rows_follow_the_last_row_given_and_the_first_row_of_a_batch_follows_the_batch
     let first = json!({"rows": [{"cells": [1]}, {"cells": [2]}]});
     assert!(
         sheet
-            .rows(&mut run, &line(&first), &none, &mut Totals::default())
+            .rows(&mut run, &line(&first), &none(), &mut Totals::default())
             .is_ok()
     );
     let second = json!({"rows": [{"cells": [3]}, {"row": 9, "cells": [4]}, {"cells": [5]}]});
     assert!(
         sheet
-            .rows(&mut run, &line(&second), &none, &mut Totals::default())
+            .rows(&mut run, &line(&second), &none(), &mut Totals::default())
             .is_ok()
     );
     let (rows, xml) = written(sheet, &shared);
@@ -86,7 +90,7 @@ fn a_row_that_is_not_after_the_row_before_is_refused_with_both_numbers() {
     let mut run = run("rows");
     let rows = json!({"rows": [{"row": 4, "cells": [1]}, {"row": 4, "cells": [2]}]});
     let Err(Stop::Refused(refused)) =
-        sheet.rows(&mut run, &line(&rows), &none, &mut Totals::default())
+        sheet.rows(&mut run, &line(&rows), &none(), &mut Totals::default())
     else {
         panic!("not refused");
     };
@@ -105,7 +109,7 @@ fn a_date_out_of_range_is_refused_at_its_cell() {
     let Err(Stop::Refused(refused)) = sheet.rows(
         &mut run("rows"),
         &line(&rows),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not refused");
@@ -121,7 +125,7 @@ fn a_fault_of_the_batch_is_an_invalid_op() {
     let Err(Stop::Invalid { line, op, fault }) = sheet.rows(
         &mut run("rows"),
         &line(&rows),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not invalid");
@@ -135,7 +139,7 @@ fn cells_open_a_row_that_the_next_rows_op_or_the_save_closes() {
     let (mut sheet, shared) = sheet();
     let mut run = run("cell");
     let put = |sheet: &mut AddedSheet<'_>, run: &mut Run<'_>, place: &str, tagged: Value| {
-        sheet.cell(run, at(place), &tagged, &none, &mut Totals::default())
+        sheet.cell(run, at(place), &tagged, &none(), &mut Totals::default())
     };
     assert!(put(&mut sheet, &mut run, "B3", json!({"value": 1})).is_ok());
     assert!(put(&mut sheet, &mut run, "D3", json!({"string": "x"})).is_ok());
@@ -143,7 +147,7 @@ fn cells_open_a_row_that_the_next_rows_op_or_the_save_closes() {
     let rows = json!({"rows": [{"cells": ["after"]}]});
     assert!(
         sheet
-            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none(), &mut Totals::default())
             .is_ok()
     );
     assert!(put(&mut sheet, &mut run, "C9", json!({"bool": true})).is_ok());
@@ -176,12 +180,12 @@ fn a_cell_behind_the_last_one_is_refused_with_the_last_row_and_column() {
         let (first, value) = cell("D3");
         assert!(
             sheet
-                .cell(&mut run, first, &value, &none, &mut Totals::default())
+                .cell(&mut run, first, &value, &none(), &mut Totals::default())
                 .is_ok()
         );
         let (second, value) = cell(place);
         let Err(Stop::Refused(refused)) =
-            sheet.cell(&mut run, second, &value, &none, &mut Totals::default())
+            sheet.cell(&mut run, second, &value, &none(), &mut Totals::default())
         else {
             panic!("not refused: {place}");
         };
@@ -202,14 +206,14 @@ fn a_cell_in_a_row_already_pushed_is_refused_with_the_last_row_alone() {
     let rows = json!({"rows": [{"cells": [1]}, {"cells": [2]}]});
     assert!(
         sheet
-            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none(), &mut Totals::default())
             .is_ok()
     );
     let Err(Stop::Refused(refused)) = sheet.cell(
         &mut run,
         at("Z2"),
         &json!({"value": 1}),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not refused");
@@ -228,7 +232,7 @@ fn a_fault_of_a_cell_is_an_invalid_op_and_a_date_out_of_range_is_refused() {
         &mut run,
         at("A1"),
         &json!({"date": "2026-13-45"}),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not invalid");
@@ -238,7 +242,7 @@ fn a_fault_of_a_cell_is_an_invalid_op_and_a_date_out_of_range_is_refused() {
         &mut run,
         at("A1"),
         &json!({"date": "1800-01-01"}),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not refused");
@@ -258,7 +262,7 @@ fn a_string_cut_to_the_length_of_a_cell_is_recorded_with_its_pointer_and_cell_re
                 &mut cell_run,
                 at("C3"),
                 &json!({"string": long}),
-                &none,
+                &none(),
                 &mut Totals::default()
             )
             .is_ok()
@@ -274,7 +278,7 @@ fn a_string_cut_to_the_length_of_a_cell_is_recorded_with_its_pointer_and_cell_re
     let rows = json!({"rows": [{"cells": [null, long]}]});
     assert!(
         sheet
-            .rows(&mut rows_run, &line(&rows), &none, &mut Totals::default())
+            .rows(&mut rows_run, &line(&rows), &none(), &mut Totals::default())
             .is_ok()
     );
     assert_eq!(
@@ -297,7 +301,7 @@ fn a_style_of_a_cell_is_the_cell_format_the_lookup_gives() {
                 &mut run("cell"),
                 at("A1"),
                 &tagged,
-                &lookup,
+                &lookups(&lookup),
                 &mut Totals::default()
             )
             .is_ok()
@@ -366,7 +370,7 @@ fn the_cells_of_an_open_row_are_deflated_as_they_are_given_and_not_held_until_th
         let tagged = json!({"string": letters(u32::from(column), 40_000)});
         assert!(
             sheet
-                .cell(&mut run, place, &tagged, &none, &mut Totals::default())
+                .cell(&mut run, place, &tagged, &none(), &mut Totals::default())
                 .is_ok()
         );
     }
@@ -391,7 +395,7 @@ fn the_cells_that_are_not_text_are_written_as_they_are_to_the_open_row() {
         let place = CellRef::new(u16::try_from(index + 1).unwrap(), 1).unwrap();
         assert_eq!(
             sheet
-                .cell(&mut run, place, value, &none, &mut Totals::default())
+                .cell(&mut run, place, value, &none(), &mut Totals::default())
                 .ok(),
             Some(())
         );
@@ -407,7 +411,7 @@ fn a_cell_with_no_value_and_no_style_is_required_and_one_with_a_style_is_written
     let mut run = run("cell");
     let tagged = json!({"value": null});
     let Err(Stop::Invalid { fault, .. }) =
-        sheet.cell(&mut run, at("A1"), &tagged, &none, &mut Totals::default())
+        sheet.cell(&mut run, at("A1"), &tagged, &none(), &mut Totals::default())
     else {
         panic!("not invalid");
     };
@@ -419,7 +423,13 @@ fn a_cell_with_no_value_and_no_style_is_required_and_one_with_a_style_is_written
     let styled = json!({"value": null, "style": "Head"});
     assert!(
         sheet
-            .cell(&mut run, at("A1"), &styled, &lookup, &mut Totals::default())
+            .cell(
+                &mut run,
+                at("A1"),
+                &styled,
+                &lookups(&lookup),
+                &mut Totals::default()
+            )
             .is_ok()
     );
     assert!(
@@ -428,7 +438,7 @@ fn a_cell_with_no_value_and_no_style_is_required_and_one_with_a_style_is_written
                 &mut run,
                 at("B1"),
                 &json!({"style": "Head"}),
-                &lookup,
+                &lookups(&lookup),
                 &mut Totals::default()
             )
             .is_ok()
@@ -449,7 +459,7 @@ fn a_string_cut_in_an_earlier_push_is_not_a_cut_of_the_next_one() {
     let rows = json!({"rows": [{"cells": [long]}, {"cells": [1]}, {"cells": [2, long]}]});
     assert!(
         sheet
-            .rows(&mut run, &line(&rows), &none, &mut Totals::default())
+            .rows(&mut run, &line(&rows), &none(), &mut Totals::default())
             .is_ok()
     );
     let cuts: Vec<_> = run.cuts.iter().map(|cut| cut.place.to_string()).collect();
@@ -462,7 +472,7 @@ fn a_string_cut_in_an_earlier_push_is_not_a_cut_of_the_next_one() {
                 &mut run,
                 at("A4"),
                 &json!({"number": 1}),
-                &none,
+                &none(),
                 &mut Totals::default()
             )
             .is_ok()
@@ -480,7 +490,7 @@ fn a_rows_op_with_no_row_closes_the_open_row_so_no_cell_follows_it_in_that_row()
                 &mut run,
                 at("B3"),
                 &json!({"number": 1}),
-                &none,
+                &none(),
                 &mut Totals::default()
             )
             .is_ok()
@@ -490,7 +500,7 @@ fn a_rows_op_with_no_row_closes_the_open_row_so_no_cell_follows_it_in_that_row()
             .rows(
                 &mut run,
                 &line(&json!({"rows": []})),
-                &none,
+                &none(),
                 &mut Totals::default()
             )
             .is_ok()
@@ -499,7 +509,7 @@ fn a_rows_op_with_no_row_closes_the_open_row_so_no_cell_follows_it_in_that_row()
         &mut run,
         at("D3"),
         &json!({"number": 2}),
-        &none,
+        &none(),
         &mut Totals::default(),
     ) else {
         panic!("not refused");

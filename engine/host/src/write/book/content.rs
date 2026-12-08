@@ -38,6 +38,7 @@ impl<R: Read + Seek> Book<'_, R> {
             line,
             op: name,
             cuts: Vec::new(),
+            formulas: false,
         };
         let Some(added) = self.added.get_mut(&sheet) else {
             let outcome = self.existing_content(&mut run, (&sheet, op), limits, diagnostics);
@@ -56,12 +57,18 @@ impl<R: Read + Seek> Book<'_, R> {
                     line,
                     op: name,
                 };
-                styled(styles, open, |lookup| {
-                    added.apply(&mut run, op, lookup, &mut self.totals)
+                let results = !self.other_apps;
+                let resolved = (&mut *styles, &mut self.arrays);
+                styled(resolved, open, results, |lookups| {
+                    added.apply(&mut run, op, lookups, &mut self.totals)
                 })
             }
         };
+        let formulas = run.formulas;
         run.truncations(&sheet, outcome.is_ok(), diagnostics);
+        if formulas && outcome.is_ok() {
+            self.recalculate();
+        }
         outcome
     }
 }

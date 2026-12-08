@@ -1,0 +1,6 @@
+{"op":"open","rules":{"targets":["excel >= 2024","libreoffice >= 24.8"]}}
+{"op":"addSheet","name":"Formulas","position":1}
+{"op":"rows","sheet":"Formulas","rows":[{"cells":[1,2,3,{"formula":"SUM(A1:C1)","result":6}]},{"cells":[4,5,6,{"formula":"AVERAGE(A2:C2)","result":5}]}]}
+{"op":"cell","sheet":"Formulas","at":"A3","formula":"SEQUENCE(1,3)"}
+{"op":"cell","sheet":"Formulas","at":"F3","formula":"TRANSPOSE(A1:C1)","array":"F3:F5"}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

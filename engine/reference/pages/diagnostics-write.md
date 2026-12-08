@@ -28,6 +28,7 @@ An op of a write session is not valid, or the ops are not in the order a session
   - `reason` (string): What is wrong, one of the values below. Reasons are snake_case.
   - `op` (string): The name of the op as its line writes it, the value of its `op`. Empty when the line has no `op` that is a string (the reasons `malformed`, `not_object` and `too_large`, a missing or non-string `op`), and when there is no line (`missing_open` for no ops, `missing_save`).
   - `hint` (string): What the reason defines (see the table below): the key or op name to write, or the type, the range, the date form, the byte limit, or where the JSON parser stopped; empty when nothing helps. What the caller wrote wrongly is never in the `hint`: it is the place `location.pointer` points at.
+  - `max` (number): The most the reason allows. Only `formula_too_long` has it (the most UTF-16 code units of a formula, 8192); every other reason leaves the key out of `args`.
 - Decided by: none (`decidedBy` is `null`).
 - Fix: none (`fix` is `null`). Correct the op; the `hint` says how for the reasons that have one.
 
@@ -39,7 +40,7 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `not_object` | A line is JSON but not an object. | empty | the whole op (`""`) |
 | `required` | An object lacks a key it needs. | The key | the object that lacks it |
 | `unknown_key` | An object has a key the op does not take. Only the first, in byte order of the key names, is reported. | The key it is likely meant to be, when it is the same key written in snake_case; else empty | the key |
-| `wrong_type` | A value is not of the type its key takes. | The type, such as `a string`, `a number` or `an object` | the key |
+| `wrong_type` | A value is not of the type its key takes. | The type, such as `a string`, `a number`, `an object` or, for the `result` of a formula cell, `a number, a string or a boolean` | the key |
 | `out_of_range` | A value is outside the range its key takes. | The range, such as `1 to 409` | the key |
 | `not_date` | A date is not written as `YYYY-MM-DDThh:mm:ssZ` (UTC, to the second), or is no date of the calendar. | `YYYY-MM-DDThh:mm:ssZ` | the key |
 | `unknown_value` | The value of a key that takes one of a set of values is not one of them: the `op` (not an op the engine takes at that place of the session), or a key such as `state` of `setSheetState`. | The value it is likely meant to be, when the value is that one written in snake_case (`save_` for `save`, `very_hidden` for `veryHidden`); else empty | the key (`/op`, `/state`) |
@@ -62,6 +63,15 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `not_range` | The `range` of `merge` is not a range of cells such as `A1:B2`. | empty | `/range` |
 | `not_columns` | The `columns` of `columnWidth` is not a column or a range of columns such as `B` or `B:D`. | empty | `/columns` |
 | `not_salt` | The `salt` of `protectSheet` is not the base64 of 16 bytes. | `16 bytes in base64` | `/salt` |
+| `formula_leading_equals` | The `formula` of a cell starts with `=`, which a workbook does not store. | empty | the `formula` of a `cell` op, or the cell of a `rows` op |
+| `formula_malformed` | The `formula` of a cell cannot be read whole (an unclosed string, a bracket or an operator in the wrong place). | empty | as `formula_leading_equals` |
+| `formula_prefix_unknown` | The `formula` calls a function whose prefix (`_xlfn.`, `_xlws.`) the compat table does not say, so the engine cannot write the name as Excel writes it. | The function's name | as `formula_leading_equals` |
+| `formula_space_before_paren` | The `formula` has whitespace between a function's name and its `(` (`SUM (A1)`), which Excel does not read as a call. | The name and `(`, such as `SUM(` | as `formula_leading_equals` |
+| `formula_required_after_optional` | A `LAMBDA` of the `formula` has a required parameter after one that may be left out. | The first such parameter | as `formula_leading_equals` |
+| `formula_spill_operator` | The `formula` holds the spill range operator `#`, which is not converted. | `ANCHORARRAY`, the function to write instead | as `formula_leading_equals` |
+| `formula_implicit_intersection` | The `formula` holds the implicit intersection operator `@`, which is not converted. | `SINGLE`, the function to write instead | as `formula_leading_equals` |
+| `formula_too_long` | The `formula`, with the prefixes added, is longer than 8,192 UTF-16 code units, the most Excel allows. `args.max` is 8192. A text of more than 16,384 UTF-16 code units is reported as this before any other fault of the formula. | empty | as `formula_leading_equals` |
+| `array_not_at_cell` | The `array` of a formula cell is a range whose top-left cell is not the cell the formula is written in. The corners may be written in either order. | The cell the formula is written in, such as `B3` | the `array` of a `cell` op, or the cell of a `rows` op |
 
 A fault of the `rules` that `create` or `open` may take is reported as `rules_invalid` or `target_invalid`, not as `op_invalid`; its `location` has the `line` of the op and the `pointer` `/rules`, and its `args.key` says where in the rules.
 
@@ -121,10 +131,11 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
 | `unmerge_on_added_sheet` | An `unmerge` op names a sheet the session added, which has no merged range of the workbook to remove. | empty | `/op` |
 | `row_height_on_added_sheet` | A `rowHeight` op names a sheet the session added. A row of such a sheet takes its height from the `height` of the row in `rows`. | `height` | `/op` |
 | `unprotect_on_added_sheet` | An `unprotectSheet` op names a sheet the session added, which has no protection of the workbook to remove. | empty | `/op` |
+| `metadata_unreadable` | A formula cell needs the dynamic array entries of the workbook's `xl/metadata.xml`, and that part cannot be read, so it can be neither used nor added to. Found when the first formula that spills is read, and reported in place of any fault of the op. | The name of the part, or the target of the relationship when it points outside the package (a URL) | empty |
 
 ## cell_truncated
 
-A string of a cell written to a sheet of the session is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length. The workbook is written, and the result is not an error unless the rules fail on warnings (`failOn: "warn"`). The `location` has the `line` of the op, the `pointer` of the cell in the op (`/rows/3/cells/2` for the third cell of the fourth row of a `rows` op, and the empty string when the op is the cell, as a `cell` op is), and the `place`, the reference of the cell (`B3`). One diagnostic is reported for each cell that was cut.
+A string of a cell written to a sheet of the session is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length. The workbook is written, and the result is not an error unless the rules fail on warnings (`failOn: "warn"`). The `location` has the `line` of the op, the `pointer` of the cell in the op (`/rows/3/cells/2` for the third cell of the fourth row of a `rows` op, the empty string when the op is the cell, as a `cell` op is, and `/result` for the `result` of a formula of a `cell` op), and the `place`, the reference of the cell (`B3`). One diagnostic is reported for each cell that was cut.
 
 - Severity: `warn`
 - Args:

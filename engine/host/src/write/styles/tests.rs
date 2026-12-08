@@ -1,9 +1,11 @@
 //! The names of the declared styles: each is taken once, letter case
 //! included; and the cell format a style is once an op uses it.
 
-use super::Styles;
+use super::{Styles, styled};
 use crate::support::{main_rels, package, rel_of, rels};
+use crate::write::arrays::DynamicArrays;
 use crate::write::fields::OpFault;
+use crate::write::stop::Stop;
 use crate::write::styles_part::Open;
 use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_package::{Limits, Package};
@@ -151,4 +153,56 @@ fn a_style_used_in_a_strict_workbook_with_no_styles_part_is_refused_and_adds_no_
     assert!(styles.resolve("Money", &mut open).is_err());
     // The styles part was not opened, so the part of the workbook is counted.
     assert_eq!(counted(&styles, &mut package), Some((0, 0)));
+}
+
+/// A workbook whose workbook part cannot be read, so each read of it
+/// pushes a diagnostic.
+fn unreadable_workbook() -> Package<std::io::Cursor<Vec<u8>>> {
+    let bytes = package(&[
+        ("_rels/.rels", &main_rels()),
+        ("xl/workbook.xml", "<workbook"),
+    ]);
+    let opened = Package::open(
+        std::io::Cursor::new(bytes),
+        &Limits::default(),
+        &mut Diagnostics::new(),
+    );
+    opened.unwrap().unwrap()
+}
+
+/// How many diagnostics reading the numbers of `formulas` dynamic array
+/// formulas of an op leaves, from an `unreadable_workbook` whose first read
+/// ends the op.
+fn diagnostics_after(formulas: usize) -> usize {
+    let mut package = unreadable_workbook();
+    let mut diagnostics = Diagnostics::new();
+    let limits = WriteLimits::default();
+    let open = Open {
+        package: &mut package,
+        strict: false,
+        limits: &limits,
+        diagnostics: &mut diagnostics,
+        line: 3,
+        op: "rows",
+    };
+    let outcome = styled(
+        (&mut Styles::default(), &mut DynamicArrays::default()),
+        open,
+        true,
+        |lookups| {
+            for _ in 0..formulas {
+                assert_eq!((lookups.dynamic_array)().get(), 1);
+            }
+            Ok::<(), Stop>(())
+        },
+    );
+    assert!(matches!(outcome, Err(Stop::Closed)));
+    diagnostics.finish().len()
+}
+
+#[test]
+fn after_the_metadata_failed_the_next_formula_of_the_op_does_not_read_the_workbook_again() {
+    let once = diagnostics_after(1);
+    assert!(once > 0);
+    assert_eq!(diagnostics_after(3), once);
 }
