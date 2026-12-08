@@ -3,7 +3,7 @@
 use super::{SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
 use crate::report::{FailOn, Failure};
 use xlsx_graft_diagnostics::{
-    Diagnostic, Diagnostics, Echo, Location, OpReason, TargetApp, TargetFallback,
+    Diagnostic, Diagnostics, Echo, Location, OpReason, OptionalNumber, TargetApp, TargetFallback,
 };
 
 fn with(diagnostics: &[Diagnostic]) -> Diagnostics {
@@ -19,6 +19,7 @@ fn error() -> Diagnostic {
         reason: OpReason::NotObject,
         op: Echo::new(""),
         hint: Echo::new(""),
+        max: OptionalNumber(None),
     }
 }
 

@@ -1,7 +1,7 @@
 //! What each visitor of the rows says it reads.
 
 use super::{RowsArray, Top, Walk};
-use crate::rows::Lookups;
+use crate::rows::tests::lookups;
 use serde::de::Expected;
 
 fn says(visitor: &dyn Expected) -> String {
@@ -12,7 +12,7 @@ fn says(visitor: &dyn Expected) -> String {
 fn each_visitor_says_what_it_reads() {
     let mut walk = Walk {
         columns: &[],
-        lookups: &Lookups { style: &|_| None },
+        lookups: &lookups(&|_| None),
         previous: 0,
         index: 0,
         push: &mut |_| Ok::<(), ()>(()),

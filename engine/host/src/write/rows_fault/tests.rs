@@ -4,7 +4,7 @@
 use super::{of, of_cell, row_pointer};
 use crate::rows::cell::CellFault;
 use crate::rows::{ColumnType, JsonAt, JsonKind, RowsJsonError, RowsJsonReason, ValueForm};
-use xlsx_graft_cell::ValueError;
+use xlsx_graft_cell::{CellRef, ValueError};
 use xlsx_graft_diagnostics::OpReason;
 
 fn root() -> JsonAt {
@@ -238,7 +238,11 @@ fn a_fault_of_a_cell_is_at_the_cell_and_says_how_its_value_is_written() {
 #[test]
 fn a_fault_of_a_cell_op_is_at_its_key() {
     let plain = |reason: RowsJsonReason, form| {
-        let fault = of_cell(&CellFault { reason, form });
+        let fault = of_cell(&CellFault {
+            reason,
+            form,
+            key: None,
+        });
         (fault.reason, fault.pointer.unwrap(), fault.hint)
     };
     let range = RowsJsonReason::Value(ValueError::Range);
@@ -260,5 +264,56 @@ fn a_fault_of_a_cell_op_is_at_its_key() {
     assert_eq!(
         plain(RowsJsonReason::TagCount, ValueForm::Other),
         is(OpReason::TagsTooMany, "", "")
+    );
+}
+
+/// The reason, the pointer and the hint of a fault `reason` of the key `key`
+/// of a cell.
+fn at_key(reason: RowsJsonReason, key: &'static str) -> (OpReason, String, String) {
+    let fault = of_cell(&CellFault {
+        reason,
+        form: ValueForm::Other,
+        key: Some(key),
+    });
+    (fault.reason, fault.pointer.unwrap(), fault.hint)
+}
+
+#[test]
+fn an_array_that_is_not_a_range_or_not_at_the_cell_is_at_the_key_array() {
+    let cell = CellRef::new(2, 3).unwrap();
+    assert_eq!(
+        at_key(RowsJsonReason::ArrayRange, "array"),
+        is(OpReason::NotRange, "/array", "")
+    );
+    assert_eq!(
+        at_key(RowsJsonReason::ArrayNotAtCell(cell), "array"),
+        is(OpReason::ArrayNotAtCell, "/array", "B3")
+    );
+}
+
+#[test]
+fn a_value_that_an_auto_column_does_not_take_names_the_type_auto_as_before() {
+    let mismatch = RowsJsonReason::Mismatch {
+        expected: ColumnType::Auto,
+        found: JsonKind::Array,
+    };
+    assert_eq!(
+        seen(cell(0, 1, ValueForm::Other), mismatch),
+        is(OpReason::WrongType, "/rows/0/cells/1", "auto")
+    );
+}
+
+#[test]
+fn a_result_that_is_not_a_scalar_says_what_is_written_and_is_at_the_key_result() {
+    let mismatch = RowsJsonReason::ResultType {
+        found: JsonKind::Null,
+    };
+    assert_eq!(
+        at_key(mismatch, "result"),
+        is(
+            OpReason::WrongType,
+            "/result",
+            "a number, a string or a boolean"
+        )
     );
 }

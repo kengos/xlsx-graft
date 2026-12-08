@@ -24,6 +24,7 @@ mod run;
 mod saved;
 
 use super::added::AddedSheet;
+use super::arrays::DynamicArrays;
 use super::existing::ExistingSheet;
 use super::fields::OpFault;
 use super::row_stream::Maker;
@@ -64,6 +65,16 @@ pub(super) struct Book<'s, R> {
     existing: BTreeMap<usize, ExistingSheet>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
+    /// The targets name an application other than Excel, which may show the
+    /// cached value of a formula as it is: the formulas are not given one,
+    /// and the cached values of the formula cells of the worksheets the
+    /// workbook had are removed.
+    other_apps: bool,
+    /// An op wrote a formula, so the workbook is calculated again when it is
+    /// opened.
+    recalculated: bool,
+    /// The metadata the dynamic array formulas refer to.
+    arrays: DynamicArrays,
     /// What the sheets added hold in all, which the session limits.
     totals: Totals,
 }
@@ -72,11 +83,13 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// The workbook `package`, which is the built-in blank one when `created`;
     /// each sheet added has the `format` given (the worksheets of a created
     /// workbook have the row height `create` says). The rows of the sheets
-    /// added are deflated into `spools`.
+    /// added are deflated into `spools`. `other_apps` says the targets name an
+    /// application other than Excel.
     pub(super) fn new(
         package: Package<R>,
         created: bool,
         format: Option<SheetFormat>,
+        other_apps: bool,
         spools: Spools<'s>,
     ) -> Self {
         Self {
@@ -88,7 +101,28 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             existing: BTreeMap::new(),
             spools,
             totals: Totals::default(),
+            other_apps,
+            recalculated: false,
+            arrays: DynamicArrays::default(),
         }
+    }
+
+    /// Makes the saved workbook calculate its formulas when it is opened (the
+    /// formulas written have no cached value, or the one the op gave). When
+    /// the targets name another application than Excel, the application the
+    /// workbook says wrote it is `xlsx-graft` too, and the worksheets the
+    /// workbook had have the cached values of their formula cells removed
+    /// when it is saved. `self.structure` is `Some` when this method is called:
+    /// `content` opens it before an op writes a formula.
+    fn recalculate(&mut self) {
+        let other_apps = self.other_apps;
+        self.structure.iter_mut().for_each(|edit| {
+            edit.recalculate_on_load();
+            if other_apps {
+                edit.set_application();
+            }
+        });
+        self.recalculated = true;
     }
 
     /// Whether the workbook is the built-in blank one that no `addSheet` has

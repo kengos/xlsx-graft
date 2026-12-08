@@ -1,18 +1,32 @@
 //! The decoding of one cell of a row: `null`, a plain value read by the
-//! column's type, or a tagged object.
+//! column's type, or a tagged object (a formula's is in `formula.rs`).
 
 use super::Lookups;
 use super::column::{Column, ColumnType};
 use super::error::{RowsJsonReason, ValueForm, echo};
+use super::formula::{formula, stray};
 use super::raw::{RawCell, RawNumber, RawScalar, RawTagged};
-use xlsx_graft_cell::{CellValue, Date, DateTime, Elapsed, ErrorValue, Time, ValueError};
+use xlsx_graft_cell::{CellRef, CellValue, Date, DateTime, Elapsed, ErrorValue, Time, ValueError};
 
-/// What is wrong with a cell: the reason, and how the text of the cell is
-/// meant to be written.
+/// What is wrong with a cell: the reason, how the text of the cell is meant
+/// to be written, and the key of the cell's JSON the fault is at when it is
+/// one of a formula cell's (`formula`, `array`, `result`), which is where a
+/// `cell` op's fault is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct CellFault {
     pub(crate) reason: RowsJsonReason,
     pub(crate) form: ValueForm,
+    pub(crate) key: Option<&'static str>,
+}
+
+impl CellFault {
+    /// The fault `reason` at the key `key` of the cell.
+    pub(super) fn at_key(key: &'static str) -> impl Fn(RowsJsonReason) -> Self {
+        move |reason| Self {
+            key: Some(key),
+            ..Self::from(reason)
+        }
+    }
 }
 
 impl From<RowsJsonReason> for CellFault {
@@ -20,6 +34,7 @@ impl From<RowsJsonReason> for CellFault {
         Self {
             reason,
             form: ValueForm::Other,
+            key: None,
         }
     }
 }
@@ -35,6 +50,7 @@ fn typed_fault(kind: ColumnType) -> impl Fn(RowsJsonReason) -> CellFault {
             ColumnType::Duration => ValueForm::Duration,
             _ => ValueForm::Other,
         },
+        key: None,
     }
 }
 
@@ -56,12 +72,13 @@ pub(super) fn style_name(
     (lookups.style)(name).ok_or_else(|| RowsJsonReason::StyleName(echo(name)))
 }
 
-/// Decodes the cell `cell` with the type and the cell format of the declared
-/// column `column`; `column` is `None` for a column that is not declared,
-/// which is read as `auto` with no cell format.
+/// Decodes the cell `cell`, which is written at `at`, with the type and the
+/// cell format of the declared column `column`; `column` is `None` for a
+/// column that is not declared, which is read as `auto` with no cell format.
 pub(crate) fn decode<'a>(
     cell: &'a RawCell<'_>,
     column: Option<&Column>,
+    at: CellRef,
     lookups: &Lookups<'_>,
 ) -> Result<Decoded<'a>, CellFault> {
     let kind = column.map_or(ColumnType::Auto, |column| column.kind);
@@ -69,7 +86,7 @@ pub(crate) fn decode<'a>(
     match cell {
         RawCell::Plain(RawScalar::Null) => Ok(None),
         RawCell::Tagged(object) => {
-            let (style, value) = tagged(object, kind, lookups)?;
+            let (style, value) = tagged(object, kind, at, lookups)?;
             Ok(Some((style.or(column_style), value)))
         }
         RawCell::Plain(plain) => {
@@ -83,6 +100,7 @@ pub(crate) fn decode<'a>(
 fn tagged<'a>(
     object: &'a RawTagged<'_>,
     kind: ColumnType,
+    at: CellRef,
     lookups: &Lookups<'_>,
 ) -> Result<(Option<u32>, CellValue<'a>), CellFault> {
     let style = object
@@ -93,6 +111,7 @@ fn tagged<'a>(
     if object.many_tags {
         return Err(RowsJsonReason::TagCount.into());
     }
+    stray(object)?;
     let Some((tag, value)) = &object.tag else {
         return Ok((style, CellValue::Empty));
     };
@@ -104,8 +123,10 @@ fn tagged<'a>(
             .ok_or(CellFault {
                 reason: ValueError::Form.into(),
                 form: ValueForm::Error,
+                key: None,
             })?,
         ("error", other) => return Err(mismatch(ColumnType::String, other).into()),
+        ("formula", value) => formula(object, value, at, lookups)?,
         (name, value) => match ColumnType::from_name(name) {
             Some(tag_type) if tag_type != ColumnType::Auto => {
                 typed(value, tag_type).map_err(typed_fault(tag_type))?
@@ -145,7 +166,7 @@ const MAX_EXACT: u64 = 1 << 53;
 /// as an `f64`. Any other number (a decimal, `1e20`, an integer past the `u64`
 /// range, which `serde_json` reads as an `f64`) is a floating point number,
 /// and is rounded if it is an integer past 2^53.
-fn number_value(number: RawNumber) -> Result<CellValue<'static>, RowsJsonReason> {
+pub(super) fn number_value(number: RawNumber) -> Result<CellValue<'static>, RowsJsonReason> {
     if let Some(integer) = number.as_i64() {
         return match integer.unsigned_abs() > MAX_EXACT {
             true => Err(RowsJsonReason::InexactInteger),
@@ -158,7 +179,7 @@ fn number_value(number: RawNumber) -> Result<CellValue<'static>, RowsJsonReason>
     Ok(CellValue::Number(number.as_f64()))
 }
 
-fn mismatch(expected: ColumnType, found: &RawScalar<'_>) -> RowsJsonReason {
+pub(super) fn mismatch(expected: ColumnType, found: &RawScalar<'_>) -> RowsJsonReason {
     RowsJsonReason::Mismatch {
         expected,
         found: found.kind(),

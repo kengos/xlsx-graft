@@ -161,6 +161,7 @@ impl Session<'_> {
                     reason: fault.reason,
                     op: Echo::new(&op),
                     hint: Echo::new(&fault.hint),
+                    max: OptionalNumber(fault.max),
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }

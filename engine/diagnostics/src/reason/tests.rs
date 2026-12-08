@@ -226,7 +226,10 @@ fn every_op_reason_prints_as_its_wire_string() {
             r#""missing_save","line_after_save","input_given","input_missing","created_on_open","#,
             r#""no_sheet_added","style_name_taken","not_color","style_undeclared","tags_too_many","#,
             r#""value_text_invalid","inexact_integer","single_cell_range","not_cell_reference","#,
-            r#""not_range","not_columns","not_salt"]"#
+            r#""not_range","not_columns","not_salt","formula_leading_equals","formula_malformed","#,
+            r#""formula_prefix_unknown","formula_space_before_paren","#,
+            r#""formula_required_after_optional","formula_spill_operator","#,
+            r#""formula_implicit_intersection","formula_too_long","array_not_at_cell"]"#
         ),
     );
 }
@@ -247,7 +250,7 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""width_reset_on_added_sheet","format_replace_on_added_sheet","styles_missing_strict","#,
             r#""style_items_too_many","merge_table","merge_missing","not_worksheet","#,
             r#""row_heights_too_many","unmerge_on_added_sheet","row_height_on_added_sheet","#,
-            r#""unprotect_on_added_sheet"]"#
+            r#""unprotect_on_added_sheet","metadata_unreadable"]"#
         ),
     );
 }

@@ -13,6 +13,8 @@ pub(super) struct OpFault {
     pub(super) reason: OpReason,
     pub(super) pointer: Option<String>,
     pub(super) hint: String,
+    /// The most the reason allows, when it has one (`max` of the diagnostic).
+    pub(super) max: Option<u64>,
 }
 
 impl OpFault {
@@ -22,7 +24,14 @@ impl OpFault {
             reason,
             pointer: Some(pointer.to_owned()),
             hint: hint.to_owned(),
+            max: None,
         }
+    }
+
+    /// This fault with `max` as the most its reason allows.
+    #[must_use]
+    pub(super) fn with_max(self, max: Option<u64>) -> Self {
+        Self { max, ..self }
     }
 
     /// A fault that is about no place in the op.
@@ -31,6 +40,7 @@ impl OpFault {
             reason,
             pointer: None,
             hint: hint.to_owned(),
+            max: None,
         }
     }
 }

@@ -3,7 +3,8 @@
 use super::{one_cell, refused};
 use crate::rows::{ColumnType, JsonAt, JsonKind, RowsJsonReason};
 use serde_json::json;
-use xlsx_graft_cell::ValueError;
+use xlsx_graft_cell::{CellRef, ValueError};
+use xlsx_graft_write::formula::FormulaError;
 
 #[test]
 fn an_error_is_displayed_as_its_position_and_its_reason() {
@@ -66,6 +67,25 @@ fn the_remaining_reasons_and_positions_are_displayed() {
                 found: JsonKind::Object,
             },
             "expected datetime, found object",
+        ),
+        (
+            RowsJsonReason::Formula(FormulaError::LeadingEquals),
+            "the formula is not valid: the formula starts with '=', which a workbook does not \
+             store: write it without the '='",
+        ),
+        (
+            RowsJsonReason::ResultType {
+                found: JsonKind::Null,
+            },
+            "the result is not a number, a string or a boolean: found null",
+        ),
+        (
+            RowsJsonReason::ArrayRange,
+            "the array is not a range of cells such as A1:B2, or a cell",
+        ),
+        (
+            RowsJsonReason::ArrayNotAtCell(CellRef::new(2, 3).unwrap()),
+            "the top-left cell of the array is not B3, the cell of the formula",
         ),
         (
             RowsJsonReason::Value(ValueError::Form),

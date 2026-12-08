@@ -100,6 +100,10 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `addSheet` `Sheet1` and `save` with created and modified dates, a workbook
   of one empty sheet with a `docProps/core.xml`), `ops-create-font.xlsx`
   (the same with the font Yu Gothic 11 and the row height 20),
+  `ops-formulas.xlsx` (`create`, `addSheet` of `Formulas`, a `rows` op of
+  formulas with results, a `cell` op of an array formula and one of a formula
+  that spills, and `save` with created and modified dates; the workbook asks
+  Excel to calculate it when it is opened and holds a metadata part),
   `ops-sheets.xlsx` (`create`, `addSheet` of three sheets, `renameSheet`,
   `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName`,
   `removeDefinedName`, a `style` declaration and `save` with created and
@@ -118,7 +122,13 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   worksheet a `merge` of `AA1000:AB1001`, a `merge` of `AD1000:AE1001` that
   an `unmerge` removes, two `columnWidth` ops (the second `null`), three
   `rowHeight` ops (the last `null`), a `freezePanes`, a `protectSheet` with a
-  password and a fixed salt, and `save` with a new modified date).
+  password and a fixed salt, and `save` with a new modified date) and
+  `<stem>-formulas.<ext>` (`open` with the targets Excel 2024 and LibreOffice
+  24.8, `addSheet` at position 1, a `rows` op of formulas with results, a
+  `cell` op of a formula that spills and one of an array formula, and `save`
+  with a new modified date; the workbook is asked to calculate on load, the
+  cached values of the formulas it had and the results are removed, and its
+  `Application` is `xlsx-graft`).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for

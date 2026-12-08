@@ -1,0 +1,6 @@
+{"op":"create"}
+{"op":"addSheet","name":"Formulas"}
+{"op":"rows","sheet":"Formulas","rows":[{"cells":[1,2,3,{"formula":"SUM(A1:C1)","result":6}]},{"cells":[4,5,6,{"formula":"AVERAGE(A2:C2)","result":5}]},{"cells":["a","b",{"formula":"A3&B3","result":"ab"},{"formula":"ISNUMBER(A3)","result":false}]}]}
+{"op":"cell","sheet":"Formulas","at":"F4","formula":"TRANSPOSE(A1:C1)","array":"F4:F6","result":1}
+{"op":"cell","sheet":"Formulas","at":"H4","formula":"SEQUENCE(3)"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

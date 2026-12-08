@@ -3,8 +3,8 @@
 //! the checks, a value that is not the kind a key takes, and bytes that are
 //! not a batch.
 
-use super::{read_bytes, styles};
-use crate::rows::{JsonAt, Lookups, RowsJsonReason, RowsReadError, ValueForm, read_rows};
+use super::{lookups, read_bytes, styles};
+use crate::rows::{JsonAt, RowsJsonReason, RowsReadError, ValueForm, read_rows};
 use xlsx_graft_cell::CellValue;
 
 /// The error the bytes `json` are refused with.
@@ -26,7 +26,7 @@ fn each_row_is_pushed_when_it_is_read_and_the_rows_before_a_fault_stay_pushed() 
     let json = br#"{"rows": [{"row": 1, "cells": [1]}, {"row": 2, "cells": [2]},
         {"row": 3, "cells": [{"number": "x"}]}, {"row": 4, "cells": [4]}]}"#;
     let mut pushed = Vec::new();
-    let outcome = read_rows(json, &Lookups { style: &styles }, 0, &mut |row| {
+    let outcome = read_rows(json, &lookups(&styles), 0, &mut |row| {
         pushed.push(row.number);
         Ok::<(), ()>(())
     });
@@ -49,7 +49,7 @@ fn each_row_is_pushed_when_it_is_read_and_the_rows_before_a_fault_stay_pushed() 
 fn an_error_of_push_ends_the_reading_before_the_faults_of_the_rows_after_it() {
     let json = br#"{"rows": [{"cells": []}, {"cells": []}, {"bogus": 1}]}"#;
     let mut pushed = 0;
-    let outcome = read_rows(json, &Lookups { style: &styles }, 0, &mut |_| {
+    let outcome = read_rows(json, &lookups(&styles), 0, &mut |_| {
         pushed += 1;
         if pushed == 2 { Err("stop") } else { Ok(()) }
     });

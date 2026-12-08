@@ -9,18 +9,27 @@ use super::Book;
 use super::added_sheets::key;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
-use xlsx_graft_package::Package;
+use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
+use xlsx_graft_write::metadata::DynamicArray;
 use xlsx_graft_write::sheet::SheetEdit;
 use xlsx_graft_write::structure::StructureEdit;
+use xlsx_graft_write::structure::model::SheetKind;
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
 /// when no sheet op ran), then the edits of the worksheets the workbook had,
-/// in the order of their parts.
+/// in the order of their parts, then the removal of the cached values of the
+/// worksheets in `cached`, then the metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
+    /// The worksheets the workbook had, still in it, whose formula cells have
+    /// their cached values removed: those of a session that wrote a formula when the targets
+    /// name an application other than Excel; none otherwise.
+    pub(in super::super) cached: Vec<PartName>,
+    /// The metadata of the dynamic arrays, when a formula used it.
+    pub(in super::super) arrays: Option<DynamicArray>,
 }
 
 /// What is left of a [`Book`] to write: the package with the edits to apply
@@ -40,6 +49,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ///
     /// The `Stop` of a sheet added that cannot be finished.
     pub(in super::super) fn saved(mut self, limits: &WriteLimits) -> Result<Saved<'s, R>, Stop> {
+        let cached = self.cached();
         let rows = self.added.finish()?;
         // In the order of the parts, so the edits are applied in that order.
         let sheet_edits = (self.existing.into_values())
@@ -58,10 +68,30 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 package: self.package,
                 structure: self.structure,
                 sheet_edits,
+                cached,
+                arrays: self.arrays.finish(),
             },
             sheets: sheets.collect(),
             spools: self.spools,
         })
+    }
+}
+
+impl<R: Read + Seek> Book<'_, R> {
+    /// The names of the parts of the worksheets the workbook had that it
+    /// still has, when a formula was written and the targets name an
+    /// application other than Excel; none otherwise.
+    fn cached(&self) -> Vec<PartName> {
+        let remaining = self.structure.iter().flat_map(|edit| {
+            let found = edit.sheet_names().filter_map(|name| edit.sheet_part(name));
+            found.collect::<Vec<_>>()
+        });
+        let parts = remaining
+            .filter(|(_, kind)| *kind == SheetKind::Worksheet)
+            .filter_map(|(index, _)| self.package.parts().get(index))
+            .map(|part| part.name().clone());
+        let wanted = self.recalculated && self.other_apps;
+        parts.filter(|_| wanted).collect()
     }
 }
 

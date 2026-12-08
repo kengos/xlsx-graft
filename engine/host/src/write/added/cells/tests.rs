@@ -3,6 +3,7 @@
 
 use super::cell_stop;
 use crate::rows::Lookups;
+use crate::rows::tests::lookups;
 use crate::write::added::{AddedSheet, SharedSheet};
 use crate::write::op_run::{Cut, Run};
 use crate::write::row_stream::Maker;
@@ -34,6 +35,7 @@ fn run(op: &str) -> Run<'_> {
         line: 5,
         op,
         cuts: Vec::new(),
+        formulas: false,
     }
 }
 
@@ -44,7 +46,7 @@ fn line(rows: &Value) -> Vec<u8> {
 
 /// The lookups of a batch that declares no style.
 fn none() -> Lookups<'static> {
-    Lookups { style: &|_| None }
+    lookups(&|_| None)
 }
 
 fn at(text: &str) -> CellRef {
@@ -299,7 +301,7 @@ fn a_style_of_a_cell_is_the_cell_format_the_lookup_gives() {
                 &mut run("cell"),
                 at("A1"),
                 &tagged,
-                &Lookups { style: &lookup },
+                &lookups(&lookup),
                 &mut Totals::default()
             )
             .is_ok()
@@ -425,7 +427,7 @@ fn a_cell_with_no_value_and_no_style_is_required_and_one_with_a_style_is_written
                 &mut run,
                 at("A1"),
                 &styled,
-                &Lookups { style: &lookup },
+                &lookups(&lookup),
                 &mut Totals::default()
             )
             .is_ok()
@@ -436,7 +438,7 @@ fn a_cell_with_no_value_and_no_style_is_required_and_one_with_a_style_is_written
                 &mut run,
                 at("B1"),
                 &json!({"style": "Head"}),
-                &Lookups { style: &lookup },
+                &lookups(&lookup),
                 &mut Totals::default()
             )
             .is_ok()

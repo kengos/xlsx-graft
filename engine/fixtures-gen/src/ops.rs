@@ -28,6 +28,12 @@
 //!   whose salt is fixed, and `save` with the dates: a workbook whose sheet
 //!   `Empty` has no row. `{{LONG}}` in a session stands for the string of
 //!   32,768 characters.
+//! - `ops-formulas.xlsx` (`ops-formulas.ndjson`): `create`, `addSheet` of
+//!   `Formulas`, a `rows` op of formulas with their results (a sum, an
+//!   average, a string and a boolean), a `cell` op of an array formula over
+//!   `F4:F6` and a `cell` op of a formula that spills (`SEQUENCE`), which
+//!   gives the workbook a metadata part, and `save` with the dates: the
+//!   workbook asks Excel to calculate it when it is opened.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -42,6 +48,17 @@
 //!   columns and a row 24 points high, and `save` with the modified date: the
 //!   styles part of the workbook is written again with the cell formats the
 //!   rows use.
+//! - `<stem>-formulas.<ext>` (`ops-formulas-opened.ndjson`) for each workbook
+//!   of the fixtures folder: `open` with the targets Excel 2024 and LibreOffice
+//!   24.8, `addSheet` of `Formulas` at position 1, a `rows` op of two rows of
+//!   numbers with formulas (with their results, which the targets drop), a
+//!   `cell` op of a formula that spills, a `cell` op of an array formula, and
+//!   `save` with the modified date: the workbook asks to be calculated when it
+//!   is opened, the cached values of the formulas of its worksheets are
+//!   removed, its `Application` in `docProps/app.xml` is `xlsx-graft` (so that
+//!   an application that uses the cached values of a workbook Excel wrote
+//!   calculates the formulas instead), and a workbook that had no metadata
+//!   part is given one.
 //!
 //! - `<stem>-layout.<ext>` (`ops-layout-opened.ndjson`) for each workbook of
 //!   the fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in
@@ -71,7 +88,7 @@ use xlsx_graft_package::{Limits, Package};
 use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 4] = [
+const CREATED: [(&str, &str); 5] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -79,17 +96,20 @@ const CREATED: [(&str, &str); 4] = [
     ),
     ("ops-sheets.xlsx", include_str!("ops/ops-sheets.ndjson")),
     ("ops-rows.xlsx", include_str!("ops/ops-rows.ndjson")),
+    ("ops-formulas.xlsx", include_str!("ops/ops-formulas.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes
 /// it under: one that saves it with a new modified date, one that adds a
 /// sheet and a defined name first, one that adds a sheet with rows, and one
-/// that changes the layout of its first worksheet.
-const OPENED: [(&str, &str); 4] = [
+/// that changes the layout of its first worksheet, and one that adds a sheet
+/// of formulas for targets that include an application other than Excel.
+const OPENED: [(&str, &str); 5] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
     ("layout", include_str!("ops/ops-layout-opened.ndjson")),
+    ("formulas", include_str!("ops/ops-formulas-opened.ndjson")),
 ];
 
 /// What stands for the name of the first worksheet of the workbook in a

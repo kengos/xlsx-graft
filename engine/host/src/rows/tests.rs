@@ -1,12 +1,14 @@
 //! Tests for `read_rows`, driven through `read` and `Batch::rows`: `shape` covers
 //! the object, the rows and the columns and where each fault is reported,
-//! `types` the column types and the tags, `styles` the cell formats,
+//! `types` the column types and the tags, `formulas` the `formula` tag,
+//! its `array` and its `result`, `styles` the cell formats,
 //! `numbers` the integers and floating point numbers, `bounds` the limits
 //! of a row number and of the cells of a row, `omitted` `last_row` and
 //! the rows without `row`, `height` a row's height, `messages` the text of
 //! an error, and `writer` the rows written by a `RowsWriter`.
 
 mod bounds;
+mod formulas;
 mod height;
 mod messages;
 mod numbers;
@@ -20,8 +22,19 @@ mod writer;
 use crate::rows::{Lookups, RowsJsonError, RowsJsonReason, RowsReadError, read_rows};
 use serde_json::{Value, json};
 use std::convert::Infallible;
-use xlsx_graft_cell::CellValue;
+use std::num::NonZeroU32;
+use xlsx_graft_cell::{CellValue, FormulaResult};
 use xlsx_graft_write::{Row, RowCell};
+
+/// The lookups of a batch whose style names `style` resolves, whose dynamic
+/// array formulas are numbered 1 and whose formula results are written.
+pub(crate) fn lookups(style: &dyn Fn(&str) -> Option<u32>) -> Lookups<'_> {
+    Lookups {
+        style,
+        dynamic_array: &|| NonZeroU32::MIN,
+        formula_results: true,
+    }
+}
 
 /// The cell formats of the tests: `date1` is 1, `text1` is 2.
 pub(super) fn styles(name: &str) -> Option<u32> {
@@ -64,7 +77,24 @@ fn leaked(value: CellValue<'_>) -> CellValue<'static> {
         CellValue::Time(time) => CellValue::Time(time),
         CellValue::DateTime(date_time) => CellValue::DateTime(date_time),
         CellValue::Elapsed(elapsed) => CellValue::Elapsed(elapsed),
+        CellValue::Formula { text, kind, result } => CellValue::Formula {
+            text: Box::leak(text.to_owned().into_boxed_str()),
+            kind,
+            result: result.map(leaked_result),
+        },
         other => panic!("a cell read from JSON is not {other:?}"),
+    }
+}
+
+/// `result` with the lifetime of a leaked copy of the text it borrows.
+fn leaked_result(result: FormulaResult<'_>) -> FormulaResult<'static> {
+    match result {
+        FormulaResult::String(text) => {
+            FormulaResult::String(Box::leak(text.to_owned().into_boxed_str()))
+        }
+        FormulaResult::Number(number) => FormulaResult::Number(number),
+        FormulaResult::Bool(flag) => FormulaResult::Bool(flag),
+        other => panic!("a result read from JSON is not {other:?}"),
     }
 }
 
@@ -81,7 +111,7 @@ fn kept(row: &Row<'_>) -> Row<'static> {
 /// The bytes `json` read after `last_row`, which keeps the rows it pushes.
 pub(super) fn read_bytes(json: &[u8], last_row: u32) -> Result<Batch, RowsJsonError> {
     let mut rows = Vec::new();
-    let outcome = read_rows(json, &Lookups { style: &styles }, last_row, &mut |row| {
+    let outcome = read_rows(json, &lookups(&styles), last_row, &mut |row| {
         rows.push(kept(row));
         Ok::<(), Infallible>(())
     });

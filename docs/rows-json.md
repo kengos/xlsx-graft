@@ -95,11 +95,65 @@ A cell that is an object has at most one tag besides `style`:
 | --- | --- |
 | `{"string": s}`, `{"number": n}`, `{"bool": b}`, `{"date": s}`, `{"time": s}`, `{"datetime": s}`, `{"duration": s}` | the value, read as the type of the tag, whatever the column's type is |
 | `{"error": "#N/A"}` | an error value: `#NULL!`, `#DIV/0!`, `#VALUE!`, `#REF!`, `#NAME?`, `#NUM!`, `#N/A` or `#GETTING_DATA`, exactly as written |
+| `{"formula": f, "result"?: r, "array"?: a}` | a formula cell (see below) |
 | `{"value": v}` | `v` read by the column's type; `{"value": null}` is an empty cell |
 | `{}` or `{"style": "x"}` | no value: an empty cell, whose cell format is the cell's own `style`, otherwise its column's `style`, otherwise none |
 
 Two tags (`{"string": "a", "number": 1}`), or a tag that is not in the table
 (`auto` included), is an error.
+
+## Formulas
+
+`{"formula": "SUM(B1:B3)"}` is a formula cell. The text is written without the
+`=` and with the names of the functions as the user writes them in Excel
+(`SEQUENCE(3)`): the engine adds the prefix a workbook stores (`_xlfn.`,
+`_xlws.`) from its compat table. A text that Excel would not read, or that the
+engine cannot write, is refused with the reason of `formula::prepare` of
+xlsx-graft-write (`op_invalid`, `formula_*`; see `diagnostics-write.md`): it
+starts with `=`, cannot be read whole, calls a function whose prefix the table
+does not say, has whitespace between a name and `(`, uses `#` (write
+`ANCHORARRAY(…)`) or `@` (write `SINGLE(…)`), or is past 8,192 UTF-16 code
+units. A value of the tag that is not a string is a wrong type.
+
+A text of more than 16,384 UTF-16 code units, twice the 8,192 Excel allows, is
+`formula_too_long` (`args.max` 8192) without `prepare` being called on it, so
+that reading a long formula does not take memory in proportion to its length. It is twice and not
+once because `prepare` adds the prefixes a workbook stores and takes away the
+ones the text already wrote, so a text a little past 8,192 can still be within
+it once prepared, which `prepare` accepts. As this limit is applied first, a
+text over it is `formula_too_long` even when it also starts with `=` or has
+another fault.
+
+Two keys go with `formula`, and are refused on a cell that has another tag:
+
+- `array` is a string, a range of cells (`E3:G5`, its corners in either
+  order) or one cell, whose top-left cell must be the cell the formula is
+  written in (`array_not_at_cell`); the cell is the one at its position in the
+  row. The formula is then an array formula over that range. The other cells
+  of the range are written by the caller.
+- `result` is the value the formula was last calculated to: a string, a
+  number (by the rule of a cell's number: an integer past 2^53 is refused) or
+  a boolean. Any other JSON value is a wrong type. It is written as the
+  cell's cached value, when the cached values are written (below). It is
+  checked in every case.
+
+A formula that spills (one that calls `SEQUENCE`, `FILTER` and the like, which
+`formula::prepare` says) is a dynamic array formula: its range is `array`, or
+the cell itself when there is none, and it takes the number of the dynamic
+array entry of the workbook's metadata part, which the session adds when the
+workbook has none. The faults come in this order: the formula, the `array`,
+then the `result`.
+
+A session that writes a formula asks Excel to calculate the workbook when it is
+opened (`calcPr fullCalcOnLoad="1"`). When the rules' `targets` name an
+application other than Excel, the session also removes the cached values of the
+formulas of the worksheets the workbook had, does not write any `result` and
+sets the `Application` of `docProps/app.xml` to `xlsx-graft`, because another
+application does not calculate the cached values the way Excel does.
+
+The range of an `array` and the spill range of a formula are not checked
+against other array formulas, merged cells or tables: a range that overlaps
+one of them is written as it is, and Excel asks to repair such a workbook.
 
 ## Cell formats
 
@@ -156,7 +210,9 @@ not an object or array, a missing or unknown key, a row number that is not an
 integer from 1 to 1,048,576 (or, `RowAfterLast`, a row left out of `row` that
 is after row 1,048,576), a row height out of range, an unknown column type, an
 undeclared style, more than one tag, a value of the wrong kind for its type, a
-text that is not the date, time, date-time, elapsed time or error value it
-stands for, an integer past 2^53 in absolute value, or more than 16,384 cells or
-columns. A name an error holds (a key, a type, a style) is cut to 64 bytes, and
-is displayed escaped, in quotes.
+`result` that is not a number, a string or a boolean, a formula the engine
+refuses, an `array` that is not a range of cells or does not start at the
+formula's cell, a text that is not the date, time, date-time, elapsed time or
+error value it stands for, an integer past 2^53 in absolute value, or more than
+16,384 cells or columns. A name an error holds (a key, a type, a style) is cut
+to 64 bytes, and is displayed escaped, in quotes.

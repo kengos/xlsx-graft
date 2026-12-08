@@ -727,6 +727,7 @@ fn sample(code: Code) -> (Diagnostic, Location) {
                 reason: OpReason::UnknownKey,
                 op: Echo::new("create"),
                 hint: Echo::new("rowHeight"),
+                max: OptionalNumber(None),
             },
             Location::default()
                 .with_line(3)

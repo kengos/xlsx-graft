@@ -132,8 +132,9 @@ impl<'s> AddedSheet<'s> {
     ) -> Result<(), Stop> {
         let invalid = |fault| Stop::in_op(run.line, run.op, rows_fault::of_cell(&fault));
         let raw = RawCell::of(tagged);
-        let decoded = decode(&raw, None, lookups).map_err(invalid)?;
+        let decoded = decode(&raw, None, at, lookups).map_err(invalid)?;
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
+        run.formulas |= matches!(value, CellValue::Formula { .. });
         if style.is_none() && value == CellValue::Empty {
             let fault = OpFault::at(OpReason::Required, "", "value");
             return Err(Stop::in_op(run.line, run.op, fault));
@@ -159,8 +160,11 @@ impl<'s> AddedSheet<'s> {
             .put(row, &RowCell::new(column, style, value))
             .map_err(|error| cell_stop(error, run))?;
         if written == Written::Truncated {
+            // A formula cell is cut only in its `result`, the one string it
+            // holds that is not limited to 8,192 units on its own.
+            let formula = matches!(value, CellValue::Formula { .. });
             run.cuts.push(Cut {
-                pointer: String::new(),
+                pointer: String::from(if formula { "/result" } else { "" }),
                 place: at,
             });
         }

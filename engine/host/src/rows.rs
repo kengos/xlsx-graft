@@ -12,12 +12,14 @@
 pub(crate) mod cell;
 pub(crate) mod column;
 mod error;
+mod formula;
 pub(crate) mod raw;
 mod row;
 mod stream;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
+use std::num::NonZeroU32;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_write::Row;
 
@@ -29,11 +31,21 @@ pub use error::{JsonAt, JsonKind, RowsJsonError, RowsJsonReason, RowsReadError, 
 /// The most cells a row has, and the most columns that are declared.
 const MAX_CELLS: usize = CellRef::MAX_COLUMN as usize;
 
-/// What the caller of [`read_rows`] gives for the names a batch of rows uses.
+/// What the caller of [`read_rows`] gives for what a batch of rows refers to
+/// and writes.
 pub struct Lookups<'a> {
     /// The number of the cell format a `style` name stands for, or `None`
     /// for a name that was not declared.
     pub style: &'a dyn Fn(&str) -> Option<u32>,
+    /// The `cm` of the cell of a dynamic array formula, counted from 1
+    /// (`xlsx_graft_write::metadata::DynamicArray::number`). It is called
+    /// only when a formula that spills is read, so a caller may open the
+    /// metadata then.
+    pub dynamic_array: &'a dyn Fn() -> NonZeroU32,
+    /// Whether the `result` of a formula is written. When it is not, the
+    /// `result` is checked as a value and dropped: the formula has no cached
+    /// value.
+    pub formula_results: bool,
 }
 
 /// Reads the batch of rows `json`, the object `{"columns": [...], "rows":
@@ -67,7 +79,11 @@ pub struct Lookups<'a> {
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let json = br#"{"rows": [{"row": 2, "cells": ["a", null, 3]}]}"#;
 /// let mut seen = Vec::new();
-/// let lookups = Lookups { style: &|_| None };
+/// let lookups = Lookups {
+///     style: &|_| None,
+///     dynamic_array: &|| std::num::NonZeroU32::MIN,
+///     formula_results: true,
+/// };
 /// read_rows(json, &lookups, 0, &mut |row| {
 ///     seen.push((row.number, row.cells.len()));
 ///     Ok::<(), std::convert::Infallible>(())

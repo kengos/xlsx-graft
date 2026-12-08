@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_and_four_sessions_of_each_fixture_and_prints_each_path() {
+fn run_writes_the_created_workbooks_and_five_sessions_of_each_fixture_and_prints_each_path() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -71,7 +71,8 @@ fn run_writes_the_created_workbooks_and_four_sessions_of_each_fixture_and_prints
         .collect();
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 4 + 4 * sources.len());
+    assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 5 + 5 * sources.len());
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -83,6 +84,8 @@ fn run_writes_the_created_workbooks_and_four_sessions_of_each_fixture_and_prints
     assert!(to.join("macro-rows.xlsm").is_file());
     assert!(to.join("table-layout.xlsx").is_file());
     assert!(to.join("macro-layout.xlsm").is_file());
+    assert!(to.join("table-formulas.xlsx").is_file());
+    assert!(to.join("macro-formulas.xlsm").is_file());
 }
 
 #[test]
@@ -339,4 +342,58 @@ fn the_first_worksheet_is_found_by_its_name_and_a_workbook_that_cannot_be_read_h
     fs::write(&broken, b"not a zip").unwrap();
     assert_eq!(first_worksheet(&broken), "");
     assert_eq!(first_worksheet(&dir.path().join("none.xlsx")), "");
+}
+
+#[test]
+fn the_formulas_workbook_has_its_formulas_with_results_and_asks_to_be_calculated() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-formulas.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet2.xml").unwrap();
+    for expected in [
+        r#"<f>SUM(A1:C1)</f><v>6</v>"#,
+        r#"<f>A3&amp;B3</f><v>ab</v>"#,
+        r#"<f>ISNUMBER(A3)</f><v>0</v>"#,
+        r#"<f t="array" ref="F4:F6">TRANSPOSE(A1:C1)</f><v>1</v>"#,
+        r#"<c r="H4" cm="1"><f t="array" ref="H4">_xlfn.SEQUENCE(3)</f></c>"#,
+    ] {
+        assert!(sheet.contains(expected), "{expected}: {sheet}");
+    }
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(
+        workbook.contains(r#"<calcPr fullCalcOnLoad="1"/>"#),
+        "{workbook}"
+    );
+    let metadata = entry(&path, "xl/metadata.xml").unwrap();
+    assert!(metadata.contains("XLDAPR"), "{metadata}");
+}
+
+#[test]
+fn an_opened_workbook_is_calculated_when_opened_and_loses_the_cached_values_of_its_formulas() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("formulas-formulas.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(workbook.contains(r#"fullCalcOnLoad="1""#), "{workbook}");
+    let app = entry(&path, "docProps/app.xml").unwrap();
+    assert!(
+        app.contains("<Application>xlsx-graft</Application>"),
+        "{app}"
+    );
+    let first = workbook.split("<sheet ").nth(1).unwrap();
+    assert!(first.starts_with(r#"name="Formulas""#), "{workbook}");
+    let parts = |path: &Path| -> Vec<String> {
+        (1..=9)
+            .filter_map(|n| entry(path, &format!("xl/worksheets/sheet{n}.xml")))
+            .collect()
+    };
+    let written = parts(&path);
+    let added = written
+        .iter()
+        .find(|sheet| sheet.contains("<f>SUM(A1:C1)</f>"));
+    let added = added.unwrap();
+    assert!(!added.contains("</f><v>"), "{added}");
+    let before = parts(&fixtures().join("formulas.xlsx"));
+    assert!(before.iter().any(|sheet| sheet.contains("</f><v>")));
+    assert!(written.iter().all(|sheet| !sheet.contains("</f><v>")));
 }

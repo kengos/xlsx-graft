@@ -12,6 +12,10 @@ fn refused(reason: OpRefusal, hint: &str) -> String {
     refused_message(reason, &Echo::new(hint), none, none, none, none)
 }
 
+fn none() -> OptionalNumber {
+    OptionalNumber(None)
+}
+
 fn some(number: u64) -> OptionalNumber {
     OptionalNumber(Some(number))
 }
@@ -19,13 +23,19 @@ fn some(number: u64) -> OptionalNumber {
 #[test]
 fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
     use OpReason::*;
-    let said = |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint));
+    let said =
+        |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint), none());
     assert_eq!(
         said(TooLarge, "1024"),
         "the line is longer than the 1024 bytes an op may take"
     );
     assert_eq!(
-        invalid_message(ValuesTooMany, &Echo::new("rows"), &Echo::new("1024")),
+        invalid_message(
+            ValuesTooMany,
+            &Echo::new("rows"),
+            &Echo::new("1024"),
+            none()
+        ),
         "the op `rows` holds more than the 1024 values an op may (for a `rows` op, the values in its `rows` and `columns` are not counted)"
     );
     assert_eq!(
@@ -52,11 +62,16 @@ fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
         "the op has a date that is not written as YYYY-MM-DDThh:mm:ssZ"
     );
     assert_eq!(
-        invalid_message(UnknownValue, &Echo::new("addSheet"), &Echo::new("")),
+        invalid_message(UnknownValue, &Echo::new("addSheet"), &Echo::new(""), none()),
         "a value of the op `addSheet` is not one its key takes"
     );
     assert_eq!(
-        invalid_message(UnknownValue, &Echo::new("save_"), &Echo::new("save")),
+        invalid_message(
+            UnknownValue,
+            &Echo::new("save_"),
+            &Echo::new("save"),
+            none()
+        ),
         "a value of the op `save_` is not one its key takes; did you mean `save`?"
     );
     assert_eq!(
@@ -186,7 +201,8 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
 #[test]
 fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     use OpReason::*;
-    let said = |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint));
+    let said =
+        |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint), none());
     assert_eq!(
         said(StyleUndeclared, ""),
         "the op names a style that no earlier `style` op declared"
@@ -219,6 +235,39 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     assert_eq!(
         said(NotSalt, "16 bytes in base64"),
         "the op has a salt that is not 16 bytes in base64"
+    );
+    assert_eq!(
+        said(FormulaLeadingEquals, ""),
+        "the formula starts with '=', which a workbook does not store: write it without the '='"
+    );
+    assert_eq!(said(FormulaMalformed, ""), "the formula cannot be read");
+    assert_eq!(
+        said(FormulaPrefixUnknown, "ENCODEURL"),
+        "the compat table does not say which prefix Excel writes for `ENCODEURL`, so the call cannot be written"
+    );
+    assert_eq!(
+        said(FormulaSpaceBeforeParen, "SUM("),
+        "Excel does not read a call written with whitespace between the name and '(' as a call: write `SUM(` with no whitespace"
+    );
+    assert_eq!(
+        said(FormulaRequiredAfterOptional, "Y"),
+        "the LAMBDA parameter `Y` is required but comes after an optional one: put the optional parameters ([x]) last"
+    );
+    assert_eq!(
+        said(FormulaSpillOperator, "ANCHORARRAY"),
+        "the spill range operator '#' is not converted: write `ANCHORARRAY(…)`"
+    );
+    assert_eq!(
+        said(FormulaImplicitIntersection, "SINGLE"),
+        "the implicit intersection operator '@' is not converted: write `SINGLE(…)`"
+    );
+    assert_eq!(
+        invalid_message(FormulaTooLong, &Echo::new(""), &Echo::new(""), some(8192)),
+        "the formula is longer than the 8192 UTF-16 code units Excel allows"
+    );
+    assert_eq!(
+        said(ArrayNotAtCell, "A3"),
+        "the range of an array formula must start at the cell the formula is written in, `A3`"
     );
 }
 
@@ -329,5 +378,9 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
     assert_eq!(
         refused(UnprotectOnAddedSheet, ""),
         "`unprotectSheet` removes a protection the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(MetadataUnreadable, "/xl/metadata.xml"),
+        "the metadata part `/xl/metadata.xml` of the workbook cannot be read, so a dynamic array formula cannot be added to it"
     );
 }

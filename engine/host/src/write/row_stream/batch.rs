@@ -8,7 +8,7 @@ use crate::rows::{Lookups, RowsReadError, read_with};
 use crate::write::op_run::{Cut, Run};
 use crate::write::rows_fault;
 use crate::write::stop::{Extra, Stop};
-use xlsx_graft_cell::{CellError, CellRef};
+use xlsx_graft_cell::{CellError, CellRef, CellValue};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::{Row, RowsWriter, WriteError};
 
@@ -40,6 +40,9 @@ pub(in super::super) fn batch<'s>(
     let mut push = |row: &Row<'_>| -> Result<(), Pushed> {
         let stream = Stream::opened(stream, || open(run)).map_err(Pushed::Stop)?;
         stream.push(row).map_err(Pushed::Write)?;
+        let formula =
+            |cell: &xlsx_graft_write::RowCell<'_>| matches!(cell.value, CellValue::Formula { .. });
+        run.formulas |= row.cells.iter().any(formula);
         let cuts = stream.cut().iter().filter_map(|&column| {
             let place = CellRef::new(column, row.number)?;
             let pointer = format!("/rows/{index}/cells/{}", column.saturating_sub(1));

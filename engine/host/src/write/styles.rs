@@ -8,6 +8,7 @@
 //! first `rows` or `cell` op uses it: a style that no op uses changes
 //! nothing.
 
+use super::arrays::DynamicArrays;
 use super::fields::OpFault;
 use super::report::StylesPartReport;
 use super::stop::Stop;
@@ -16,23 +17,27 @@ use crate::rows::Lookups;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
+use std::num::NonZeroU32;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_package::Package;
 use xlsx_graft_style::Style;
 use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 
 /// Looks the style names of a `rows` or `cell` op up in the styles the session
-/// holds, and keeps the first failure of that: the styles part cannot be
-/// opened, or takes no more cell formats.
+/// holds, and the `cm` of a dynamic array formula in its metadata, and keeps
+/// the first failure of that: the styles part cannot be opened or takes no
+/// more cell formats, or the metadata part cannot be read.
 struct Resolver<'a, R> {
     styles: &'a mut Styles,
+    arrays: &'a mut DynamicArrays,
     open: Open<'a, R>,
     failure: Option<Stop>,
 }
 
 impl<R: Read + Seek> Resolver<'_, R> {
     /// The cell format of the style `name`; `None` when it is not declared,
-    /// and when the styles part fails (the failure is kept).
+    /// and when the styles part cannot be read or takes no more cell formats
+    /// (the failure is kept).
     fn lookup(&mut self, name: &str) -> Option<u32> {
         match self.styles.resolve(name, &mut self.open) {
             Ok(format) => format,
@@ -42,25 +47,53 @@ impl<R: Read + Seek> Resolver<'_, R> {
             }
         }
     }
+
+    /// The `cm` of the cell of a dynamic array formula; 1 when the metadata
+    /// part cannot be read (the failure is kept). After a failure of the
+    /// metadata part or of the styles part the workbook is not read again for
+    /// the next formula: the failure is the result of the op, so the number
+    /// is not used.
+    fn array(&mut self) -> NonZeroU32 {
+        if self.failure.is_some() {
+            return NonZeroU32::MIN;
+        }
+        match self.arrays.number(&mut self.open) {
+            Ok(number) => number,
+            Err(stop) => {
+                self.failure.get_or_insert(stop);
+                NonZeroU32::MIN
+            }
+        }
+    }
 }
 
-/// What `read` makes of an op whose style names `lookup` resolves. When a
-/// lookup failed because the styles part failed, `read` was given no cell
-/// format for that name and may have returned an error for an undeclared
-/// style; this function then returns the `Stop` of the styles part failure in
-/// its place, and `read`'s result otherwise.
+/// What `read` makes of an op whose style names and dynamic array numbers the
+/// lookups resolve; `formula_results` says whether the `result` of a formula
+/// is written. When a lookup failed because the styles part could not be read
+/// or took no more cell formats, or because the metadata part could not be
+/// read, `read` was given no cell format for that name (and may have returned
+/// an error for an undeclared style) or the number 1; this function then
+/// returns the `Stop` of that failure in its place, and `read`'s result
+/// otherwise.
 pub(super) fn styled<R: Read + Seek, T>(
-    styles: &mut Styles,
+    (styles, arrays): (&mut Styles, &mut DynamicArrays),
     open: Open<'_, R>,
+    formula_results: bool,
     read: impl FnOnce(&Lookups<'_>) -> Result<T, Stop>,
 ) -> Result<T, Stop> {
     let resolver = RefCell::new(Resolver {
         styles,
+        arrays,
         open,
         failure: None,
     });
     let style = |name: &str| resolver.borrow_mut().lookup(name);
-    let outcome = read(&Lookups { style: &style });
+    let dynamic_array = || resolver.borrow_mut().array();
+    let outcome = read(&Lookups {
+        style: &style,
+        dynamic_array: &dynamic_array,
+        formula_results,
+    });
     match resolver.into_inner().failure {
         Some(stop) => Err(stop),
         None => outcome,

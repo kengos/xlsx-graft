@@ -6,7 +6,12 @@ use crate::{Echo, OpReason, OpRefusal, OptionalNumber};
 /// The message of `op_invalid` for `reason`, with `hint` as the reason
 /// defines it and `op` the name the line writes for its op. Where the op is,
 /// is the diagnostic's location.
-pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> String {
+pub(crate) fn invalid_message(
+    reason: OpReason,
+    op: &Echo,
+    hint: &Echo,
+    max: OptionalNumber,
+) -> String {
     match reason {
         OpReason::TooLarge => format!("the line is longer than the {hint} bytes an op may take"),
         OpReason::ValuesTooMany => {
@@ -84,6 +89,31 @@ pub(crate) fn invalid_message(reason: OpReason, op: &Echo, hint: &Echo) -> Strin
             "the op has a value that is not a column or a range of columns such as `B` or `B:D`",
         ),
         OpReason::NotSalt => format!("the op has a salt that is not {hint}"),
+        OpReason::FormulaLeadingEquals => String::from(
+            "the formula starts with '=', which a workbook does not store: write it without the '='",
+        ),
+        OpReason::FormulaMalformed => String::from("the formula cannot be read"),
+        OpReason::FormulaPrefixUnknown => format!(
+            "the compat table does not say which prefix Excel writes for `{hint}`, so the call cannot be written"
+        ),
+        OpReason::FormulaSpaceBeforeParen => format!(
+            "Excel does not read a call written with whitespace between the name and '(' as a call: write `{hint}` with no whitespace"
+        ),
+        OpReason::FormulaRequiredAfterOptional => format!(
+            "the LAMBDA parameter `{hint}` is required but comes after an optional one: put the optional parameters ([x]) last"
+        ),
+        OpReason::FormulaSpillOperator => {
+            format!("the spill range operator '#' is not converted: write `{hint}(…)`")
+        }
+        OpReason::FormulaImplicitIntersection => {
+            format!("the implicit intersection operator '@' is not converted: write `{hint}(…)`")
+        }
+        OpReason::FormulaTooLong => {
+            format!("the formula is longer than the {max} UTF-16 code units Excel allows")
+        }
+        OpReason::ArrayNotAtCell => format!(
+            "the range of an array formula must start at the cell the formula is written in, `{hint}`"
+        ),
     }
 }
 
@@ -216,6 +246,9 @@ pub(crate) fn refused_message(
         ),
         OpRefusal::UnprotectOnAddedSheet => String::from(
             "`unprotectSheet` removes a protection the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::MetadataUnreadable => format!(
+            "the metadata part `{hint}` of the workbook cannot be read, so a dynamic array formula cannot be added to it"
         ),
     }
 }
