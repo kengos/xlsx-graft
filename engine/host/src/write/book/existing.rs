@@ -5,7 +5,7 @@
 //! numbers of the op resolved as for a sheet the session added.
 
 use super::super::content_op::ContentOp;
-use super::super::existing::{ExistingSheet, accepted};
+use super::super::existing::{ExistingSheet, accepted, overlay_of};
 use super::super::op_run::Run;
 use super::super::stop::Stop;
 use super::super::styles::{Styles, styled};
@@ -13,8 +13,10 @@ use super::super::styles_part::Open;
 use super::Book;
 use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
+use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_write::WriteLimits;
+use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
 impl<R: Read + Seek> Book<'_, R> {
@@ -27,7 +29,8 @@ impl<R: Read + Seek> Book<'_, R> {
     /// `sheet_missing` for a name that is no sheet of the workbook;
     /// `rows_on_existing_sheet`, `not_worksheet` and `sheet_not_added` for the
     /// ops the sheet refuses (in that order of what is checked), the refusals
-    /// of the ops that change the layout, and the failure to read the part.
+    /// of the ops that change the layout or write a cell, and the failure to
+    /// read the part.
     pub(super) fn existing_content(
         &mut self,
         run: &mut Run<'_>,
@@ -38,7 +41,9 @@ impl<R: Read + Seek> Book<'_, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<(), Stop> {
         let (sheet, op) = target;
-        let found = (self.structure.as_ref()).and_then(|edit| edit.sheet_part(sheet));
+        let structure = self.structure.as_ref();
+        let found = structure.and_then(|edit| edit.sheet_part(sheet));
+        let system = structure.map_or(DateSystem::Compatibility1900, StructureEdit::date_system);
         let Some((index, kind)) = found else {
             let missing = OpRefusal::SheetMissing;
             return Err(Stop::refused(run.line, run.op, "/sheet", missing, ""));
@@ -52,10 +57,12 @@ impl<R: Read + Seek> Book<'_, R> {
         let existing = match self.existing.entry(index) {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
-                let opened = ExistingSheet::open(&mut self.package, index, limits, diagnostics);
+                let package = &mut self.package;
+                let opened = ExistingSheet::open(package, index, limits, diagnostics, system);
                 vacant.insert(opened?)
             }
         };
+        let overlay = overlay_of(&op, styles);
         let open = Open {
             package: &mut self.package,
             strict,
@@ -66,8 +73,9 @@ impl<R: Read + Seek> Book<'_, R> {
         };
         let results = !self.other_apps;
         let resolved = (styles, &mut self.arrays);
-        styled(resolved, open, results, |_lookups| {
-            existing.apply(run, op, &mut self.totals)
+        styled(resolved, open, results, |lookups| {
+            let reading = (lookups, overlay.as_ref());
+            existing.apply(run, op, reading, &mut self.totals)
         })
     }
 }

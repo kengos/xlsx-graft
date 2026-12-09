@@ -1,6 +1,7 @@
-//! `StylesEdit` over a small styles part with random styles: the same style
-//! asked twice is at the same index, and the part that is written, read
-//! again, gives the same indexes to the same styles and adds nothing.
+//! `StylesEdit` over a small styles part with random styles: two styles laid
+//! over a format in turn are the format of `Style::overlaid_by` of the two, the
+//! same style asked twice is at the same index, and the part that is written,
+//! read again, gives the same indexes to the same styles and adds nothing.
 
 use crate::{
     Alignment, Border, BorderSide, BorderStyle, Color, Fill, Font, HorizontalAlignment,
@@ -193,6 +194,18 @@ fn style() -> impl Strategy<Value = Style> {
 }
 
 proptest! {
+    #[test]
+    fn two_styles_laid_over_a_format_in_turn_are_the_format_of_the_styles_combined(
+        first in style(),
+        second in style(),
+    ) {
+        let mut edit = StylesEdit::read(PART.as_bytes(), &StyleLimits::default()).unwrap();
+        let middle = edit.cell_format(0, &first).unwrap();
+        let in_turn = edit.cell_format(middle, &second).unwrap();
+        let combined = edit.cell_format(0, &first.overlaid_by(&second)).unwrap();
+        prop_assert_eq!(in_turn, combined);
+    }
+
     #[test]
     fn the_same_style_asked_twice_is_at_one_index(style in style()) {
         let mut edit = StylesEdit::read(PART.as_bytes(), &StyleLimits::default()).unwrap();

@@ -1,11 +1,13 @@
 //! [`Style`], the values of a cell's style stated by a caller, with the
 //! [`Color`] and [`Protection`] it holds. The font, the fill, the border and
-//! the alignment are in the modules below.
+//! the alignment are in the modules below, and `Style::overlaid_by` in
+//! `overlaid`.
 
 mod alignment;
 mod border;
 mod fill;
 mod font;
+mod overlaid;
 
 pub use alignment::{Alignment, HorizontalAlignment, VerticalAlignment};
 pub use border::{Border, BorderSide, BorderStyle};

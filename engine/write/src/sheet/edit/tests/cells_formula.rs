@@ -4,10 +4,13 @@
 //! and a cell of a data table's `ref`. A format alone is not refused, and
 //! neither is a formula that gives no range.
 
-use super::{at, failure, sheet, text};
+use super::{SHEET, at, failure, package, part, sheet, text, zip};
 use crate::sheet::SheetEdit;
-use crate::{FormulaRange, WriteError};
+use crate::tests::Sink;
+use crate::{FormulaRange, PackageEdit, WriteError, WriteLimits};
 use xlsx_graft_cell::{CellValue, DateSystem};
+use xlsx_graft_diagnostics::Diagnostics;
+use xlsx_graft_spool::MemorySpools;
 
 const SYSTEM: DateSystem = DateSystem::Compatibility1900;
 
@@ -32,6 +35,7 @@ fn refusal_of(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> (String, String, F
             cell,
             range,
             formula,
+            ..
         } => (cell.to_string(), range.to_string(), formula),
         other => panic!("{other}"),
     }
@@ -45,6 +49,36 @@ const TABLE: &str = r#"<f t="dataTable" ref="B2:C3" dt2D="1" r1="A1" r2="A2"/>"#
 fn a_value_for_the_cell_of_a_shared_formula_that_has_the_ref_is_refused() {
     let got = refusal_of(&with(SHARED), |edit| put(edit, "B2"));
     assert_eq!(got, ("B2".into(), "B2:B4".into(), FormulaRange::Shared));
+}
+
+#[test]
+fn the_refusal_names_the_part_of_the_worksheet_that_has_the_formula() {
+    let plain = sheet(r#"<sheetData><row r="2"><c r="B2"><v>1</v></c></row></sheetData>"#);
+    let owned = with(SHARED);
+    let mut package = package(zip(&[&plain, &owned], &[]));
+    let limits = WriteLimits::default();
+    let second = part("/xl/worksheets/sheet2.xml");
+    let mut diagnostics = Diagnostics::new();
+    let mut sheet = SheetEdit::open(&mut package, &second, &limits, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    put(&mut sheet, "B2");
+    let mut edit = PackageEdit::new(package);
+    sheet.apply(&mut edit).unwrap();
+    let written = edit.finish(
+        Sink::default(),
+        &mut MemorySpools,
+        &limits,
+        &mut diagnostics,
+    );
+    let error = written.err().unwrap();
+    let WriteError::CellInFormula { part, cell, .. } = error else {
+        panic!("{error}");
+    };
+    assert_eq!(
+        (part.as_str(), cell.to_string().as_str()),
+        ("/xl/worksheets/sheet2.xml", "B2")
+    );
 }
 
 #[test]
@@ -178,7 +212,9 @@ fn the_message_names_the_cell_the_range_and_the_kind() {
         let error = failure(&with(f), |edit| put(edit, cell));
         assert_eq!(
             error.to_string(),
-            format!("the cell {cell} is in the {kind} formula of {range}, which owns its value")
+            format!(
+                "the cell {cell} of {SHEET} is in the {kind} formula of {range}, which owns its value"
+            )
         );
     }
 }

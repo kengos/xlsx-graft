@@ -587,18 +587,42 @@ fn an_array_that_is_not_at_the_cell_or_not_a_range_and_a_result_that_is_not_a_sc
 }
 
 #[test]
-fn a_formula_cell_of_a_sheet_the_workbook_had_is_refused_with_sheet_not_added_like_any_cell_op_on_such_a_sheet()
+fn a_formula_cell_of_a_sheet_the_workbook_had_is_written_and_the_workbook_is_calculated_when_it_is_opened()
  {
     let input = fixture("formulas.xlsx");
     let cell = r#"{"op":"cell","sheet":"Sheet1","at":"AA1","formula":"1+1"}"#;
+    let (report, bytes) = written(&[OPEN, cell, SAVE], Some(&input));
+    let sheet =
+        |name: &str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null});
+    let expected = json!({
+        "ok": true,
+        "failOn": "error",
+        "counts": {"error": 0, "warn": 0, "notice": 0},
+        "carriedCounts": {"error": 0, "warn": 0, "notice": 0},
+        "error": null,
+        "diagnostics": [],
+        "carriedDiagnostics": [],
+        "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
+        "sheets": [sheet("Sheet1"), sheet("Sheet2"), sheet("it's"), sheet("a b")],
+    });
+    assert_eq!(report, expected);
+    let first = entry(&bytes, "xl/worksheets/sheet1.xml");
+    let row = between(&first, r#"<row r="1""#, "</row>");
     assert_eq!(
-        found(&[OPEN, cell], Some(&input)),
-        json!({
-            "code": "op_refused",
-            "args": {"reason": "sheet_not_added", "op": "cell", "hint": ""},
-            "line": 2,
-            "pointer": "/sheet",
-        })
+        row,
+        concat!(
+            r#"<row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>1</v></c>"#,
+            r#"<c r="D1" t="s"><v>0</v></c><c r="E1" t="s"><v>1</v></c>"#,
+            r#"<c r="F1" t="s"><v>2</v></c><c r="G1" t="s"><v>3</v></c>"#,
+            r#"<c r="H1"><f>_xlfn._xlws.FILTER(A1:A3,B1:B3&gt;1)</f><v>2</v></c>"#,
+            r#"<c r="J1"><f>_xlfn.SEQUENCE(3)</f><v>1</v></c>"#,
+            r#"<c r="AA1"><f>1+1</f></c></row>"#,
+        )
+    );
+    let book = entry(&bytes, "xl/workbook.xml");
+    assert_eq!(
+        between(&book, "<calcPr", "/>"),
+        r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#
     );
 }
 

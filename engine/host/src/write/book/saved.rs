@@ -1,13 +1,16 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
-use super::super::existing::ExistingSheet;
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
+use super::super::styles::Styles;
+use super::super::styles_part::Open;
 use super::Book;
 use super::added_sheets::key;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
@@ -32,29 +35,58 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) arrays: Option<DynamicArray>,
 }
 
+/// The line of the last `cell` op that wrote a value to each cell of each
+/// worksheet the workbook had, by the worksheet's part.
+pub(in super::super) type CellLines = HashMap<PartName, BTreeMap<CellRef, u64>>;
+
 /// What is left of a [`Book`] to write: the package with the edits to apply
-/// to it, the sheets the workbook has and the scratch storage the parts that
-/// are large are held in.
+/// to it, the sheets the workbook has, the scratch storage the parts that
+/// are large are held in, and the lines of the cells written.
 pub(in super::super) struct Saved<'s, R> {
     pub(in super::super) edits: Edits<R>,
     pub(in super::super) sheets: Vec<SheetEntry>,
     pub(in super::super) spools: Spools<'s>,
+    pub(in super::super) cell_lines: CellLines,
 }
 
 impl<'s, R: Read + Seek> Book<'s, R> {
     /// What the workbook is when the session saves it: the sheets added are
-    /// finished, and the sheets the workbook has are listed.
+    /// finished, the cell formats the `cell` ops laid over those of the
+    /// worksheets the workbook had are resolved in `styles` (which opens the
+    /// styles part when it is not open), and the sheets the workbook has are
+    /// listed.
     ///
     /// # Errors
     ///
-    /// The `Stop` of a sheet added that cannot be finished.
-    pub(in super::super) fn saved(mut self, limits: &WriteLimits) -> Result<Saved<'s, R>, Stop> {
+    /// The `Stop` of a sheet added that cannot be finished, and of a worksheet
+    /// the workbook had whose cell formats or merged ranges are refused. The
+    /// worksheets are taken in the order of their parts, so the first that has
+    /// a fault is the one reported.
+    pub(in super::super) fn saved(
+        mut self,
+        styles: &mut Styles,
+        limits: &WriteLimits,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
         let rows = self.added.finish()?;
+        let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
-        let sheet_edits = (self.existing.into_values())
-            .map(ExistingSheet::finish)
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut sheet_edits = Vec::new();
+        let mut cell_lines = CellLines::new();
+        for sheet in std::mem::take(&mut self.existing).into_values() {
+            let mut open = Open {
+                package: &mut self.package,
+                strict,
+                limits,
+                diagnostics: &mut *diagnostics,
+                line: 0,
+                op: "cell",
+            };
+            let finished = sheet.finish(styles, &mut open)?;
+            cell_lines.insert(finished.part, finished.lines);
+            sheet_edits.push(finished.edit);
+        }
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
@@ -73,6 +105,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             },
             sheets: sheets.collect(),
             spools: self.spools,
+            cell_lines,
         })
     }
 }

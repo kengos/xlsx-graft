@@ -1,4 +1,4 @@
-//! [`ExistingSheet`]: a worksheet the workbook had, which the `merge`,
+//! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`, `merge`,
 //! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
 //! `unprotectSheet` ops change.
 //!
@@ -14,9 +14,11 @@
 //! `O((n + k) log 16,384)` and not one at a time: a range that overlaps a
 //! range the sheet holds is then `merge_overlap` (hint: that range), and one
 //! that overlaps a table of the sheet `merge_table` (hint: the table's `ref`),
-//! at the line of its op. A `cell` op, a `merge` op with `clearValues` and a
-//! `rows` op write the cells of the sheet, which these ops do not: they are
-//! refused (see [`accepted`]).
+//! at the line of its op. A `cell` op writes a cell's value and format as
+//! `cells.rs` says, and the cell formats it lays over the part's are held in
+//! `formats.rs` until the session saves. A `merge` op with `clearValues` and a
+//! `rows` op write the cells of the sheet in ways the layout ops and `cell` do
+//! not: they are refused (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the `merge` ops not yet saved, the runs of columns an
@@ -24,25 +26,44 @@
 //! height (a `null` height too).
 
 mod accepted;
+mod cells;
+mod formats;
 mod merges;
 
+use self::formats::PendingFormats;
 use self::merges::HeldMerges;
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::stop::Stop;
+use super::styles::Styles;
+use super::styles_part::Open;
 use super::totals::{Held, Totals};
-use std::collections::BTreeSet;
+use crate::rows::Lookups;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
+use xlsx_graft_cell::{CellRef, DateSystem};
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
-use xlsx_graft_package::Package;
+use xlsx_graft_package::{Package, PartName};
+use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
+pub(super) use cells::overlay_of;
 
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet {
     edit: SheetEdit,
+    /// The worksheet part the edit is of.
+    part: PartName,
+    /// The date system the workbook counts the dates of its cells in.
+    system: DateSystem,
+    /// The cell formats the `cell` ops laid over the formats of the part, to
+    /// resolve when the session saves.
+    formats: PendingFormats,
+    /// The line of the last `cell` op that wrote a value to each cell, for the
+    /// refusal of a value for a cell a formula owns.
+    lines: BTreeMap<CellRef, u64>,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
     /// The columns an op gave a width, or no width, as runs: held to count
@@ -58,10 +79,15 @@ fn engine<T>(result: Result<T, SheetError>) -> Result<T, Stop> {
 }
 
 impl ExistingSheet {
-    /// The sheet whose part `edit` has read.
-    pub(super) fn new(edit: SheetEdit) -> Self {
+    /// The sheet whose part `part` `edit` has read, in a workbook that counts
+    /// dates in `system`.
+    pub(super) fn new(edit: SheetEdit, part: PartName, system: DateSystem) -> Self {
         Self {
             edit,
+            part,
+            system,
+            formats: PendingFormats::default(),
+            lines: BTreeMap::new(),
             merges: HeldMerges::default(),
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
@@ -69,7 +95,7 @@ impl ExistingSheet {
     }
 
     /// The [`ExistingSheet`] of the worksheet at the part `index` of
-    /// `package`.
+    /// `package`, in a workbook that counts dates in `system`.
     ///
     /// # Errors
     ///
@@ -82,27 +108,33 @@ impl ExistingSheet {
         index: usize,
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
+        system: DateSystem,
     ) -> Result<Self, Stop> {
         let part = package.parts().get(index).map(|part| part.name().clone());
         let missing = Stop::io(format!("the part {index} of the package is missing"));
         let part = part.ok_or(missing)?;
         let opened = SheetEdit::open(package, &part, limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
-        Ok(Self::new(opened))
+        Ok(Self::new(opened, part, system))
     }
 
-    /// Applies the layout op `op` of `run`.
+    /// Applies the op `op` of `run`. `reading` is what a `cell` op is read with
+    /// (see [`cells`]): the lookups of the style names, and the style the op
+    /// lays over its cell's format.
     ///
     /// # Errors
     ///
-    /// The `Stop` of the op that a limit or the sheet refuses.
+    /// The `Stop` of the op that a limit or the sheet refuses, and what
+    /// `cells.rs` says for a `cell` op.
     pub(super) fn apply(
         &mut self,
-        run: &Run<'_>,
+        run: &mut Run<'_>,
         op: ExistingOp,
+        reading: (&Lookups<'_>, Option<&Style>),
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         match op {
+            ExistingOp::Cell(cell) => self.cell(run, cell, reading),
             ExistingOp::Merge(range) => self.merge(run, range, totals),
             ExistingOp::Unmerge(range) => self.unmerge(run, range, totals),
             ExistingOp::ColumnWidth { first, last, width } => {
@@ -214,14 +246,36 @@ impl ExistingSheet {
         }
     }
 
-    /// The edit with the ranges held merged, when the session saves.
+    /// The edit with the cell formats resolved and the ranges held merged,
+    /// when the session saves: the part, and the line of the last op that
+    /// wrote a value to each cell, come with it.
     ///
     /// # Errors
     ///
-    /// See [`HeldMerges::merge_into`].
-    pub(super) fn finish(self) -> Result<SheetEdit, Stop> {
-        self.merges.merge_into(self.edit)
+    /// See [`PendingFormats::resolve`] and [`HeldMerges::merge_into`].
+    pub(super) fn finish<R: Read + Seek>(
+        self,
+        styles: &mut Styles,
+        open: &mut Open<'_, R>,
+    ) -> Result<Finished, Stop> {
+        let mut edit = self.edit;
+        self.formats.resolve(&mut edit, styles, open)?;
+        let edit = self.merges.merge_into(edit)?;
+        Ok(Finished {
+            edit,
+            part: self.part,
+            lines: self.lines,
+        })
     }
+}
+
+/// An [`ExistingSheet`] when the session saves it.
+pub(super) struct Finished {
+    pub(super) edit: SheetEdit,
+    /// The worksheet part of the edit.
+    pub(super) part: PartName,
+    /// The line of the last op that wrote a value to each cell.
+    pub(super) lines: BTreeMap<CellRef, u64>,
 }
 
 #[cfg(test)]

@@ -2,14 +2,20 @@
 //! the engine for a value the ops were not checked for, and the refusal of
 //! the ranges held at the save.
 
-use super::{ExistingOp, ExistingSheet};
+use super::{ExistingOp, ExistingSheet, Finished};
+use crate::rows::Lookups;
 use crate::support::package;
 use crate::write::op_run::Run;
 use crate::write::stop::{Extra, Stop};
+use crate::write::styles::Styles;
+use crate::write::styles_part::Open;
 use crate::write::totals::Totals;
 use std::io::Cursor;
+use std::num::NonZeroU32;
+use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
+use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit};
 
@@ -19,15 +25,49 @@ fn range(text: &str) -> CellRange {
     CellRange::parse(text).unwrap()
 }
 
-fn sheet() -> ExistingSheet {
+/// The lookups of an op that names no style: none is declared.
+const LOOKUPS: Lookups<'static> = Lookups {
+    style: &|_| None,
+    dynamic_array: &|| NonZeroU32::MIN,
+    formula_results: true,
+};
+
+/// What an op that is not a `cell` op is read with.
+const READING: (&Lookups<'static>, Option<&Style>) = (&LOOKUPS, None);
+
+fn opened() -> Package<Cursor<Vec<u8>>> {
     let bytes = package(&[("xl/worksheets/sheet1.xml", SHEET)]);
-    let mut diagnostics = Diagnostics::new();
-    let opened = Package::open(Cursor::new(bytes), &Limits::default(), &mut diagnostics);
-    let mut opened: Package<Cursor<Vec<u8>>> = opened.unwrap().unwrap();
+    let opened = Package::open(
+        Cursor::new(bytes),
+        &Limits::default(),
+        &mut Diagnostics::new(),
+    );
+    opened.unwrap().unwrap()
+}
+
+fn sheet() -> ExistingSheet {
+    let mut opened = opened();
     let part = PartName::parse("/xl/worksheets/sheet1.xml").unwrap();
     let limits = WriteLimits::default();
-    let edit = SheetEdit::open(&mut opened, &part, &limits, &mut diagnostics);
-    ExistingSheet::new(edit.unwrap().unwrap())
+    let edit = SheetEdit::open(&mut opened, &part, &limits, &mut Diagnostics::new());
+    ExistingSheet::new(edit.unwrap().unwrap(), part, DateSystem::Compatibility1900)
+}
+
+/// `sheet.finish`, with the styles of a session that declared none and a
+/// package that holds the same part.
+fn finished(sheet: ExistingSheet) -> Result<Finished, Stop> {
+    let mut package = opened();
+    let limits = WriteLimits::default();
+    let mut diagnostics = Diagnostics::new();
+    let mut open = Open {
+        package: &mut package,
+        strict: false,
+        limits: &limits,
+        diagnostics: &mut diagnostics,
+        line: 0,
+        op: "cell",
+    };
+    sheet.finish(&mut Styles::default(), &mut open)
 }
 
 fn run() -> Run<'static> {
@@ -58,28 +98,30 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
     let widths = sheet.apply(
-        &run(),
+        &mut run(),
         ExistingOp::ColumnWidth {
             first: 5,
             last: 3,
             width: Some(1.0),
         },
+        READING,
         &mut totals,
     );
     assert!(matches!(widths, Err(Stop::Failed(_))));
     let heights = sheet.apply(
-        &run(),
+        &mut run(),
         ExistingOp::RowHeight {
             row: 0,
             height: Some(1.0),
         },
+        READING,
         &mut totals,
     );
     assert!(matches!(heights, Err(Stop::Failed(_))));
     let panes = FrozenPanes::new(1, 1).unwrap();
     assert!(
         sheet
-            .apply(&run(), ExistingOp::Freeze(panes), &mut totals)
+            .apply(&mut run(), ExistingOp::Freeze(panes), READING, &mut totals)
             .is_ok()
     );
     // Nothing was counted for the values that were refused.
@@ -99,15 +141,21 @@ fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_sessio
     let mut totals = Totals::default();
     let merge = |text: &str| ExistingOp::Merge(range(text));
     for text in ["A1:B2", "D1:E2", "A1:B2", "G1:H2", "J1:K2"] {
-        sheet.apply(&run(), merge(text), &mut totals).unwrap();
+        sheet
+            .apply(&mut run(), merge(text), READING, &mut totals)
+            .unwrap();
     }
     assert_eq!((sheet.held().merges, totals.merges), (5, 5));
     // Both ranges with the corners `A1:B2` are removed by one `unmerge`.
     let unmerge = ExistingOp::Unmerge(range("B2:A1"));
-    sheet.apply(&run(), unmerge, &mut totals).unwrap();
+    sheet
+        .apply(&mut run(), unmerge, READING, &mut totals)
+        .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (3, 3));
     // A range removed and merged again is held once.
-    sheet.apply(&run(), merge("A1:B2"), &mut totals).unwrap();
+    sheet
+        .apply(&mut run(), merge("A1:B2"), READING, &mut totals)
+        .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (4, 4));
     totals.remove(sheet.held());
     assert_eq!(totals.merges, 0);
@@ -118,20 +166,22 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
     let mut ok = sheet();
     let mut totals = Totals::default();
     let merge = ExistingOp::Merge(range("A1:B2"));
-    ok.apply(&run(), merge, &mut totals).unwrap();
-    assert!(ok.finish().is_ok());
+    ok.apply(&mut run(), merge, READING, &mut totals).unwrap();
+    assert!(finished(ok).is_ok());
     let mut overlapping = sheet();
     for (line, text) in [(3, "A1:B2"), (5, "B2:C3")] {
-        let run = Run {
+        let mut run = Run {
             line,
             op: "merge",
             cuts: Vec::new(),
             formulas: false,
         };
         let merge = ExistingOp::Merge(range(text));
-        overlapping.apply(&run, merge, &mut totals).unwrap();
+        overlapping
+            .apply(&mut run, merge, READING, &mut totals)
+            .unwrap();
     }
-    let stop = overlapping.finish().err().unwrap();
+    let stop = finished(overlapping).err().unwrap();
     let expected = (
         5,
         "/range".to_owned(),
@@ -168,7 +218,7 @@ fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
         },
     ];
     for op in ops {
-        sheet.apply(&run(), op, &mut totals).unwrap();
+        sheet.apply(&mut run(), op, READING, &mut totals).unwrap();
     }
     let counted = |totals: &Totals| (totals.merges, totals.column_runs, totals.row_heights);
     assert_eq!(counted(&totals), (1, 2, 1));

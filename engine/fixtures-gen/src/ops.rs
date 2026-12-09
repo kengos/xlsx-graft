@@ -69,6 +69,18 @@
 //!   `protectSheet` with a password whose salt is fixed, and `save` with the
 //!   modified date. No workbook of the folder has a cell, a merged range or a
 //!   table at those ranges.
+//! - `<stem>-cells.<ext>` (`ops-cells-opened.ndjson`) for each workbook of the
+//!   fixtures folder: `open`, two `style` declarations (`Bold` and a yellow
+//!   `Shaded`), and on its first worksheet (`{{SHEET}}` in the session stands
+//!   for its name) a `cell` op of a `style` alone on each cell of `A1:C3` (one
+//!   op for each, with no value: a cell there may be in a formula or a table
+//!   header), and in `AA2000` to `AF2000` a `cell` op of a value (`AA2000`), of
+//!   a value with a style (`AB2000`), of two styles one after the other
+//!   (`AC2000`), of a string with a style that replaces the format (`AD2000`),
+//!   of `null` (`AE2000`) and of a formula (`AF2000`), and `save` with the
+//!   modified date: the cells are written with the cell formats laid over those
+//!   the workbook has, and the workbook asks to be calculated when it is
+//!   opened. No workbook of the folder has a cell in `AA2000` to `AF2000`.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
@@ -102,14 +114,16 @@ const CREATED: [(&str, &str); 5] = [
 /// The sessions that open a workbook, and the suffix of the name each writes
 /// it under: one that saves it with a new modified date, one that adds a
 /// sheet and a defined name first, one that adds a sheet with rows, and one
-/// that changes the layout of its first worksheet, and one that adds a sheet
-/// of formulas for targets that include an application other than Excel.
-const OPENED: [(&str, &str); 5] = [
+/// that changes the layout of its first worksheet, one that adds a sheet
+/// of formulas for targets that include an application other than Excel, and
+/// one that writes cells and cell formats on its first worksheet.
+const OPENED: [(&str, &str); 6] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
     ("layout", include_str!("ops/ops-layout-opened.ndjson")),
     ("formulas", include_str!("ops/ops-formulas-opened.ndjson")),
+    ("cells", include_str!("ops/ops-cells-opened.ndjson")),
 ];
 
 /// What stands for the name of the first worksheet of the workbook in a

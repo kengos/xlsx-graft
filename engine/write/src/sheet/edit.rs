@@ -20,8 +20,9 @@
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `protect` and
 //! `unprotect` in `edit/protection.rs`, `set_cell` and `set_cell_style` in
 //! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`,
-//! `append_rows` and `last_row` in `edit/append.rs`, and `replace_rows` in
-//! `edit/replace.rs`.
+//! `append_rows` and `last_row` in `edit/append.rs`, `replace_rows` in
+//! `edit/replace.rs`, and `part_cell_formats`, which reads the `s` of cells of
+//! the part again, in `edit/formats.rs`.
 //!
 //! `set_column_width`, `set_row_height` and `freeze_panes` check their
 //! arguments with `ColumnWidth::new`, `RowHeight::new` and `FrozenPanes::new`,
@@ -34,6 +35,7 @@ mod apply;
 mod cells;
 mod columns;
 mod dimension;
+mod formats;
 mod merges;
 pub(in crate::sheet) mod name;
 mod open;

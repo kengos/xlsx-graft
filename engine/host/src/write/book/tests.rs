@@ -33,7 +33,12 @@ fn apply(book: &mut Book<'_, std::io::Cursor<Vec<u8>>>, op: &SheetOp) -> Result<
 }
 
 fn names(book: Book<'_, std::io::Cursor<Vec<u8>>>) -> Vec<String> {
-    let Ok(saved) = book.saved(&WriteLimits::default()) else {
+    let saved = book.saved(
+        &mut Styles::default(),
+        &WriteLimits::default(),
+        &mut Diagnostics::new(),
+    );
+    let Ok(saved) = saved else {
         panic!("not saved");
     };
     saved.sheets.into_iter().map(|sheet| sheet.name).collect()

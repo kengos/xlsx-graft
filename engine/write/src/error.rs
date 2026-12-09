@@ -7,7 +7,7 @@ use std::io;
 use thiserror::Error;
 use xlsx_graft_cell::{CellError, CellRef};
 use xlsx_graft_diagnostics::Diagnostic;
-use xlsx_graft_package::PackageError;
+use xlsx_graft_package::{PackageError, PartName};
 use xlsx_graft_spool::SpoolError;
 use xlsx_graft_xml::XmlStreamError;
 
@@ -212,8 +212,14 @@ pub enum WriteError {
     /// so writing it would break the formula. A new format for such a cell
     /// (`set_cell_style`) is not refused. The caller made a mistake: the
     /// workbook is not damaged, so this is not a diagnostic.
-    #[error("the cell {cell} is in the {formula} formula of {range}, which owns its value")]
+    #[error(
+        "the cell {cell} of {part} is in the {formula} formula of {range}, which owns its value"
+    )]
     CellInFormula {
+        /// The worksheet part of the [`SheetEdit`](crate::sheet::SheetEdit)
+        /// whose rewriter found the cell, so that a caller that applied the
+        /// edits of several worksheets knows which one it was.
+        part: PartName,
         /// The cell that was given a value.
         cell: CellRef,
         /// The `ref` of the formula.

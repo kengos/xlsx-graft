@@ -25,7 +25,7 @@ fn refusal(op: ContentOp, worksheet: bool) -> Option<(&'static str, OpRefusal)> 
 }
 
 #[test]
-fn the_ops_that_write_cells_and_the_sheets_that_are_not_worksheets_are_refused_before_the_part_is_read()
+fn the_rows_op_the_clearing_merge_and_the_sheets_that_are_not_worksheets_are_refused_before_the_part_is_read()
  {
     let rows = || ContentOp::Rows(Vec::new());
     let clear = ContentOp::Merge {
@@ -48,10 +48,7 @@ fn the_ops_that_write_cells_and_the_sheets_that_are_not_worksheets_are_refused_b
         refusal(cell(), false),
         Some(("/sheet", OpRefusal::NotWorksheet))
     );
-    assert_eq!(
-        refusal(cell(), true),
-        Some(("/sheet", OpRefusal::SheetNotAdded))
-    );
+    assert!(refusal(cell(), true).is_none());
     assert_eq!(
         refusal(clear, true),
         Some(("/clearValues", OpRefusal::SheetNotAdded))
@@ -62,6 +59,16 @@ fn the_ops_that_write_cells_and_the_sheets_that_are_not_worksheets_are_refused_b
     );
     assert_eq!(refusal(keep(), true), None);
     assert_eq!(refusal(ContentOp::Unprotect, true), None);
+}
+
+#[test]
+fn a_cell_op_is_accepted_whole() {
+    let Ok(ExistingOp::Cell(accepted)) = accepted(cell(), true) else {
+        panic!("not accepted");
+    };
+    assert_eq!(accepted.at, CellRef::parse("A1").unwrap());
+    assert!(!accepted.replace_format);
+    assert_eq!(accepted.tagged, json!({"value": 1}));
 }
 
 #[test]

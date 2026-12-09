@@ -14,6 +14,7 @@ use crate::sheet::{CellRange, CellValueReason, SheetError};
 use std::collections::BTreeMap;
 use std::ops::Range;
 use xlsx_graft_cell::{CellError, CellRef, CellValue, DateSystem, EncodedCell, Written};
+use xlsx_graft_package::PartName;
 
 /// What a cell's `s` becomes.
 #[derive(Debug, Clone, Copy)]
@@ -59,8 +60,10 @@ impl CellOp {
 /// The table holds the text of each value, so its memory is in proportion to
 /// the calls made and the lengths of the strings; a range cleared is held as
 /// its corners, whatever its size.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct CellOps {
+    /// The worksheet part the table is for, which a refusal names.
+    part: PartName,
     ops: BTreeMap<(u32, u16), CellOp>,
     /// The ranges whose cells other than the top-left one are cleared, once
     /// each, in the order of the calls.
@@ -86,6 +89,16 @@ fn reason_of(error: &CellError) -> CellValueReason {
 }
 
 impl CellOps {
+    /// An empty table for the worksheet part `part`.
+    pub(super) fn new(part: PartName) -> Self {
+        Self {
+            part,
+            ops: BTreeMap::new(),
+            cleared: Vec::new(),
+            cleared_row: 0,
+        }
+    }
+
     /// Whether no call made a cell to write or a range to clear.
     pub(super) fn is_empty(&self) -> bool {
         self.ops.is_empty() && self.cleared.is_empty()

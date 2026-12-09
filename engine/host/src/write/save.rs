@@ -2,6 +2,7 @@
 //! of the sheets added are finished, the package edit is built (see
 //! [`edited`](edited::edited)), and the zip is written, to a file or to memory.
 
+mod cells;
 mod dates;
 mod edited;
 mod output;
@@ -11,6 +12,7 @@ use super::op::Properties;
 use super::report::WriteReport;
 use super::session::{Done, Session};
 use super::spools::Dest;
+use cells::cell_refusal;
 use edited::edited;
 use output::{outcome, output};
 use std::io::{Read, Seek};
@@ -19,7 +21,9 @@ impl Session<'_> {
     /// Writes `book` to `dest`: the sheets added are finished, the package
     /// edit is built from the sheet ops and the worksheet edits `book` holds,
     /// the cell formats of `styles`, and the dates `properties` give, for the
-    /// `save` on line `line`.
+    /// `save` on line `line`. A value a `cell` op wrote to a cell that a
+    /// formula owns is refused when the worksheet is written, at the line of
+    /// that op.
     pub(super) fn write<R: Read + Seek>(
         mut self,
         book: Book<'_, R>,
@@ -28,8 +32,8 @@ impl Session<'_> {
         dest: Dest<'_>,
     ) -> Done {
         let limits = self.limits.edit;
-        let styles = std::mem::take(&mut self.styles);
-        let saved = match book.saved(&limits) {
+        let mut styles = std::mem::take(&mut self.styles);
+        let saved = match book.saved(&mut styles, &limits, &mut self.diagnostics) {
             Ok(saved) => saved,
             Err(stop) => return self.stopped(stop),
         };
@@ -37,6 +41,7 @@ impl Session<'_> {
             mut edits,
             sheets,
             mut spools,
+            cell_lines,
         } = saved;
         let styles_part = styles.report(&mut edits.package, &limits);
         let edit = match edited(edits, styles, properties, line, &limits) {
@@ -51,6 +56,10 @@ impl Session<'_> {
             self.fail_on,
             &mut self.diagnostics,
         );
+        let refusal = (written.as_ref().err()).and_then(|error| cell_refusal(error, &cell_lines));
+        if let Some(stop) = refusal {
+            return self.stopped(stop);
+        }
         let (error, wrote, bytes) = outcome(written);
         let report = WriteReport::finished(self.diagnostics, self.fail_on, error, wrote);
         Done {

@@ -65,8 +65,8 @@
 //! # The ops that write the content of a sheet
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-//! write to a sheet the session added with `addSheet`; `merge`, `unmerge`,
-//! `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
+//! write to a sheet the session added with `addSheet`; `cell`, `merge`,
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
 //! `unprotectSheet` change a sheet the workbook had. Each op and the faults it
 //! gives are described in the file that applies it:
 //!
@@ -79,6 +79,9 @@
 //! - `unmerge`, `rowHeight` and `unprotectSheet`, and `merge`, `columnWidth`,
 //!   `freezePanes` and `protectSheet` on a sheet the workbook had:
 //!   `engine/host/src/write/existing.rs`
+//! - `cell` on a sheet the workbook had (a value, a cell format laid over the
+//!   cell's own or replacing it, and the refusal of a value for a cell a
+//!   formula owns): `engine/host/src/write/existing/cells.rs`
 //! - the `style` ops and when the styles part is written:
 //!   `engine/host/src/write/styles.rs`
 //! - the formulas of `rows` and `cell` (the tag `formula`, with `result` and

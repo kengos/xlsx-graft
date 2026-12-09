@@ -331,6 +331,7 @@ fn refused(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> (String, String, Form
             cell,
             range,
             formula,
+            ..
         } => (cell.to_string(), range.to_string(), formula),
         other => panic!("{other}"),
     }
