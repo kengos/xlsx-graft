@@ -40,29 +40,33 @@ impl<R: Read + Seek> Book<'_, R> {
             cuts: Vec::new(),
             formulas: false,
         };
-        let Some(added) = self.added.get_mut(&sheet) else {
-            let outcome = self.existing_content(&mut run, (&sheet, op), limits, diagnostics);
-            run.truncations(&sheet, outcome.is_ok(), diagnostics);
-            return outcome;
-        };
-        let sheet = added.name.clone();
-        let outcome = match accepted(op) {
-            Err((pointer, reason, hint)) => Err(Stop::refused(line, name, pointer, reason, hint)),
-            Ok(op) => {
-                let open = Open {
-                    package: &mut self.package,
-                    strict,
-                    limits,
-                    diagnostics: &mut *diagnostics,
-                    line,
-                    op: name,
-                };
-                let results = !self.other_apps;
-                let resolved = (&mut *styles, &mut self.arrays);
-                styled(resolved, open, results, |lookups| {
-                    added.apply(&mut run, op, lookups, &mut self.totals)
-                })
-            }
+        let (sheet, outcome) = if let Some(added) = self.added.get_mut(&sheet) {
+            let outcome = match accepted(op) {
+                Err((pointer, reason, hint)) => {
+                    Err(Stop::refused(line, name, pointer, reason, hint))
+                }
+                Ok(op) => {
+                    let open = Open {
+                        package: &mut self.package,
+                        strict,
+                        limits,
+                        diagnostics: &mut *diagnostics,
+                        line,
+                        op: name,
+                    };
+                    let results = !self.other_apps;
+                    let resolved = (&mut *styles, &mut self.arrays);
+                    styled(resolved, open, results, |lookups| {
+                        added.apply(&mut run, op, lookups, &mut self.totals)
+                    })
+                }
+            };
+            (added.name.clone(), outcome)
+        } else {
+            let target = (sheet.as_str(), op);
+            let outcome =
+                self.existing_content(&mut run, target, styles, strict, limits, diagnostics);
+            (sheet, outcome)
         };
         let formulas = run.formulas;
         run.truncations(&sheet, outcome.is_ok(), diagnostics);

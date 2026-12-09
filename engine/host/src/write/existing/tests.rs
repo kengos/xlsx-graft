@@ -2,15 +2,12 @@
 //! the engine for a value the ops were not checked for, and the refusal of
 //! the ranges held at the save.
 
-use super::{ExistingSheet, refusal};
+use super::{ExistingOp, ExistingSheet};
 use crate::support::package;
-use crate::write::content_op::{CellOp, ContentOp};
 use crate::write::op_run::Run;
 use crate::write::stop::{Extra, Stop};
 use crate::write::totals::Totals;
-use serde_json::json;
 use std::io::Cursor;
-use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_write::WriteLimits;
@@ -42,14 +39,6 @@ fn run() -> Run<'static> {
     }
 }
 
-fn cell() -> ContentOp {
-    ContentOp::Cell(CellOp {
-        at: CellRef::parse("A1").unwrap(),
-        replace_format: false,
-        tagged: json!({"value": 1}),
-    })
-}
-
 fn refused(stop: Stop) -> (u64, String, OpRefusal, String, Extra) {
     let Stop::Refused(refused) = stop else {
         panic!("not refused: {stop:?}");
@@ -65,84 +54,12 @@ fn refused(stop: Stop) -> (u64, String, OpRefusal, String, Extra) {
 }
 
 #[test]
-fn the_ops_that_write_cells_and_the_sheets_that_are_not_worksheets_are_refused_before_the_part_is_read()
- {
-    let rows = ContentOp::Rows(Vec::new());
-    let clear = ContentOp::Merge {
-        range: range("A1:B2"),
-        clear_values: true,
-    };
-    let keep = ContentOp::Merge {
-        range: range("A1:B2"),
-        clear_values: false,
-    };
-    assert_eq!(
-        refusal(&rows, true),
-        Some(("/sheet", OpRefusal::RowsOnExistingSheet))
-    );
-    assert_eq!(
-        refusal(&rows, false),
-        Some(("/sheet", OpRefusal::RowsOnExistingSheet))
-    );
-    assert_eq!(
-        refusal(&cell(), false),
-        Some(("/sheet", OpRefusal::NotWorksheet))
-    );
-    assert_eq!(
-        refusal(&cell(), true),
-        Some(("/sheet", OpRefusal::SheetNotAdded))
-    );
-    assert_eq!(
-        refusal(&clear, true),
-        Some(("/clearValues", OpRefusal::SheetNotAdded))
-    );
-    assert_eq!(
-        refusal(&keep, false),
-        Some(("/sheet", OpRefusal::NotWorksheet))
-    );
-    assert_eq!(refusal(&keep, true), None);
-    assert_eq!(refusal(&ContentOp::Unprotect, true), None);
-}
-
-#[test]
-fn apply_refuses_the_ops_that_refusal_names_in_case_it_is_given_one() {
-    let mut sheet = sheet();
-    let mut totals = Totals::default();
-    let stop = sheet.apply(&run(), cell(), &mut totals).unwrap_err();
-    assert_eq!(
-        refused(stop),
-        (
-            9,
-            "/sheet".to_owned(),
-            OpRefusal::SheetNotAdded,
-            String::new(),
-            Extra::default()
-        )
-    );
-    let clear = ContentOp::Merge {
-        range: range("A1:B2"),
-        clear_values: true,
-    };
-    let stop = sheet.apply(&run(), clear, &mut totals).unwrap_err();
-    assert_eq!(
-        refused(stop),
-        (
-            9,
-            "/clearValues".to_owned(),
-            OpRefusal::SheetNotAdded,
-            String::new(),
-            Extra::default()
-        )
-    );
-}
-
-#[test]
 fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
     let widths = sheet.apply(
         &run(),
-        ContentOp::ColumnWidth {
+        ExistingOp::ColumnWidth {
             first: 5,
             last: 3,
             width: Some(1.0),
@@ -152,7 +69,7 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
     assert!(matches!(widths, Err(Stop::Failed(_))));
     let heights = sheet.apply(
         &run(),
-        ContentOp::RowHeight {
+        ExistingOp::RowHeight {
             row: 0,
             height: Some(1.0),
         },
@@ -162,7 +79,7 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
     let panes = FrozenPanes::new(1, 1).unwrap();
     assert!(
         sheet
-            .apply(&run(), ContentOp::Freeze(panes), &mut totals)
+            .apply(&run(), ExistingOp::Freeze(panes), &mut totals)
             .is_ok()
     );
     // Nothing was counted for the values that were refused.
@@ -180,16 +97,13 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
 fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_session() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
-    let merge = |text: &str| ContentOp::Merge {
-        range: range(text),
-        clear_values: false,
-    };
+    let merge = |text: &str| ExistingOp::Merge(range(text));
     for text in ["A1:B2", "D1:E2", "A1:B2", "G1:H2", "J1:K2"] {
         sheet.apply(&run(), merge(text), &mut totals).unwrap();
     }
     assert_eq!((sheet.held().merges, totals.merges), (5, 5));
     // Both ranges with the corners `A1:B2` are removed by one `unmerge`.
-    let unmerge = ContentOp::Unmerge(range("B2:A1"));
+    let unmerge = ExistingOp::Unmerge(range("B2:A1"));
     sheet.apply(&run(), unmerge, &mut totals).unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (3, 3));
     // A range removed and merged again is held once.
@@ -203,10 +117,7 @@ fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_sessio
 fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_ranges_refused() {
     let mut ok = sheet();
     let mut totals = Totals::default();
-    let merge = ContentOp::Merge {
-        range: range("A1:B2"),
-        clear_values: false,
-    };
+    let merge = ExistingOp::Merge(range("A1:B2"));
     ok.apply(&run(), merge, &mut totals).unwrap();
     assert!(ok.finish().is_ok());
     let mut overlapping = sheet();
@@ -217,10 +128,7 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
             cuts: Vec::new(),
             formulas: false,
         };
-        let merge = ContentOp::Merge {
-            range: range(text),
-            clear_values: false,
-        };
+        let merge = ExistingOp::Merge(range(text));
         overlapping.apply(&run, merge, &mut totals).unwrap();
     }
     let stop = overlapping.finish().err().unwrap();
@@ -239,25 +147,22 @@ fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
     let ops = [
-        ContentOp::Merge {
-            range: range("A1:B2"),
-            clear_values: false,
-        },
-        ContentOp::ColumnWidth {
+        ExistingOp::Merge(range("A1:B2")),
+        ExistingOp::ColumnWidth {
             first: 1,
             last: 2,
             width: None,
         },
-        ContentOp::ColumnWidth {
+        ExistingOp::ColumnWidth {
             first: 4,
             last: 4,
             width: Some(3.0),
         },
-        ContentOp::RowHeight {
+        ExistingOp::RowHeight {
             row: 3,
             height: Some(2.0),
         },
-        ContentOp::RowHeight {
+        ExistingOp::RowHeight {
             row: 3,
             height: None,
         },

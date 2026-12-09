@@ -1,12 +1,15 @@
 //! The ops for a sheet the workbook had, as the [`Book`] applies them: the
 //! sheet is found by its name among the sheets of the workbook, refused when
 //! the op is not for it, opened as an [`ExistingSheet`] by the first op that
-//! changes it, and given the op.
+//! changes it, and given the op, with the style names and dynamic array
+//! numbers of the op resolved as for a sheet the session added.
 
 use super::super::content_op::ContentOp;
-use super::super::existing::{ExistingSheet, refusal};
+use super::super::existing::{ExistingSheet, accepted};
 use super::super::op_run::Run;
 use super::super::stop::Stop;
+use super::super::styles::{Styles, styled};
+use super::super::styles_part::Open;
 use super::Book;
 use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
@@ -29,6 +32,8 @@ impl<R: Read + Seek> Book<'_, R> {
         &mut self,
         run: &mut Run<'_>,
         target: (&str, ContentOp),
+        styles: &mut Styles,
+        strict: bool,
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
     ) -> Result<(), Stop> {
@@ -38,9 +43,12 @@ impl<R: Read + Seek> Book<'_, R> {
             let missing = OpRefusal::SheetMissing;
             return Err(Stop::refused(run.line, run.op, "/sheet", missing, ""));
         };
-        if let Some((pointer, reason)) = refusal(&op, kind == SheetKind::Worksheet) {
-            return Err(Stop::refused(run.line, run.op, pointer, reason, ""));
-        }
+        let op = match accepted(op, kind == SheetKind::Worksheet) {
+            Ok(op) => op,
+            Err((pointer, reason)) => {
+                return Err(Stop::refused(run.line, run.op, pointer, reason, ""));
+            }
+        };
         let existing = match self.existing.entry(index) {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
@@ -48,6 +56,18 @@ impl<R: Read + Seek> Book<'_, R> {
                 vacant.insert(opened?)
             }
         };
-        existing.apply(run, op, &mut self.totals)
+        let open = Open {
+            package: &mut self.package,
+            strict,
+            limits,
+            diagnostics,
+            line: run.line,
+            op: run.op,
+        };
+        let results = !self.other_apps;
+        let resolved = (styles, &mut self.arrays);
+        styled(resolved, open, results, |_lookups| {
+            existing.apply(run, op, &mut self.totals)
+        })
     }
 }

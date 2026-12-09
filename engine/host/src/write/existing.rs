@@ -16,18 +16,18 @@
 //! that overlaps a table of the sheet `merge_table` (hint: the table's `ref`),
 //! at the line of its op. A `cell` op, a `merge` op with `clearValues` and a
 //! `rows` op write the cells of the sheet, which these ops do not: they are
-//! refused (see [`refusal`]).
+//! refused (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the `merge` ops not yet saved, the runs of columns an
 //! op gave a width (a `null` width is a run too), and the rows an op gave a
 //! height (a `null` height too).
 
+mod accepted;
 mod merges;
 
 use self::merges::HeldMerges;
 use super::column_runs::ColumnRuns;
-use super::content_op::ContentOp;
 use super::op_run::Run;
 use super::stop::Stop;
 use super::totals::{Held, Totals};
@@ -37,6 +37,8 @@ use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::Package;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit, SheetError};
+
+pub(super) use accepted::{ExistingOp, accepted};
 
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet {
@@ -48,23 +50,6 @@ pub(super) struct ExistingSheet {
     widths: ColumnRuns<Option<f64>>,
     /// The rows an op gave a height, or no height: held to count them.
     heights: BTreeSet<u32>,
-}
-
-/// The place in the op and the reason an op is refused for a sheet the
-/// workbook had before the session reads its part: `rows` writes only to a
-/// sheet the session added, a sheet that is not a worksheet has no cells or
-/// layout (`worksheet` is `false`), `cell` and `merge` with `clearValues` write
-/// cells. `None` for an op that changes the layout.
-pub(super) fn refusal(op: &ContentOp, worksheet: bool) -> Option<(&'static str, OpRefusal)> {
-    match op {
-        ContentOp::Rows(_) => Some(("/sheet", OpRefusal::RowsOnExistingSheet)),
-        _ if !worksheet => Some(("/sheet", OpRefusal::NotWorksheet)),
-        ContentOp::Cell(_) => Some(("/sheet", OpRefusal::SheetNotAdded)),
-        ContentOp::Merge {
-            clear_values: true, ..
-        } => Some(("/clearValues", OpRefusal::SheetNotAdded)),
-        _ => None,
-    }
 }
 
 /// The `Stop` for an error of the engine that the ops were checked for.
@@ -106,9 +91,7 @@ impl ExistingSheet {
         Ok(Self::new(opened))
     }
 
-    /// Applies the layout op `op` of `run`; an op `refusal` refuses is
-    /// refused here too, for the case that `book/existing.rs` passes such an
-    /// op, which it refuses before.
+    /// Applies the layout op `op` of `run`.
     ///
     /// # Errors
     ///
@@ -116,32 +99,24 @@ impl ExistingSheet {
     pub(super) fn apply(
         &mut self,
         run: &Run<'_>,
-        op: ContentOp,
+        op: ExistingOp,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         match op {
-            ContentOp::Merge {
-                range,
-                clear_values: false,
-            } => self.merge(run, range, totals),
-            ContentOp::Unmerge(range) => self.unmerge(run, range, totals),
-            ContentOp::ColumnWidth { first, last, width } => {
+            ExistingOp::Merge(range) => self.merge(run, range, totals),
+            ExistingOp::Unmerge(range) => self.unmerge(run, range, totals),
+            ExistingOp::ColumnWidth { first, last, width } => {
                 self.column_width(run, (first, last, width), totals)
             }
-            ContentOp::RowHeight { row, height } => self.row_height(run, row, height, totals),
-            ContentOp::Freeze(panes) => self.freeze(panes),
-            ContentOp::Protect(protection) => {
+            ExistingOp::RowHeight { row, height } => self.row_height(run, row, height, totals),
+            ExistingOp::Freeze(panes) => self.freeze(panes),
+            ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
             }
-            ContentOp::Unprotect => {
+            ExistingOp::Unprotect => {
                 self.edit.unprotect();
                 Ok(())
-            }
-            refused => {
-                let found = refusal(&refused, true);
-                let (pointer, reason) = found.unwrap_or(("/sheet", OpRefusal::SheetNotAdded));
-                Err(Stop::refused(run.line, run.op, pointer, reason, ""))
             }
         }
     }
