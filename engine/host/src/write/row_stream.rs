@@ -56,7 +56,7 @@ impl<'s> Maker<'s> {
 pub(super) struct Stream<'s> {
     writer: RowsWriter<'s>,
     /// The number of the last row given, the open row's or the last pushed's;
-    /// 0 before the first.
+    /// the `after` the stream was made with before the first.
     last_row: u32,
     /// The column of the last cell of the open row; `None` when no row holds
     /// a cell that `cell` ops can add to.
@@ -64,28 +64,31 @@ pub(super) struct Stream<'s> {
 }
 
 impl<'s> Stream<'s> {
-    /// A stream that writes with `writer`, which has no row.
-    pub(super) fn new(writer: RowsWriter<'s>) -> Self {
+    /// A stream that writes with `writer`, which has no row. `after` is the
+    /// last row of the sheet before the stream: 0 for a sheet the session
+    /// added.
+    pub(super) fn new(writer: RowsWriter<'s>, after: u32) -> Self {
         Self {
             writer,
-            last_row: 0,
+            last_row: after,
             open_column: None,
         }
     }
 
     /// The stream in `slot`, made with the writer `open` gives when the slot
-    /// holds none.
+    /// holds none, after the row `after` (see [`new`](Self::new)).
     ///
     /// # Errors
     ///
     /// The `Stop` of `open`, which leaves the slot empty.
     pub(super) fn opened<'a>(
         slot: &'a mut Option<Self>,
+        after: u32,
         open: impl FnOnce() -> Result<RowsWriter<'s>, Stop>,
     ) -> Result<&'a mut Self, Stop> {
         let stream = match slot.take() {
             Some(stream) => stream,
-            None => Self::new(open()?),
+            None => Self::new(open()?, after),
         };
         Ok(slot.insert(stream))
     }

@@ -69,7 +69,7 @@ impl<'s> AddedSheet<'s> {
     /// session writes rows to the most sheets already.
     fn stream(&mut self, run: &Run<'_>, totals: &mut Totals) -> Result<&mut Stream<'s>, Stop> {
         let maker = &self.maker;
-        Stream::opened(&mut self.stream, || {
+        Stream::opened(&mut self.stream, 0, || {
             totals.open_rows_sheet(run)?;
             Ok(maker.writer())
         })
@@ -104,6 +104,7 @@ impl<'s> AddedSheet<'s> {
             line,
             lookups,
             &mut self.stream,
+            0,
             &mut |run| {
                 totals.open_rows_sheet(run)?;
                 Ok(maker.writer())

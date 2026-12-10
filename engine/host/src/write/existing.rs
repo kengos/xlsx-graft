@@ -28,6 +28,7 @@
 mod accepted;
 mod cells;
 mod formats;
+mod layout;
 mod merges;
 
 use self::formats::PendingFormats;
@@ -46,7 +47,7 @@ use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit, SheetError};
+use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
 pub(super) use cells::overlay_of;
@@ -185,54 +186,6 @@ impl ExistingSheet {
         }
         totals.merges -= removed;
         Ok(())
-    }
-
-    /// Gives the columns `first` to `last` the width `width`, or none when
-    /// it is `None`. `totals` counts the runs of columns that an op gave a
-    /// width in all the session's sheets; the width is set on the `SheetEdit`
-    /// before the count is checked, and a refusal ends the session, so the
-    /// edit is not saved.
-    ///
-    /// # Errors
-    ///
-    /// `column_widths_too_many` when the session holds more than the most
-    /// runs once the op is applied.
-    fn column_width(
-        &mut self,
-        run: &Run<'_>,
-        (first, last, width): (u16, u16, Option<f64>),
-        totals: &mut Totals,
-    ) -> Result<(), Stop> {
-        engine(self.edit.set_column_width(first, last, width))?;
-        let before = self.widths.len();
-        self.widths.set(first, last, width);
-        totals.count_column_runs(before, self.widths.len(), run)
-    }
-
-    /// Gives the row `row` the height `height`, or none when it is `None`.
-    /// `totals` counts the rows an op gave a height in all the session's
-    /// sheets; a row that an op gave a height already is counted once.
-    ///
-    /// # Errors
-    ///
-    /// `row_heights_too_many` for a row not counted yet when the session
-    /// holds the most rows already.
-    fn row_height(
-        &mut self,
-        run: &Run<'_>,
-        row: u32,
-        height: Option<f64>,
-        totals: &mut Totals,
-    ) -> Result<(), Stop> {
-        totals.row_height_refusal(!self.heights.contains(&row), run)?;
-        engine(self.edit.set_row_height(row, height))?;
-        totals.row_heights += usize::from(self.heights.insert(row));
-        Ok(())
-    }
-
-    /// Freezes `panes`, in place of the panes the sheet has.
-    fn freeze(&mut self, panes: FrozenPanes) -> Result<(), Stop> {
-        engine(self.edit.freeze_panes(panes.rows(), panes.columns()))
     }
 
     /// What the sheet holds, for [`Totals::remove`] when the session deletes
