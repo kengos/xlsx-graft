@@ -22,8 +22,9 @@ pub(super) struct Run<'a> {
     pub(super) line: u64,
     pub(super) op: &'a str,
     pub(super) cuts: Vec<Cut>,
-    /// The op wrote a formula, so the workbook is to be calculated again when
-    /// it is opened.
+    /// The workbook is to be calculated again when it is opened: the op wrote
+    /// a formula, or wrote a value (with any tag, `value: null` included) to
+    /// a sheet the workbook had.
     pub(super) formulas: bool,
 }
 

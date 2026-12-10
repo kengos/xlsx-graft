@@ -128,7 +128,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `cell` op of a formula that spills and one of an array formula, and `save`
   with a new modified date; the workbook is asked to calculate on load, the
   cached values of the formulas it had and the results are removed, and its
-  `Application` is `xlsx-graft`).
+  `Application` is `xlsx-graft`) and `<stem>-cells.<ext>` (`open`, two `style`
+  declarations, then on its first worksheet a `cell` op of a style alone on each
+  of `A1:C3`, and in `AA2000` to `AF2000` `cell` ops of a value, a value with a
+  style, two styles on one cell, a replaced format, `null` and a formula, and
+  `save` with a new modified date).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for

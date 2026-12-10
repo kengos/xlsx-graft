@@ -1,5 +1,6 @@
-//! `cell`: one cell of a sheet the session added, at `at`, written after the
-//! rows and the cells the sheet has.
+//! `cell`: one cell of a sheet, at `at`. On a sheet the session added it is
+//! written after the rows and the cells the sheet has; on a sheet the workbook
+//! had, as `existing/cells.rs` says.
 
 use super::super::fields::{Object, OpFault};
 use super::{Content, ContentOp, text};

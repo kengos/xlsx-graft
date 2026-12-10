@@ -187,10 +187,9 @@ reasons! {
         /// A row of a `rows` op is not after the last row written: `row`
         /// is its number and `lastRow` the last row's.
         RowOutOfOrder => "row_out_of_order",
-        /// A `cell` op, or a `merge` op with `clearValues`, names a sheet that
-        /// is in the workbook. The cells of a sheet the workbook had are not
-        /// written by these ops, which write only to a sheet the session
-        /// added.
+        /// A `merge` op with `clearValues` names a sheet that is in the
+        /// workbook. A `merge` op with `clearValues` clears values only in a
+        /// sheet the session added.
         SheetNotAdded => "sheet_not_added",
         /// A date, time, date-time or elapsed time has no serial date-time in
         /// the date system of the workbook: before the first day of the
@@ -257,5 +256,11 @@ reasons! {
         /// The metadata part of the workbook, which a dynamic array formula
         /// needs, cannot be read; `hint` is the name of the part.
         MetadataUnreadable => "metadata_unreadable",
+        /// A `cell` op wrote a value to a cell of a sheet the workbook had
+        /// that a formula of the sheet owns (the cell of a shared formula
+        /// that has its `ref`, a cell of an array formula's `ref` other than
+        /// its top-left one, or a cell of a data table's `ref`); `hint` is the
+        /// formula's range. Found when the workbook is saved.
+        CellInFormula => "cell_in_formula",
     }
 }

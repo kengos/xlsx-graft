@@ -5,11 +5,13 @@
 use crate::ValueError;
 use std::fmt;
 
-/// Where a cell stands: its column and row, both from 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// Where a cell stands: its column and row, both from 1. Cells are ordered
+/// by row, then by column: the order the cells of a worksheet are written in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CellRef {
-    column: u16,
+    // The row is the first field, so that the derived order is by row.
     row: u32,
+    column: u16,
 }
 
 impl CellRef {
@@ -97,3 +99,6 @@ impl fmt::Display for CellRef {
         write!(f, "{}", self.row)
     }
 }
+
+#[cfg(test)]
+mod tests;

@@ -58,6 +58,17 @@ impl<R> Open<'_, R> {
     /// be too long is a refusal of the op, and any other error is the
     /// engine's failure.
     pub(super) fn style_stop(&mut self, error: StyleError, part: Option<&PartName>) -> Stop {
+        self.style_stop_at(error, part, "")
+    }
+
+    /// As [`style_stop`](Self::style_stop), with the refusal of a list that
+    /// would be too long at `pointer` of the op (`/style` for an overlay).
+    pub(super) fn style_stop_at(
+        &mut self,
+        error: StyleError,
+        part: Option<&PartName>,
+        pointer: &str,
+    ) -> Stop {
         match error {
             StyleError::Invalid(diagnostic) => {
                 let location = part.map(|name| Location::default().with_part(name.as_str()));
@@ -72,7 +83,7 @@ impl<R> Open<'_, R> {
                 };
                 let (line, op) = (self.line, self.op);
                 let reason = OpRefusal::StyleItemsTooMany;
-                Stop::refused_with(line, op, "", reason, item(kind), extra)
+                Stop::refused_with(line, op, pointer, reason, item(kind), extra)
             }
             other => Stop::io(other.to_string()),
         }

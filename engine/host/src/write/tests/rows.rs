@@ -311,18 +311,8 @@ fn the_ops_of_a_sheet_the_workbook_had_are_refused() {
         found(&[OPEN, &rows, SAVE], Some(&input)),
         refused("rows", "rows_on_existing_sheet")
     );
-    // The layout ops write to such a sheet (`tests/layout.rs`); `cell` does not.
-    let others = [("cell", json!({"at": "A1", "value": 1}))];
-    for (name, keys) in others {
-        let mut op = keys;
-        op["op"] = json!(name);
-        op["sheet"] = json!(sheet.to_uppercase());
-        assert_eq!(
-            found(&[OPEN, &op.to_string(), SAVE], Some(&input)),
-            refused(name, "sheet_not_added"),
-            "{name}"
-        );
-    }
+    // The layout ops write to such a sheet (`tests/layout.rs`), and so does
+    // `cell` (`tests/existing_cells.rs`).
 }
 
 #[test]

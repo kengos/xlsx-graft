@@ -1,14 +1,14 @@
 //! Tests for `SheetEdit`, on workbooks built in memory, opened with
-//! `SheetEdit::open`, changed through its calls and written by a
-//! `PackageEdit`: `open` covers what is read of the part and refused,
-//! `merges`, `merge_all`, `columns`, `rows`, `panes`, `protection`, `cells` (with
-//! `cells_rows` for the rows they are in, `cells_formula` for the cells a
-//! formula owns), `append` (the rows added at the end and `last_row`),
-//! `append_heights` (the rows appended that have a height), `replace` (the
-//! rows of `sheetData` replaced), `clear` (the values of merged ranges
-//! cleared), `views` (the `sheetViews` a height adds) and `dimension` what each
-//! concern writes (exact XML), `order` the order of the root's children, the
-//! prefix of the root and what is written as it was, `refuse` a part whose
+//! `SheetEdit::open`, changed through its calls and written by a `PackageEdit`:
+//! `open` covers what is read of the part and refused, `merges`, `merge_all`,
+//! `columns`, `rows`, `panes`, `protection`, `cells` (with `cells_rows` for the
+//! rows they are in, `cells_formula` for the cells a formula owns), `append`
+//! (the rows added at the end and `last_row`), `append_heights` (the rows
+//! appended that have a height), `replace` (the rows of `sheetData` replaced),
+//! `clear` (the values of merged ranges cleared), `formats` (the `s` of cells
+//! read again), `views` (the `sheetViews` a height adds) and `dimension` what
+//! each concern writes (exact XML), `order` the order of the root's children,
+//! the prefix of the root and what is written as it was, `refuse` a part whose
 //! edited element is out of order or wrapped, `wrapped` the look-ahead into
 //! an `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
 
@@ -22,6 +22,7 @@ mod clear;
 mod columns;
 mod dimension;
 mod edges;
+mod formats;
 mod merge_all;
 mod merges;
 mod open;

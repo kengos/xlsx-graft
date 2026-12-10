@@ -198,7 +198,7 @@ impl SheetEdit {
             merges: Merges::new(scan.merges, tables),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
-            cells: CellOps::default(),
+            cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,

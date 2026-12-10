@@ -383,4 +383,8 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
         refused(MetadataUnreadable, "/xl/metadata.xml"),
         "the metadata part `/xl/metadata.xml` of the workbook cannot be read, so a dynamic array formula cannot be added to it"
     );
+    assert_eq!(
+        refused(CellInFormula, "E1:E10"),
+        "the cell is in the range `E1:E10` of a formula, which owns the value of its cells, so the op cannot write a value to it"
+    );
 }

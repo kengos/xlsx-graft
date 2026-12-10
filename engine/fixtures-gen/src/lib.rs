@@ -133,8 +133,12 @@
 //! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
 //! styles, and `save`) and `<stem>-layout.<ext>` (`open`, then on its first
 //! worksheet a `merge`, an `unmerge`, two `columnWidth` ops, three `rowHeight`
-//! ops, a `freezePanes` and a `protectSheet` with a password, and `save`), to
-//! see whether Excel opens what the sessions write.
+//! ops, a `freezePanes` and a `protectSheet` with a password, and `save`) and
+//! `<stem>-cells.<ext>` (`open`, two `style` declarations, then on its first
+//! worksheet `cell` ops: a style alone on each of `A1:C3`, and in `AA2000` to
+//! `AF2000` a value, a value with a style, two styles on one cell, a replaced
+//! format, `null` and a formula, and `save`), to see whether Excel opens what
+//! the sessions write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` and
 //! `xlsx-graft-fixtures-gen write-ops <ops.ndjson> <out.xlsx>` are the

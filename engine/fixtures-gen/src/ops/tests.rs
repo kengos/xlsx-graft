@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_and_five_sessions_of_each_fixture_and_prints_each_path() {
+fn run_writes_the_created_workbooks_and_six_sessions_of_each_fixture_and_prints_each_path() {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -72,7 +72,7 @@ fn run_writes_the_created_workbooks_and_five_sessions_of_each_fixture_and_prints
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 5 * sources.len());
+    assert_eq!(lines.len(), 5 + 6 * sources.len());
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -86,6 +86,8 @@ fn run_writes_the_created_workbooks_and_five_sessions_of_each_fixture_and_prints
     assert!(to.join("macro-layout.xlsm").is_file());
     assert!(to.join("table-formulas.xlsx").is_file());
     assert!(to.join("macro-formulas.xlsm").is_file());
+    assert!(to.join("table-cells.xlsx").is_file());
+    assert!(to.join("macro-cells.xlsm").is_file());
 }
 
 #[test]
@@ -331,6 +333,29 @@ fn an_opened_workbook_has_the_layout_of_its_first_worksheet_changed() {
         "{merged}"
     );
     let core = entry(&dir.path().join("table-layout.xlsx"), "docProps/core.xml").unwrap();
+    assert!(core.contains("2026-11-30T12:00:00Z"), "{core}");
+}
+
+#[test]
+fn an_opened_workbook_has_cells_and_cell_formats_written_on_its_first_worksheet() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-cells.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    let row = &sheet[sheet.find(r#"<row r="2000""#).unwrap()..];
+    let row = &row[..row.find("</row>").unwrap()];
+    assert_eq!(
+        row,
+        concat!(
+            r#"<row r="2000"><c r="AA2000"><v>1</v></c><c r="AB2000" s="1"><v>2</v></c>"#,
+            r#"<c r="AC2000" s="3"/>"#,
+            r#"<c r="AD2000" s="1" t="inlineStr"><is><t>x</t></is></c><c r="AE2000"/>"#,
+            r#"<c r="AF2000"><f>SUM(AA2000:AB2000)</f></c>"#,
+        )
+    );
+    let book = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(book.contains(r#"fullCalcOnLoad="1""#), "{book}");
+    let core = entry(&path, "docProps/core.xml").unwrap();
     assert!(core.contains("2026-11-30T12:00:00Z"), "{core}");
 }
 

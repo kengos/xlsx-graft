@@ -367,10 +367,7 @@ fn a_layout_op_of_a_sheet_that_is_not_a_worksheet_is_refused() {
 }
 
 #[test]
-fn the_ops_that_write_cells_of_a_sheet_the_workbook_had_are_refused_at_their_place() {
-    let cell = on_data("cell", r#","at":"A1","value":1"#);
-    let expected = refused("sheet_not_added", "cell", "", 2, "/sheet");
-    assert_eq!(found(&[OPEN, &cell, SAVE]), expected);
+fn the_merge_that_clears_values_of_a_sheet_the_workbook_had_is_refused_at_its_place() {
     let clear = on_data("merge", r#","range":"A1:B2","clearValues":true"#);
     let expected = refused("sheet_not_added", "merge", "", 2, "/clearValues");
     assert_eq!(found(&[OPEN, &clear, SAVE]), expected);

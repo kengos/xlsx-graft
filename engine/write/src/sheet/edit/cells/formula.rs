@@ -74,6 +74,7 @@ impl CellOps {
         };
         match self.owned(formula, at, range) {
             Some(cell) => Err(WriteError::CellInFormula {
+                part: self.part.clone(),
                 cell,
                 range,
                 formula,

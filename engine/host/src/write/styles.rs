@@ -150,14 +150,47 @@ impl Styles {
         if let Some(format) = declared.format {
             return Ok(Some(format));
         }
-        let part = match &mut self.part {
-            Some(part) => part,
-            None => self.part.insert(StylesPart::open(open)?),
-        };
+        let part = Self::opened(&mut self.part, open)?;
         let added = part.edit_mut().cell_format(0, &declared.style);
         let format = added.map_err(|error| open.style_stop(error, None))?;
         declared.format = Some(format);
         Ok(Some(format))
+    }
+
+    /// The styles part in `part`, opened now when no op opened it.
+    fn opened<'p, R: Read + Seek>(
+        part: &'p mut Option<StylesPart>,
+        open: &mut Open<'_, R>,
+    ) -> Result<&'p mut StylesPart, Stop> {
+        match part {
+            Some(part) => Ok(part),
+            None => Ok(part.insert(StylesPart::open(open)?)),
+        }
+    }
+
+    /// The style declared as `name`; `None` when no op declared it.
+    pub(super) fn declared(&self, name: &str) -> Option<&Style> {
+        self.by_name.get(name).map(|declared| &declared.style)
+    }
+
+    /// The index of the cell format that is the cell format `base` of the
+    /// styles part with `style` laid over it, added to the part when it has
+    /// none equal (and the part opened when no op opened it). The refusal of a
+    /// list that would be too long is at the `/style` of the op `open` names.
+    ///
+    /// # Errors
+    ///
+    /// The `Stop` that ends the session when the part cannot be opened or
+    /// takes no more items, or has no cell format `base`.
+    pub(super) fn overlay<R: Read + Seek>(
+        &mut self,
+        base: u32,
+        style: &Style,
+        open: &mut Open<'_, R>,
+    ) -> Result<u32, Stop> {
+        let part = Self::opened(&mut self.part, open)?;
+        let added = part.edit_mut().cell_format(base, style);
+        added.map_err(|error| open.style_stop_at(error, None, "/style"))
     }
 
     /// The cell formats of the styles part of the workbook as it is saved:
