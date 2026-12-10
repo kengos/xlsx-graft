@@ -34,7 +34,7 @@ use super::stop::Stop;
 use super::totals::Totals;
 use added_sheets::AddedSheets;
 use refusal::Refusal;
-pub(super) use saved::{CellLines, Edits, Saved};
+pub(super) use saved::{CellLines, Edits, Saved, Written};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpReason, OpRefusal};
@@ -61,8 +61,9 @@ pub(super) struct Book<'s, R> {
     /// a `renameSheet` or a `moveSheet` does not change. Each one is held
     /// open until the session saves, and the number of them is not limited:
     /// the memory they take grows with the merged ranges (`mergeCells`) of
-    /// the sheets opened.
-    existing: BTreeMap<usize, ExistingSheet>,
+    /// the sheets opened. A sheet that an `appendRows` or `replaceRows` op
+    /// wrote rows to also holds the writer of its rows.
+    existing: BTreeMap<usize, ExistingSheet<'s>>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
     /// The targets name an application other than Excel, which may show the

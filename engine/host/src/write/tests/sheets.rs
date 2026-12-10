@@ -88,7 +88,8 @@ fn the_first_sheet_of_a_created_workbook_replaces_the_built_in_one() {
     for name in ["Sheet1", "sheet1"] {
         let add = json!({"op": "addSheet", "name": name}).to_string();
         let (report, bytes) = run(&[CREATE, &add, SAVE], None);
-        let entry = json!({"name": name, "added": true, "firstRow": null, "lastRow": null});
+        let entry =
+            json!({"name": name, "added": true, "firstRow": null, "lastRow": null, "rowsOp": null});
         assert_eq!(report["sheets"], json!([entry]), "{report}");
         let workbook = zip_entry(&bytes.unwrap(), "xl/workbook.xml").unwrap();
         assert_eq!(workbook.matches("<sheet ").count(), 1, "{workbook}");
@@ -231,9 +232,9 @@ fn the_sheets_are_renamed_moved_deleted_hidden_and_activated() {
     assert_eq!(
         report["sheets"],
         json!([
-            {"name": "C", "added": true, "firstRow": null, "lastRow": null},
-            {"name": "Renamed", "added": true, "firstRow": null, "lastRow": null},
-            {"name": "B", "added": true, "firstRow": null, "lastRow": null},
+            {"name": "C", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null},
+            {"name": "Renamed", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null},
+            {"name": "B", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null},
         ]),
         "{report}"
     );

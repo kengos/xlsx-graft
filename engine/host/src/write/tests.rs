@@ -12,6 +12,8 @@ use std::path::{Path, PathBuf};
 use xlsx_graft_spool::MemorySpools;
 
 mod existing_cells;
+mod existing_clear;
+mod existing_rows;
 mod formulas;
 mod layout;
 mod rows;

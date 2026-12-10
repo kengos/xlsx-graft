@@ -59,3 +59,16 @@ fn a_replacement_is_the_base_of_the_overlays_after_it_and_discards_the_ones_befo
         (Some(5), Some(font(None, Some(8.0))), 9)
     );
 }
+
+#[test]
+fn the_last_row_is_the_row_of_the_last_cell_whose_format_is_replaced_or_overlaid_and_0_for_none() {
+    let mut formats = PendingFormats::default();
+    assert_eq!(formats.last_row(), 0);
+    formats.overlay(at("C7"), &font(Some(true), None), 3);
+    assert_eq!(formats.last_row(), 7);
+    formats.replace(at("A40"), 2);
+    assert_eq!(formats.last_row(), 40);
+    // A cell with a lower row and a higher column does not change the last row.
+    formats.overlay(at("ZZ9"), &font(None, Some(9.0)), 4);
+    assert_eq!(formats.last_row(), 40);
+}

@@ -81,6 +81,19 @@
 //!   modified date: the cells are written with the cell formats laid over those
 //!   the workbook has, and the workbook asks to be calculated when it is
 //!   opened. No workbook of the folder has a cell in `AA2000` to `AF2000`.
+//! - `<stem>-append.<ext>` (`ops-append-opened.ndjson`) for each workbook of
+//!   the fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in
+//!   the session stands for its name) a `cell` op in `AA1000` and one in
+//!   `AB1001`, a `merge` of `AA1000:AB1001` that clears the values it hides
+//!   (the value of `AB1001`), two `appendRows` ops whose rows leave out `row`
+//!   (the second with a row 24 points high), and `save` with the modified
+//!   date: the rows are written after the last row the sheet has (row 1001 or
+//!   a later one), and the workbook asks to be calculated when it is opened.
+//! - `chart-replace.xlsx` (`ops-replace-opened.ndjson`): `chart.xlsx` with
+//!   `open`, a `replaceRows` op of four rows on its first worksheet (rows 1
+//!   to 4: one 24 points high, one with a `null` cell) and `save` with
+//!   the modified date: the rows of the sheet are replaced, and the chart
+//!   that reads them is kept.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
@@ -113,18 +126,29 @@ const CREATED: [(&str, &str); 5] = [
 
 /// The sessions that open a workbook, and the suffix of the name each writes
 /// it under: one that saves it with a new modified date, one that adds a
-/// sheet and a defined name first, one that adds a sheet with rows, and one
+/// sheet and a defined name first, one that adds a sheet with rows, one
 /// that changes the layout of its first worksheet, one that adds a sheet
-/// of formulas for targets that include an application other than Excel, and
-/// one that writes cells and cell formats on its first worksheet.
-const OPENED: [(&str, &str); 6] = [
+/// of formulas for targets that include an application other than Excel, one
+/// that writes cells and cell formats on its first worksheet, and one
+/// that clears merged values and appends rows on its first worksheet.
+const OPENED: [(&str, &str); 7] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
     ("layout", include_str!("ops/ops-layout-opened.ndjson")),
     ("formulas", include_str!("ops/ops-formulas-opened.ndjson")),
     ("cells", include_str!("ops/ops-cells-opened.ndjson")),
+    ("append", include_str!("ops/ops-append-opened.ndjson")),
 ];
+
+/// The workbook of the fixtures folder whose first worksheet's rows
+/// `replaceRows` replaces, the workbook written from it and the session that
+/// writes it.
+const REPLACED: (&str, &str, &str) = (
+    "chart.xlsx",
+    "chart-replace.xlsx",
+    include_str!("ops/ops-replace-opened.ndjson"),
+);
 
 /// What stands for the name of the first worksheet of the workbook in a
 /// session, written to sit inside a JSON string.
@@ -152,16 +176,27 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
     for source in workbooks(Path::new(from))? {
         let stem = source.file_stem().unwrap_or_default().to_string_lossy();
         let ext = source.extension().unwrap_or_default().to_string_lossy();
-        let sheet = first_worksheet(&source)
-            .replace('\\', "\\\\")
-            .replace('"', "\\\"");
         for (suffix, ops) in OPENED {
             let target = to.join(format!("{stem}-{suffix}.{ext}"));
-            session(&ops.replace(SHEET, &sheet), Some(&source), &target)?;
+            opened(ops, &source, &target)?;
             writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
         }
     }
+    let (from_name, to_name, ops) = REPLACED;
+    let target = to.join(to_name);
+    opened(ops, &Path::new(from).join(from_name), &target)?;
+    writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
     Ok(())
+}
+
+/// Runs the session `ops` over the workbook at `source`, with the name of its
+/// first worksheet where the session has `{{SHEET}}`, and writes the workbook
+/// to `target`.
+fn opened(ops: &str, source: &Path, target: &Path) -> Result<(), FixturesGenError> {
+    let sheet = first_worksheet(source)
+        .replace('\\', "\\\\")
+        .replace('"', "\\\"");
+    session(&ops.replace(SHEET, &sheet), Some(source), target)
 }
 
 /// The name of the first worksheet of the workbook at `source`, empty when

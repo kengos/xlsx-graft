@@ -9,7 +9,7 @@ use crate::write::stop::Stop;
 use crate::write::totals::Totals;
 use xlsx_graft_write::sheet::FrozenPanes;
 
-impl ExistingSheet {
+impl ExistingSheet<'_> {
     /// Gives the columns `first` to `last` the width `width`, or none when
     /// it is `None`. `totals` counts the runs of columns that an op gave a
     /// width in all the session's sheets; the width is set on the `SheetEdit`
@@ -38,6 +38,9 @@ impl ExistingSheet {
     ///
     /// # Errors
     ///
+    /// `rows_replaced` after a `replaceRows` op and `row_in_appended_rows` for
+    /// a row that is not above the first row an `appendRows` op wrote (see
+    /// `rows.rs`);
     /// `row_heights_too_many` for a row not counted yet when the session
     /// holds the most rows already.
     pub(super) fn row_height(
@@ -47,6 +50,8 @@ impl ExistingSheet {
         height: Option<f64>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
+        self.rows.refusal(run, row, ("", "/row"))?;
+        self.edited = true;
         totals.row_height_refusal(!self.heights.contains(&row), run)?;
         engine(self.edit.set_row_height(row, height))?;
         totals.row_heights += usize::from(self.heights.insert(row));

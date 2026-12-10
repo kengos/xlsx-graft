@@ -1,9 +1,24 @@
 //! [`HeldMerges`]: the `merge` ops of an existing sheet that wait for the
-//! save, each with the line of its op, and the refusal of the ranges the
-//! engine does not merge.
+//! save, each with the line of its op, the ranges of the `merge` ops with
+//! `clearValues`, which are merged when the op is applied, and the refusal of
+//! the ranges the engine does not merge.
+//!
+//! A `merge` with `clearValues` merges its range in the `SheetEdit` and clears
+//! the values of the range's cells other than its top-left one when its op is
+//! applied, so that the value of a `cell` op after it is kept and the value of
+//! a `cell` op before it is cleared; the range is refused at the line of its op
+//! (`merge_overlap` for a range that overlaps a range the sheet holds when the
+//! op is applied, `merge_table` for one that overlaps a table,
+//! `merges_too_many`). The ranges of earlier `merge` ops without `clearValues`
+//! are merged when the session saves, and a range of them that overlaps the
+//! range of the `merge` with `clearValues` is refused when the session saves,
+//! at the line of the earlier op.
 
+use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};
-use std::collections::HashMap;
+use super::super::totals::Totals;
+use super::{ExistingSheet, engine};
+use std::collections::{HashMap, HashSet};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, MergeAllError, SheetEdit, SheetError};
 
@@ -19,6 +34,9 @@ pub(super) struct HeldMerges {
     by_range: HashMap<CellRange, Vec<usize>>,
     /// How many ranges in `merges` are not removed.
     count: usize,
+    /// The ranges of the `merge` ops with `clearValues`, which the `SheetEdit`
+    /// merged when the op was applied and an `unmerge` may remove.
+    merged: HashSet<CellRange>,
 }
 
 impl HeldMerges {
@@ -32,8 +50,16 @@ impl HeldMerges {
         self.count += 1;
     }
 
-    /// Removes every range held with the corners of `range`, and returns how
-    /// many it removed.
+    /// Keeps the range `range`, which a `merge` with `clearValues` merged in
+    /// the `SheetEdit`, so that the session counts it and an `unmerge` can
+    /// remove it.
+    pub(super) fn hold_merged(&mut self, range: CellRange) {
+        self.merged.insert(range);
+    }
+
+    /// Removes every range held with the corners of `range`, a range a
+    /// `merge` with `clearValues` merged included, and returns how many it
+    /// removed.
     pub(super) fn release(&mut self, range: CellRange) -> usize {
         let positions = self.by_range.remove(&range).unwrap_or_default();
         for position in &positions {
@@ -44,12 +70,12 @@ impl HeldMerges {
         }
         let removed = positions.len();
         self.count -= removed;
-        removed
+        removed + usize::from(self.merged.remove(&range))
     }
 
     /// How many ranges are held.
     pub(super) fn count(&self) -> usize {
-        self.count
+        self.count + self.merged.len()
     }
 
     /// The edit `edit` with the ranges held merged.
@@ -72,12 +98,53 @@ impl HeldMerges {
     }
 }
 
+impl ExistingSheet<'_> {
+    /// Merges `range`, the range of the `merge` op with `clearValues` of
+    /// `run`, and clears the values of its cells other than its top-left one.
+    /// `totals` counts the ranges the session holds in all.
+    ///
+    /// # Errors
+    ///
+    /// `rows_replaced` after a `replaceRows` op and `row_in_appended_rows` for
+    /// a range whose last row is not above the first row an `appendRows` op
+    /// wrote (see `rows.rs`); `merges_too_many` when the session holds
+    /// 262,144 ranges already or the sheet would hold more than 262,144,
+    /// `merge_overlap` for a range that overlaps a range the sheet holds when
+    /// the op is applied and `merge_table` for one that overlaps a table, at
+    /// this op's line.
+    pub(super) fn clear_merge(
+        &mut self,
+        run: &mut Run<'_>,
+        range: CellRange,
+        totals: &mut Totals,
+    ) -> Result<(), Stop> {
+        let last_row = range.last().row();
+        self.rows
+            .refusal(run, last_row, ("/clearValues", "/range"))?;
+        totals.add_merge(run)?;
+        let merged = self.edit.merge(range);
+        merged.map_err(|error| refusal_at(run.line, &error))?;
+        engine(self.edit.clear_merged_values(range))?;
+        self.merges.hold_merged(range);
+        self.clears.push((range, run.line));
+        self.edited = true;
+        run.formulas = true;
+        Ok(())
+    }
+}
+
 /// The `Stop` for the error `error` of merging the ranges `held`, each with
 /// the line of its op.
 fn refusal_of(held: &[(CellRange, u64)], error: MergeAllError) -> Stop {
     let MergeAllError { index, error } = error;
     let line = held.get(index).map_or(0, |(_, line)| *line);
-    let (reason, hint, max) = match &error {
+    refusal_at(line, &error)
+}
+
+/// The `Stop` for the error `error` of merging a range, for the op on line
+/// `line`.
+fn refusal_at(line: u64, error: &SheetError) -> Stop {
+    let (reason, hint, max) = match error {
         SheetError::MergeOverlap { other, .. } => {
             (OpRefusal::MergeOverlap, other.to_string(), None)
         }

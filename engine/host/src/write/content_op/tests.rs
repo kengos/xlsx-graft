@@ -59,6 +59,28 @@ fn rows_is_the_line_and_the_sheet_it_names() {
 }
 
 #[test]
+fn appendrows_and_replacerows_are_read_as_their_line_and_the_sheet_they_name_as_rows_is_read() {
+    let append = r#"{"op":"appendRows","sheet":"S","columns":[{}],"rows":[]}"#;
+    let read = content(append);
+    assert_eq!(read.sheet, "S");
+    assert!(matches!(read.op, ContentOp::AppendRows(bytes) if bytes == append.as_bytes()));
+    let replace = r#"{"op":"replaceRows","sheet":"T","rows":[{"cells":[1]}]}"#;
+    let read = content(replace);
+    assert_eq!(read.sheet, "T");
+    assert!(matches!(read.op, ContentOp::ReplaceRows(bytes) if bytes == replace.as_bytes()));
+    for name in ["appendRows", "replaceRows"] {
+        assert_eq!(
+            fault(&format!(r#"{{"op":"{name}","rows":[]}}"#)),
+            is(OpReason::Required, "", "sheet")
+        );
+        assert_eq!(
+            fault(&format!(r#"{{"op":"{name}","sheet":1}}"#)),
+            is(OpReason::WrongType, "/sheet", "a string")
+        );
+    }
+}
+
+#[test]
 fn a_cell_is_its_place_its_replace_format_and_its_json_without_them() {
     let read = content(r#"{"op":"cell","sheet":"S","at":"b3","number":5,"style":"Head"}"#);
     let ContentOp::Cell(cell) = read.op else {

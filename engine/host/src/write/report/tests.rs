@@ -1,6 +1,6 @@
 //! `WriteReport`: when a session is `ok`, and the JSON it is written as.
 
-use super::{SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
+use super::{RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
 use crate::report::{FailOn, Failure};
 use xlsx_graft_diagnostics::{
     Diagnostic, Diagnostics, Echo, Location, OpReason, OptionalNumber, TargetApp, TargetFallback,
@@ -108,7 +108,12 @@ fn the_sheets_and_the_styles_part_are_in_the_json_only_for_a_result_that_is_ok()
         vec![
             SheetEntry::added(String::from("Data"), Some((2, 9))),
             SheetEntry::added(String::from("Empty"), None),
-            SheetEntry::existing(String::from("B\"x")),
+            SheetEntry::existing(String::from("B\"x"), None),
+            SheetEntry::existing(
+                String::from("Ledger"),
+                Some((RowsOp::AppendRows, Some((4, 6)))),
+            ),
+            SheetEntry::existing(String::from("Stock"), Some((RowsOp::ReplaceRows, None))),
         ]
     };
     let counts = Some(StylesPartReport {
@@ -121,9 +126,11 @@ fn the_sheets_and_the_styles_part_are_in_the_json_only_for_a_result_that_is_ok()
     assert_eq!(
         json["sheets"],
         serde_json::json!([
-            {"name": "Data", "added": true, "firstRow": 2, "lastRow": 9},
-            {"name": "Empty", "added": true, "firstRow": null, "lastRow": null},
-            {"name": "B\"x", "added": false, "firstRow": null, "lastRow": null},
+            {"name": "Data", "added": true, "firstRow": 2, "lastRow": 9, "rowsOp": null},
+            {"name": "Empty", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null},
+            {"name": "B\"x", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
+            {"name": "Ledger", "added": false, "firstRow": 4, "lastRow": 6, "rowsOp": "appendRows"},
+            {"name": "Stock", "added": false, "firstRow": null, "lastRow": null, "rowsOp": "replaceRows"},
         ])
     );
     assert_eq!(
@@ -143,5 +150,5 @@ fn the_sheets_and_the_styles_part_are_in_the_json_only_for_a_result_that_is_ok()
     let uncounted = WriteReport::finished(Diagnostics::new(), FailOn::Error, None, true)
         .described(sheets(), None);
     assert_eq!(uncounted.styles_part, None);
-    assert_eq!(uncounted.sheets.len(), 3);
+    assert_eq!(uncounted.sheets.len(), 5);
 }

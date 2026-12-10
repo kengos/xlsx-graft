@@ -6,6 +6,8 @@ use super::{ExistingOp, ExistingSheet, Finished};
 use crate::rows::Lookups;
 use crate::support::package;
 use crate::write::op_run::Run;
+use crate::write::row_stream::Maker;
+use crate::write::spools::Spools;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
@@ -21,19 +23,19 @@ use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit};
 
 const SHEET: &str = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData/></worksheet>"#;
 
-fn range(text: &str) -> CellRange {
+pub(super) fn range(text: &str) -> CellRange {
     CellRange::parse(text).unwrap()
 }
 
 /// The lookups of an op that names no style: none is declared.
-const LOOKUPS: Lookups<'static> = Lookups {
+pub(super) const LOOKUPS: Lookups<'static> = Lookups {
     style: &|_| None,
     dynamic_array: &|| NonZeroU32::MIN,
     formula_results: true,
 };
 
 /// What an op that is not a `cell` op is read with.
-const READING: (&Lookups<'static>, Option<&Style>) = (&LOOKUPS, None);
+pub(super) const READING: (&Lookups<'static>, Option<&Style>) = (&LOOKUPS, None);
 
 fn opened() -> Package<Cursor<Vec<u8>>> {
     let bytes = package(&[("xl/worksheets/sheet1.xml", SHEET)]);
@@ -45,17 +47,19 @@ fn opened() -> Package<Cursor<Vec<u8>>> {
     opened.unwrap().unwrap()
 }
 
-fn sheet() -> ExistingSheet {
+pub(super) fn sheet() -> ExistingSheet<'static> {
     let mut opened = opened();
     let part = PartName::parse("/xl/worksheets/sheet1.xml").unwrap();
     let limits = WriteLimits::default();
     let edit = SheetEdit::open(&mut opened, &part, &limits, &mut Diagnostics::new());
-    ExistingSheet::new(edit.unwrap().unwrap(), part, DateSystem::Compatibility1900)
+    let system = DateSystem::Compatibility1900;
+    let maker = Maker::new(Spools::Files, 1 << 20, system);
+    ExistingSheet::new(edit.unwrap().unwrap(), part, system, maker)
 }
 
 /// `sheet.finish`, with the styles of a session that declared none and a
 /// package that holds the same part.
-fn finished(sheet: ExistingSheet) -> Result<Finished, Stop> {
+pub(super) fn finished(sheet: ExistingSheet<'_>) -> Result<Finished, Stop> {
     let mut package = opened();
     let limits = WriteLimits::default();
     let mut diagnostics = Diagnostics::new();
@@ -70,7 +74,7 @@ fn finished(sheet: ExistingSheet) -> Result<Finished, Stop> {
     sheet.finish(&mut Styles::default(), &mut open)
 }
 
-fn run() -> Run<'static> {
+pub(super) fn run() -> Run<'static> {
     Run {
         line: 9,
         op: "merge",
@@ -79,7 +83,7 @@ fn run() -> Run<'static> {
     }
 }
 
-fn refused(stop: Stop) -> (u64, String, OpRefusal, String, Extra) {
+pub(super) fn refused(stop: Stop) -> (u64, String, OpRefusal, String, Extra) {
     let Stop::Refused(refused) = stop else {
         panic!("not refused: {stop:?}");
     };
@@ -232,4 +236,24 @@ fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
     );
     totals.remove(sheet.held());
     assert_eq!(counted(&totals), (0, 0, 0));
+}
+
+#[test]
+fn the_range_of_a_merge_that_clears_values_is_counted_and_an_unmerge_removes_it() {
+    let mut sheet = sheet();
+    let mut totals = Totals::default();
+    let clear = ExistingOp::ClearMerge(range("D1:E2"));
+    sheet
+        .apply(&mut run(), clear, READING, &mut totals)
+        .unwrap();
+    let merge = ExistingOp::Merge(range("G1:H2"));
+    sheet
+        .apply(&mut run(), merge, READING, &mut totals)
+        .unwrap();
+    assert_eq!((sheet.held().merges, totals.merges), (2, 2));
+    let unmerge = ExistingOp::Unmerge(range("D1:E2"));
+    sheet
+        .apply(&mut run(), unmerge, READING, &mut totals)
+        .unwrap();
+    assert_eq!((sheet.held().merges, totals.merges), (1, 1));
 }

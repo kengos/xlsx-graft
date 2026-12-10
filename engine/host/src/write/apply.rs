@@ -15,7 +15,7 @@ use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_write::WriteLimits;
 
 /// The op names a line after the first may give.
-const VALID: [&str; 19] = [
+const VALID: [&str; 21] = [
     "addSheet",
     "renameSheet",
     "deleteSheet",
@@ -26,6 +26,8 @@ const VALID: [&str; 19] = [
     "removeDefinedName",
     "style",
     "rows",
+    "appendRows",
+    "replaceRows",
     "cell",
     "merge",
     "unmerge",

@@ -4,7 +4,7 @@
 use crate::{
     Code, DecidedBy, Diagnostic, Diagnostics, Echo, EncodingReason, FormulaMalformedReason,
     FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal, OptionalNumber, PartKind,
-    PartNameReason, SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp,
+    PartNameReason, RowArgs, SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp,
     TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 
@@ -739,9 +739,12 @@ fn sample(code: Code) -> (Diagnostic, Location) {
                 op: Echo::new("save"),
                 hint: Echo::new("http://example.com/core.xml"),
                 max: OptionalNumber(None),
-                row: OptionalNumber(None),
-                last_row: OptionalNumber(None),
-                last_column: OptionalNumber(None),
+                rows: Box::new(RowArgs {
+                    row: OptionalNumber(None),
+                    last_row: OptionalNumber(None),
+                    last_column: OptionalNumber(None),
+                    first_row: OptionalNumber(None),
+                }),
             },
             Location::default().with_line(5).with_pointer("/properties"),
         ),
@@ -1045,9 +1048,12 @@ fn an_op_refused_writes_max_only_when_it_has_one() {
                 op: Echo::new("addSheet"),
                 hint: Echo::new(""),
                 max: OptionalNumber(max),
-                row: OptionalNumber(None),
-                last_row: OptionalNumber(None),
-                last_column: OptionalNumber(None),
+                rows: Box::new(RowArgs {
+                    row: OptionalNumber(None),
+                    last_row: OptionalNumber(None),
+                    last_column: OptionalNumber(None),
+                    first_row: OptionalNumber(None),
+                }),
             },
             Location::default().with_line(2).with_pointer("/position"),
         );
@@ -1065,8 +1071,8 @@ fn an_op_refused_writes_max_only_when_it_has_one() {
 }
 
 #[test]
-fn an_op_refused_writes_row_last_row_and_last_column_only_when_it_has_them() {
-    let args = |row, last_row, last_column| {
+fn an_op_refused_writes_row_last_row_last_column_and_first_row_only_when_it_has_them() {
+    let args = |row, last_row, last_column, first_row| {
         let mut diagnostics = Diagnostics::new();
         diagnostics.push(
             Diagnostic::OpRefused {
@@ -1074,9 +1080,12 @@ fn an_op_refused_writes_row_last_row_and_last_column_only_when_it_has_them() {
                 op: Echo::new("cell"),
                 hint: Echo::new(""),
                 max: OptionalNumber(None),
-                row: OptionalNumber(row),
-                last_row: OptionalNumber(last_row),
-                last_column: OptionalNumber(last_column),
+                rows: Box::new(RowArgs {
+                    row: OptionalNumber(row),
+                    last_row: OptionalNumber(last_row),
+                    last_column: OptionalNumber(last_column),
+                    first_row: OptionalNumber(first_row),
+                }),
             },
             Location::default().with_line(7).with_pointer("/at"),
         );
@@ -1084,18 +1093,18 @@ fn an_op_refused_writes_row_last_row_and_last_column_only_when_it_has_them() {
         serde_json::to_value(&records[0]).unwrap()["args"].clone()
     };
     assert_eq!(
-        args(Some(3), Some(5), Some(2)),
+        args(Some(3), Some(5), Some(2), Some(1)),
         serde_json::json!({
             "reason": "cell_behind_rows", "op": "cell", "hint": "",
-            "row": 3, "lastRow": 5, "lastColumn": 2
+            "row": 3, "lastRow": 5, "lastColumn": 2, "firstRow": 1
         })
     );
     assert_eq!(
-        args(None, Some(5), None),
+        args(None, Some(5), None, None),
         serde_json::json!({"reason": "cell_behind_rows", "op": "cell", "hint": "", "lastRow": 5})
     );
     assert_eq!(
-        args(None, None, None),
+        args(None, None, None, None),
         serde_json::json!({"reason": "cell_behind_rows", "op": "cell", "hint": ""})
     );
 }

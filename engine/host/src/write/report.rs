@@ -12,8 +12,9 @@
 //!   "carriedDiagnostics": [],
 //!   "stylesPart": { "cellFormats": 1240, "cellFormatsAdded": 37 },
 //!   "sheets": [
-//!     { "name": "Data", "added": true, "firstRow": 1, "lastRow": 5 },
-//!     { "name": "Notes", "added": false, "firstRow": null, "lastRow": null }
+//!     { "name": "Data", "added": true, "firstRow": 1, "lastRow": 5, "rowsOp": null },
+//!     { "name": "Ledger", "added": false, "firstRow": 341, "lastRow": 345, "rowsOp": "appendRows" },
+//!     { "name": "Notes", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null }
 //!   ]
 //! }
 //! ```
@@ -54,11 +55,23 @@
 //!
 //! `sheets` lists the sheets of the workbook written, in their order and
 //! hidden ones included, each as an object with its `name`, `added` (the
-//! session added the sheet) and, for a sheet added, `firstRow` and `lastRow`,
-//! the first and last row it wrote, a row with only a height included (`null`
-//! for both when the session wrote no row to it, and for a sheet it did not
-//! add). It is empty when the result is not `ok`, and when the workbook part
-//! of an opened workbook cannot be read and no sheet op was given.
+//! session added the sheet), `firstRow` and `lastRow`, and `rowsOp`. It is
+//! empty when the result is not `ok`, and when the workbook part of an opened
+//! workbook cannot be read and no sheet op was given.
+//!
+//! `firstRow` and `lastRow` are the first and last row with a cell or a height
+//! that the session wrote to the sheet (a row with only a height counts). For a
+//! sheet the session added they are the rows of `rows` and `cell` ops; for a
+//! sheet the workbook had, the rows of `appendRows` and `replaceRows` ops (the
+//! cells and heights that `cell` and `rowHeight` ops write to such a sheet are
+//! not counted). Both are `null` when the session wrote no row to the sheet.
+//! They are not the extent of the sheet: after `appendRows` the rows above
+//! `firstRow` are still in the sheet, and after `appendRows` or `replaceRows`,
+//! `lastRow` is also the last row of the sheet. `rowsOp` is the name of the op,
+//! `"appendRows"` or `"replaceRows"`, when one named a sheet the workbook had
+//! (also when it wrote no row, so the entry of a sheet a `replaceRows` emptied
+//! differs from the entry of a sheet no op named), and `null` for every other
+//! sheet; `null` does not mean that the sheet is unchanged.
 
 use crate::report::{Counts, FailOn, Failure};
 use serde::Serialize;
@@ -104,6 +117,16 @@ pub struct StylesPartReport {
     pub cell_formats_added: u32,
 }
 
+/// The op, `appendRows` or `replaceRows`, that named a sheet the workbook had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RowsOp {
+    /// `appendRows`: the rows follow the rows of the sheet.
+    AppendRows,
+    /// `replaceRows`: the rows replace the rows of the sheet.
+    ReplaceRows,
+}
+
 /// A sheet of the workbook a session wrote.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -112,22 +135,36 @@ pub struct SheetEntry {
     pub name: String,
     /// Whether the session added the sheet.
     pub added: bool,
-    /// The first row written to the sheet, a row with only a height included;
-    /// `None` for a sheet the session did not add, and for one it wrote no
-    /// row to.
+    /// The first row with a cell or a height that the session wrote to the
+    /// sheet (a row with neither is not written): the rows of `rows` and
+    /// `cell` ops for a sheet the session added, the rows of `appendRows` and
+    /// `replaceRows` ops for a sheet the workbook had (its `cell` and
+    /// `rowHeight` ops are not counted). `None` when no row was written. It is
+    /// not the extent of the sheet: after `appendRows` the rows above it are in
+    /// the sheet too.
     pub first_row: Option<u32>,
-    /// The last row written to the sheet, as `first_row` is the first.
+    /// The last row written to the sheet, as `first_row` is the first. After
+    /// `appendRows` or `replaceRows` it is also the last row of the sheet.
     pub last_row: Option<u32>,
+    /// The op, `appendRows` or `replaceRows`, that named a sheet the workbook
+    /// had, also when it wrote no row; `None` for a sheet the session added
+    /// and for a sheet no `appendRows` or `replaceRows` op named. `None` does
+    /// not say that the sheet is unchanged.
+    pub rows_op: Option<RowsOp>,
 }
 
 impl SheetEntry {
-    /// A sheet the workbook had before the session.
-    pub(super) fn existing(name: String) -> Self {
+    /// A sheet the workbook had before the session; `rows` is the
+    /// `appendRows` or `replaceRows` op that named it, with the first and last
+    /// row the op wrote (`None` for no row), when such an op named it.
+    pub(super) fn existing(name: String, rows: Option<(RowsOp, Option<(u32, u32)>)>) -> Self {
+        let written = rows.and_then(|(_, written)| written);
         Self {
             name,
             added: false,
-            first_row: None,
-            last_row: None,
+            first_row: written.map(|(first, _)| first),
+            last_row: written.map(|(_, last)| last),
+            rows_op: rows.map(|(op, _)| op),
         }
     }
 
@@ -139,6 +176,7 @@ impl SheetEntry {
             added: true,
             first_row: rows.map(|(first, _)| first),
             last_row: rows.map(|(_, last)| last),
+            rows_op: None,
         }
     }
 }

@@ -144,7 +144,7 @@ fn the_last_rows_and_the_last_columns_of_an_op_are_the_ones_read() {
     assert_eq!(report["ok"], true, "{report}");
     assert_eq!(
         report["sheets"],
-        json!([{"name": "Rows", "added": true, "firstRow": 4, "lastRow": 4}])
+        json!([{"name": "Rows", "added": true, "firstRow": 4, "lastRow": 4, "rowsOp": null}])
     );
 }
 

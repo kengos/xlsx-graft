@@ -73,7 +73,7 @@ pub(in super::super) fn overlay_of(op: &ExistingOp, styles: &Styles) -> Option<S
         .cloned()
 }
 
-impl ExistingSheet {
+impl ExistingSheet<'_> {
     /// Applies the `cell` op `op` of `run`. `lookups` gives the cell format of
     /// a style name, and `overlay` is what [`overlay_of`] returns for the op: a style that is
     /// laid over the cell's format is not given a cell format now (the styles
@@ -82,6 +82,9 @@ impl ExistingSheet {
     ///
     /// # Errors
     ///
+    /// `rows_replaced` after a `replaceRows` op and `row_in_appended_rows` for
+    /// a row that is not above the first row an `appendRows` op wrote (see
+    /// `rows.rs`);
     /// `op_invalid` for what the cell holds that is not valid (a `style` that
     /// is not a string included), `style_undeclared` for a `style` no earlier
     /// op declared, and `required` (hint `style`) for `replaceFormat` with no
@@ -96,6 +99,8 @@ impl ExistingSheet {
         op: CellOp,
         (lookups, overlay): (&Lookups<'_>, Option<&Style>),
     ) -> Result<(), Stop> {
+        self.rows.refusal(run, op.at.row(), ("", "/at"))?;
+        self.edited = true;
         let declared = |_: &str| overlay.map(|_| 0);
         let overlaid = Lookups {
             style: &declared,

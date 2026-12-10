@@ -137,8 +137,7 @@ fn invalid(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Valu
 
 /// The result of a session that wrote a workbook of the three sheets.
 fn result(sheets: &[&str]) -> Value {
-    let sheet =
-        |name: &&str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null});
+    let sheet = |name: &&str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null, "rowsOp": null});
     json!({
         "ok": true,
         "failOn": "error",
@@ -367,9 +366,11 @@ fn a_layout_op_of_a_sheet_that_is_not_a_worksheet_is_refused() {
 }
 
 #[test]
-fn the_merge_that_clears_values_of_a_sheet_the_workbook_had_is_refused_at_its_place() {
+fn the_merge_that_clears_values_of_a_sheet_the_workbook_had_is_checked_when_its_op_is_applied() {
+    // `A1:B2` overlaps the range `A1:B1` the sheet has, found when the op is
+    // applied.
     let clear = on_data("merge", r#","range":"A1:B2","clearValues":true"#);
-    let expected = refused("sheet_not_added", "merge", "", 2, "/clearValues");
+    let expected = refused("merge_overlap", "merge", "A1:B1", 2, "/range");
     assert_eq!(found(&[OPEN, &clear, SAVE]), expected);
     let missing = r#"{"op":"unmerge","sheet":"Nope","range":"A1:B2"}"#;
     let expected = refused("sheet_missing", "unmerge", "", 2, "/sheet");

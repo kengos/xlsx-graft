@@ -9,8 +9,14 @@ use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 pub(in super::super) enum ExistingOp {
     /// `cell`: written as `cells.rs` says.
     Cell(CellOp),
+    /// `appendRows`: the bytes of the line.
+    AppendRows(Vec<u8>),
+    /// `replaceRows`: the bytes of the line.
+    ReplaceRows(Vec<u8>),
     /// `merge` without `clearValues`.
     Merge(CellRange),
+    /// `merge` with `clearValues`.
+    ClearMerge(CellRange),
     /// `unmerge`.
     Unmerge(CellRange),
     /// `columnWidth`: the columns from `first` to `last` are given `width`, or
@@ -33,9 +39,8 @@ pub(in super::super) enum ExistingOp {
 
 /// The op `op` as an [`ExistingOp`], or, for an op a sheet the workbook had
 /// refuses before the session reads its part, the place in the op and the
-/// reason: `rows` writes only to a sheet the session added, a sheet that is
-/// not a worksheet has no cells or layout (`worksheet` is `false`), and
-/// `merge` with `clearValues` clears values.
+/// reason: `rows` writes only to a sheet the session added, and a sheet that
+/// is not a worksheet has no cells, rows or layout (`worksheet` is `false`).
 pub(in super::super) fn accepted(
     op: ContentOp,
     worksheet: bool,
@@ -43,10 +48,13 @@ pub(in super::super) fn accepted(
     match op {
         ContentOp::Rows(_) => Err(("/sheet", OpRefusal::RowsOnExistingSheet)),
         _ if !worksheet => Err(("/sheet", OpRefusal::NotWorksheet)),
+        ContentOp::AppendRows(line) => Ok(ExistingOp::AppendRows(line)),
+        ContentOp::ReplaceRows(line) => Ok(ExistingOp::ReplaceRows(line)),
         ContentOp::Cell(cell) => Ok(ExistingOp::Cell(cell)),
         ContentOp::Merge {
-            clear_values: true, ..
-        } => Err(("/clearValues", OpRefusal::SheetNotAdded)),
+            range,
+            clear_values: true,
+        } => Ok(ExistingOp::ClearMerge(range)),
         ContentOp::Merge { range, .. } => Ok(ExistingOp::Merge(range)),
         ContentOp::Unmerge(range) => Ok(ExistingOp::Unmerge(range)),
         ContentOp::ColumnWidth { first, last, width } => {

@@ -30,3 +30,39 @@ fn every_argument_type_but_optional_number_is_written_into_args() {
     assert!(!5u64.absent());
     assert!(!false.absent());
 }
+
+#[test]
+fn row_args_write_each_number_under_its_own_key_and_leave_out_the_ones_that_are_none() {
+    use super::RowArgs;
+    use serde_json::{Value, json};
+    let args = |rows: RowArgs| {
+        let mut out = serde_json::Serializer::new(Vec::new());
+        let mut map = serde::Serializer::serialize_map(&mut out, None).unwrap();
+        super::entry(&mut map, "rows", &Box::new(rows)).unwrap();
+        serde::ser::SerializeMap::end(map).unwrap();
+        serde_json::from_slice::<Value>(&out.into_inner()).unwrap()
+    };
+    let all = RowArgs {
+        row: OptionalNumber(Some(3)),
+        last_row: OptionalNumber(Some(5)),
+        last_column: OptionalNumber(Some(2)),
+        first_row: OptionalNumber(Some(1)),
+    };
+    assert_eq!(
+        args(all),
+        json!({"row": 3, "lastRow": 5, "lastColumn": 2, "firstRow": 1})
+    );
+    assert_eq!(args(RowArgs::default()), json!({}));
+    let some = RowArgs {
+        first_row: OptionalNumber(Some(1)),
+        ..RowArgs::default()
+    };
+    assert_eq!(args(some), json!({"firstRow": 1}));
+    // `Display` exists only because `ArgValue` requires it; no message uses
+    // its text. This line covers it.
+    assert_eq!(all.to_string(), "3 5 2 1");
+    assert_eq!(
+        serde_json::to_value(all).unwrap(),
+        json!({"row": 3, "lastRow": 5, "lastColumn": 2, "firstRow": 1})
+    );
+}

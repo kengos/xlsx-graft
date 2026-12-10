@@ -117,10 +117,12 @@ pub(crate) fn invalid_message(
     }
 }
 
-/// The message of `op_refused` for `reason`, with `hint` as the reason
-/// defines it, `max` the largest value the op may give, `row` the row the op
-/// gave, `last_row` the last row written and `last_column` the column of the
-/// last cell written in it, each when the reason has one.
+/// The message of `op_refused` for `reason`, with `hint` as the reason defines
+/// it, `max` the largest value the op may give, `row` the row the op gave,
+/// `last_row` the last row written (for the first row of `appendRows`, the last
+/// row of the sheet), `last_column` the column of the last cell written in the
+/// last row written and `first_row` the first row `appendRows` wrote, each when
+/// the reason has one.
 pub(crate) fn refused_message(
     reason: OpRefusal,
     hint: &Echo,
@@ -128,6 +130,7 @@ pub(crate) fn refused_message(
     row: OptionalNumber,
     last_row: OptionalNumber,
     last_column: OptionalNumber,
+    first_row: OptionalNumber,
 ) -> String {
     match reason {
         OpRefusal::CorePropertiesExternal => format!(
@@ -187,11 +190,10 @@ pub(crate) fn refused_message(
             )
         }
         OpRefusal::RowOutOfOrder => {
-            format!("row {row} is not after row {last_row}, the last row written")
+            format!(
+                "row {row} is not after row {last_row}, the last row written or, for the first row of `appendRows`, the last row of the sheet"
+            )
         }
-        OpRefusal::SheetNotAdded => String::from(
-            "the op writes only to a sheet that the session added, and this sheet is in the workbook",
-        ),
         OpRefusal::DateOutOfRange => String::from(
             "the date, time or elapsed time has no serial date-time in the date system of the workbook",
         ),
@@ -249,6 +251,18 @@ pub(crate) fn refused_message(
         ),
         OpRefusal::MetadataUnreadable => format!(
             "the metadata part `{hint}` of the workbook cannot be read, so a dynamic array formula cannot be added to it"
+        ),
+        OpRefusal::RowsOnAddedSheet => format!(
+            "`appendRows` and `replaceRows` write to the rows of a sheet the workbook had; the rows of a sheet the session added are written with `{hint}`"
+        ),
+        OpRefusal::RowInAppendedRows => format!(
+            "row {row} is not above row {first_row}, the first row `appendRows` wrote, so the op cannot change it"
+        ),
+        OpRefusal::RowsReplaced => String::from(
+            "`replaceRows` replaced the rows of the sheet, so the op cannot change its rows or add rows to it",
+        ),
+        OpRefusal::RowsEdited => String::from(
+            "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"

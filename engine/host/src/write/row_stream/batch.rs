@@ -1,7 +1,7 @@
-//! [`batch`]: reads the rows of a `rows` op and pushes them to the sheet's
-//! [`Stream`], and what an error of reading or pushing a row is as a [`Stop`]:
-//! the refusals the sheet reports, and the engine's failure for any other
-//! error.
+//! [`batch`]: reads the rows of a `rows`, `appendRows` or `replaceRows` op and
+//! pushes them to the sheet's [`Stream`], and what an error of reading or
+//! pushing a row is as a [`Stop`]: the refusals the sheet reports, and the
+//! engine's failure for any other error.
 
 use super::Stream;
 use crate::rows::{Lookups, RowsReadError, read_with};
@@ -18,8 +18,9 @@ use xlsx_graft_write::{Row, RowsWriter, WriteError};
 /// writer in `stream` as it is read, so the rows before the one that has a
 /// fault are written when the fault is found.
 ///
-/// `after` is the last row of the sheet before the batch, which the first row
-/// follows when `stream` holds no writer: 0 for a sheet the session added.
+/// `after` is the row the first row must be after when `stream` holds no
+/// writer: the last row of the sheet for `appendRows`, and 0 for a sheet the
+/// session added and for `replaceRows`.
 ///
 /// When `stream` holds no writer, the first row makes one with `open`, so a
 /// batch with no row makes none. `open` returns a `Stop` when the sheet may
@@ -60,8 +61,9 @@ pub(in super::super) fn batch<'s>(
         .map_err(|error| rows_stop(error, run))
 }
 
-/// What a row of a `rows` op fails to be pushed with: the error of the sheet's
-/// writer, or the `Stop` of the sheet that cannot be given a row.
+/// What a row of a `rows`, `appendRows` or `replaceRows` op fails to be pushed
+/// with: the error of the sheet's writer, or the `Stop` of the sheet that
+/// cannot be given a row.
 enum Pushed {
     /// The writer refused the row.
     Write(WriteError),
@@ -71,8 +73,8 @@ enum Pushed {
     Stop(Stop),
 }
 
-/// The `Stop` for what ended the reading of the `rows` op `run`: a fault of its
-/// JSON, or the failure to push a row.
+/// The `Stop` for what ended the reading of the `rows`, `appendRows` or
+/// `replaceRows` op `run`: a fault of its JSON, or the failure to push a row.
 fn rows_stop(error: RowsReadError<Pushed>, run: &Run<'_>) -> Stop {
     match error {
         RowsReadError::Json(error) => Stop::in_op(run.line, run.op, rows_fault::of(&error)),
@@ -88,8 +90,8 @@ fn rows_stop(error: RowsReadError<Pushed>, run: &Run<'_>) -> Stop {
     }
 }
 
-/// The `Stop` for the error `error` of pushing the row `index` of the `rows`
-/// op, which gave its `row` when `row_given`.
+/// The `Stop` for the error `error` of pushing the row `index` of the `rows`,
+/// `appendRows` or `replaceRows` op, which gave its `row` when `row_given`.
 fn push_stop(error: WriteError, run: &Run<'_>, index: usize, row_given: bool) -> Stop {
     let (line, op) = (run.line, run.op);
     match error {

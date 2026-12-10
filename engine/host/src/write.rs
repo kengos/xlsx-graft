@@ -11,11 +11,12 @@
 //! at most [`WriteLimits::max_line_bytes`] bytes, not counting its line break
 //! (`\n` or `\r\n`), and holds at most 1,024 JSON values (each object,
 //! array, string, number, boolean and `null`; the keys are not counted, and
-//! neither is the object that is the line itself), or, for a `rows` op, at
-//! most 1,024 outside its `rows` and `columns`, whose values are not counted: a line with more is `values_too_many` (hint
-//! `1024`, no pointer). A short line can write many values (`{"":0},` is 6
-//! bytes for 2), so the number of bytes alone does not bound what reading it
-//! takes.
+//! neither is the object that is the line itself), or, for a `rows`,
+//! `appendRows` or `replaceRows` op, at most 1,024 outside its `rows` and
+//! `columns`, whose values are not counted: a line with more is
+//! `values_too_many` (hint `1024`, no pointer). A short line can write many
+//! values (`{"":0},` is 6 bytes for 2), so the number of bytes alone does not
+//! bound what reading it takes.
 //!
 //! The first op is `create` or `open`, the last is `save`, and none follows
 //! `save`:
@@ -66,12 +67,17 @@
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
 //! write to a sheet the session added with `addSheet`; `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
-//! `unprotectSheet` change a sheet the workbook had. Each op and the faults it
-//! gives are described in the file that applies it:
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet`,
+//! `unprotectSheet`, `appendRows` and `replaceRows` change a sheet the
+//! workbook had. Each op and the faults it gives are described in the file
+//! that applies it:
 //!
 //! - which ops write to which sheet, and the refusals of an op for the wrong
 //!   kind of sheet: `engine/host/src/write/added.rs`
+//! - `appendRows` and `replaceRows`, and what the ops that change the rows of a
+//!   sheet the workbook had refuse after an `appendRows` or `replaceRows` op
+//!   named the sheet:
+//!   `engine/host/src/write/existing/rows.rs`
 //! - `rows` and `cell`, and the memory a sheet takes:
 //!   `engine/host/src/write/added/cells.rs`
 //! - `merge`, `columnWidth`, `freezePanes` and `protectSheet` on a sheet the
@@ -135,7 +141,7 @@ mod styles;
 mod styles_part;
 mod totals;
 
-pub use report::{SheetEntry, StylesPartReport, WriteReport};
+pub use report::{RowsOp, SheetEntry, StylesPartReport, WriteReport};
 
 use crate::open::open_regular;
 use crate::policy::Policy;

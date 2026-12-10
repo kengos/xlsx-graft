@@ -306,18 +306,21 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # <stem>-cells.<ext> (`open`, two `style` declarations, then on its first
 # worksheet `cell` ops: a style alone on each of A1:C3, and in AA2000 to AF2000
 # a value, a value with a style, two styles on one cell, a replaced format,
-# `null` and a formula, and `save`),
-# ops-sheets.xlsx (`create`, the sheet ops and a `style` declaration, with
-# created and modified dates) and ops-rows.xlsx (`create`, two sheets, three
-# styles, and `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and
-# `protectSheet` ops on one of them). Runs in the
-# toolchain image like fixtures:blank, and is not a gate and not a member of
-# verify: it prints the release build's output and the path of each workbook
-# written, and checks nothing. A workbook already there is replaced.
+# `null` and a formula, and `save`), <stem>-append.<ext> (`open`, `cell` ops in
+# AA1000 and AB1001, a `merge` of AA1000:AB1001 that clears values, two
+# `appendRows` ops and `save`), chart-replace.xlsx (chart.xlsx: `open`, a
+# `replaceRows` op on its first worksheet and `save`), ops-sheets.xlsx
+# (`create`, the sheet ops and a `style` declaration, with created and modified
+# dates) and ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
+# `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops on one
+# of them). Runs in the toolchain image like fixtures:blank, and is not a gate
+# and not a member of verify: it prints the release build's output and the
+# path of each workbook written, and checks nothing. A workbook already there is
+# replaced.
 
 .PHONY: fixtures\:ops
 
-fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, one with rows, cells and a layout, and each workbook of fixtures/ opened and saved with a new modified date, opened with a sheet added, opened with a sheet of rows added, opened with the layout of its first worksheet changed, and opened with cells and cell formats written on its first worksheet) into fixtures/generated/ops/ (gitignored), for make excel:check
+fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, one with rows, cells and a layout, and each workbook of fixtures/ opened and saved with a new modified date, opened with a sheet added, opened with a sheet of rows added, opened with the layout of its first worksheet changed, opened with cells and cell formats written on its first worksheet, opened with merged values cleared and rows appended to its first worksheet, and chart.xlsx with the rows of its first worksheet replaced) into fixtures/generated/ops/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- ops fixtures fixtures/generated/ops'
 

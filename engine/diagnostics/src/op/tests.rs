@@ -9,7 +9,7 @@ use crate::{OpReason, OpRefusal, OptionalNumber};
 /// numbers.
 fn refused(reason: OpRefusal, hint: &str) -> String {
     let none = OptionalNumber(None);
-    refused_message(reason, &Echo::new(hint), none, none, none, none)
+    refused_message(reason, &Echo::new(hint), none, none, none, none, none)
 }
 
 fn none() -> OptionalNumber {
@@ -141,6 +141,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
             PositionOutOfRange,
             &Echo::new(""),
             some(4),
+            OptionalNumber(None),
             OptionalNumber(None),
             OptionalNumber(None),
             OptionalNumber(None)
@@ -275,7 +276,16 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
 fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
     use OpRefusal::*;
     let numbers = |reason, hint: &str, max, row, last_row, last_column| {
-        refused_message(reason, &Echo::new(hint), max, row, last_row, last_column)
+        let none = OptionalNumber(None);
+        refused_message(
+            reason,
+            &Echo::new(hint),
+            max,
+            row,
+            last_row,
+            last_column,
+            none,
+        )
     };
     let none = OptionalNumber(None);
     assert_eq!(
@@ -292,11 +302,7 @@ fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
     );
     assert_eq!(
         numbers(RowOutOfOrder, "", none, some(2), some(5), none),
-        "row 2 is not after row 5, the last row written"
-    );
-    assert_eq!(
-        refused(SheetNotAdded, ""),
-        "the op writes only to a sheet that the session added, and this sheet is in the workbook"
+        "row 2 is not after row 5, the last row written or, for the first row of `appendRows`, the last row of the sheet"
     );
     assert_eq!(
         refused(DateOutOfRange, ""),
@@ -341,6 +347,36 @@ fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
 }
 
 #[test]
+fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
+    use OpRefusal::*;
+    let none = OptionalNumber(None);
+    assert_eq!(
+        refused(RowsOnAddedSheet, "rows"),
+        "`appendRows` and `replaceRows` write to the rows of a sheet the workbook had; the rows of a sheet the session added are written with `rows`"
+    );
+    assert_eq!(
+        refused_message(
+            RowInAppendedRows,
+            &Echo::new(""),
+            none,
+            some(12),
+            none,
+            none,
+            some(10)
+        ),
+        "row 12 is not above row 10, the first row `appendRows` wrote, so the op cannot change it"
+    );
+    assert_eq!(
+        refused(RowsReplaced, ""),
+        "`replaceRows` replaced the rows of the sheet, so the op cannot change its rows or add rows to it"
+    );
+    assert_eq!(
+        refused(RowsEdited, ""),
+        "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them"
+    );
+}
+
+#[test]
 fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
     use OpRefusal::*;
     let none = OptionalNumber(None);
@@ -361,6 +397,7 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
             RowHeightsTooMany,
             &Echo::new(""),
             some(65_536),
+            none,
             none,
             none,
             none

@@ -15,7 +15,7 @@ use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
-use xlsx_graft_write::sheet::SheetEdit;
+use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
@@ -35,9 +35,19 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) arrays: Option<DynamicArray>,
 }
 
-/// The line of the last `cell` op that wrote a value to each cell of each
-/// worksheet the workbook had, by the worksheet's part.
-pub(in super::super) type CellLines = HashMap<PartName, BTreeMap<CellRef, u64>>;
+/// What the ops wrote to a worksheet the workbook had, to find the line and
+/// the op a `cell_in_formula` refusal is reported at.
+pub(in super::super) struct Written {
+    /// The line of the last `cell` op that wrote a value to each cell.
+    pub(in super::super) cells: BTreeMap<CellRef, u64>,
+    /// The ranges the `merge` ops with `clearValues` cleared, each with the
+    /// line of its op.
+    pub(in super::super) clears: Vec<(CellRange, u64)>,
+}
+
+/// What the ops wrote to each worksheet the workbook had, by the worksheet's
+/// part.
+pub(in super::super) type CellLines = HashMap<PartName, Written>;
 
 /// What is left of a [`Book`] to write: the package with the edits to apply
 /// to it, the sheets the workbook has, the scratch storage the parts that
@@ -74,7 +84,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
         let mut cell_lines = CellLines::new();
-        for sheet in std::mem::take(&mut self.existing).into_values() {
+        let mut written_rows = BTreeMap::new();
+        for (index, sheet) in std::mem::take(&mut self.existing) {
             let mut open = Open {
                 package: &mut self.package,
                 strict,
@@ -84,17 +95,31 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 op: "cell",
             };
             let finished = sheet.finish(styles, &mut open)?;
-            cell_lines.insert(finished.part, finished.lines);
+            let (cells, clears) = (finished.lines, finished.clears);
+            cell_lines.insert(finished.part, Written { cells, clears });
+            written_rows.extend(
+                finished
+                    .rows
+                    .map(|written| (index, (written.op, written.rows))),
+            );
             sheet_edits.push(finished.edit);
         }
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
         };
-        let sheets = names.into_iter().map(|name| match rows.get(&key(&name)) {
-            Some(range) => SheetEntry::added(name, *range),
-            None => SheetEntry::existing(name),
-        });
+        let structure = self.structure.as_ref();
+        let sheets: Vec<SheetEntry> = names
+            .into_iter()
+            .map(|name| match rows.get(&key(&name)) {
+                Some(range) => SheetEntry::added(name, *range),
+                None => {
+                    let part = structure.and_then(|edit| edit.sheet_part(&name));
+                    let written = part.and_then(|(index, _)| written_rows.get(&index));
+                    SheetEntry::existing(name, written.copied())
+                }
+            })
+            .collect();
         Ok(Saved {
             edits: Edits {
                 package: self.package,
@@ -103,7 +128,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 cached,
                 arrays: self.arrays.finish(),
             },
-            sheets: sheets.collect(),
+            sheets,
             spools: self.spools,
             cell_lines,
         })

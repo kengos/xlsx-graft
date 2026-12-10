@@ -51,7 +51,8 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_and_six_sessions_of_each_fixture_and_prints_each_path() {
+fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_prints_each_path()
+ {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
     let printed = ops(&fixtures(), &to).unwrap();
@@ -72,7 +73,11 @@ fn run_writes_the_created_workbooks_and_six_sessions_of_each_fixture_and_prints_
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 6 * sources.len());
+    assert_eq!(lines.len(), 5 + 7 * sources.len() + 1);
+    assert_eq!(
+        lines[lines.len() - 1],
+        to.join("chart-replace.xlsx").to_str().unwrap()
+    );
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -88,6 +93,9 @@ fn run_writes_the_created_workbooks_and_six_sessions_of_each_fixture_and_prints_
     assert!(to.join("macro-formulas.xlsm").is_file());
     assert!(to.join("table-cells.xlsx").is_file());
     assert!(to.join("macro-cells.xlsm").is_file());
+    assert!(to.join("table-append.xlsx").is_file());
+    assert!(to.join("macro-append.xlsm").is_file());
+    assert!(to.join("chart-replace.xlsx").is_file());
 }
 
 #[test]
@@ -421,4 +429,51 @@ fn an_opened_workbook_is_calculated_when_opened_and_loses_the_cached_values_of_i
     let before = parts(&fixtures().join("formulas.xlsx"));
     assert!(before.iter().any(|sheet| sheet.contains("</f><v>")));
     assert!(written.iter().all(|sheet| !sheet.contains("</f><v>")));
+}
+
+#[test]
+fn an_opened_workbook_has_rows_appended_after_the_cells_and_the_merge_that_cleared_values() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-append.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    let tail = &sheet[sheet.find(r#"<row r="1000""#).unwrap()..];
+    let tail = &tail[..tail.find("</sheetData>").unwrap()];
+    assert_eq!(
+        tail,
+        concat!(
+            r#"<row r="1000"><c r="AA1000"><v>1</v></c></row>"#,
+            r#"<row r="1001"><c r="AB1001"/></row>"#,
+            r#"<row r="1002"><c r="A1002" t="inlineStr"><is><t>appended</t></is></c>"#,
+            r#"<c r="B1002"><v>1.5</v></c></row>"#,
+            r#"<row r="1003"><c r="A1003" t="inlineStr"><is><t>after</t></is></c>"#,
+            r#"<c r="B1003" t="inlineStr"><is><t>two</t></is></c></row>"#,
+            r#"<row r="1004" ht="24" customHeight="1"><c r="A1004" t="inlineStr"><is><t>more</t></is></c>"#,
+            r#"<c r="B1004" t="b"><v>1</v></c></row>"#,
+        )
+    );
+    let book = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(book.contains(r#"fullCalcOnLoad="1""#), "{book}");
+}
+
+#[test]
+fn the_chart_workbook_has_the_rows_of_its_first_worksheet_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("chart-replace.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    let data = &sheet[sheet.find("<sheetData>").unwrap()..];
+    let data = &data[..data.find("</sheetData>").unwrap()];
+    assert_eq!(
+        data,
+        concat!(
+            r#"<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Item</t></is></c>"#,
+            r#"<c r="B1" t="inlineStr"><is><t>Price</t></is></c></row>"#,
+            r#"<row r="2"><c r="A2" t="inlineStr"><is><t>a</t></is></c><c r="B2"><v>1.5</v></c></row>"#,
+            r#"<row r="3" ht="24" customHeight="1"><c r="A3" t="inlineStr"><is><t>b</t></is></c>"#,
+            r#"<c r="B3"><v>2.25</v></c></row>"#,
+            r#"<row r="4"><c r="A4" t="inlineStr"><is><t>c</t></is></c></row>"#,
+        )
+    );
+    assert!(entry(&path, "xl/charts/chart1.xml").is_some());
 }
