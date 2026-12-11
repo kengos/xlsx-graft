@@ -58,6 +58,14 @@ impl PendingFormats {
         pending.line = line;
     }
 
+    /// The last row of the cells an op replaced or overlaid the format of, 0
+    /// for none: `SheetEdit::last_row` does not count a cell whose format
+    /// `PendingFormats` holds until the session saves.
+    pub(super) fn last_row(&self) -> u32 {
+        let last = self.cells.keys().next_back();
+        last.map_or(0, |at| at.row())
+    }
+
     /// Gives `edit` the cell format of each cell that an op overlaid a style
     /// on, in the order of the cells (by row, then by column): the format the
     /// styles make when laid over the cell's base (the format a `replaceFormat`

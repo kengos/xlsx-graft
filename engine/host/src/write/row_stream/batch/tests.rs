@@ -1,4 +1,5 @@
-//! What an error of reading or pushing a row of a `rows` op is as a `Stop`.
+//! What an error of reading or pushing a row of a `rows`, `appendRows` or
+//! `replaceRows` op is as a `Stop`.
 
 use super::{Pushed, rows_stop};
 use crate::rows::RowsReadError;

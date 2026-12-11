@@ -25,13 +25,8 @@ fn refusal(op: ContentOp, worksheet: bool) -> Option<(&'static str, OpRefusal)> 
 }
 
 #[test]
-fn the_rows_op_the_clearing_merge_and_the_sheets_that_are_not_worksheets_are_refused_before_the_part_is_read()
- {
+fn the_rows_op_and_the_sheets_that_are_not_worksheets_are_refused_before_the_part_is_read() {
     let rows = || ContentOp::Rows(Vec::new());
-    let clear = ContentOp::Merge {
-        range: range("A1:B2"),
-        clear_values: true,
-    };
     let keep = || ContentOp::Merge {
         range: range("A1:B2"),
         clear_values: false,
@@ -50,15 +45,40 @@ fn the_rows_op_the_clearing_merge_and_the_sheets_that_are_not_worksheets_are_ref
     );
     assert!(refusal(cell(), true).is_none());
     assert_eq!(
-        refusal(clear, true),
-        Some(("/clearValues", OpRefusal::SheetNotAdded))
-    );
-    assert_eq!(
         refusal(keep(), false),
         Some(("/sheet", OpRefusal::NotWorksheet))
     );
     assert_eq!(refusal(keep(), true), None);
     assert_eq!(refusal(ContentOp::Unprotect, true), None);
+}
+
+#[test]
+fn the_ops_that_write_rows_and_the_merge_that_clears_values_are_accepted_on_a_worksheet_and_refused_as_not_worksheet_otherwise()
+ {
+    let line = || br#"{"op":"appendRows"}"#.to_vec();
+    assert!(matches!(
+        accepted(ContentOp::AppendRows(line()), true),
+        Ok(ExistingOp::AppendRows(bytes)) if bytes == line()
+    ));
+    assert!(matches!(
+        accepted(ContentOp::ReplaceRows(line()), true),
+        Ok(ExistingOp::ReplaceRows(bytes)) if bytes == line()
+    ));
+    let clear = || ContentOp::Merge {
+        range: range("A1:B2"),
+        clear_values: true,
+    };
+    assert!(matches!(
+        accepted(clear(), true),
+        Ok(ExistingOp::ClearMerge(clear)) if clear == range("A1:B2")
+    ));
+    let not_worksheet = Some(("/sheet", OpRefusal::NotWorksheet));
+    assert_eq!(refusal(ContentOp::AppendRows(line()), false), not_worksheet);
+    assert_eq!(
+        refusal(ContentOp::ReplaceRows(line()), false),
+        not_worksheet
+    );
+    assert_eq!(refusal(clear(), false), not_worksheet);
 }
 
 #[test]

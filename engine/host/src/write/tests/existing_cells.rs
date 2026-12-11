@@ -9,15 +9,16 @@ use serde_json::{Value, json};
 
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const OPEN: &str = r#"{"op":"open"}"#;
-const MODIFIED: &str = r#"{"op":"save","properties":{"modified":"2027-03-04T05:06:07Z"}}"#;
-const BOLD: &str = r#"{"op":"style","name":"Bold","font":{"bold":true}}"#;
+pub(super) const OPEN: &str = r#"{"op":"open"}"#;
+pub(super) const MODIFIED: &str =
+    r#"{"op":"save","properties":{"modified":"2027-03-04T05:06:07Z"}}"#;
+pub(super) const BOLD: &str = r#"{"op":"style","name":"Bold","font":{"bold":true}}"#;
 const PERCENT: &str = r#"{"op":"style","name":"Percent","numberFormat":"0%"}"#;
 const RED: &str = r##"{"op":"style","name":"Red","font":{"color":"#FF0000"}}"##;
 
 /// The styles part of the workbook: three cell formats, `0` the default, `1`
 /// the number format `0.00` and `2` the number format `0%`.
-const STYLES: &str = concat!(
+pub(super) const STYLES: &str = concat!(
     r#"<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
     r#"<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>"#,
     r#"<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>"#,
@@ -52,7 +53,7 @@ fn workbook_styled(sheet: &str, styles: &str) -> Vec<u8> {
 /// `xl/worksheets/sheet<n>.xml`), with `styles` as its styles part when it is
 /// `Some`, `properties` as the `workbookPr` element and the Strict namespaces
 /// when `strict` is set.
-fn workbook_with(
+pub(super) fn workbook_with(
     sheets: &[(&str, &str)],
     styles: Option<&str>,
     (properties, strict): (&str, bool),
@@ -130,19 +131,19 @@ fn workbook() -> Vec<u8> {
     workbook_of(REPORT)
 }
 
-fn run(lines: &[&str], input: &[u8]) -> (Value, Option<Vec<u8>>) {
+pub(super) fn run(lines: &[&str], input: &[u8]) -> (Value, Option<Vec<u8>>) {
     played(&(lines.join("\n") + "\n"), Some(input))
 }
 
 /// The result and the workbook of a session that is `ok`.
-fn written(lines: &[&str], input: &[u8]) -> (Value, Vec<u8>) {
+pub(super) fn written(lines: &[&str], input: &[u8]) -> (Value, Vec<u8>) {
     let (report, bytes) = run(lines, input);
     assert_eq!(report["ok"], true, "{report}");
     (report, bytes.unwrap())
 }
 
 /// The whole report of a session that is not `ok`.
-fn found(lines: &[&str], input: &[u8]) -> Value {
+pub(super) fn found(lines: &[&str], input: &[u8]) -> Value {
     let (report, bytes) = run(lines, input);
     assert_eq!(report["ok"], false, "{report}");
     assert_eq!(bytes, None);
@@ -187,19 +188,19 @@ fn result(cell_formats: u32, added: u32) -> Value {
         "diagnostics": [],
         "carriedDiagnostics": [],
         "stylesPart": {"cellFormats": cell_formats, "cellFormatsAdded": added},
-        "sheets": [{"name": "Report", "added": false, "firstRow": null, "lastRow": null}],
+        "sheets": [{"name": "Report", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null}],
     })
 }
 
 /// The text of `text` from the first `from` to the end of the first `to`
 /// after it.
-fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
+pub(super) fn between<'a>(text: &'a str, from: &str, to: &str) -> &'a str {
     let start = text.find(from).unwrap();
     let end = start + text[start..].find(to).unwrap() + to.len();
     &text[start..end]
 }
 
-fn entry(bytes: &[u8], name: &str) -> String {
+pub(super) fn entry(bytes: &[u8], name: &str) -> String {
     zip_entry(bytes, name).unwrap()
 }
 
@@ -220,7 +221,7 @@ fn fonts(bytes: &[u8]) -> String {
     between(&styles, "<fonts", "</fonts>").to_owned()
 }
 
-fn calc_pr(bytes: &[u8]) -> Option<String> {
+pub(super) fn calc_pr(bytes: &[u8]) -> Option<String> {
     let book = entry(bytes, "xl/workbook.xml");
     book.contains("<calcPr")
         .then(|| between(&book, "<calcPr", "/>").to_owned())

@@ -42,7 +42,7 @@ mod setting;
 mod table;
 mod target;
 
-pub use arg::OptionalNumber;
+pub use arg::{OptionalNumber, RowArgs};
 pub use code::{Code, Diagnostic};
 pub use collect::Diagnostics;
 pub use decided::{DecidedBy, Fix};

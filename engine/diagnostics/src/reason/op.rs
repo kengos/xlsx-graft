@@ -184,13 +184,12 @@ reasons! {
         /// the last row written, and `lastColumn` the last cell's column
         /// when the row is that row.
         CellBehindRows => "cell_behind_rows",
-        /// A row of a `rows` op is not after the last row written: `row`
-        /// is its number and `lastRow` the last row's.
+        /// A row of a `rows`, `appendRows` or `replaceRows` op is not after
+        /// the last row written or, for the first row of an `appendRows` op,
+        /// the last row of the sheet (with the rows an earlier `appendRows`
+        /// op gave, with or without a cell): `row` is its number and
+        /// `lastRow` the last row's.
         RowOutOfOrder => "row_out_of_order",
-        /// A `merge` op with `clearValues` names a sheet that is in the
-        /// workbook. A `merge` op with `clearValues` clears values only in a
-        /// sheet the session added.
-        SheetNotAdded => "sheet_not_added",
         /// A date, time, date-time or elapsed time has no serial date-time in
         /// the date system of the workbook: before the first day of the
         /// system, or past 9999-12-31T23:59:59.999.
@@ -201,14 +200,18 @@ reasons! {
         /// (a range an `unmerge` removed is not compared), so another fault of
         /// a later op may be reported first. When several pairs overlap, it is
         /// the first pair found when the ranges are taken from the top row of
-        /// the sheet down.
+        /// the sheet down. A `merge` with `clearValues` for a sheet the
+        /// workbook had is checked when its op is applied, against the ranges
+        /// the sheet holds at that point (the ranges of the part and of the
+        /// earlier `merge` ops with `clearValues`).
         MergeOverlap => "merge_overlap",
         /// The sheets of the session would hold more than `max` merged ranges
         /// in all.
         MergesTooMany => "merges_too_many",
-        /// A `rows` or `cell` op would write rows to a sheet that has none
-        /// yet, and the session already writes rows to `max` sheets, the
-        /// most it may. A sheet that is deleted is not counted.
+        /// A `rows`, `cell`, `appendRows` or `replaceRows` op would write rows
+        /// to a sheet that has none yet, and the session already writes rows
+        /// to `max` sheets, the most it may. A sheet that is deleted is not
+        /// counted.
         SheetsWithRowsTooMany => "sheets_with_rows_too_many",
         /// A `columnWidth` op would leave the sheets of the session with more
         /// than `max` ranges of columns that have a width in all.
@@ -231,7 +234,8 @@ reasons! {
         StyleItemsTooMany => "style_items_too_many",
         /// A `merge` range of a sheet the workbook has overlaps a table of the
         /// sheet; `hint` is the table's `ref`. Found when the workbook is
-        /// saved.
+        /// saved, or, for a `merge` with `clearValues`, when its op is
+        /// applied.
         MergeTable => "merge_table",
         /// An `unmerge` range is not a range the sheet merges, with these
         /// corners: not one of the workbook's, and not one an earlier `merge`
@@ -256,11 +260,30 @@ reasons! {
         /// The metadata part of the workbook, which a dynamic array formula
         /// needs, cannot be read; `hint` is the name of the part.
         MetadataUnreadable => "metadata_unreadable",
-        /// A `cell` op wrote a value to a cell of a sheet the workbook had
-        /// that a formula of the sheet owns (the cell of a shared formula
-        /// that has its `ref`, a cell of an array formula's `ref` other than
-        /// its top-left one, or a cell of a data table's `ref`); `hint` is the
-        /// formula's range. Found when the workbook is saved.
+        /// A `cell` op wrote a value to, or a `merge` op with `clearValues`
+        /// cleared, a cell of a sheet the workbook had that a formula of the
+        /// sheet owns (the cell of a shared formula that has its `ref`, a cell
+        /// of an array formula's `ref` other than its top-left one, or a cell
+        /// of a data table's `ref`); `hint` is the formula's range. Found when
+        /// the workbook is saved.
         CellInFormula => "cell_in_formula",
+        /// An `appendRows` or `replaceRows` op names a sheet the session added.
+        /// The rows of a sheet the session added are written by `rows`; `hint`
+        /// is `rows`.
+        RowsOnAddedSheet => "rows_on_added_sheet",
+        /// A `cell`, `rowHeight` or `merge` with `clearValues` op for a sheet
+        /// the workbook had writes to a row that is not above the first row an
+        /// `appendRows` op wrote to that sheet: `row` is the row the op writes
+        /// to (for `merge`, the last row of its range) and `firstRow` the first
+        /// row the `appendRows` ops wrote.
+        RowInAppendedRows => "row_in_appended_rows",
+        /// An op that changes the rows of a sheet the workbook had (`cell`,
+        /// `rowHeight`, `appendRows` or `merge` with `clearValues`) names a
+        /// sheet of the workbook whose rows a `replaceRows` op replaced.
+        RowsReplaced => "rows_replaced",
+        /// A `replaceRows` op names a sheet of the workbook whose rows an
+        /// earlier `cell`, `rowHeight`, `appendRows` or `merge` with
+        /// `clearValues` op changed.
+        RowsEdited => "rows_edited",
     }
 }

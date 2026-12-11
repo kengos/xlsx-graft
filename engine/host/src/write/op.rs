@@ -21,8 +21,9 @@ const NAME_RANGE: &str = "a name of one or more characters XML 1.0 can hold";
 /// The form of a date of `properties`.
 const DATE_FORM: &str = "YYYY-MM-DDThh:mm:ssZ";
 
-/// The most JSON values an op may hold: a `rows` op, outside its `rows` and
-/// `columns`; any other op, in all. An op with more is `values_too_many`.
+/// The most JSON values an op may hold: a `rows`, `appendRows` or
+/// `replaceRows` op, outside its `rows` and `columns`; any other op, in all.
+/// An op with more is `values_too_many`.
 const MAX_VALUES: usize = 1_024;
 
 /// A line read as an op of which only the name is known.
@@ -31,13 +32,14 @@ pub(super) struct Raw {
     /// not take.
     pub(super) name: String,
     /// The whole line, which the keys of the op are read from. An empty
-    /// object for a `rows` op, which is read from its bytes as it is applied.
+    /// object for a rows op (`rows`, `appendRows` or `replaceRows`), which is
+    /// read from its bytes as it is applied.
     pub(super) value: Value,
-    /// The line of a `rows` op; `None` for any other op.
+    /// The line of a rows op; `None` for any other op.
     pub(super) rows: Option<RowsLine>,
 }
 
-/// The line of a `rows` op, which is not built into a JSON value.
+/// The line of a rows op, which is not built into a JSON value.
 #[derive(Default)]
 pub(super) struct RowsLine {
     /// The bytes of the line.
@@ -58,11 +60,11 @@ pub(super) struct Properties {
 /// The op the line `number`, whose bytes are `bytes`, holds, its name read:
 /// `malformed` when it is not JSON, `not_object` when it is not an object,
 /// `required` or `wrong_type` for the `op` key, and `values_too_many` when it
-/// holds more than 1,024 values (for a `rows` op, the values in its `rows`
-/// and `columns` are not counted). The line is read in a first pass that
-/// builds no JSON value; a `rows` op is kept as its bytes, and any other op is
-/// then read into a JSON value, which has at most 1,025 nodes (1,024 values
-/// and the line's own object).
+/// holds more than 1,024 values (for a rows op, `rows`, `appendRows` or
+/// `replaceRows`, the values in its `rows` and `columns` are not counted).
+/// The line is read in a first pass that builds no JSON value; a rows op is
+/// kept as its bytes, and any other op is then read into a JSON value, which
+/// has at most 1,025 nodes (1,024 values and the line's own object).
 pub(super) fn read(number: u64, bytes: Vec<u8>) -> Result<Raw, Stop> {
     let invalid = |fault| Stop::at(number, fault);
     let found = skeleton::read(&bytes).map_err(malformed).map_err(invalid)?;
@@ -74,7 +76,7 @@ pub(super) fn read(number: u64, bytes: Vec<u8>) -> Result<Raw, Stop> {
         }
         Some(Field::Str(name)) => name.clone(),
     };
-    let rows = name == "rows";
+    let rows = matches!(name.as_str(), "rows" | "appendRows" | "replaceRows");
     let values = skeleton.outside + if rows { 0 } else { skeleton.inside };
     if values > MAX_VALUES {
         let fault = OpFault::bare(OpReason::ValuesTooMany, &MAX_VALUES.to_string());

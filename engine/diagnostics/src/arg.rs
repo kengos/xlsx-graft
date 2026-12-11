@@ -24,6 +24,16 @@ pub(crate) trait ArgValue: Serialize + fmt::Display {
     fn absent(&self) -> bool {
         false
     }
+
+    /// Writes the argument `field` into `map`: under its camelCase wire key
+    /// unless it is [absent](Self::absent). A value that holds several
+    /// arguments overrides this to write each under its own key.
+    fn write<M: SerializeMap>(&self, map: &mut M, field: &str) -> Result<(), M::Error> {
+        if self.absent() {
+            return Ok(());
+        }
+        map.serialize_entry(&wire_key(field), self)
+    }
 }
 
 impl ArgValue for u64 {}
@@ -34,7 +44,7 @@ impl ArgValue for Limit {}
 /// A number an argument may leave out: written as its bare number when it is
 /// `Some`, and not written at all (the key is not in `args`) when it is
 /// `None`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
 pub struct OptionalNumber(pub Option<u64>);
 
 impl fmt::Display for OptionalNumber {
@@ -58,17 +68,70 @@ impl ArgValue for OptionalNumber {
     }
 }
 
+/// The row numbers an `op_refused` diagnostic may carry, each left out of
+/// `args` when it is `None`. They are held together in one box, so that the
+/// diagnostic stays small; each is written under its own key (`row`, `lastRow`,
+/// `lastColumn`, `firstRow`), never under the key of the field that holds them
+/// (`rows`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct RowArgs {
+    /// `row`: the row the op gave (`row_out_of_order`) or writes to
+    /// (`row_in_appended_rows`).
+    pub row: OptionalNumber,
+    /// `lastRow`: the last row written to the sheet or, for the first row of
+    /// an `appendRows` op, the last row of the sheet, with the rows an
+    /// earlier `appendRows` op gave.
+    pub last_row: OptionalNumber,
+    /// `lastColumn`: the column of the last cell written in the last row.
+    pub last_column: OptionalNumber,
+    /// `firstRow`: the first row the `appendRows` ops wrote to the sheet.
+    pub first_row: OptionalNumber,
+}
+
+// `ArgValue` requires `Display`; no message uses it.
+impl fmt::Display for RowArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{} {} {} {}",
+            self.row, self.last_row, self.last_column, self.first_row
+        )
+    }
+}
+
+impl Serialize for RowArgs {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(None)?;
+        self.write_each(&mut map)?;
+        map.end()
+    }
+}
+
+impl RowArgs {
+    /// Writes each number that is not absent under its own key.
+    fn write_each<M: SerializeMap>(&self, map: &mut M) -> Result<(), M::Error> {
+        entry(map, "row", &self.row)?;
+        entry(map, "last_row", &self.last_row)?;
+        entry(map, "last_column", &self.last_column)?;
+        entry(map, "first_row", &self.first_row)
+    }
+}
+
+impl ArgValue for Box<RowArgs> {
+    fn write<M: SerializeMap>(&self, map: &mut M, _field: &str) -> Result<(), M::Error> {
+        self.write_each(map)
+    }
+}
+
 /// Writes the argument `field` (a Rust field name) into `map` under its
-/// camelCase wire key, unless the value is [absent](ArgValue::absent).
+/// camelCase wire key, unless the value is [absent](ArgValue::absent); a value
+/// that holds several arguments writes each under its own key.
 pub(crate) fn entry<M: SerializeMap, T: ArgValue>(
     map: &mut M,
     field: &str,
     value: &T,
 ) -> Result<(), M::Error> {
-    if value.absent() {
-        return Ok(());
-    }
-    map.serialize_entry(&wire_key(field), value)
+    value.write(map, field)
 }
 
 /// The camelCase wire key of a snake_case field name: `relationship_id`

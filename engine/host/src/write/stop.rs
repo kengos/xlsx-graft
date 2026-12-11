@@ -7,7 +7,7 @@ use super::report::WriteReport;
 use super::session::{Done, Session};
 use crate::report::{FailOn, Failure};
 use xlsx_graft_diagnostics::{
-    Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record,
+    Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record, RowArgs,
 };
 use xlsx_graft_write::WriteError;
 
@@ -67,13 +67,18 @@ pub(super) struct Extra {
     /// The largest value the op may give; for `style_items_too_many`, the
     /// most items the list of the styles part that the hint names may have.
     pub(super) max: Option<u64>,
-    /// The row number the op gave, which is not after the last row written to
-    /// the sheet.
+    /// The row number the op gave, which is not after `last_row`, or the row
+    /// the op writes to that is not above the first row the `appendRows` ops
+    /// wrote.
     pub(super) row: Option<u64>,
-    /// The last row written to the sheet.
+    /// The last row written to the sheet or, for the first row of an
+    /// `appendRows` op, the last row of the sheet, with the rows an earlier
+    /// `appendRows` op gave.
     pub(super) last_row: Option<u64>,
     /// The column of the last cell written in the last row.
     pub(super) last_column: Option<u64>,
+    /// The first row the `appendRows` ops wrote to the sheet.
+    pub(super) first_row: Option<u64>,
 }
 
 impl Stop {
@@ -180,9 +185,12 @@ impl Session<'_> {
                     op: Echo::new(&op),
                     hint: Echo::new(&hint),
                     max: OptionalNumber(extra.max),
-                    row: OptionalNumber(extra.row),
-                    last_row: OptionalNumber(extra.last_row),
-                    last_column: OptionalNumber(extra.last_column),
+                    rows: Box::new(RowArgs {
+                        row: OptionalNumber(extra.row),
+                        last_row: OptionalNumber(extra.last_row),
+                        last_column: OptionalNumber(extra.last_column),
+                        first_row: OptionalNumber(extra.first_row),
+                    }),
                 };
                 self.diagnostics.push_kept(diagnostic, location);
             }

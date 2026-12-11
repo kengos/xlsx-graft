@@ -15,7 +15,7 @@
 use crate::table::diagnostics;
 use crate::{
     DecidedBy, Echo, EncodingReason, Fix, FormulaMalformedReason, FunctionDenial, InflateReason,
-    Limit, OpReason, OpRefusal, OptionalNumber, PartKind, PartNameReason, SchemaReason,
+    Limit, OpReason, OpRefusal, OptionalNumber, PartKind, PartNameReason, RowArgs, SchemaReason,
     SettingReason, SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason,
     ZipDirectoryReason, ZipHeaderField,
 };
@@ -1515,20 +1515,21 @@ diagnostics! {
         /// `style_items_too_many`, the most items the list of the styles
         /// part that `hint` names may have; left out of `args` otherwise.
         max: OptionalNumber,
-        /// The row number the op gave, which is not after the last row
-        /// written to the sheet, when the reason has one (`row_out_of_order`);
-        /// left out of `args` otherwise.
-        row: OptionalNumber,
-        /// The last row written to the sheet, when the reason has one
-        /// (`row_out_of_order`, `cell_behind_rows`); left out of `args`
-        /// otherwise.
-        last_row: OptionalNumber,
-        /// The column of the last cell written in the last row, when the
-        /// reason has one (`cell_behind_rows` for a cell in that row); left
-        /// out of `args` otherwise.
-        last_column: OptionalNumber,
+        /// The row numbers of the refusal, each left out of `args` when the
+        /// reason does not give it: `row` (for `row_out_of_order`, the row
+        /// the op gave, which is not after `lastRow`; for
+        /// `row_in_appended_rows`, the row the op writes to, which is not
+        /// above `firstRow`), `lastRow` (for `row_out_of_order` and
+        /// `cell_behind_rows`, the last row written to the sheet or, for the
+        /// first row of an `appendRows` op, the last row of the sheet, with
+        /// the rows an earlier `appendRows` op gave), `lastColumn` (for
+        /// `cell_behind_rows` when the cell is in the last row, the column of
+        /// the last cell written in that row) and `firstRow` (for
+        /// `row_in_appended_rows`, the first row the `appendRows` ops of the
+        /// session wrote to the sheet).
+        rows: Box<RowArgs>,
     } => "op_refused", Error,
-        message: crate::op::refused_message(*reason, hint, *max, *row, *last_row, *last_column),
+        message: crate::op::refused_message(*reason, hint, *max, rows.row, rows.last_row, rows.last_column, rows.first_row),
         decided_by: None,
         fix: None;
 

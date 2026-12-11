@@ -29,6 +29,9 @@ pub(in super::super) fn accepted(
 ) -> Result<AddedOp, (&'static str, OpRefusal, &'static str)> {
     match op {
         ContentOp::Rows(line) => Ok(AddedOp::Rows(line)),
+        ContentOp::AppendRows(_) | ContentOp::ReplaceRows(_) => {
+            Err(("/sheet", OpRefusal::RowsOnAddedSheet, "rows"))
+        }
         ContentOp::Cell(cell) if cell.replace_format => {
             Err(("/replaceFormat", OpRefusal::FormatReplaceOnAddedSheet, ""))
         }

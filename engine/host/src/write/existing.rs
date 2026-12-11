@@ -1,39 +1,48 @@
-//! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
-//! `unprotectSheet` ops change.
+//! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
+//! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
+//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet` ops
+//! change.
 //!
-//! The sheet is opened as a [`SheetEdit`] when the first of these ops names
-//! it, and each op but `merge` is applied to the `SheetEdit` when the op is
-//! read: `unmerge` removes the merged range `range`, a range the part merges
-//! (or one an earlier `merge` op gave), `columnWidth` and `rowHeight` set or
-//! remove a width or a height (the `height` of a `row` is in points, 0 to 409,
-//! or `null` for none), `freezePanes` and `protectSheet` replace the panes and
-//! the protection, and `unprotectSheet` removes the protection. The `merge`
-//! ops are held, each with the line of its op, and given to the edit together
-//! when the session saves, so that the ranges are checked in
+//! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
+//! and each op other than `appendRows`, `replaceRows` and a `merge` without
+//! `clearValues` is applied to the `SheetEdit` when the op is read: `unmerge`
+//! removes the merged range `range`, a range the part merges (or one an earlier
+//! `merge` op gave), `columnWidth` and `rowHeight` set or remove a width or a
+//! height (the `height` of a `row` is in points, 0 to 409, or `null` for none),
+//! `freezePanes` and `protectSheet` replace the panes and the protection, and
+//! `unprotectSheet` removes the protection. The `merge` ops without
+//! `clearValues` are held, each with the line of its op, and given to the edit
+//! together when the session saves, so that the ranges are checked in
 //! `O((n + k) log 16,384)` and not one at a time: a range that overlaps a
 //! range the sheet holds is then `merge_overlap` (hint: that range), and one
 //! that overlaps a table of the sheet `merge_table` (hint: the table's `ref`),
 //! at the line of its op. A `cell` op writes a cell's value and format as
 //! `cells.rs` says, and the cell formats it lays over the part's are held in
-//! `formats.rs` until the session saves. A `merge` op with `clearValues` and a
-//! `rows` op write the cells of the sheet in ways the layout ops and `cell` do
-//! not: they are refused (see [`accepted`]).
+//! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
+//! its range and clears the values of the range's cells other than its top-left
+//! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
+//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
-//! are on the session: the `merge` ops not yet saved, the runs of columns an
-//! op gave a width (a `null` width is a run too), and the rows an op gave a
-//! height (a `null` height too).
+//! are on the session: the ranges of the `merge` ops (those without
+//! `clearValues` not yet merged, and those with `clearValues`, merged when
+//! the op is applied), the runs of columns an op gave a width (a `null` width
+//! is a run too), the rows an op gave a height (a `null` height too), and the
+//! sheets the session writes rows to.
 
 mod accepted;
 mod cells;
 mod formats;
+mod layout;
 mod merges;
+mod rows;
 
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
+use self::rows::{RowsWritten, SheetRows};
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
+use super::row_stream::Maker;
 use super::stop::Stop;
 use super::styles::Styles;
 use super::styles_part::Open;
@@ -46,13 +55,13 @@ use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit, SheetError};
+use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
 pub(super) use cells::overlay_of;
 
 /// A worksheet of the workbook that the session changes.
-pub(super) struct ExistingSheet {
+pub(super) struct ExistingSheet<'s> {
     edit: SheetEdit,
     /// The worksheet part the edit is of.
     part: PartName,
@@ -71,6 +80,16 @@ pub(super) struct ExistingSheet {
     widths: ColumnRuns<Option<f64>>,
     /// The rows an op gave a height, or no height: held to count them.
     heights: BTreeSet<u32>,
+    /// What makes the writer of the rows of `appendRows` and `replaceRows`.
+    maker: Maker<'s>,
+    /// The rows `appendRows` and `replaceRows` ops wrote.
+    rows: SheetRows<'s>,
+    /// `true` when a `cell`, `rowHeight`, `appendRows` or `merge` op with
+    /// `clearValues` changed the rows; `replaceRows` is then refused.
+    edited: bool,
+    /// The ranges the `merge` ops with `clearValues` cleared, each with the
+    /// line of its op.
+    clears: Vec<(CellRange, u64)>,
 }
 
 /// The `Stop` for an error of the engine that the ops were checked for.
@@ -78,10 +97,15 @@ fn engine<T>(result: Result<T, SheetError>) -> Result<T, Stop> {
     result.map_err(|error| Stop::io(error.to_string()))
 }
 
-impl ExistingSheet {
+impl<'s> ExistingSheet<'s> {
     /// The sheet whose part `part` `edit` has read, in a workbook that counts
-    /// dates in `system`.
-    pub(super) fn new(edit: SheetEdit, part: PartName, system: DateSystem) -> Self {
+    /// dates in `system`; `maker` makes the writer of its rows.
+    pub(super) fn new(
+        edit: SheetEdit,
+        part: PartName,
+        system: DateSystem,
+        maker: Maker<'s>,
+    ) -> Self {
         Self {
             edit,
             part,
@@ -91,11 +115,16 @@ impl ExistingSheet {
             merges: HeldMerges::default(),
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
+            maker,
+            rows: SheetRows::new(),
+            edited: false,
+            clears: Vec::new(),
         }
     }
 
     /// The [`ExistingSheet`] of the worksheet at the part `index` of
-    /// `package`, in a workbook that counts dates in `system`.
+    /// `package`, in a workbook that counts dates in `system`; `maker` makes
+    /// the writer of its rows.
     ///
     /// # Errors
     ///
@@ -108,14 +137,14 @@ impl ExistingSheet {
         index: usize,
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
-        system: DateSystem,
+        (system, maker): (DateSystem, Maker<'s>),
     ) -> Result<Self, Stop> {
         let part = package.parts().get(index).map(|part| part.name().clone());
         let missing = Stop::io(format!("the part {index} of the package is missing"));
         let part = part.ok_or(missing)?;
         let opened = SheetEdit::open(package, &part, limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
-        Ok(Self::new(opened, part, system))
+        Ok(Self::new(opened, part, system, maker))
     }
 
     /// Applies the op `op` of `run`. `reading` is what a `cell` op is read with
@@ -135,7 +164,10 @@ impl ExistingSheet {
     ) -> Result<(), Stop> {
         match op {
             ExistingOp::Cell(cell) => self.cell(run, cell, reading),
+            ExistingOp::AppendRows(line) => self.append_rows(run, &line, reading.0, totals),
+            ExistingOp::ReplaceRows(line) => self.replace_rows(run, &line, reading.0, totals),
             ExistingOp::Merge(range) => self.merge(run, range, totals),
+            ExistingOp::ClearMerge(range) => self.clear_merge(run, range, totals),
             ExistingOp::Unmerge(range) => self.unmerge(run, range, totals),
             ExistingOp::ColumnWidth { first, last, width } => {
                 self.column_width(run, (first, last, width), totals)
@@ -187,72 +219,27 @@ impl ExistingSheet {
         Ok(())
     }
 
-    /// Gives the columns `first` to `last` the width `width`, or none when
-    /// it is `None`. `totals` counts the runs of columns that an op gave a
-    /// width in all the session's sheets; the width is set on the `SheetEdit`
-    /// before the count is checked, and a refusal ends the session, so the
-    /// edit is not saved.
-    ///
-    /// # Errors
-    ///
-    /// `column_widths_too_many` when the session holds more than the most
-    /// runs once the op is applied.
-    fn column_width(
-        &mut self,
-        run: &Run<'_>,
-        (first, last, width): (u16, u16, Option<f64>),
-        totals: &mut Totals,
-    ) -> Result<(), Stop> {
-        engine(self.edit.set_column_width(first, last, width))?;
-        let before = self.widths.len();
-        self.widths.set(first, last, width);
-        totals.count_column_runs(before, self.widths.len(), run)
-    }
-
-    /// Gives the row `row` the height `height`, or none when it is `None`.
-    /// `totals` counts the rows an op gave a height in all the session's
-    /// sheets; a row that an op gave a height already is counted once.
-    ///
-    /// # Errors
-    ///
-    /// `row_heights_too_many` for a row not counted yet when the session
-    /// holds the most rows already.
-    fn row_height(
-        &mut self,
-        run: &Run<'_>,
-        row: u32,
-        height: Option<f64>,
-        totals: &mut Totals,
-    ) -> Result<(), Stop> {
-        totals.row_height_refusal(!self.heights.contains(&row), run)?;
-        engine(self.edit.set_row_height(row, height))?;
-        totals.row_heights += usize::from(self.heights.insert(row));
-        Ok(())
-    }
-
-    /// Freezes `panes`, in place of the panes the sheet has.
-    fn freeze(&mut self, panes: FrozenPanes) -> Result<(), Stop> {
-        engine(self.edit.freeze_panes(panes.rows(), panes.columns()))
-    }
-
     /// What the sheet holds, for [`Totals::remove`] when the session deletes
     /// it.
     pub(super) fn held(&self) -> Held {
         Held {
             merges: self.merges.count(),
             column_runs: self.widths.len(),
-            sheets_with_rows: 0,
+            sheets_with_rows: self.rows.held(),
             row_heights: self.heights.len(),
         }
     }
 
-    /// The edit with the cell formats resolved and the ranges held merged,
-    /// when the session saves: the part, and the line of the last op that
-    /// wrote a value to each cell, come with it.
+    /// The edit with the cell formats resolved, the ranges held merged and the
+    /// rows of `appendRows` and `replaceRows` given to it, when the session
+    /// saves: the part, the line of the last op that wrote a value to each
+    /// cell, the ranges the `merge` ops with `clearValues` cleared and the
+    /// rows written come with it.
     ///
     /// # Errors
     ///
-    /// See [`PendingFormats::resolve`] and [`HeldMerges::merge_into`].
+    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`] and
+    /// [`SheetRows::finish`].
     pub(super) fn finish<R: Read + Seek>(
         self,
         styles: &mut Styles,
@@ -260,11 +247,14 @@ impl ExistingSheet {
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
-        let edit = self.merges.merge_into(edit)?;
+        let mut edit = self.merges.merge_into(edit)?;
+        let rows = self.rows.finish(&mut edit, &self.maker)?;
         Ok(Finished {
             edit,
             part: self.part,
             lines: self.lines,
+            clears: self.clears,
+            rows,
         })
     }
 }
@@ -276,6 +266,12 @@ pub(super) struct Finished {
     pub(super) part: PartName,
     /// The line of the last op that wrote a value to each cell.
     pub(super) lines: BTreeMap<CellRef, u64>,
+    /// The ranges the `merge` ops with `clearValues` cleared, each with the
+    /// line of its op.
+    pub(super) clears: Vec<(CellRange, u64)>,
+    /// The op and the rows that `appendRows` or `replaceRows` ops wrote; `None`
+    /// when neither op named the sheet.
+    pub(super) rows: Option<RowsWritten>,
 }
 
 #[cfg(test)]

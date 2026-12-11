@@ -244,13 +244,14 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""last_sheet","last_visible_sheet","sheet_hidden","sheet_id_exhausted","#,
             r#""defined_name_invalid","defined_name_table","defined_name_missing","#,
             r#""defined_names_too_many","formula_malformed","formula_sheet_missing","#,
-            r#""rows_on_existing_sheet","cell_behind_rows","row_out_of_order","sheet_not_added","#,
+            r#""rows_on_existing_sheet","cell_behind_rows","row_out_of_order","#,
             r#""date_out_of_range","merge_overlap","merges_too_many","sheets_with_rows_too_many","#,
             r#""column_widths_too_many","clear_on_added_sheet","#,
             r#""width_reset_on_added_sheet","format_replace_on_added_sheet","styles_missing_strict","#,
             r#""style_items_too_many","merge_table","merge_missing","not_worksheet","#,
             r#""row_heights_too_many","unmerge_on_added_sheet","row_height_on_added_sheet","#,
-            r#""unprotect_on_added_sheet","metadata_unreadable","cell_in_formula"]"#
+            r#""unprotect_on_added_sheet","metadata_unreadable","cell_in_formula","#,
+            r#""rows_on_added_sheet","row_in_appended_rows","rows_replaced","rows_edited"]"#
         ),
     );
 }

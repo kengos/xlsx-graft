@@ -82,7 +82,7 @@ fn formulas_of_rows_and_cells_are_written_and_the_workbook_is_calculated_when_it
             "diagnostics": [],
             "carriedDiagnostics": [],
             "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
-            "sheets": [{"name": "Data", "added": true, "firstRow": 1, "lastRow": 3}]
+            "sheets": [{"name": "Data", "added": true, "firstRow": 1, "lastRow": 3, "rowsOp": null}]
         })
     );
     let sheet = entry(&bytes, SHEET);
@@ -179,7 +179,7 @@ fn a_dynamic_array_uses_the_number_of_the_metadata_part_the_workbook_has_and_kee
     let (report, bytes) = written(&[OPEN, add, cell, SAVE], Some(&input));
     assert_eq!(
         report["sheets"][1],
-        json!({"name": "Added", "added": true, "firstRow": 1, "lastRow": 1})
+        json!({"name": "Added", "added": true, "firstRow": 1, "lastRow": 1, "rowsOp": null})
     );
     let sheet = entry(&bytes, "xl/worksheets/sheet2.xml");
     assert_eq!(
@@ -258,11 +258,11 @@ fn targets_that_name_another_application_than_excel_remove_the_cached_values_and
             "carriedDiagnostics": [],
             "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
             "sheets": [
-                {"name": "Sheet1", "added": false, "firstRow": null, "lastRow": null},
-                {"name": "Sheet2", "added": false, "firstRow": null, "lastRow": null},
-                {"name": "it's", "added": false, "firstRow": null, "lastRow": null},
-                {"name": "a b", "added": false, "firstRow": null, "lastRow": null},
-                {"name": "Added", "added": true, "firstRow": 1, "lastRow": 2}
+                {"name": "Sheet1", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
+                {"name": "Sheet2", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
+                {"name": "it's", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
+                {"name": "a b", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
+                {"name": "Added", "added": true, "firstRow": 1, "lastRow": 2, "rowsOp": null}
             ]
         })
     );
@@ -592,8 +592,7 @@ fn a_formula_cell_of_a_sheet_the_workbook_had_is_written_and_the_workbook_is_cal
     let input = fixture("formulas.xlsx");
     let cell = r#"{"op":"cell","sheet":"Sheet1","at":"AA1","formula":"1+1"}"#;
     let (report, bytes) = written(&[OPEN, cell, SAVE], Some(&input));
-    let sheet =
-        |name: &str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null});
+    let sheet = |name: &str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null, "rowsOp": null});
     let expected = json!({
         "ok": true,
         "failOn": "error",
@@ -777,7 +776,7 @@ fn a_result_string_is_not_cut_or_warned_of_when_targets_name_another_application
             "diagnostics": [],
             "carriedDiagnostics": [],
             "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
-            "sheets": [{"name": "Data", "added": true, "firstRow": 1, "lastRow": 1}]
+            "sheets": [{"name": "Data", "added": true, "firstRow": 1, "lastRow": 1, "rowsOp": null}]
         })
     );
     let sheet = entry(&bytes, SHEET);

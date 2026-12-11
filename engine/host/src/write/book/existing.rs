@@ -7,6 +7,7 @@
 use super::super::content_op::ContentOp;
 use super::super::existing::{ExistingSheet, accepted, overlay_of};
 use super::super::op_run::Run;
+use super::super::row_stream::Maker;
 use super::super::stop::Stop;
 use super::super::styles::{Styles, styled};
 use super::super::styles_part::Open;
@@ -19,7 +20,7 @@ use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
-impl<R: Read + Seek> Book<'_, R> {
+impl<'s, R: Read + Seek> Book<'s, R> {
     /// Applies the content op `target.1` to the sheet `target.0` of the
     /// workbook, which the session did not add; `run` holds the op's line and
     /// name.
@@ -27,10 +28,10 @@ impl<R: Read + Seek> Book<'_, R> {
     /// # Errors
     ///
     /// `sheet_missing` for a name that is no sheet of the workbook;
-    /// `rows_on_existing_sheet`, `not_worksheet` and `sheet_not_added` for the
-    /// ops the sheet refuses (in that order of what is checked), the refusals
-    /// of the ops that change the layout or write a cell, and the failure to
-    /// read the part.
+    /// `rows_on_existing_sheet` and `not_worksheet` for the ops the sheet
+    /// refuses (checked in that order), the refusals of the ops that
+    /// change the layout, write a cell or write rows, and the failure to read
+    /// the part.
     pub(super) fn existing_content(
         &mut self,
         run: &mut Run<'_>,
@@ -58,7 +59,9 @@ impl<R: Read + Seek> Book<'_, R> {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
                 let package = &mut self.package;
-                let opened = ExistingSheet::open(package, index, limits, diagnostics, system);
+                let maker = Maker::new(self.spools.clone(), limits.part_spill_bytes, system);
+                let made = (system, maker);
+                let opened = ExistingSheet::open(package, index, limits, diagnostics, made);
                 vacant.insert(opened?)
             }
         };

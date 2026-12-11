@@ -282,7 +282,17 @@
 #                               save) and <stem>-layout.<ext> (open, then on
 #                               its first worksheet merge, unmerge,
 #                               columnWidth, rowHeight, freezePanes and
-#                               protectSheet ops, and save); then, on a Mac,
+#                               protectSheet ops, and save),
+#                               <stem>-formulas.<ext> (open, a sheet added at
+#                               position 1, rows and cell ops of formulas, and
+#                               save), <stem>-cells.<ext> (open, two style
+#                               declarations, cell ops of a style alone, of
+#                               values and of formulas, and save),
+#                               <stem>-append.<ext> (open, cell ops, a merge
+#                               that clears values, two appendRows ops, and
+#                               save) and chart-replace.xlsx (chart.xlsx:
+#                               open, a replaceRows op on its first
+#                               worksheet, and save); then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair

@@ -95,7 +95,7 @@ fn rows_are_written_with_their_styles_heights_and_the_row_numbers_left_out() {
     assert_eq!(report["diagnostics"], json!([]), "{report}");
     assert_eq!(
         report["sheets"],
-        json!([{"name": "Rows", "added": true, "firstRow": 1, "lastRow": 12}])
+        json!([{"name": "Rows", "added": true, "firstRow": 1, "lastRow": 12, "rowsOp": null}])
     );
     // The built-in workbook's cell formats and the two the styles use.
     let total = cell_formats_of(&bytes);
@@ -135,7 +135,7 @@ fn a_cell_goes_after_the_rows_and_after_the_cells_before_it() {
     let (report, bytes) = written(&ops, None);
     assert_eq!(
         report["sheets"],
-        json!([{"name": "Rows", "added": true, "firstRow": 1, "lastRow": 5}])
+        json!([{"name": "Rows", "added": true, "firstRow": 1, "lastRow": 5, "rowsOp": null}])
     );
     let sheet = zip_entry(&bytes, SHEET).unwrap();
     assert!(
@@ -194,7 +194,7 @@ fn the_layout_is_written_and_a_later_op_replaces_the_panes_and_the_protection_of
     let (report, bytes) = written(&ops, None);
     assert_eq!(
         report["sheets"],
-        json!([{"name": "Rows", "added": true, "firstRow": null, "lastRow": null}])
+        json!([{"name": "Rows", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null}])
     );
     let sheet = zip_entry(&bytes, SHEET).unwrap();
     for expected in [
@@ -558,8 +558,8 @@ fn a_renamed_sheet_keeps_its_rows_and_a_deleted_one_is_not_written() {
     assert_eq!(
         report["sheets"],
         json!([
-            {"name": "Renamed", "added": true, "firstRow": 1, "lastRow": 2},
-            {"name": "b", "added": true, "firstRow": null, "lastRow": null},
+            {"name": "Renamed", "added": true, "firstRow": 1, "lastRow": 2, "rowsOp": null},
+            {"name": "b", "added": true, "firstRow": null, "lastRow": null, "rowsOp": null},
         ])
     );
     let all: String = (2..=4)

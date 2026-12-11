@@ -1,20 +1,22 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
-//! JSON by [`read`]: `rows`, `cell`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet`. Each names
-//! its `sheet`.
+//! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
+//! `unprotectSheet`. Each names its `sheet`.
 //!
-//! The ops other than `rows` and `cell` are read whole:
-//! the keys the op does not take are reported first, the first in byte order
-//! of the key names; then each key it takes, in the order the engine checks
-//! them. `rows` is read only as far as its `sheet` (the first pass over its
-//! line, which builds no JSON value, finds it), and `cell` as far as its
-//! `sheet`, `at` and `replaceFormat`; the keys of the op that are left (the
-//! rows and the columns of a `rows` op, the value, the type tag and the
-//! `style` of a `cell` op) are checked when the op is applied, since a style
-//! name in them is looked up in the styles the session holds. So a key that a
-//! `cell` or `rows` op does not take is reported as `unknown_key` after the
-//! faults of the keys read here: `{"op":"cell","sheet":"S","at":"ZZZ0",
-//! "bogus":1}` is `not_cell_reference`.
+//! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
+//! whole: the keys the op does not take are reported first, the first in byte
+//! order of the key names; then each key it takes, in the order the engine
+//! checks them. `rows`, `appendRows` and `replaceRows` (which take the same
+//! keys) are read only as far as their `sheet` (the first pass over the line,
+//! which builds no JSON value, finds it), and `cell` as far as its `sheet`,
+//! `at` and `replaceFormat`; the keys of the op that are left (the rows and
+//! the columns of a `rows`, `appendRows` or `replaceRows` op, the value, the
+//! type tag and the `style` of a `cell` op) are checked when the op is
+//! applied, since a style name in them is looked up in the styles the session
+//! holds. So a key that a `cell`, `rows`, `appendRows` or `replaceRows` op
+//! does not take is reported as `unknown_key` after the faults of the keys
+//! read here: `{"op":"cell","sheet":"S","at":"ZZZ0","bogus":1}` is
+//! `not_cell_reference`.
 
 mod cell;
 mod layout;
@@ -41,6 +43,10 @@ pub(super) enum ContentOp {
     /// the batch of rows, `rows` and `columns`; they are read as the op is
     /// applied, one row at a time.
     Rows(Vec<u8>),
+    /// `appendRows`: the bytes of the line, as for `rows`.
+    AppendRows(Vec<u8>),
+    /// `replaceRows`: the bytes of the line, as for `rows`.
+    ReplaceRows(Vec<u8>),
     /// `cell`.
     Cell(CellOp),
     /// `merge`: the range, and whether the values it covers are to be cleared.
@@ -76,7 +82,9 @@ pub(super) fn read(
     salt: &mut dyn FnMut() -> [u8; 16],
 ) -> Result<Option<Content>, OpFault> {
     let content = match raw.name.as_str() {
-        "rows" => rows(raw)?,
+        "rows" => rows(raw, ContentOp::Rows)?,
+        "appendRows" => rows(raw, ContentOp::AppendRows)?,
+        "replaceRows" => rows(raw, ContentOp::ReplaceRows)?,
         "cell" => cell::read(&mut raw.value)?,
         "merge" => {
             let keys = ["op", "sheet", "range", "clearValues"];
@@ -126,8 +134,9 @@ fn keyed(
     })
 }
 
-/// A `rows` op: its `sheet`, and its line, whose keys the batch checks.
-fn rows(raw: &mut Raw) -> Result<Content, OpFault> {
+/// A `rows`, `appendRows` or `replaceRows` op, whose line `make` wraps as the
+/// `ContentOp`: its `sheet`, and its line, whose keys the batch checks.
+fn rows(raw: &mut Raw, make: fn(Vec<u8>) -> ContentOp) -> Result<Content, OpFault> {
     let line = raw.rows.take().unwrap_or_default();
     let sheet = match line.sheet {
         Some(Field::Str(sheet)) => sheet,
@@ -136,7 +145,7 @@ fn rows(raw: &mut Raw) -> Result<Content, OpFault> {
     };
     Ok(Content {
         sheet,
-        op: ContentOp::Rows(line.bytes),
+        op: make(line.bytes),
     })
 }
 
