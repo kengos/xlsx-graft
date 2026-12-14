@@ -43,7 +43,15 @@
 //!   returns is the first it finds in the order of the parts and of the rows,
 //!   so it is not always the one of the earliest line. A style alone is not
 //!   refused.
+//! - A value written to a cell of the header rows of a table of the sheet is
+//!   `table_header` (hint: the table's `ref`) at the `/at` of the op, when the
+//!   op is applied (`headers.rs`). It is reported after the faults of the
+//!   cell that are found when the cell is read (`required`, `op_invalid`,
+//!   `style_undeclared`, the refusals of the styles part), so an op with such a
+//!   fault is reported as that fault. A `style` alone, with or without
+//!   `replaceFormat`, writes no value and is not refused.
 
+use super::headers::header_refusal;
 use super::{ExistingOp, ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::rows::cell::decode;
@@ -85,10 +93,14 @@ impl ExistingSheet<'_> {
     /// `rows_replaced` after a `replaceRows` op and `row_in_appended_rows` for
     /// a row that is not above the first row an `appendRows` op wrote (see
     /// `rows.rs`);
+    /// `required` (hint `style`) for `replaceFormat` with no `style`;
     /// `op_invalid` for what the cell holds that is not valid (a `style` that
-    /// is not a string included), `style_undeclared` for a `style` no earlier
-    /// op declared, and `required` (hint `style`) for `replaceFormat` with no
-    /// `style`; for a `replaceFormat` op, the refusals of the styles part when
+    /// is not a string included) and `style_undeclared` for a `style` no
+    /// earlier op declared; then `table_header` for an op that writes a value
+    /// (a tag, with or without `replaceFormat`) to a cell of the header rows
+    /// of a table of the sheet (`headers.rs`), so an op that is not valid is
+    /// reported as that fault and not as `table_header`; for a
+    /// `replaceFormat` op, the refusals of the styles part when
     /// it is opened or takes no more cell formats (`styles_missing_strict`,
     /// `relationships_unknown`, `style_items_too_many`); `date_out_of_range`
     /// for a date the date system cannot hold; the failure of the engine for
@@ -100,6 +112,8 @@ impl ExistingSheet<'_> {
         (lookups, overlay): (&Lookups<'_>, Option<&Style>),
     ) -> Result<(), Stop> {
         self.rows.refusal(run, op.at.row(), ("", "/at"))?;
+        let tagged = op.tagged.as_object();
+        let tag = tagged.is_some_and(|keys| keys.keys().any(|key| key != "style"));
         self.edited = true;
         let declared = |_: &str| overlay.map(|_| 0);
         let overlaid = Lookups {
@@ -112,7 +126,6 @@ impl ExistingSheet<'_> {
         } else {
             &overlaid
         };
-        let tagged = op.tagged.as_object();
         let has_style = tagged.is_some_and(|keys| keys.contains_key("style"));
         if op.replace_format && !has_style {
             let fault = OpFault::at(OpReason::Required, "", "style");
@@ -123,8 +136,8 @@ impl ExistingSheet<'_> {
         let decoded = decode(&raw, None, op.at, reading).map_err(invalid)?;
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
         let replacement = if op.replace_format { style } else { None };
-        let tag = tagged.is_some_and(|keys| keys.keys().any(|key| key != "style"));
         if tag {
+            header_refusal(self.edit.table_headers(), Some(op.at), run, "/at")?;
             let written = (self.edit)
                 .set_cell(op.at, &value, replacement, self.system)
                 .map_err(|error| cell_stop(error, run))?;

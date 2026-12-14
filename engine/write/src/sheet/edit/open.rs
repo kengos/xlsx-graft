@@ -195,7 +195,7 @@ impl SheetEdit {
         Ok(Some(Self {
             part: part.clone(),
             limits: *limits,
-            merges: Merges::new(scan.merges, tables),
+            merges: Merges::new(scan.merges, tables.refs),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
@@ -203,6 +203,7 @@ impl SheetEdit {
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
             replaced: None,
+            headers: tables.headers,
             part_last_row: scan.last_row,
         }))
     }

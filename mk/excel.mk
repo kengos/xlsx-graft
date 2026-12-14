@@ -309,7 +309,10 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # `null` and a formula, and `save`), <stem>-append.<ext> (`open`, `cell` ops in
 # AA1000 and AB1001, a `merge` of AA1000:AB1001 that clears values, two
 # `appendRows` ops and `save`), chart-replace.xlsx (chart.xlsx: `open`, a
-# `replaceRows` op on its first worksheet and `save`), ops-sheets.xlsx
+# `replaceRows` op on its first worksheet and `save`), pivot-ops.xlsx
+# (pivot.xlsx: `open`, `cell` ops of numbers in B2 to B5 of its sheet Data, the
+# body of its table, and of a style alone on B1, a header cell, and `save`; the
+# pivot cache that reads the table is set to refresh on load), ops-sheets.xlsx
 # (`create`, the sheet ops and a `style` declaration, with created and modified
 # dates) and ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
 # `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops on one

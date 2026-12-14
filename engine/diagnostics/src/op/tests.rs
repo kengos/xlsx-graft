@@ -374,6 +374,10 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
         refused(RowsEdited, ""),
         "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them"
     );
+    assert_eq!(
+        refused(TableHeader, "A1:C5"),
+        "the op would write to the header rows of the table `A1:C5`, and Excel repairs a table whose header cell is not the name of its column"
+    );
 }
 
 #[test]

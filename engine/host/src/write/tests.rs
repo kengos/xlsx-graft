@@ -13,6 +13,8 @@ use xlsx_graft_spool::MemorySpools;
 
 mod existing_cells;
 mod existing_clear;
+mod existing_headers;
+mod existing_pivot;
 mod existing_rows;
 mod formulas;
 mod layout;

@@ -100,10 +100,11 @@ impl SheetEdit {
     /// When this call clears a cell of a table's header row, the cell holds
     /// no string, not the `name` of the table's `tableColumn`, and Excel 16.115
     /// repairs the table when it opens the workbook. `SheetEdit` reads the
-    /// `ref` of each table (for [`merge`](Self::merge)) but not the `name` of
-    /// its `tableColumn`s or its `headerRowCount`, so it does not refuse such
-    /// a cell; the caller that reads the table parts does not call
-    /// `clear_merged_values` for a range holding such a cell.
+    /// `ref` and the `headerRowCount` of each table
+    /// ([`table_headers`](Self::table_headers)) but not the `name` of its
+    /// `tableColumn`s, so it does not refuse such a cell; the caller reads
+    /// `table_headers` and does not call `clear_merged_values` for a range
+    /// holding such a cell.
     ///
     /// The last row of `range` counts in [`last_row`](Self::last_row).
     ///

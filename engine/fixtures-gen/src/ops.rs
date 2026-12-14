@@ -94,6 +94,13 @@
 //!   to 4: one 24 points high, one with a `null` cell) and `save` with
 //!   the modified date: the rows of the sheet are replaced, and the chart
 //!   that reads them is kept.
+//! - `pivot-ops.xlsx` (`ops-pivot-opened.ndjson`): `pivot.xlsx` with `open`, a
+//!   `style` declaration (`Shaded`, yellow), the numbers 200, 300, 500 and 100
+//!   in `B2` to `B5` of its sheet `Data` (the body of its table, which the
+//!   cache of the pivot table reads), a `cell` op of a `style` alone on `B1` (a
+//!   header cell of the table; the op writes no value to it) and `save` with
+//!   the modified date: the pivot cache definition is set to refresh when the
+//!   workbook is opened, so the pivot table adds up the new numbers.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
@@ -141,14 +148,23 @@ const OPENED: [(&str, &str); 7] = [
     ("append", include_str!("ops/ops-append-opened.ndjson")),
 ];
 
-/// The workbook of the fixtures folder whose first worksheet's rows
-/// `replaceRows` replaces, the workbook written from it and the session that
-/// writes it.
-const REPLACED: (&str, &str, &str) = (
-    "chart.xlsx",
-    "chart-replace.xlsx",
-    include_str!("ops/ops-replace-opened.ndjson"),
-);
+/// The workbooks of the fixtures folder that one session opens, each with the
+/// workbook written from it and the session that writes it: the chart
+/// workbook, whose first worksheet's rows `replaceRows` replaces, and the
+/// pivot workbook, whose table body is written and whose pivot cache is set to
+/// refresh.
+const SINGLE: [(&str, &str, &str); 2] = [
+    (
+        "chart.xlsx",
+        "chart-replace.xlsx",
+        include_str!("ops/ops-replace-opened.ndjson"),
+    ),
+    (
+        "pivot.xlsx",
+        "pivot-ops.xlsx",
+        include_str!("ops/ops-pivot-opened.ndjson"),
+    ),
+];
 
 /// What stands for the name of the first worksheet of the workbook in a
 /// session, written to sit inside a JSON string.
@@ -182,10 +198,11 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
             writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
         }
     }
-    let (from_name, to_name, ops) = REPLACED;
-    let target = to.join(to_name);
-    opened(ops, &Path::new(from).join(from_name), &target)?;
-    writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
+    for (from_name, to_name, ops) in SINGLE {
+        let target = to.join(to_name);
+        opened(ops, &Path::new(from).join(from_name), &target)?;
+        writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
+    }
     Ok(())
 }
 

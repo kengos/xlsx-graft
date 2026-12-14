@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_prints_each_path()
+fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -73,10 +73,14 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 7 * sources.len() + 1);
+    assert_eq!(lines.len(), 5 + 7 * sources.len() + 2);
+    assert_eq!(
+        lines[lines.len() - 2],
+        to.join("chart-replace.xlsx").to_str().unwrap()
+    );
     assert_eq!(
         lines[lines.len() - 1],
-        to.join("chart-replace.xlsx").to_str().unwrap()
+        to.join("pivot-ops.xlsx").to_str().unwrap()
     );
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
@@ -96,6 +100,7 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert!(to.join("table-append.xlsx").is_file());
     assert!(to.join("macro-append.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
+    assert!(to.join("pivot-ops.xlsx").is_file());
 }
 
 #[test]
@@ -476,4 +481,44 @@ fn the_chart_workbook_has_the_rows_of_its_first_worksheet_replaced() {
         )
     );
     assert!(entry(&path, "xl/charts/chart1.xml").is_some());
+}
+
+#[test]
+fn the_pivot_workbook_has_the_table_body_written_the_header_styled_and_its_cache_refreshed() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("pivot-ops.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet2.xml").unwrap();
+    let data = &sheet[sheet.find("<sheetData>").unwrap()..];
+    let data = &data[..data.find("</sheetData>").unwrap()];
+    assert_eq!(
+        data,
+        concat!(
+            r#"<sheetData><row r="1"><c r="A1" s="1" t="s"><v>0</v></c>"#,
+            r#"<c r="B1" s="5" t="s"><v>1</v></c><c r="C1" s="1" t="s"><v>2</v></c></row>"#,
+            r#"<row r="2"><c r="A2" t="s"><v>3</v></c><c r="B2"><v>200</v></c>"#,
+            r#"<c r="C2"><v>10</v></c></row>"#,
+            r#"<row r="3"><c r="A3" t="s"><v>4</v></c><c r="B3"><v>300</v></c>"#,
+            r#"<c r="C3"><v>20</v></c></row>"#,
+            r#"<row r="4"><c r="A4" t="s"><v>3</v></c><c r="B4"><v>500</v></c>"#,
+            r#"<c r="C4"><v>30</v></c></row>"#,
+            r#"<row r="5"><c r="A5" t="s"><v>5</v></c><c r="B5"><v>100</v></c>"#,
+            r#"<c r="C5"><v>40</v></c></row>"#,
+        )
+    );
+    let cache = entry(&path, "xl/pivotCache/pivotCacheDefinition1.xml").unwrap();
+    let root = &cache[cache.find("<pivotCacheDefinition").unwrap()..];
+    let root = &root[..root.find('>').unwrap()];
+    assert_eq!(
+        root,
+        concat!(
+            r#"<pivotCacheDefinition xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" "#,
+            r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
+            r#"xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="xr" "#,
+            r#"xmlns:xr="http://schemas.microsoft.com/office/spreadsheetml/2014/revision" r:id="rId1" "#,
+            r#"refreshedDate="46335.395979050925" createdVersion="8" refreshedVersion="8" "#,
+            r#"minRefreshableVersion="3" recordCount="4" "#,
+            r#"xr:uid="{5D97A224-0613-0342-B161-8440B44FBC18}" refreshOnLoad="1""#,
+        )
+    );
 }

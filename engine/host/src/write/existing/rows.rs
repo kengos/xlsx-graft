@@ -44,12 +44,17 @@
 //!   `merge`, `unmerge`, `columnWidth`, `freezePanes`, `protectSheet` and
 //!   `unprotectSheet` are accepted. It is `rows_edited` after a `cell`, a
 //!   `rowHeight`, an `appendRows` or a `merge` with `clearValues` for the sheet
-//!   before the `replaceRows` op.
+//!   before the `replaceRows` op, and then `table_header` for a sheet that has
+//!   a table with a header row (the rows replace the header cells too; hint:
+//!   the `ref` of the first such table). `appendRows` has no such check: its
+//!   rows are after the last row of the part, and the header of a table is in
+//!   the rows the part has.
 //!
 //! The entry of the sheet in the result's `sheets` gives `rowsOp`, the op that
 //! named the sheet, and `firstRow` and `lastRow`, the first and last row the
 //! `appendRows` or `replaceRows` ops wrote.
 
+use super::headers::header_refusal;
 use super::{ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::write::op_run::Run;
@@ -208,7 +213,9 @@ impl<'s> ExistingSheet<'s> {
     ///
     /// # Errors
     ///
-    /// `rows_edited` after an op that changed the rows; `row_out_of_order` for
+    /// `rows_edited` after an op that changed the rows; `table_header` for a
+    /// sheet that has a table with a header row (`headers.rs`), since the rows
+    /// replace the header cells too; `row_out_of_order` for
     /// a row not after the row before it or, for the first row of a later
     /// `replaceRows`, the last row of the `replaceRows` op before it; and
     /// `op_invalid`, `date_out_of_range` and `sheets_with_rows_too_many` as
@@ -224,6 +231,7 @@ impl<'s> ExistingSheet<'s> {
             let reason = OpRefusal::RowsEdited;
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
+        header_refusal(self.edit.table_headers(), None, run, "")?;
         self.rows.op = Some(RowsOp::ReplaceRows);
         self.push_rows(run, line, lookups, 0, totals)?;
         run.formulas = true;

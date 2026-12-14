@@ -1,0 +1,8 @@
+{"op":"open"}
+{"op":"style","name":"Shaded","fill":{"pattern":"solid","foreground":"#FFFF00"}}
+{"op":"cell","sheet":"Data","at":"B2","value":200}
+{"op":"cell","sheet":"Data","at":"B3","value":300}
+{"op":"cell","sheet":"Data","at":"B4","value":500}
+{"op":"cell","sheet":"Data","at":"B5","value":100}
+{"op":"cell","sheet":"Data","at":"B1","style":"Shaded"}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

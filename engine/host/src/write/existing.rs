@@ -33,6 +33,7 @@
 mod accepted;
 mod cells;
 mod formats;
+mod headers;
 mod layout;
 mod merges;
 mod rows;
