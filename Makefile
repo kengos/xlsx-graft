@@ -290,9 +290,14 @@
 #                               values and of formulas, and save),
 #                               <stem>-append.<ext> (open, cell ops, a merge
 #                               that clears values, two appendRows ops, and
-#                               save) and chart-replace.xlsx (chart.xlsx:
+#                               save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
-#                               worksheet, and save); then, on a Mac,
+#                               worksheet, and save) and pivot-ops.xlsx
+#                               (pivot.xlsx: open, cell ops of numbers in
+#                               the body of the table of its sheet Data and
+#                               of a style alone on a header cell, and save;
+#                               its pivot cache is set to refresh on load);
+#                               then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair

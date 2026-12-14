@@ -137,7 +137,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `AA1000:AB1001` that clears values, two `appendRows` ops whose rows leave
   out `row`, and `save` with a new modified date) and `chart-replace.xlsx`
   (`chart.xlsx`: `open`, a `replaceRows` op on its first worksheet and `save`
-  with a new modified date).
+  with a new modified date) and `pivot-ops.xlsx` (`pivot.xlsx`: `open`, a
+  `style` declaration, a `cell` op of a number in each of `B2` to `B5` of its
+  sheet `Data`, the body of its table, a `cell` op of a style alone on `B1`, a
+  header cell of the table, and `save` with a new modified date; the pivot
+  cache definition that reads the table is set to refresh when the workbook is
+  opened).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for

@@ -285,5 +285,11 @@ reasons! {
         /// earlier `cell`, `rowHeight`, `appendRows` or `merge` with
         /// `clearValues` op changed.
         RowsEdited => "rows_edited",
+        /// A `cell` op that writes a value (any tag, `value: null` included)
+        /// to a cell of the header rows of a table of a sheet the workbook
+        /// had, or a `replaceRows` op for a sheet that has a table with a
+        /// header row, which replaces the header cells too; `hint` is the
+        /// `ref` of the table.
+        TableHeader => "table_header",
     }
 }

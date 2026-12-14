@@ -264,6 +264,9 @@ pub(crate) fn refused_message(
         OpRefusal::RowsEdited => String::from(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
+        OpRefusal::TableHeader => format!(
+            "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
+        ),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),

@@ -1,6 +1,7 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
+use super::super::existing::Finished;
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
@@ -22,15 +23,22 @@ use xlsx_graft_write::structure::model::SheetKind;
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
 /// when no sheet op ran), then the edits of the worksheets the workbook had,
 /// in the order of their parts, then the removal of the cached values of the
-/// worksheets in `cached`, then the metadata of the dynamic arrays.
+/// worksheets in `cached`, then the pivot cache definitions whose data is on
+/// the worksheets in `refreshed`, then the metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
-    /// The worksheets the workbook had, still in it, whose formula cells have
+    /// The worksheets the workbook had that no sheet op deleted, whose formula cells have
     /// their cached values removed: those of a session that wrote a formula when the targets
     /// name an application other than Excel; none otherwise.
     pub(in super::super) cached: Vec<PartName>,
+    /// The worksheets the workbook had that no sheet op deleted, that the session
+    /// wrote a value to: a `cell` op with a tag, a `merge` with
+    /// `clearValues`, an `appendRows` or a `replaceRows`, whether or not the op
+    /// gave a row. The pivot cache definitions whose data is on one of them are
+    /// set to be refreshed when the workbook is opened.
+    pub(in super::super) refreshed: Vec<PartName>,
     /// The metadata of the dynamic arrays, when a formula used it.
     pub(in super::super) arrays: Option<DynamicArray>,
 }
@@ -85,6 +93,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         let mut sheet_edits = Vec::new();
         let mut cell_lines = CellLines::new();
         let mut written_rows = BTreeMap::new();
+        let mut refreshed = Vec::new();
         for (index, sheet) in std::mem::take(&mut self.existing) {
             let mut open = Open {
                 package: &mut self.package,
@@ -95,6 +104,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 op: "cell",
             };
             let finished = sheet.finish(styles, &mut open)?;
+            if wrote_values(&finished) {
+                refreshed.push(finished.part.clone());
+            }
             let (cells, clears) = (finished.lines, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
@@ -126,6 +138,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 structure: self.structure,
                 sheet_edits,
                 cached,
+                refreshed,
                 arrays: self.arrays.finish(),
             },
             sheets,
@@ -151,6 +164,14 @@ impl<R: Read + Seek> Book<'_, R> {
         let wanted = self.recalculated && self.other_apps;
         parts.filter(|_| wanted).collect()
     }
+}
+
+/// Whether the session wrote a value to the worksheet whose edit is `finished`: a
+/// `cell` op with a tag, a `merge` with `clearValues`, or an `appendRows` or
+/// `replaceRows` op (also one that gave no row). A format, a height, a
+/// merged range, a width, a pane and a protection are not values.
+fn wrote_values(finished: &Finished) -> bool {
+    !finished.lines.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
 }
 
 /// The names of the sheets of a workbook no sheet op changed. The findings of
