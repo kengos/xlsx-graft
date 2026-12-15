@@ -27,7 +27,7 @@
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 
 mod describe_function;
 mod describe_sheet;
@@ -143,7 +143,8 @@ pub enum Outcome {
     Invalid,
 }
 
-/// Runs the parsed command line, writing its output to `out` and, in
+/// Runs the parsed command line, reading what a command takes from the
+/// standard input from `input`, writing its output to `out` and, in
 /// text, what went wrong to `err`.
 ///
 /// With nothing to do (no flag, no subcommand) it prints the help, as text
@@ -153,7 +154,12 @@ pub enum Outcome {
 ///
 /// [`CliError`] when the workbook cannot be opened or read on the host, or
 /// the output cannot be serialized or written.
-pub fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<Outcome, CliError> {
+pub fn run(
+    cli: &Cli,
+    _input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<Outcome, CliError> {
     let outcome = match &cli.command {
         Some(Command::Sheets(args)) => sheets::run(args, cli.format, out, err)?,
         Some(Command::Read(args)) => read::run(args, cli.format, out, err)?,
