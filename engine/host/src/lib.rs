@@ -122,7 +122,7 @@ mod write;
 pub use function::{FunctionDescription, FunctionText, describe_function};
 pub use input::{Input, MAX_REQUEST_BYTES, MAX_SETTING_BYTES, read_setting};
 pub use policy::Policy;
-pub use policy::limits::{HostLimits, LIMITS, LimitKey, ReadOnlyLimits};
+pub use policy::limits::{HostLimits, LIMITS, LimitKey, ReadOnlyLimits, WriteOnlyLimits};
 pub use prepare::{
     Options, Prepared, RequestError, check_policy, prepare, prepare_parts, prepare_request,
 };

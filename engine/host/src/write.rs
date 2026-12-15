@@ -196,7 +196,8 @@ pub struct WriteRequest<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteLimits {
     /// The most bytes a line of ops may take, not counting its line break:
-    /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set.
+    /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set;
+    /// [`WriteSetup`] sets it from the policy's `maxOpsLineBytes`.
     /// A `rows` op is read one row at a time (a row has at most 16,384 cells)
     /// with no JSON value tree, and any other op holds at most 1,024 values
     /// (the line's own object not counted), so what reading a line takes does

@@ -2,12 +2,9 @@
 //! from the host's policy, so that every host (the C ABI, the CLI) makes the
 //! [`WriteRequest`] of a session the same way.
 //!
-//! The salt source and the limits are placeholders for now: the salt is 16
-//! zero bytes and the limits are [`WriteLimits::default`] whatever the
-//! policy says. A later change replaces `salt` with the operating system's
-//! random source and `limits` with the limits the policy gives; what
-//! [`WriteSetup::read`] and [`WriteSetup::request`] take and return does not
-//! change with it.
+//! The salt comes from the operating system's random source, and the limits
+//! are the ones the policy gives: `maxOpsLineBytes`, `partSpillBytes` and the
+//! XML limits (`maxXml*`) verify reads under.
 
 use super::{WriteLimits, WriteReport, WriteRequest};
 use crate::input::Input;
@@ -52,14 +49,24 @@ impl WriteSetup {
     }
 }
 
-/// Placeholder for the operating system's random source: 16 zero bytes.
+/// The 16 bytes of a salt, from the operating system's random source.
 fn salt() -> io::Result<[u8; 16]> {
-    Ok([0; 16])
+    let mut bytes = [0; 16];
+    getrandom::fill(&mut bytes).map_err(io::Error::other)?;
+    Ok(bytes)
 }
 
-/// Placeholder for the limits the policy gives: the defaults.
-fn limits(_policy: &Policy) -> WriteLimits {
-    WriteLimits::default()
+/// The limits the policy gives a write session: `maxOpsLineBytes`,
+/// `partSpillBytes`, and the XML limits verify reads under (`maxXml*`).
+fn limits(policy: &Policy) -> WriteLimits {
+    let limits = policy.limits();
+    WriteLimits {
+        max_line_bytes: limits.write.max_ops_line_bytes.value,
+        edit: xlsx_graft_write::WriteLimits {
+            part_spill_bytes: limits.write.part_spill_bytes.value,
+            xml: limits.verify.package.xml,
+        },
+    }
 }
 
 #[cfg(test)]

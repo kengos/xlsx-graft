@@ -90,7 +90,7 @@ Whatever the arguments:
 
 ## Limits from the policy
 
-The limits of the read are the server's policy, a JSON file that the operator names when the server starts with `--policy`; the caller cannot change them with an argument. The keys of the policy and their hard maxes are in the Policy section of the `verify` page (`xlsx-graft://reference/verify`) and in the documentation of the `xlsx-graft-host` crate (`LIMITS`). This tool is one of the views that read cells, so it also uses the four limits that `verify` does not: `maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and `maxRowBytes`. A limit that a workbook passes is a diagnostic with `decidedBy.source` saying whether the value is the default or the policy's.
+The limits of the read are the server's policy, a JSON file that the operator names when the server starts with `--policy`; the caller cannot change them with an argument. The keys of the policy and their hard maxes are in the Policy section of the `verify` page (`xlsx-graft://reference/verify`) and in the documentation of the `xlsx-graft-host` crate (`LIMITS`). This tool is one of the views that read cells, so it also uses four limits that `verify` does not: `maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and `maxRowBytes`. A limit that a workbook passes is a diagnostic with `decidedBy.source` saying whether the value is the default or the policy's.
 
 ## Which files the tool reads
 

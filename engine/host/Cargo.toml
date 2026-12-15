@@ -44,6 +44,9 @@ xlsx-graft-style = { workspace = true }
 # The characters XML 1.0 can hold, which a font name and a number format code
 # are checked against.
 xlsx-graft-xml = { workspace = true }
+# The salt of a sheet protection's password a write session asks the operating
+# system for.
+getrandom = { workspace = true }
 
 [dev-dependencies]
 # A directory of its own for the setting file a test writes.
