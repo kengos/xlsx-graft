@@ -2,12 +2,15 @@
 //! that ends it and where it is reported, the rules of an op, and the
 //! failures of the engine.
 
+use crate::report::Report;
 use crate::support::{FIXTURES, package, played, played_under, rels, with_an_error_found_on_open};
 use crate::write::session::{Opener, Reader, Sink, run};
+use crate::write::stop::Stop;
 use crate::{FailOn, Input, Policy, WriteLimits, WriteRequest};
 use serde_json::Value;
 use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom};
 use xlsx_graft_spool::MemorySpools;
+use xlsx_graft_verify::Baseline;
 
 const ADD: &str = r#"{"op":"addSheet","name":"Sheet1"}"#;
 const MODIFIED: &str = r#"{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}"#;
@@ -410,7 +413,7 @@ fn ops_that_cannot_be_read_are_an_io_error_of_the_report() {
 fn an_input_that_cannot_be_read_is_an_io_error_of_the_report() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
     let mut salt = <[u8; 16]>::default;
-    let opener: Opener<'_> = Box::new(|| Ok(Box::new(Broken) as Reader<'_>));
+    let opener: Opener<'_> = Box::new(|_| Ok((Baseline::empty(), Box::new(Broken) as Reader<'_>)));
     let done = run(
         request(&mut ops, &mut salt),
         Some(opener),
@@ -429,8 +432,7 @@ fn an_input_that_cannot_be_read_is_an_io_error_of_the_report() {
 fn an_input_that_cannot_be_opened_is_the_failure_the_opener_gives() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
     let mut salt = <[u8; 16]>::default;
-    let opener: Opener<'_> =
-        Box::new(|| Err(crate::report::Failure::io(String::from("no such file"))));
+    let opener: Opener<'_> = Box::new(|_| Err(Stop::io(String::from("no such file"))));
     let done = run(
         request(&mut ops, &mut salt),
         Some(opener),
@@ -440,6 +442,29 @@ fn an_input_that_cannot_be_opened_is_the_failure_the_opener_gives() {
         error_of(&done.report),
         (false, String::from("no such file"))
     );
+}
+
+#[test]
+fn an_input_whose_findings_cannot_be_computed_is_the_report_the_opener_gives() {
+    let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
+    let mut salt = <[u8; 16]>::default;
+    let report = Report::io_failure(String::from("no findings"), FailOn::Warn);
+    let opener: Opener<'_> = Box::new(|_| Err(Stop::baseline(report)));
+    let done = run(
+        request(&mut ops, &mut salt),
+        Some(opener),
+        Sink::Bytes(&mut MemorySpools),
+    );
+    assert_eq!(
+        done.report.to_json().unwrap(),
+        concat!(
+            r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
+            r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
+            r#""error":{"code":"io","message":"no findings"},"diagnostics":[],"#,
+            r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#
+        )
+    );
+    assert_eq!(done.bytes, None);
 }
 
 #[test]

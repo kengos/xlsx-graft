@@ -20,11 +20,17 @@
 //! ```
 //!
 //! The keys of a [`Report`](crate::Report), then `carriedDiagnostics`: the
-//! diagnostics of problems that were in the input workbook and are written
-//! unchanged into the output. A problem the session's own ops cause is in
-//! `diagnostics`. For now `diagnostics` holds every finding of the session,
-//! and `carriedDiagnostics` is empty. A session writes no workbook when its
-//! result is not `ok`.
+//! findings of the workbook written that the input workbook had too. A session
+//! writes no workbook when its result is not `ok`.
+//!
+//! `diagnostics` lists what the session found, then what the write introduced
+//! into the workbook written (see the module documentation of
+//! [`write`](super)); `counts` counts that whole list. `carriedCounts` counts
+//! `carriedDiagnostics`, which is empty when the workbook written was not
+//! verified (an invalid op, an input that cannot be read, findings of the
+//! session that reach `failOn`). The session and the verification each keep at
+//! most `maxDiagnostics` findings, so `diagnostics` may hold more than
+//! `maxDiagnostics`.
 //!
 //! `stylesPart` counts the cell formats (`xf` elements of `cellXfs`) of the
 //! styles part (`xl/styles.xml`) of the workbook written: `cellFormats` is how
@@ -73,7 +79,7 @@
 //! differs from the entry of a sheet no op named), and `null` for every other
 //! sheet; `null` does not mean that the sheet is unchanged.
 
-use crate::report::{Counts, FailOn, Failure};
+use crate::report::{Counts, FailOn, Failure, Report};
 use serde::Serialize;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
 
@@ -81,8 +87,10 @@ use xlsx_graft_diagnostics::{Diagnostics, Record};
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WriteReport {
-    /// A workbook was written, no diagnostic is as strong as `fail_on` (an
-    /// error always is) and `error` is `None`.
+    /// A workbook was written, no finding of the session and no finding the
+    /// write introduced is as strong as `fail_on` (an error always is), the
+    /// check left out no finding that strong past `maxDiagnostics`, and
+    /// `error` is `None`.
     pub ok: bool,
     /// How strict this result is: the stricter of the policy and the rules.
     pub fail_on: FailOn,
@@ -93,10 +101,11 @@ pub struct WriteReport {
     /// Why the engine could not read the input or write the output, when it
     /// could not.
     pub error: Option<Failure>,
-    /// Every problem found, in the order found.
+    /// Every problem found by the session, in the order found, then the
+    /// problems the write introduced into the workbook written.
     pub diagnostics: Vec<Record>,
-    /// The diagnostics of problems that were in the input workbook and are
-    /// written unchanged into the output.
+    /// The findings of the workbook written that the input workbook had too;
+    /// empty when the workbook written was not verified.
     pub carried_diagnostics: Vec<Record>,
     /// The cell formats of the styles part of the workbook written; `None`
     /// (`null`) when the result is not `ok` and when the styles part cannot be
@@ -194,6 +203,20 @@ impl WriteReport {
         Self::of(!failed, fail_on, error, diagnostics.finish())
     }
 
+    /// The result of a session that ended because the findings of its input
+    /// workbook could not be computed: `report` as the host gives it (the
+    /// carried lists are empty, as for a session that wrote nothing).
+    pub(super) fn from_report(report: Report) -> Self {
+        let Report {
+            ok,
+            fail_on,
+            error,
+            diagnostics,
+            ..
+        } = report;
+        Self::of(ok, fail_on, error, diagnostics)
+    }
+
     /// The result of a session whose rules were not valid: never `ok`.
     pub(super) fn refused(diagnostics: Vec<Record>, fail_on: FailOn) -> Self {
         Self::of(false, fail_on, None, diagnostics)
@@ -245,6 +268,8 @@ impl WriteReport {
 pub(super) fn reaches_fail_on(diagnostics: &Diagnostics, fail_on: FailOn) -> bool {
     diagnostics.has_errors() || (fail_on == FailOn::Warn && diagnostics.has_warnings())
 }
+
+mod verified;
 
 #[cfg(test)]
 mod tests;

@@ -123,16 +123,16 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   an `unmerge` removes, two `columnWidth` ops (the second `null`), three
   `rowHeight` ops (the last `null`), a `freezePanes`, a `protectSheet` with a
   password and a fixed salt, and `save` with a new modified date) and
-  `<stem>-formulas.<ext>` (`open` with the targets Excel 2024 and LibreOffice
-  24.8, `addSheet` at position 1, a `rows` op of formulas with results, a
-  `cell` op of a formula that spills and one of an array formula, and `save`
-  with a new modified date; the workbook is asked to calculate on load, the
-  cached values of the formulas it had and the results are removed, and its
-  `Application` is `xlsx-graft`) and `<stem>-cells.<ext>` (`open`, two `style`
-  declarations, then on its first worksheet a `cell` op of a style alone on each
-  of `A1:C3`, and in `AA2000` to `AF2000` `cell` ops of a value, a value with a
-  style, two styles on one cell, a replaced format, `null` and a formula, and
-  `save` with a new modified date) and `<stem>-append.<ext>` (`open`, then on
+  `<stem>-formulas.<ext>` (`open` with Excel 2024 in `targets` and LibreOffice
+  24.8 in `bestEffort`, `addSheet` at position 1, a `rows` op of formulas with
+  results, a `cell` op of a formula that spills and one of an array formula,
+  and `save` with a new modified date; the workbook is asked to calculate on
+  load, the cached values of the formulas it had and the results are removed,
+  and its `Application` is `xlsx-graft`) and `<stem>-cells.<ext>` (`open`, two
+  `style` declarations, then on its first worksheet a `cell` op of a style
+  alone on each of `A1:C3`, and in `AA2000` to `AF2000` `cell` ops of a
+  value, a value with a style, two styles on one cell, a replaced format,
+  `null` and a formula, and `save` with a new modified date) and `<stem>-append.<ext>` (`open`, then on
   its first worksheet a `cell` op in `AA1000` and one in `AB1001`, a `merge` of
   `AA1000:AB1001` that clears values, two `appendRows` ops whose rows leave
   out `row`, and `save` with a new modified date) and `chart-replace.xlsx`
@@ -219,9 +219,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `"a"` written as an escape, and of cells of strings of 32,767 characters
   written as `\uXXXX` escapes, the declaration of 16,384 columns, a `style`
   and a `setDefinedName` of nearly 1 MiB, `save`) and its `write-ops` runs it
-  with `write_path` under the default policy and limits; its peak RSS (14 to
-  15 MiB measured) must stay under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It
-  checks no time. The limits and how they
+  with `write_path` under a policy that is the default but for
+  `maxFormulaBytes`, raised to 1 MiB, and the default limits, verifying the
+  workbook it writes; its peak RSS (17 MiB
+  measured) must stay under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It checks no
+  time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.
 - **Never wrap a gate** in a pipe (`| tail`), in `; echo $?`, or in `make -n`.

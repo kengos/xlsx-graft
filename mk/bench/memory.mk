@@ -46,11 +46,12 @@
 # 16,384 strings written as escapes, and cells of strings of 32,767 characters
 # written as \uXXXX escapes; a `style` op and a `setDefinedName` op of about
 # the same size; save), and runs it with `xlsx-graft-fixtures-gen write-ops` (the host's
-# `write_path` under the default policy and limits) as the reader engine_ops
+# `write_path` under a policy that is the default but for maxFormulaBytes,
+# raised to 1 MiB, and the default limits) as the reader engine_ops
 # on the book ops-worst, three runs. memory.rb checks that its peak is at most
-# BENCH_MEMORY_OPS_PEAK_MIB. Measured: the peak of the whole process is 14 to
-# 15 MiB. A tree of JSON values (dozens of times the line) would take more than
-# BENCH_MEMORY_OPS_PEAK_MIB.
+# BENCH_MEMORY_OPS_PEAK_MIB. Measured: the peak of the whole process is 17
+# MiB (the session verifies the workbook it writes). A tree of JSON values
+# (dozens of times the line) would take more than BENCH_MEMORY_OPS_PEAK_MIB.
 #
 # The limits are described in docs/benchmarks.md. Changing one needs the table
 # there measured again, and a reason in the pull request. They are set with `:=`

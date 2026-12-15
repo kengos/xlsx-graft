@@ -5,7 +5,7 @@ use super::fields::OpFault;
 use super::lines::LineFault;
 use super::report::WriteReport;
 use super::session::{Done, Session};
-use crate::report::{FailOn, Failure};
+use crate::report::{FailOn, Failure, Report};
 use xlsx_graft_diagnostics::{
     Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record, RowArgs,
 };
@@ -55,6 +55,9 @@ pub(super) enum Stop {
     /// The engine failed to read or write, for a reason that is not in the
     /// ops or the workbook (an I/O error of the ops, the input or the output).
     Failed(Failure),
+    /// The findings of the input workbook could not be computed: the report
+    /// `baseline_path` or `baseline_bytes` gives, used as the session's result.
+    Baseline(Box<Report>),
     /// The input package could not be opened because of what it holds; the
     /// diagnostics already pushed say why.
     Closed,
@@ -128,6 +131,11 @@ impl Stop {
         }
     }
 
+    /// [`Stop::Baseline`] of `report`.
+    pub(super) fn baseline(report: Report) -> Self {
+        Self::Baseline(Box::new(report))
+    }
+
     /// An `io` failure saying `message`.
     pub(super) fn io(message: String) -> Self {
         Self::Failed(Failure::io(message))
@@ -197,6 +205,12 @@ impl Session<'_> {
             Stop::Rules { records, fail_on } => {
                 return Done {
                     report: WriteReport::refused(records, fail_on),
+                    bytes: None,
+                };
+            }
+            Stop::Baseline(report) => {
+                return Done {
+                    report: WriteReport::from_report(*report),
                     bytes: None,
                 };
             }
