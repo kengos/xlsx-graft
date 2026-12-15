@@ -20,6 +20,7 @@ mod layout;
 mod verify;
 mod version;
 mod view;
+mod write;
 // The unit tests' workbooks, the same file: this binary links the library
 // without its `cfg(test)` code.
 #[allow(dead_code, reason = "each binary uses only some of the builders")]

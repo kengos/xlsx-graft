@@ -23,6 +23,7 @@ mod usage;
 mod verify;
 mod version;
 mod workbook;
+mod write;
 
 use std::process::{Command, Output};
 

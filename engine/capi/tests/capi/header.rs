@@ -44,6 +44,8 @@ fn every_code_in_the_header_has_the_value_the_library_uses() {
             "XLSX_GRAFT_ERR_REQUEST_INVALID",
             XLSX_GRAFT_ERR_REQUEST_INVALID,
         ),
+        ("XLSX_GRAFT_ERR_WRITE_ENDED", XLSX_GRAFT_ERR_WRITE_ENDED),
+        ("XLSX_GRAFT_ERR_WRITE_PENDING", XLSX_GRAFT_ERR_WRITE_PENDING),
     ];
     let kinds = [
         ("XLSX_GRAFT_VALUE_EMPTY", XLSX_GRAFT_VALUE_EMPTY),
