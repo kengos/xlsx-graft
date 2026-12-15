@@ -26,10 +26,26 @@ use super::fields::{Object, OpFault};
 use super::op::Raw;
 use super::skeleton::Field;
 use serde_json::Value;
+use std::io;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+
+/// Why a content op could not be read: a fault of the op, or the failure of
+/// the source of the salt of a password.
+pub(super) enum ContentFault {
+    /// The op does not have the keys and values its name takes: an `op_invalid`.
+    Op(OpFault),
+    /// The salt source returned an error.
+    Salt(io::Error),
+}
+
+impl From<OpFault> for ContentFault {
+    fn from(fault: OpFault) -> Self {
+        Self::Op(fault)
+    }
+}
 
 /// A content op and the sheet it is for, as the op names it.
 pub(super) struct Content {
@@ -79,8 +95,8 @@ pub(super) enum ContentOp {
 /// of a protection's salt when the op gives a password and no salt.
 pub(super) fn read(
     raw: &mut Raw,
-    salt: &mut dyn FnMut() -> [u8; 16],
-) -> Result<Option<Content>, OpFault> {
+    salt: &mut dyn FnMut() -> io::Result<[u8; 16]>,
+) -> Result<Option<Content>, ContentFault> {
     let content = match raw.name.as_str() {
         "rows" => rows(raw, ContentOp::Rows)?,
         "appendRows" => rows(raw, ContentOp::AppendRows)?,
@@ -120,17 +136,17 @@ pub(super) fn text<'v>(root: &Object<'v>, key: &str) -> Result<&'v str, OpFault>
 }
 
 /// The op whose keys are `keys`, its `sheet` and what `read` makes of the rest.
-fn keyed(
+fn keyed<E: Into<ContentFault>>(
     value: &Value,
     keys: &[&str],
-    read: impl FnOnce(&Object<'_>) -> Result<ContentOp, OpFault>,
-) -> Result<Content, OpFault> {
+    read: impl FnOnce(&Object<'_>) -> Result<ContentOp, E>,
+) -> Result<Content, ContentFault> {
     let root = Object::root(value)?;
     root.only(keys)?;
     let sheet = text(&root, "sheet")?.to_owned();
     Ok(Content {
         sheet,
-        op: read(&root)?,
+        op: read(&root).map_err(Into::into)?,
     })
 }
 

@@ -37,7 +37,7 @@ fn a_valid_policy_gives_the_request_of_a_session() {
     );
     let request = setup.request(&mut ops);
     assert_eq!(request.limits, WriteLimits::default());
-    assert_eq!((request.salt)(), [0; 16]);
+    assert_eq!((request.salt)().unwrap(), [0; 16]);
     let (report, workbook) = write_bytes(request, None, &mut MemorySpools);
     assert!(workbook.is_some());
     assert_eq!(

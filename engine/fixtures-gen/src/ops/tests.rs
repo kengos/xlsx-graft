@@ -522,3 +522,21 @@ fn the_pivot_workbook_has_the_table_body_written_the_header_styled_and_its_cache
         )
     );
 }
+
+#[test]
+fn a_protection_with_a_password_and_no_salt_is_written_with_a_salt_of_16_zero_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("protected.xlsx");
+    let ops = concat!(
+        "{\"op\":\"create\"}\n",
+        "{\"op\":\"addSheet\",\"name\":\"A\"}\n",
+        "{\"op\":\"protectSheet\",\"sheet\":\"A\",\"password\":\"secret\"}\n",
+        "{\"op\":\"save\"}\n",
+    );
+    session(ops, None, &target).unwrap();
+    let sheet = entry(&target, "xl/worksheets/sheet2.xml").unwrap();
+    assert!(
+        sheet.contains("saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\""),
+        "{sheet}"
+    );
+}

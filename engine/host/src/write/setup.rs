@@ -13,7 +13,7 @@ use super::{WriteLimits, WriteReport, WriteRequest};
 use crate::input::Input;
 use crate::policy::Policy;
 use crate::report::FailOn;
-use std::io::BufRead;
+use std::io::{self, BufRead};
 
 /// What a write session runs under besides its ops: the policy, the limits
 /// it gives, and the source of the salt of a sheet protection's password.
@@ -21,7 +21,7 @@ use std::io::BufRead;
 pub struct WriteSetup {
     policy: Policy,
     limits: WriteLimits,
-    salt: fn() -> [u8; 16],
+    salt: fn() -> io::Result<[u8; 16]>,
 }
 
 impl WriteSetup {
@@ -53,8 +53,8 @@ impl WriteSetup {
 }
 
 /// Placeholder for the operating system's random source: 16 zero bytes.
-fn salt() -> [u8; 16] {
-    [0; 16]
+fn salt() -> io::Result<[u8; 16]> {
+    Ok([0; 16])
 }
 
 /// Placeholder for the limits the policy gives: the defaults.

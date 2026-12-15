@@ -171,7 +171,7 @@ use crate::open::open_regular;
 use crate::policy::Policy;
 use crate::save::{baseline_bytes, baseline_path};
 use session::{Opener, Reader, Sink};
-use std::io::{BufRead, Cursor};
+use std::io::{self, BufRead, Cursor};
 use std::path::Path;
 use stop::Stop;
 use xlsx_graft_spool::SpoolFactory;
@@ -186,8 +186,10 @@ pub struct WriteRequest<'a> {
     pub limits: WriteLimits,
     /// Gives 16 random bytes each time it is called. The engine reads no
     /// random source itself; an op that needs one asks the host. A
-    /// `protectSheet` op that gives a password and no salt calls it once.
-    pub salt: &'a mut dyn FnMut() -> [u8; 16],
+    /// `protectSheet` op that gives a password and no salt calls it once. When
+    /// the salt source returns an error, the session ends at that op with an
+    /// `io` error and writes no workbook.
+    pub salt: &'a mut dyn FnMut() -> io::Result<[u8; 16]>,
 }
 
 /// The limits of a write session.

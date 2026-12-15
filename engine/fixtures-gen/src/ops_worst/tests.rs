@@ -8,14 +8,34 @@ use super::{
 use crate::FixturesGenError;
 use std::ffi::OsString;
 use std::fs;
+use std::io::{Cursor, Read};
 use std::path::Path;
+use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_host::WriteLimits;
+use xlsx_graft_package::{ZipArchive, ZipLimits};
 
 fn paths(items: &[&Path]) -> Vec<OsString> {
     items
         .iter()
         .map(|path| path.as_os_str().to_owned())
         .collect()
+}
+
+/// The text of the entry `name` of the workbook at `path`.
+fn entry(path: &Path, name: &str) -> String {
+    let mut diagnostics = Diagnostics::new();
+    let bytes = fs::read(path).unwrap();
+    let mut archive = ZipArchive::open(Cursor::new(bytes), &ZipLimits::default(), &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let index = archive.position(name.as_bytes()).unwrap();
+    let mut entry = archive
+        .open_entry(index, &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let mut text = String::new();
+    entry.read_to_string(&mut text).unwrap();
+    text
 }
 
 #[test]
@@ -137,4 +157,24 @@ fn each_kind_of_line_is_close_to_the_size_it_is_meant_to_be_and_not_over() {
     let columns = columns_line("S1");
     assert_eq!(columns.matches("{\"type\":\"auto\"}").count(), COLUMNS);
     assert!(columns.contains("\"rows\":[]"));
+}
+
+#[test]
+fn a_protection_with_a_password_and_no_salt_is_written_with_a_salt_of_16_zero_bytes() {
+    let dir = tempfile::tempdir().unwrap();
+    let ops = dir.path().join("ops.ndjson");
+    let lines = concat!(
+        "{\"op\":\"create\"}\n",
+        "{\"op\":\"addSheet\",\"name\":\"A\"}\n",
+        "{\"op\":\"protectSheet\",\"sheet\":\"A\",\"password\":\"secret\"}\n",
+        "{\"op\":\"save\"}\n",
+    );
+    fs::write(&ops, lines).unwrap();
+    let target = dir.path().join("out.xlsx");
+    write(&paths(&[&ops, &target]), &mut Vec::new()).unwrap();
+    let sheet = entry(&target, "xl/worksheets/sheet2.xml");
+    assert!(
+        sheet.contains("saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\""),
+        "{sheet}"
+    );
 }

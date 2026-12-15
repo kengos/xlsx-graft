@@ -77,7 +77,8 @@ pub(crate) fn write(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtur
     let parent = target.parent().unwrap_or(Path::new(""));
     fs::create_dir_all(parent).map_err(io(parent))?;
     let mut reader = BufReader::new(File::open(ops).map_err(io(ops))?);
-    let mut salt = <[u8; 16]>::default;
+    // A fixed salt, so that a session writes the same workbook each time.
+    let mut salt = || Ok([0; 16]);
     // `Policy::read` accepts this constant; were it refused, the default policy
     // would apply and `write-ops` would fail on `formula_too_long`.
     let policy = Policy::read(Input::Bytes(br#"{"maxFormulaBytes":1048576}"#)).unwrap_or_default();

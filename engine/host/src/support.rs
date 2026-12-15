@@ -161,7 +161,7 @@ pub(crate) fn played_under(
     limits: WriteLimits,
 ) -> (Value, Option<Vec<u8>>) {
     let mut reader = std::io::Cursor::new(ops.as_bytes());
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let request = WriteRequest {
         ops: &mut reader,
         policy,

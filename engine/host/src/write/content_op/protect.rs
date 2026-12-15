@@ -3,7 +3,8 @@
 //! that Excel cannot hold is an `op_invalid`.
 
 use super::super::fields::{Object, OpFault};
-use super::ContentOp;
+use super::{ContentFault, ContentOp};
+use std::io;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{PasswordHash, SheetError, SheetProtection};
 
@@ -38,10 +39,16 @@ const ALLOW: [Allow; 15] = [
 
 /// The `protectSheet` op `root` is. `salt` gives the 16 bytes of the salt
 /// when there is a password and the op gives no `salt`.
+///
+/// # Errors
+///
+/// `ContentFault::Op` for an op whose keys or values are not those a
+/// `protectSheet` op takes, and `ContentFault::Salt` when `salt` returns an
+/// error.
 pub(super) fn read(
     root: &Object<'_>,
-    salt: &mut dyn FnMut() -> [u8; 16],
-) -> Result<ContentOp, OpFault> {
+    salt: &mut dyn FnMut() -> io::Result<[u8; 16]>,
+) -> Result<ContentOp, ContentFault> {
     let mut protection = SheetProtection::default();
     if let Some(allow) = root.object("allow")? {
         allow.only(&ALLOW.map(|(key, _)| key))?;
@@ -59,7 +66,7 @@ pub(super) fn read(
     let Some(password) = password else {
         let given = text.is_some() || spin.is_some();
         return if given {
-            Err(OpFault::at(OpReason::Required, "", "password"))
+            Err(OpFault::at(OpReason::Required, "", "password").into())
         } else {
             Ok(ContentOp::Protect(protection))
         };
@@ -68,7 +75,7 @@ pub(super) fn read(
         Some(text) => decode(text).ok_or_else(|| {
             OpFault::at(OpReason::NotSalt, &root.child("salt"), "16 bytes in base64")
         })?,
-        None => salt(),
+        None => salt().map_err(ContentFault::Salt)?,
     };
     let spin = u32::try_from(spin.unwrap_or(DEFAULT_SPIN_COUNT));
     let spin = spin.map_err(|_| spin_fault(root))?;
