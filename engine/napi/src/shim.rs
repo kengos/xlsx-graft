@@ -17,6 +17,7 @@ use napi_derive::napi;
 
 pub mod verify;
 pub mod view;
+pub mod write;
 
 /// One call's result, as the JS SDK receives it.
 #[napi(object)]

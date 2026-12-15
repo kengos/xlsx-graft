@@ -210,6 +210,95 @@
  *
  *    After a call that returns XLSX_GRAFT_ERR_PANIC, no handle was written.
  *
+ * WRITE
+ *
+ *    A write handle (XlsxGraftWrite) is one write session: the ops (NDJSON,
+ *    one JSON object a line: create or open first, save last) are sent to it
+ *    in chunks, and the workbook the session writes is a file or, for a
+ *    session in memory, bytes the handle lends. xlsx_graft_write_path and
+ *    xlsx_graft_write_bytes start a session and write the handle;
+ *    xlsx_graft_write_send gives it the next chunk of the ops;
+ *    xlsx_graft_write_finish ends the ops and waits for the session to end;
+ *    xlsx_graft_write_result lends the result's JSON,
+ *    xlsx_graft_write_workbook the workbook, and xlsx_graft_write_close
+ *    frees the handle. The ops, and the faults of each, are the session's:
+ *    the rules of a session (targets, failOn and the like) are given on its
+ *    create or open op, not in `options`.
+ *
+ *    `options` is UTF-8 JSON, {"policy": {...}}, the key optional or null
+ *    for the default policy; NULL with a length of 0, empty or only white
+ *    space, or `null` means the default policy. It may be 2 MiB at most.
+ *    XLSX_GRAFT_ERR_INVALID_ARG is a fault of the code that built the call:
+ *    a path that is not UTF-8 or `options` that is not JSON, not an object,
+ *    has a key other than `policy` or is larger than 2 MiB (as for verify,
+ *    only a fault of the container is a status; a fault of what the policy
+ *    holds is a diagnostic). An input path of NULL with a length of 0 (or
+ *    just a length of 0) is no input: the session creates a workbook, and its
+ *    first op is `create`; with an input the first op is `open`. For
+ *    xlsx_graft_write_bytes, `data` of no bytes is no input.
+ *
+ *    A policy that is not valid is not a status: the handle is made, and it
+ *    is made already stopped. Its first xlsx_graft_write_send returns
+ *    XLSX_GRAFT_ERR_WRITE_ENDED, and its result, which holds the
+ *    `policy_invalid` diagnostics and is not ok, can be read at once.
+ *
+ *    xlsx_graft_write_send returns when every line the chunk ends has been
+ *    applied, or when the session has stopped; a chunk may end inside a
+ *    line, and the rest of the line is the start of the next chunk. A len of
+ *    0 does nothing. A session stops at its first op that is not valid or is
+ *    refused, at a line after `save`, and at a failure of the host (a file
+ *    that cannot be read). The call whose chunk holds the line that stopped
+ *    it returns XLSX_GRAFT_ERR_WRITE_ENDED, and so does every later call:
+ *    the chunk is discarded and not applied. XLSX_GRAFT_ERR_WRITE_ENDED is
+ *    not a fault of the call, so, unlike the other XLSX_GRAFT_ERR_ statuses,
+ *    it is not a failure:
+ *    the cause is in the result, and a caller that sees it stops sending,
+ *    calls xlsx_graft_write_finish, and reads the result. The memory a send
+ *    needs is the line being read and the chunk.
+ *
+ *    xlsx_graft_write_finish ends the ops: the session saves the workbook
+ *    and verifies what it wrote inside this call, so it can take as long as
+ *    the workbook is large. Sending the `save` op does not save by itself: a
+ *    handle closed without a finish ends the session without saving, and no
+ *    file is written and no workbook returned. After
+ *    XLSX_GRAFT_ERR_WRITE_ENDED, and after an earlier xlsx_graft_write_finish,
+ *    a finish returns XLSX_GRAFT_OK at once and changes nothing.
+ *
+ *    xlsx_graft_write_result lends the result's JSON, the same object
+ *    `xlsx-graft write --format json` prints: {"ok": B, "failOn": "error" | "warn",
+ *    "counts": {...}, "carriedCounts": {...}, "error": null | {"code": "io",
+ *    "message": M}, "diagnostics": [...], "carriedDiagnostics": [...],
+ *    "stylesPart": null | {...}, "sheets": [...]}. Its keys and types are
+ *    fixed; a new key may be added, so ignore keys you do not know. It
+ *    returns XLSX_GRAFT_ERR_WRITE_PENDING only while the handle still takes
+ *    ops; once the session has stopped it can be read without a finish.
+ *    xlsx_graft_write_workbook lends the workbook of a session in memory
+ *    that is ok, and NULL with a length of 0 (XLSX_GRAFT_OK) for any other
+ *    session, one that writes a file included; it too returns
+ *    XLSX_GRAFT_ERR_WRITE_PENDING while the handle takes ops. A file is
+ *    written only when the result is ok, and replaces the output whole or
+ *    not at all. What a result or a workbook lends lives until the close.
+ *
+ *    xlsx_graft_write_bytes copies `data`, so it may be freed once the call
+ *    returns; an input given by a path is not copied.
+ *
+ *    The parts of a workbook that are large are kept in temporary files in
+ *    the operating system's temporary folder (std::env::temp_dir: TMPDIR on
+ *    Unix, TMP and TEMP on Windows), and only the temporary file a session
+ *    that writes a file makes before it replaces the output is next to the
+ *    output. The folder cannot be changed in this version.
+ *
+ *    A write handle takes one call at a time: never call on it from two
+ *    threads at once; calls from one thread after another are fine when your
+ *    own lock or hand-over orders them. Making the handle may start a thread
+ *    of the library's (xlsx_graft_write_path and xlsx_graft_write_bytes
+ *    return XLSX_GRAFT_ERR_IO, writing no handle, when it cannot be
+ *    started); no other call starts one. After a panic of the session's
+ *    thread, the next xlsx_graft_write_send or xlsx_graft_write_finish
+ *    returns XLSX_GRAFT_ERR_PANIC, and so does every call on the handle but
+ *    its close, which has closed it all the same. After a fork, a child
+ *    process must not call anything on a handle made before the fork.
+ *
  * THREADING
  *
  *    The functions that take no handle (xlsx_graft_version,
@@ -293,6 +382,14 @@ extern "C" {
  * "sheet" and "sheetIndex" together; see VIEWS).
  * xlsx_graft_error_message says why. *out_view is not written. */
 #define XLSX_GRAFT_ERR_REQUEST_INVALID 11
+/* xlsx_graft_write_send: the session has stopped (an op that is not valid, a
+ * policy that is not valid, a line after `save`), or its ops were ended by
+ * xlsx_graft_write_finish; the chunk is discarded and not applied. Not a
+ * fault of the call: why the session stopped is in the result (see WRITE). */
+#define XLSX_GRAFT_ERR_WRITE_ENDED 12
+/* xlsx_graft_write_result, xlsx_graft_write_workbook: the handle still takes
+ * ops; call xlsx_graft_write_finish first. */
+#define XLSX_GRAFT_ERR_WRITE_PENDING 13
 
 /* ---- values ---------------------------------------------------------- */
 
@@ -366,6 +463,7 @@ typedef struct XlsxGraftBook XlsxGraftBook;
 typedef struct XlsxGraftRows XlsxGraftRows;
 typedef struct XlsxGraftVerify XlsxGraftVerify;
 typedef struct XlsxGraftView XlsxGraftView;
+typedef struct XlsxGraftWrite XlsxGraftWrite;
 
 /* ---- functions ------------------------------------------------------- */
 
@@ -601,6 +699,77 @@ int32_t xlsx_graft_view_result(const XlsxGraftView *view,
  * same).
  */
 int32_t xlsx_graft_view_close(XlsxGraftView *view);
+
+/*
+ * Starts a session over the workbook at input (input_len bytes of UTF-8, NOT
+ * NUL-terminated; a length of 0 is no input: the session creates a workbook)
+ * that writes the workbook to the file at output (output_len bytes of UTF-8)
+ * under options (see WRITE), and writes a write handle to *out_write; close
+ * it with xlsx_graft_write_close. XLSX_GRAFT_OK whenever the session could
+ * start: a policy that is not valid is the handle's result, and the handle has
+ * stopped. XLSX_GRAFT_ERR_INVALID_ARG when a path is not UTF-8 or options is
+ * not such an object (see WRITE), XLSX_GRAFT_ERR_NULL_ARG when a pointer that
+ * must not be NULL is, XLSX_GRAFT_ERR_IO when the library's thread cannot be
+ * started. Only XLSX_GRAFT_OK writes *out_write.
+ */
+int32_t xlsx_graft_write_path(const uint8_t *input, size_t input_len,
+                              const uint8_t *output, size_t output_len,
+                              const uint8_t *options, size_t options_len,
+                              XlsxGraftWrite **out_write);
+
+/*
+ * As xlsx_graft_write_path, the input workbook being the len bytes at data
+ * (a length of 0 is no input), which are copied, and the workbook written
+ * being returned in memory by xlsx_graft_write_workbook.
+ */
+int32_t xlsx_graft_write_bytes(const uint8_t *data, size_t len,
+                               const uint8_t *options, size_t options_len,
+                               XlsxGraftWrite **out_write);
+
+/*
+ * Gives the session the next len bytes of its ops at chunk (see WRITE: it may
+ * end inside a line, and a length of 0 does nothing). The bytes are not kept
+ * past the call. XLSX_GRAFT_OK, XLSX_GRAFT_ERR_WRITE_ENDED when the session
+ * has stopped (the chunk is discarded and not applied),
+ * XLSX_GRAFT_ERR_NULL_ARG, or XLSX_GRAFT_ERR_PANIC.
+ */
+int32_t xlsx_graft_write_send(XlsxGraftWrite *write, const uint8_t *chunk,
+                              size_t len);
+
+/*
+ * Ends the ops and waits for the session to end, saving and verifying the
+ * workbook in this call (see WRITE). XLSX_GRAFT_OK, also for a handle that
+ * has stopped or was finished; XLSX_GRAFT_ERR_NULL_ARG; XLSX_GRAFT_ERR_PANIC.
+ */
+int32_t xlsx_graft_write_finish(XlsxGraftWrite *write);
+
+/*
+ * The result as UTF-8 JSON (NOT NUL-terminated, see WRITE): *out_ptr points
+ * at it, *out_len holds its length in bytes. The bytes belong to the handle and
+ * live until its close; every call returns the same bytes. XLSX_GRAFT_OK;
+ * XLSX_GRAFT_ERR_WRITE_PENDING while the handle takes ops (nothing is
+ * written); XLSX_GRAFT_ERR_NULL_ARG; XLSX_GRAFT_ERR_PANIC.
+ */
+int32_t xlsx_graft_write_result(const XlsxGraftWrite *write,
+                                const uint8_t **out_ptr, size_t *out_len);
+
+/*
+ * The workbook of a session in memory that is ok: *out_ptr points at its
+ * bytes, *out_len holds their number, and they live until the close. For any
+ * other session *out_ptr is NULL and *out_len 0, with XLSX_GRAFT_OK.
+ * XLSX_GRAFT_ERR_WRITE_PENDING while the handle takes ops (nothing is
+ * written); XLSX_GRAFT_ERR_NULL_ARG; XLSX_GRAFT_ERR_PANIC.
+ */
+int32_t xlsx_graft_write_workbook(const XlsxGraftWrite *write,
+                                  const uint8_t **out_ptr, size_t *out_len);
+
+/*
+ * Closes the write handle; what it lent is gone. Closed before
+ * xlsx_graft_write_finish, it ends the session without saving. NULL does
+ * nothing. XLSX_GRAFT_OK, or XLSX_GRAFT_ERR_PANIC (the handle is closed all
+ * the same).
+ */
+int32_t xlsx_graft_write_close(XlsxGraftWrite *write);
 
 #ifdef __cplusplus
 }

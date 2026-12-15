@@ -5,7 +5,7 @@
 //! ([`Cli::try_parse_args`]), hands it to [`run`] and exits with the
 //! [`exit_status`] of what it returns; everything testable lives here.
 //! There are `--version` and the `sheets`, `read`, `verify`, `tree`,
-//! `describe-sheet` and `describe-function` commands.
+//! `describe-sheet`, `describe-function` and `write` commands.
 //!
 //! Every command's output is printed as text or as JSON by `--format`:
 //! `--version` through [`emit`], one value; `sheets` one value too
@@ -20,9 +20,11 @@
 //! or a number of columns the host does not take (exit 2).
 //! `describe-function` prints its description for every name, one the
 //! compatibility table does not list included, and exits 0 (see
-//! [`DescribeFunctionArgs`]). The
-//! help is not a command's output: it is text whatever `--format` says,
-//! as clap's own `-h` / `--help` are.
+//! [`DescribeFunctionArgs`]).
+//! `write` runs a write session over the ops it reads from the standard
+//! input, and prints its result whatever happened, as `verify` does (see
+//! [`WriteArgs`]). The help is not a command's output: it is text whatever
+//! `--format` says, as clap's own `-h` / `--help` are.
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
@@ -41,6 +43,7 @@ mod verify;
 mod version;
 mod view;
 mod workbook;
+mod write;
 
 pub use describe_function::DescribeFunctionArgs;
 pub use describe_sheet::DescribeSheetArgs;
@@ -51,6 +54,7 @@ pub use sheets::SheetsArgs;
 pub use tree::TreeArgs;
 pub use verify::VerifyArgs;
 pub use version::VersionReport;
+pub use write::WriteArgs;
 
 /// The command line.
 #[derive(Debug, Parser)]
@@ -127,6 +131,9 @@ enum Command {
         after_long_help = describe_function::AFTER_LONG_HELP
     )]
     DescribeFunction(DescribeFunctionArgs),
+    /// Write a workbook: create one or change one, by the ops on the standard input.
+    #[command(long_about = write::LONG_ABOUT, after_long_help = write::AFTER_LONG_HELP)]
+    Write(WriteArgs),
 }
 
 /// How a run that printed what it had to ended.
@@ -156,7 +163,7 @@ pub enum Outcome {
 /// the output cannot be serialized or written.
 pub fn run(
     cli: &Cli,
-    _input: &mut dyn BufRead,
+    input: &mut dyn BufRead,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> Result<Outcome, CliError> {
@@ -167,6 +174,7 @@ pub fn run(
         Some(Command::Tree(args)) => tree::run(args, cli.format, out)?,
         Some(Command::DescribeSheet(args)) => describe_sheet::run(args, cli.format, out, err)?,
         Some(Command::DescribeFunction(args)) => describe_function::run(args, cli.format, out)?,
+        Some(Command::Write(args)) => write::run(args, cli.format, input, out)?,
         None if cli.version => {
             emit(cli.format, &VersionReport::current(), out)?;
             Outcome::Success

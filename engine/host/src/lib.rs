@@ -81,10 +81,13 @@
 //! writes a file; [`write_bytes`] runs one in memory. A [`WriteRequest`] gives
 //! the ops, the [`Policy`] and the [`WriteLimits`], and the [`WriteReport`]
 //! has the keys of a [`Report`] and the `carriedDiagnostics` of what the input
-//! workbook already had. An op that is not valid is `op_invalid`, with the
-//! `line` and the `pointer` of the fault in the diagnostic's location, and the
-//! first fault ends the session with no workbook written. The ops, `create`,
-//! `open` and `save` for now, are in the module's documentation.
+//! workbook already had. A host makes the request with [`WriteSetup`], which
+//! reads the policy (a fault of it is the session's result, [`WriteReport`]
+//! `policy_invalid`) and gives the limits and the salt source. An op that is
+//! not valid is `op_invalid`, with the `line` and the `pointer` of the fault
+//! in the diagnostic's location, and the first fault ends the session with no
+//! workbook written. The ops, `create`, `open` and `save` for now, are in the
+//! module's documentation.
 //!
 //! # Functions
 //!
@@ -138,8 +141,8 @@ pub use tree::{
 pub use value::{Escape, serialize_value, write_escaped, write_value};
 pub use view::{View, ViewOptionsError, sheet_options, tree_options};
 pub use write::{
-    RowsOp, SheetEntry, StylesPartReport, WriteLimits, WriteReport, WriteRequest, write_bytes,
-    write_path,
+    RowsOp, SheetEntry, StylesPartReport, WriteLimits, WriteReport, WriteRequest, WriteSetup,
+    write_bytes, write_path,
 };
 /// A diagnostic with where it was found: what [`Policy::read`] returns for
 /// each fault, and what [`Report::diagnostics`] lists.

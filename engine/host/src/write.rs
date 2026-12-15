@@ -154,6 +154,7 @@ mod row_stream;
 mod rows_fault;
 mod save;
 mod session;
+mod setup;
 mod sheet_op;
 mod skeleton;
 mod spools;
@@ -164,6 +165,7 @@ mod styles_part;
 mod totals;
 
 pub use report::{RowsOp, SheetEntry, StylesPartReport, WriteReport};
+pub use setup::WriteSetup;
 
 use crate::open::open_regular;
 use crate::policy::Policy;

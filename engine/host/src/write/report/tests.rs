@@ -246,3 +246,17 @@ fn a_report_of_an_input_whose_findings_could_not_be_computed_is_the_result_with_
         )
     );
 }
+
+#[test]
+fn a_session_that_could_not_start_for_a_file_its_host_could_not_read_is_an_io_error() {
+    let report = WriteReport::io_failure(String::from("it failed"), FailOn::Warn);
+    assert_eq!(
+        report.to_json().unwrap(),
+        concat!(
+            r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
+            r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
+            r#""error":{"code":"io","message":"it failed"},"diagnostics":[],"#,
+            r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#
+        )
+    );
+}
