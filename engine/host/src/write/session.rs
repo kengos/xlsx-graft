@@ -9,6 +9,7 @@ use super::fields::OpFault;
 use super::lines::{Line, Lines};
 use super::op::{self, Properties};
 use super::report::WriteReport;
+use super::save::Check;
 use super::spools::{Dest, split};
 use super::stop::Stop;
 use super::styles::Styles;
@@ -16,7 +17,7 @@ use super::{WriteLimits, WriteRequest};
 use crate::Input;
 use crate::policy::Policy;
 use crate::prepare::{Options, Prepared, prepare};
-use crate::report::{FailOn, Failure};
+use crate::report::FailOn;
 use crate::walk::camel_case;
 use serde_json::Value;
 use std::io::{Cursor, Read, Seek};
@@ -24,6 +25,7 @@ use std::path::Path;
 use xlsx_graft_diagnostics::{Diagnostics, Location, OpReason, Record};
 use xlsx_graft_package::Package;
 use xlsx_graft_spool::SpoolFactory;
+use xlsx_graft_verify::Baseline;
 use xlsx_graft_write::blank;
 use xlsx_graft_write::sheet::SheetFormat;
 
@@ -35,9 +37,9 @@ impl<T: Read + Seek> ReadSeek for T {}
 /// The input workbook, read.
 pub(super) type Reader<'a> = Box<dyn ReadSeek + 'a>;
 
-/// Opens the input workbook when the session's `open` op asks for it; fails
-/// as the host says (the file is not a regular file, cannot be opened).
-pub(super) type Opener<'a> = Box<dyn FnOnce() -> Result<Reader<'a>, Failure> + 'a>;
+/// Opens the input workbook when the session's `open` op asks for it, under
+/// the given options: its findings ([`Baseline`]) and the workbook read.
+pub(super) type Opener<'a> = Box<dyn FnOnce(&Options) -> Result<(Baseline, Reader<'a>), Stop> + 'a>;
 
 /// Where the workbook is written.
 pub(super) enum Sink<'a> {
@@ -57,8 +59,8 @@ pub(super) struct Done {
 
 /// The workbook the first op made or opened.
 enum Started<'a> {
-    Created(Package<Cursor<Vec<u8>>>, Option<SheetFormat>),
-    Opened(Package<Reader<'a>>),
+    Created(Package<Cursor<Vec<u8>>>, Option<SheetFormat>, Check),
+    Opened(Package<Reader<'a>>, Check),
 }
 
 /// A session being read.
@@ -105,13 +107,13 @@ impl Session<'_> {
     fn go(mut self, input: Option<Opener<'_>>, sink: Sink<'_>) -> Done {
         let (spools, dest) = split(sink);
         match self.begin(input) {
-            Ok(Started::Created(package, format)) => {
+            Ok(Started::Created(package, format, check)) => {
                 let book = Book::new(package, true, format, self.other_apps, spools);
-                self.close(book, dest)
+                self.close(book, dest, check)
             }
-            Ok(Started::Opened(package)) => {
+            Ok(Started::Opened(package, check)) => {
                 let book = Book::new(package, false, None, self.other_apps, spools);
-                self.close(book, dest)
+                self.close(book, dest, check)
             }
             Err(stop) => self.stopped(stop),
         }
@@ -132,9 +134,13 @@ impl Session<'_> {
                     return Err(fault(OpReason::InputGiven));
                 }
                 let (defaults, rules) = op::create(&raw).map_err(invalid)?;
-                self.prepare(rules, number)?;
+                let options = self.prepare(rules, number)?;
                 let package = blank::package(&defaults)?;
-                Ok(Started::Created(package, defaults.sheet_format()))
+                let check = Check {
+                    options,
+                    baseline: Baseline::empty(),
+                };
+                Ok(Started::Created(package, defaults.sheet_format(), check))
             }
             "open" => {
                 let Some(opener) = input else {
@@ -142,12 +148,13 @@ impl Session<'_> {
                 };
                 let rules = op::open(&raw).map_err(invalid)?;
                 let options = self.prepare(rules, number)?;
-                let reader = opener().map_err(Stop::Failed)?;
+                let (baseline, reader) = opener(&options)?;
                 let limits = &options.limits.verify.package;
                 let package = Package::open(reader, limits, &mut self.diagnostics)
                     .map_err(|error| Stop::io(format!("the package could not be read: {error}")))?;
                 self.opened = true;
-                Ok(Started::Opened(package.ok_or(Stop::Closed)?))
+                let package = package.ok_or(Stop::Closed)?;
+                Ok(Started::Opened(package, Check { options, baseline }))
             }
             _ => {
                 let hint = camel_case(&raw.name)
@@ -160,9 +167,14 @@ impl Session<'_> {
 
     /// Reads the ops after the first, up to the `save` that ends the
     /// session, and writes the workbook.
-    fn close<R: Read + Seek>(mut self, mut book: Book<'_, R>, dest: Dest<'_>) -> Done {
+    fn close<R: Read + Seek>(
+        mut self,
+        mut book: Book<'_, R>,
+        dest: Dest<'_>,
+        check: Check,
+    ) -> Done {
         match self.body(&mut book) {
-            Ok((line, properties)) => self.write(book, line, properties, dest),
+            Ok((line, properties)) => self.write(book, line, properties, dest, check),
             Err(stop) => self.stopped(stop),
         }
     }

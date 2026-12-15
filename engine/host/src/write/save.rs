@@ -3,6 +3,7 @@
 //! [`edited`](edited::edited)), and the zip is written, to a file or to memory.
 
 mod cells;
+mod check;
 mod dates;
 mod edited;
 mod output;
@@ -12,7 +13,9 @@ use super::op::Properties;
 use super::report::WriteReport;
 use super::session::{Done, Session};
 use super::spools::Dest;
+use crate::save::SelfVerifyError;
 use cells::cell_refusal;
+pub(super) use check::Check;
 use edited::edited;
 use output::{outcome, output};
 use std::io::{Read, Seek};
@@ -30,6 +33,7 @@ impl Session<'_> {
         line: u64,
         properties: Properties,
         dest: Dest<'_>,
+        check: Check,
     ) -> Done {
         let limits = self.limits.edit;
         let mut styles = std::mem::take(&mut self.styles);
@@ -55,13 +59,18 @@ impl Session<'_> {
             &limits,
             self.fail_on,
             &mut self.diagnostics,
+            &check,
         );
-        let refusal = (written.as_ref().err()).and_then(|error| cell_refusal(error, &cell_lines));
+        let refusal = match &written {
+            Err(SelfVerifyError::Write(error)) => cell_refusal(error, &cell_lines),
+            _ => None,
+        };
         if let Some(stop) = refusal {
             return self.stopped(stop);
         }
-        let (error, wrote, bytes) = outcome(written);
-        let report = WriteReport::finished(self.diagnostics, self.fail_on, error, wrote);
+        let (error, mut saved) = outcome(written);
+        let bytes = saved.as_mut().and_then(|saved| saved.bytes.take());
+        let report = WriteReport::verified(self.diagnostics, self.fail_on, error, saved);
         Done {
             report: report.described(sheets, styles_part),
             bytes,

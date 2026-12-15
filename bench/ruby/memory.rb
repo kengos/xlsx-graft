@@ -11,8 +11,8 @@
 # 2. the peak on shared-1000000 is at most the peak on shared-100000 plus
 #    --growth-mib MiB.
 # 3. the peak of engine_ops on ops-worst, a session of lines of nearly the most
-#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB (measured: 14
-#    to 15 MiB, the peak of the whole process).
+#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB
+#    (measured: 17 MiB, the peak of the whole process).
 #
 #   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --growth-mib M --ops-peak-mib O
 #

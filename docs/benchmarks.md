@@ -26,8 +26,9 @@ Reading the lines of a write session holds a promise too: a `rows` op is
 read one row at a time with no JSON value tree, and any other op holds at
 most 1,024 values (the line's own object not counted), so what reading a line takes does not grow with the
 values the line writes. Measured: the peak of the whole process that writes
-the worst ops (lines of nearly 1 MiB, the most a line may take) is 14 to 15
-MiB; no ratio to the size of a line is claimed.
+the worst ops (lines of nearly 1 MiB, the most a line may take) is 17
+MiB (the session verifies the workbook it writes); no ratio to the size of a
+line is claimed.
 
 Writing a workbook and verifying it before it is kept (`save_verified_path`
 of the host) holds the promise too: the check reads the file written, a row
@@ -163,13 +164,16 @@ of cells of strings of 32,767 characters written as `\uXXXX` escapes, rows of
 16,384 cells that are each the string `"a"` written as an escape, and the
 declaration of 16,384 columns; then a `style` with a number format and a
 `setDefinedName` with a formula, each of nearly 1 MiB, and `save`. `write-ops`
-runs it with `write_path` under the default policy and limits (three runs; it
-fails unless the session ends `ok`). Measured on 2026-12-03 in the same
-container: 15 MiB, 1.1 s (about 42 MiB of NDJSON).
+runs it with `write_path` under a policy that is the default but for
+`maxFormulaBytes`, raised to 1 MiB (the formula of the defined name is nearly
+1 MiB), and the default limits (three runs; it fails unless the session ends
+`ok`). The session verifies the workbook it writes. Measured on 2026-12-15 in
+the same container: 17 MiB, 2.2 s (about 42 MiB of NDJSON); before the session
+verified its output (2026-12-03): 15 MiB, 1.1 s.
 
 For the engine's write session of the worst ops the peak is at most
-**32 MiB** (`BENCH_MEMORY_OPS_PEAK_MIB`): twice the measured 15 MiB, rounded
-up to a multiple of 16 MiB. A reader that built a tree of each line would take
+**32 MiB** (`BENCH_MEMORY_OPS_PEAK_MIB`): 17 MiB times 1.5 (25.5), rounded up
+to a multiple of 16 MiB. A reader that built a tree of each line would take
 dozens of times the line (about 99 MB for one line of `{"":0},`), far past it.
 The input has no non-rows op of 1,024 values: the `Value` of such an op holds
 at most 1,025 nodes and the strings of a line of at most 1 MiB, and the

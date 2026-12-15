@@ -112,6 +112,28 @@
 //! whether the session `added` it and, for such a sheet, its `firstRow` and
 //! `lastRow`.
 //!
+//! # Verifying the workbook written
+//!
+//! The workbook a session writes is verified by [`crate::save`] before it is
+//! kept, under the options the policy and the `rules` of the first op make.
+//! When the session `open`s a workbook, the findings of the input are computed
+//! first by `baseline_path` (a file) or `baseline_bytes` (bytes); a created
+//! workbook has no input findings. A finding the input had too is in the
+//! result's `carriedDiagnostics` and never fails the save, unless the input
+//! has more findings as strong as `failOn` than `maxDiagnostics` (raise
+//! `maxDiagnostics`); so a workbook with a macro the rules deny can be opened,
+//! given a value and saved. A finding the write introduced is in
+//! `diagnostics`; when it is as strong as `failOn`, no output is written, the
+//! file at the path is as it was, and no bytes are returned. An input whose
+//! findings cannot be computed ends the session with the report of
+//! `baseline_path` or `baseline_bytes` as its result. A workbook written that
+//! cannot be read back is an `io` `error`.
+//!
+//! A `setDefinedName` op accepts a formula of any length up to
+//! [`WriteLimits::max_line_bytes`]. A `cell` or `rows` op refuses a formula
+//! longer than 8,192 UTF-16 code units. A formula longer in UTF-8 bytes than
+//! the policy's `maxFormulaBytes` fails the save with `formula_too_long`.
+//!
 //! An op that is not valid is `op_invalid` and one the workbook refuses is
 //! `op_refused`; the first one stops the session, and no workbook is
 //! written. The `line` and the `pointer` (RFC 6901) of the location say where.
@@ -145,9 +167,11 @@ pub use report::{RowsOp, SheetEntry, StylesPartReport, WriteReport};
 
 use crate::open::open_regular;
 use crate::policy::Policy;
+use crate::save::{baseline_bytes, baseline_path};
 use session::{Opener, Reader, Sink};
 use std::io::{BufRead, Cursor};
 use std::path::Path;
+use stop::Stop;
 use xlsx_graft_spool::SpoolFactory;
 
 /// What a write session reads and runs under.
@@ -171,9 +195,10 @@ pub struct WriteLimits {
     /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set.
     /// A `rows` op is read one row at a time (a row has at most 16,384 cells)
     /// with no JSON value tree, and any other op holds at most 1,024 values
-    /// (the line's own object not counted), so what reading a line takes does not grow with the values the line
-    /// writes. Measured: the peak of the whole process that writes a session
-    /// of the worst ops (lines of nearly 1 MiB) is 14 to 15 MiB, which
+    /// (the line's own object not counted), so what reading a line takes does
+    /// not grow with the values the line writes. Measured: the peak of the
+    /// whole process that writes a session of the worst ops (lines of nearly
+    /// 1 MiB) is 17 MiB (the session verifies the workbook it writes), which
     /// `make bench:memory` checks against `BENCH_MEMORY_OPS_PEAK_MIB`
     /// (docs/benchmarks.md).
     pub max_line_bytes: u64,
@@ -210,7 +235,11 @@ impl Default for WriteLimits {
 #[must_use]
 pub fn write_path(request: WriteRequest<'_>, input: Option<&Path>, output: &Path) -> WriteReport {
     let opener = input.map(|path| -> Opener<'_> {
-        Box::new(move || open_regular(path).map(|file| -> Reader<'_> { Box::new(file) }))
+        Box::new(move |options| {
+            let baseline = baseline_path(path, options).map_err(Stop::baseline)?;
+            let file = open_regular(path).map_err(Stop::Failed)?;
+            Ok((baseline, Box::new(file) as Reader<'_>))
+        })
     });
     session::run(request, opener, Sink::Path(output)).report
 }
@@ -226,7 +255,10 @@ pub fn write_bytes(
     spools: &mut dyn SpoolFactory,
 ) -> (WriteReport, Option<Vec<u8>>) {
     let opener = input.map(|bytes| -> Opener<'_> {
-        Box::new(move || Ok(Box::new(Cursor::new(bytes)) as Reader<'_>))
+        Box::new(move |options| {
+            let baseline = baseline_bytes(bytes, options).map_err(Stop::baseline)?;
+            Ok((baseline, Box::new(Cursor::new(bytes)) as Reader<'_>))
+        })
     });
     let done = session::run(request, opener, Sink::Bytes(spools));
     (done.report, done.bytes)

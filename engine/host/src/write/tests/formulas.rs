@@ -6,6 +6,7 @@
 //! other than Excel, and each way a formula is refused or not valid, with its
 //! place in the op.
 
+use super::{fixture as fixture_path, path_report};
 use crate::support::{FIXTURES, main_rels, package, played, rel_of, rels, zip_entry};
 use serde_json::{Value, json};
 
@@ -234,6 +235,48 @@ fn a_metadata_part_that_lacks_the_dynamic_array_entries_is_written_again_with_th
 const OPEN_FOR_LIBREOFFICE: &str =
     r#"{"op":"open","rules":{"targets":["excel >= 2024","libreoffice >= 24.8"]}}"#;
 
+/// The nine findings of `formulas.xlsx` under the targets of
+/// `OPEN_FOR_LIBREOFFICE`, which lists LibreOffice versions that lack, or are
+/// not confirmed to have, the functions `formulas.xlsx` calls: eight of them are
+/// `target_function_unsupported` and `H24` is `function_dangerous`. The input
+/// has them, so they are carried.
+const LIBREOFFICE_CARRIED: &str = r#"[{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"LAMBDA","requires":"","unsupported":"24.8, 25.2, 25.8, 26.2, 26.8","unverified":""},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than LAMBDA so the workbook works in libreoffice"},"location":{"part":"/xl/workbook.xml","place":"definedName MyLambda"},"message":"a formula calls LAMBDA; targets lists libreoffice versions that lack it (24.8, 25.2, 25.8, 26.2, 26.8); 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"FILTER","requires":"dynamic_array","unsupported":"","unverified":"24.8, 25.2, 25.8, 26.2, 26.8"},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than FILTER so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H1"},"message":"a formula calls FILTER; targets lists libreoffice versions that are not confirmed to have it (24.8, 25.2, 25.8, 26.2, 26.8); in some of them, it needs dynamic_array as well, which is missing or not confirmed there; 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"SEQUENCE","requires":"dynamic_array","unsupported":"","unverified":"24.8, 25.2, 25.8, 26.2, 26.8"},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than SEQUENCE so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"J1"},"message":"a formula calls SEQUENCE; targets lists libreoffice versions that are not confirmed to have it (24.8, 25.2, 25.8, 26.2, 26.8); in some of them, it needs dynamic_array as well, which is missing or not confirmed there; 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"SORT","requires":"dynamic_array","unsupported":"","unverified":"24.8, 25.2, 25.8, 26.2, 26.8"},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than SORT so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H5"},"message":"a formula calls SORT; targets lists libreoffice versions that are not confirmed to have it (24.8, 25.2, 25.8, 26.2, 26.8); in some of them, it needs dynamic_array as well, which is missing or not confirmed there; 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":2,"fallback":"unknown","name":"LAMBDA","requires":"","unsupported":"24.8, 25.2, 25.8, 26.2, 26.8","unverified":""},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than LAMBDA so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H9"},"message":"a formula calls LAMBDA; targets lists libreoffice versions that lack it (24.8, 25.2, 25.8, 26.2, 26.8); 2 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"BYROW","requires":"","unsupported":"24.8, 25.2, 25.8, 26.2, 26.8","unverified":""},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than BYROW so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H11"},"message":"a formula calls BYROW; targets lists libreoffice versions that lack it (24.8, 25.2, 25.8, 26.2, 26.8); 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"MAP","requires":"","unsupported":"24.8, 25.2, 25.8, 26.2, 26.8","unverified":""},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than MAP so the workbook works in libreoffice"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H14"},"message":"a formula calls MAP; targets lists libreoffice versions that lack it (24.8, 25.2, 25.8, 26.2, 26.8); 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"app":"libreoffice","count":1,"fallback":"unknown","name":"LAMBDA","requires":"","unsupported":"24.8, 25.2, 25.8, 26.2, 26.8","unverified":""},"code":"target_function_unsupported","decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than LAMBDA so the workbook works in libreoffice"},"location":{"definedName":"MyLambda","part":"/xl/worksheets/sheet1.xml","place":"H17"},"message":"a formula calls LAMBDA; targets lists libreoffice versions that lack it (24.8, 25.2, 25.8, 26.2, 26.8); 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"},{"args":{"count":1,"name":"WEBSERVICE","reason":"it sends data to, or reads data from, a service on the network"},"code":"function_dangerous","decidedBy":{"kind":"default"},"fix":{"add":"WEBSERVICE","in":"template","list":"functions.allow"},"location":{"part":"/xl/worksheets/sheet1.xml","place":"H24"},"message":"a formula calls, or may call, WEBSERVICE, which the engine finds dangerous (it sends data to, or reads data from, a service on the network), so it is denied unless the template allows it; 1 time(s), the first here","origin":"verify/src/formulas/found.rs:74","severity":"error"}]"#;
+
+/// The result of the session that opens `formulas.xlsx` with
+/// `OPEN_FOR_LIBREOFFICE`, adds the sheet `Added` with two formulas and merges
+/// `AA1000:AB1001`: the findings of the input are carried and the session is
+/// `ok`.
+fn libreoffice_result() -> Value {
+    let carried: Value = serde_json::from_str(LIBREOFFICE_CARRIED).unwrap();
+    let sheet = |name: &str, added: bool, rows: Value| {
+        json!({
+            "name": name,
+            "added": added,
+            "firstRow": rows[0],
+            "lastRow": rows[1],
+            "rowsOp": null,
+        })
+    };
+    let none = || json!([null, null]);
+    json!({
+        "ok": true,
+        "failOn": "error",
+        "counts": {"error": 0, "warn": 0, "notice": 0},
+        "carriedCounts": {"error": 9, "warn": 0, "notice": 0},
+        "error": null,
+        "diagnostics": [],
+        "carriedDiagnostics": carried,
+        "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
+        "sheets": [
+            sheet("Sheet1", false, none()),
+            sheet("Sheet2", false, none()),
+            sheet("it's", false, none()),
+            sheet("a b", false, none()),
+            sheet("Added", true, json!([1, 2])),
+        ],
+    })
+}
+
 #[test]
 fn targets_that_name_another_application_than_excel_remove_the_cached_values_and_do_not_write_the_results()
  {
@@ -246,26 +289,7 @@ fn targets_that_name_another_application_than_excel_remove_the_cached_values_and
         &[OPEN_FOR_LIBREOFFICE, add, cell, rows, merge, SAVE],
         Some(&input),
     );
-    assert_eq!(
-        report,
-        json!({
-            "ok": true,
-            "failOn": "error",
-            "counts": {"error": 0, "warn": 0, "notice": 0},
-            "carriedCounts": {"error": 0, "warn": 0, "notice": 0},
-            "error": null,
-            "diagnostics": [],
-            "carriedDiagnostics": [],
-            "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
-            "sheets": [
-                {"name": "Sheet1", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
-                {"name": "Sheet2", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
-                {"name": "it's", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
-                {"name": "a b", "added": false, "firstRow": null, "lastRow": null, "rowsOp": null},
-                {"name": "Added", "added": true, "firstRow": 1, "lastRow": 2, "rowsOp": null}
-            ]
-        })
-    );
+    assert_eq!(report, libreoffice_result());
     let added = entry(&bytes, "xl/worksheets/sheet5.xml");
     assert_eq!(
         between(&added, "<sheetData>", "</sheetData>"),
@@ -292,6 +316,22 @@ fn targets_that_name_another_application_than_excel_remove_the_cached_values_and
         between(&book, "<calcPr", "/>"),
         r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#
     );
+}
+
+#[test]
+fn targets_that_name_another_application_than_excel_carry_the_findings_of_the_input_when_written_to_a_file()
+ {
+    let add = r#"{"op":"addSheet","name":"Added"}"#;
+    let cell = r#"{"op":"cell","sheet":"Added","at":"A1","formula":"1+2","result":3}"#;
+    let rows = r#"{"op":"rows","sheet":"Added","rows":[{"row":2,"cells":[{"formula":"A1*2","result":6}]}]}"#;
+    let merge = r#"{"op":"merge","sheet":"Sheet1","range":"AA1000:AB1001"}"#;
+    let folder = tempfile::tempdir().unwrap();
+    let output = folder.path().join("out.xlsx");
+    let session = [OPEN_FOR_LIBREOFFICE, add, cell, rows, merge, SAVE];
+    let report = path_report(&session, Some(&fixture_path("formulas.xlsx")), &output);
+    assert_eq!(report, libreoffice_result());
+    let (_, in_memory) = written(&session, Some(&fixture("formulas.xlsx")));
+    assert_eq!(std::fs::read(&output).unwrap(), in_memory);
 }
 
 #[test]
@@ -597,10 +637,31 @@ fn a_formula_cell_of_a_sheet_the_workbook_had_is_written_and_the_workbook_is_cal
         "ok": true,
         "failOn": "error",
         "counts": {"error": 0, "warn": 0, "notice": 0},
-        "carriedCounts": {"error": 0, "warn": 0, "notice": 0},
+        "carriedCounts": {"error": 2, "warn": 0, "notice": 0},
         "error": null,
         "diagnostics": [],
-        "carriedDiagnostics": [],
+        "carriedDiagnostics": [
+            {
+                "code": "target_function_unsupported",
+                "severity": "error",
+                "message": "a formula calls WEBSERVICE; targets lists excel-mac versions that lack it (2024, 365); 1 time(s), the first here",
+                "args": {"name": "WEBSERVICE", "app": "excel_mac", "unsupported": "2024, 365", "unverified": "", "requires": "", "fallback": "unknown", "count": 1},
+                "location": {"part": "/xl/worksheets/sheet1.xml", "place": "H24"},
+                "decidedBy": {"kind": "template"},
+                "fix": {"in": "workbook", "text": "call a function other than WEBSERVICE so the workbook works in excel-mac"},
+                "origin": "verify/src/formulas/found.rs:74"
+            },
+            {
+                "code": "function_dangerous",
+                "severity": "error",
+                "message": "a formula calls, or may call, WEBSERVICE, which the engine finds dangerous (it sends data to, or reads data from, a service on the network), so it is denied unless the template allows it; 1 time(s), the first here",
+                "args": {"name": "WEBSERVICE", "reason": "it sends data to, or reads data from, a service on the network", "count": 1},
+                "location": {"part": "/xl/worksheets/sheet1.xml", "place": "H24"},
+                "decidedBy": {"kind": "default"},
+                "fix": {"in": "template", "list": "functions.allow", "add": "WEBSERVICE"},
+                "origin": "verify/src/formulas/found.rs:74"
+            }
+        ],
         "stylesPart": {"cellFormats": 1, "cellFormatsAdded": 0},
         "sheets": [sheet("Sheet1"), sheet("Sheet2"), sheet("it's"), sheet("a b")],
     });

@@ -49,16 +49,16 @@
 //!   styles part of the workbook is written again with the cell formats the
 //!   rows use.
 //! - `<stem>-formulas.<ext>` (`ops-formulas-opened.ndjson`) for each workbook
-//!   of the fixtures folder: `open` with the targets Excel 2024 and LibreOffice
-//!   24.8, `addSheet` of `Formulas` at position 1, a `rows` op of two rows of
-//!   numbers with formulas (with their results, which the targets drop), a
-//!   `cell` op of a formula that spills, a `cell` op of an array formula, and
-//!   `save` with the modified date: the workbook asks to be calculated when it
-//!   is opened, the cached values of the formulas of its worksheets are
-//!   removed, its `Application` in `docProps/app.xml` is `xlsx-graft` (so that
-//!   an application that uses the cached values of a workbook Excel wrote
-//!   calculates the formulas instead), and a workbook that had no metadata
-//!   part is given one.
+//!   of the fixtures folder: `open` with Excel 2024 in `targets` and LibreOffice
+//!   24.8 in `bestEffort`, `addSheet` of `Formulas` at position 1, a `rows` op
+//!   of two rows of numbers with formulas (with their results, which the
+//!   targets drop), a `cell` op of a formula that spills, a `cell` op of an
+//!   array formula, and `save` with the modified date: the workbook asks to be
+//!   calculated when it is opened, the cached values of the formulas of its
+//!   worksheets are removed, its `Application` in `docProps/app.xml` is
+//!   `xlsx-graft` (so that an application that uses the cached values of a
+//!   workbook Excel wrote calculates the formulas instead), and a workbook
+//!   that had no metadata part is given one.
 //!
 //! - `<stem>-layout.<ext>` (`ops-layout-opened.ndjson`) for each workbook of
 //!   the fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in

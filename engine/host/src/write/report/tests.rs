@@ -1,7 +1,8 @@
 //! `WriteReport`: when a session is `ok`, and the JSON it is written as.
 
 use super::{RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
-use crate::report::{FailOn, Failure};
+use crate::report::{Counts, FailOn, Failure, Report};
+use crate::save::Saved;
 use xlsx_graft_diagnostics::{
     Diagnostic, Diagnostics, Echo, Location, OpReason, OptionalNumber, TargetApp, TargetFallback,
 };
@@ -151,4 +152,97 @@ fn the_sheets_and_the_styles_part_are_in_the_json_only_for_a_result_that_is_ok()
         .described(sheets(), None);
     assert_eq!(uncounted.styles_part, None);
     assert_eq!(uncounted.sheets.len(), 5);
+}
+
+/// The JSON of the record `warning()` gives, as `with` collects it.
+const WARNING_JSON: &str = r#"{"code":"best_effort_function_unsupported","severity":"warn","message":"a formula calls FILTER; bestEffort lists libreoffice versions that lack it (24.2); 1 time(s), the first here","args":{"name":"FILTER","app":"libreoffice","unsupported":"24.2","unverified":"","requires":"","fallback":"unknown","count":1},"location":{},"decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than FILTER so the workbook works in libreoffice"},"origin":"host/src/write/report/tests.rs:13"}"#;
+
+/// The JSON of the record `error()` gives, as `with` collects it.
+const ERROR_JSON: &str = r#"{"code":"op_invalid","severity":"error","message":"the op is not a JSON object","args":{"reason":"not_object","op":"","hint":""},"location":{},"decidedBy":null,"fix":null,"origin":"host/src/write/report/tests.rs:13"}"#;
+
+/// A check of the workbook written that found `introduced` and `carried`; its
+/// `counts` are set to values that are not the tally of `introduced`, so that a
+/// `WriteReport` that copies `Saved::counts` fails the test.
+fn checked(ok: bool, introduced: &[Diagnostic], carried: &[Diagnostic]) -> Saved {
+    let counts = |error| Counts {
+        error,
+        warn: 0,
+        notice: 0,
+    };
+    Saved {
+        ok,
+        fail_on: FailOn::Error,
+        counts: counts(40),
+        carried_counts: counts(7),
+        bytes: None,
+        introduced: with(introduced).finish(),
+        carried: with(carried).finish(),
+    }
+}
+
+#[test]
+fn a_result_that_was_not_verified_is_the_result_of_a_session_that_wrote_nothing() {
+    let report = WriteReport::verified(with(&[warning()]), FailOn::Error, None, None);
+    assert_eq!(
+        report.to_json().unwrap(),
+        format!(
+            concat!(
+                r#"{{"ok":false,"failOn":"error","counts":{{"error":0,"warn":1,"notice":0}},"#,
+                r#""carriedCounts":{{"error":0,"warn":0,"notice":0}},"error":null,"#,
+                r#""diagnostics":[{warning}],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]}}"#
+            ),
+            warning = WARNING_JSON
+        )
+    );
+}
+
+#[test]
+fn the_findings_the_write_introduced_follow_those_of_the_session_and_all_are_counted() {
+    let saved = checked(false, &[error()], &[warning(), warning()]);
+    let report = WriteReport::verified(with(&[warning()]), FailOn::Error, None, Some(saved));
+    assert_eq!(
+        report.to_json().unwrap(),
+        format!(
+            concat!(
+                r#"{{"ok":false,"failOn":"error","counts":{{"error":1,"warn":1,"notice":0}},"#,
+                r#""carriedCounts":{{"error":7,"warn":0,"notice":0}},"error":null,"#,
+                r#""diagnostics":[{warning},{error}],"#,
+                r#""carriedDiagnostics":[{warning},{warning}],"stylesPart":null,"sheets":[]}}"#
+            ),
+            warning = WARNING_JSON,
+            error = ERROR_JSON
+        )
+    );
+}
+
+#[test]
+fn a_verified_result_is_ok_only_when_the_session_findings_stay_under_fail_on_there_is_no_error_and_the_check_is_ok()
+ {
+    let verified = |session: &[Diagnostic], fail_on, error, ok| {
+        let saved = checked(ok, &[], &[]);
+        WriteReport::verified(with(session), fail_on, error, Some(saved)).ok
+    };
+    assert!(verified(&[], FailOn::Error, None, true));
+    assert!(!verified(&[], FailOn::Error, None, false));
+    assert!(!verified(&[error()], FailOn::Error, None, true));
+    assert!(verified(&[warning()], FailOn::Error, None, true));
+    assert!(!verified(&[warning()], FailOn::Warn, None, true));
+    let failure = Some(Failure::io(String::from("it failed")));
+    assert!(!verified(&[], FailOn::Error, failure, true));
+}
+
+#[test]
+fn a_report_of_an_input_whose_findings_could_not_be_computed_is_the_result_with_empty_carried_lists()
+ {
+    let report = Report::io_failure(String::from("it failed"), FailOn::Warn);
+    let report = WriteReport::from_report(report);
+    assert_eq!(
+        report.to_json().unwrap(),
+        concat!(
+            r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
+            r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
+            r#""error":{"code":"io","message":"it failed"},"diagnostics":[],"#,
+            r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#
+        )
+    );
 }

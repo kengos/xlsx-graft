@@ -21,10 +21,12 @@
 //! and `save`.
 //!
 //! `write-ops <ops.ndjson> <out.xlsx>` runs the session in a file with the
-//! host's `write_path` under the default policy and limits (and an all-zero salt)
-//! and writes the workbook to `<out.xlsx>`, whose path is a line of the
-//! output. It fails when the session does not end `ok`, so that a session the
-//! engine refuses is not measured as if it ran.
+//! host's `write_path` under a policy that is the default but for
+//! `maxFormulaBytes`, raised to 1 MiB (the formula of the defined name is
+//! nearly 1 MiB), the default limits and an all-zero salt, and writes the
+//! workbook to `<out.xlsx>`, whose path is a line of the output. It fails when the session
+//! does not end `ok`, so that a session the engine refuses is not measured as
+//! if it ran.
 
 #[cfg(test)]
 mod tests;
@@ -34,7 +36,7 @@ use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{BufReader, Write};
 use std::path::Path;
-use xlsx_graft_host::{Policy, WriteLimits, WriteRequest, write_path};
+use xlsx_graft_host::{Input, Policy, WriteLimits, WriteRequest, write_path};
 
 /// The number of sheets that are given rows, the most a session gives rows to.
 const SHEETS: usize = 8;
@@ -76,7 +78,9 @@ pub(crate) fn write(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtur
     fs::create_dir_all(parent).map_err(io(parent))?;
     let mut reader = BufReader::new(File::open(ops).map_err(io(ops))?);
     let mut salt = <[u8; 16]>::default;
-    let policy = Policy::default();
+    // `Policy::read` accepts this constant; were it refused, the default policy
+    // would apply and `write-ops` would fail on `formula_too_long`.
+    let policy = Policy::read(Input::Bytes(br#"{"maxFormulaBytes":1048576}"#)).unwrap_or_default();
     let request = WriteRequest {
         ops: &mut reader,
         policy: &policy,

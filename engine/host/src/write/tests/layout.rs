@@ -742,7 +742,20 @@ fn a_part_that_holds_more_than_the_most_merged_ranges_refuses_only_the_merge_ops
     let input = workbook_with(&plain);
     let freeze = r#"{"op":"freezePanes","sheet":"Plain","rows":1}"#;
     let (report, bytes) = run(&[OPEN, freeze, MODIFIED], Some(&input));
-    assert_eq!(report, result(&["Data", "Chart", "Plain"]));
+    // The input's own finding is carried: the session did not introduce it.
+    let mut expected = result(&["Data", "Chart", "Plain"]);
+    expected["carriedCounts"]["error"] = json!(1);
+    expected["carriedDiagnostics"] = json!([{
+        "code": "merged_cells_too_many",
+        "severity": "error",
+        "message": "the sheet merges 262145 ranges; the limit is 262144",
+        "args": {"count": 262_145, "limit": 262_144},
+        "location": {"part": "/xl/worksheets/sheet3.xml"},
+        "decidedBy": {"kind": "limit", "name": "maxMergedCells", "source": "default", "value": 262_144},
+        "fix": {"in": "policy", "line": "maxMergedCells: 262145"},
+        "origin": "verify/src/sheet/merges.rs:101"
+    }]);
+    assert_eq!(report, expected);
     let saved = zip_entry(&bytes.unwrap(), "xl/worksheets/sheet3.xml").unwrap();
     let pane = concat!(
         r#"<sheetView tabSelected="1" workbookViewId="0">"#,
