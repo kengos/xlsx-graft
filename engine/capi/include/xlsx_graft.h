@@ -248,8 +248,10 @@
  *    0 does nothing. A session stops at its first op that is not valid or is
  *    refused, at a line after `save`, and at a failure of the host (a file
  *    that cannot be read). The call whose chunk holds the line that stopped
- *    it returns XLSX_GRAFT_ERR_WRITE_ENDED, and so does every later call:
- *    the chunk is discarded and not applied. XLSX_GRAFT_ERR_WRITE_ENDED is
+ *    it returns XLSX_GRAFT_ERR_WRITE_ENDED, and so does every later call.
+ *    In the call that stopped it, the lines of the chunk before that line
+ *    have been applied and the rest of the chunk is discarded; in every later
+ *    call the whole chunk is discarded. XLSX_GRAFT_ERR_WRITE_ENDED is
  *    not a fault of the call, so, unlike the other XLSX_GRAFT_ERR_ statuses,
  *    it is not a failure:
  *    the cause is in the result, and a caller that sees it stops sending,
@@ -384,7 +386,9 @@ extern "C" {
 #define XLSX_GRAFT_ERR_REQUEST_INVALID 11
 /* xlsx_graft_write_send: the session has stopped (an op that is not valid, a
  * policy that is not valid, a line after `save`), or its ops were ended by
- * xlsx_graft_write_finish; the chunk is discarded and not applied. Not a
+ * xlsx_graft_write_finish. In the call that stopped it, the lines of the chunk
+ * before the line that stopped it have been applied and the rest of the chunk
+ * is discarded; in a later call the whole chunk is discarded. Not a
  * fault of the call: why the session stopped is in the result (see WRITE). */
 #define XLSX_GRAFT_ERR_WRITE_ENDED 12
 /* xlsx_graft_write_result, xlsx_graft_write_workbook: the handle still takes
@@ -730,7 +734,9 @@ int32_t xlsx_graft_write_bytes(const uint8_t *data, size_t len,
  * Gives the session the next len bytes of its ops at chunk (see WRITE: it may
  * end inside a line, and a length of 0 does nothing). The bytes are not kept
  * past the call. XLSX_GRAFT_OK, XLSX_GRAFT_ERR_WRITE_ENDED when the session
- * has stopped (the chunk is discarded and not applied),
+ * has stopped (the lines of the chunk before the line that stopped the session
+ * have been applied, and the rest of the chunk, or all of it in a later call,
+ * is discarded),
  * XLSX_GRAFT_ERR_NULL_ARG, or XLSX_GRAFT_ERR_PANIC.
  */
 int32_t xlsx_graft_write_send(XlsxGraftWrite *write, const uint8_t *chunk,
