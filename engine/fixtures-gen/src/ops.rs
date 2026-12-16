@@ -244,7 +244,8 @@ fn first_worksheet(source: &Path) -> String {
 fn session(ops: &str, input: Option<&Path>, target: &Path) -> Result<(), FixturesGenError> {
     let ops = ops.replace(LONG, &"x".repeat(32_768));
     let mut reader = ops.as_bytes();
-    let mut salt = <[u8; 16]>::default;
+    // A fixed salt, so that a session writes the same workbook each time.
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::default();
     let request = WriteRequest {
         ops: &mut reader,

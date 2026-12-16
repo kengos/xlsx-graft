@@ -114,6 +114,10 @@ crc32fast = "1"
 # the OS, and a name taken is retried, since every file is created
 # exclusively.
 tempfile = { version = "3", default-features = false }
+# The salt of a sheet protection's password, from the operating system's
+# random source (engine/host). No default features: they only add the
+# `std` and `sys_rng` conveniences that `fill` does not need.
+getrandom = { version = "0.4", default-features = false }
 # The formula lexer's property tests (engine/formula, dev only): it shrinks
 # a failing string to a short one. No default features: `fork` and
 # `timeout` bring rusty-fork and wait-timeout, `regex-syntax` the regex

@@ -171,7 +171,7 @@ use crate::open::open_regular;
 use crate::policy::Policy;
 use crate::save::{baseline_bytes, baseline_path};
 use session::{Opener, Reader, Sink};
-use std::io::{BufRead, Cursor};
+use std::io::{self, BufRead, Cursor};
 use std::path::Path;
 use stop::Stop;
 use xlsx_graft_spool::SpoolFactory;
@@ -186,15 +186,18 @@ pub struct WriteRequest<'a> {
     pub limits: WriteLimits,
     /// Gives 16 random bytes each time it is called. The engine reads no
     /// random source itself; an op that needs one asks the host. A
-    /// `protectSheet` op that gives a password and no salt calls it once.
-    pub salt: &'a mut dyn FnMut() -> [u8; 16],
+    /// `protectSheet` op that gives a password and no salt calls it once. When
+    /// the salt source returns an error, the session ends at that op with an
+    /// `io` error and writes no workbook.
+    pub salt: &'a mut dyn FnMut() -> io::Result<[u8; 16]>,
 }
 
 /// The limits of a write session.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WriteLimits {
     /// The most bytes a line of ops may take, not counting its line break:
-    /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set.
+    /// [`DEFAULT_MAX_LINE_BYTES`](Self::DEFAULT_MAX_LINE_BYTES) unless set;
+    /// [`WriteSetup`] sets it from the policy's `maxOpsLineBytes`.
     /// A `rows` op is read one row at a time (a row has at most 16,384 cells)
     /// with no JSON value tree, and any other op holds at most 1,024 values
     /// (the line's own object not counted), so what reading a line takes does

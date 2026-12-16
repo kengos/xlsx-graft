@@ -1,7 +1,7 @@
 //! The content ops read from their JSON: what each takes and each fault, with
 //! its place in the op.
 
-use super::{Content, ContentOp, read};
+use super::{Content, ContentFault, ContentOp, read};
 use crate::write::fields::OpFault;
 use crate::write::op::{self, Raw};
 use serde_json::{Value, json};
@@ -11,7 +11,11 @@ use xlsx_graft_diagnostics::OpReason;
 /// for when the op gives none.
 fn parse(text: &str, salt: u8) -> Result<Option<Content>, OpFault> {
     let mut raw: Raw = op::read(1, text.as_bytes().to_vec()).unwrap();
-    read(&mut raw, &mut || [salt; 16])
+    match read(&mut raw, &mut || Ok([salt; 16])) {
+        Ok(content) => Ok(content),
+        Err(ContentFault::Op(fault)) => Err(fault),
+        Err(ContentFault::Salt(error)) => panic!("the salt source failed: {error}"),
+    }
 }
 
 fn content(text: &str) -> Content {

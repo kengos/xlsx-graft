@@ -43,20 +43,29 @@
 //! | `maxSharedStringsBytes` | 4,294,967,295 | 4,294,967,295 | the position of the end of each string is 32 bits |
 //! | `sharedStringsSpillBytes` | 32 MiB | 1 GiB | the strings and their positions stay in memory up to this much, and a write buffer of half of it each after they move to a spool |
 //! | `maxRowBytes` | 64 MiB | 1 GiB | the text of one row is held in memory |
+//! | `maxOpsLineBytes` | 1 MiB | 1 GiB | a line of ops is read whole into memory |
+//! | `partSpillBytes` | 8 MiB | 1 GiB | a threshold that costs memory, not a limit: the deflated bytes of the part being written stay in memory up to this much and move to a temporary file past it, in a session that creates a workbook and in one that opens one |
 //! | `maxDiagnostics` | 1,000 | 10,000 | each diagnostic kept is held, and written into the result: about 2 KiB, and 10 KiB at the most (an echo is up to 800 bytes, and a diagnostic holds several), so the diagnostics stay under 100 MB (in a verify report that is the whole result; a view that shows cells has them on top of that) |
 //!
 //! `maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and
 //! `maxRowBytes` are used only by the views that read cells
 //! (`describe_sheet`); verify does not use them.
 //!
+//! `maxOpsLineBytes` and `partSpillBytes` are used only by a write session;
+//! verify and the views do not use them. The XML a write session reads is
+//! held to the `maxXml*` limits verify uses; a write session has no XML limit
+//! of its own.
+//!
 //! `maxDiagnostics` is the number of diagnostics the result lists, plus in a
 //! write session the one `op_invalid` or `op_refused` that ended it, which is
 //! never dropped; the others past it are counted in the
 //! `diagnostics_truncated` notice.
 
+use crate::write::WriteLimits;
 use xlsx_graft_diagnostics::{Diagnostics, Limit};
 use xlsx_graft_read::ReadLimits;
 use xlsx_graft_verify::Limits;
+use xlsx_graft_write::WriteLimits as EditLimits;
 
 /// The largest whole number a JSON number carries exactly as a double.
 const MAX_SAFE: u64 = (1 << 53) - 1;
@@ -71,6 +80,9 @@ pub struct HostLimits {
     /// The limits only a view that reads cells (`describe_sheet`) uses;
     /// verify does not read them.
     pub read: ReadOnlyLimits,
+    /// The limits only a write session uses; verify and the views do not
+    /// read them.
+    pub write: WriteOnlyLimits,
     /// The most diagnostics the result lists. Policy name `maxDiagnostics`.
     pub max_diagnostics: Limit,
 }
@@ -80,6 +92,7 @@ impl Default for HostLimits {
         Self {
             verify: Limits::default(),
             read: ReadOnlyLimits::default(),
+            write: WriteOnlyLimits::default(),
             max_diagnostics: Limit::default_of(Diagnostics::DEFAULT_LIMIT),
         }
     }
@@ -115,6 +128,26 @@ impl Default for ReadOnlyLimits {
                 ReadLimits::DEFAULT_SHARED_STRINGS_SPILL_BYTES,
             ),
             max_row_bytes: Limit::default_of(ReadLimits::DEFAULT_MAX_ROW_BYTES),
+        }
+    }
+}
+
+/// The limits only a write session uses; verify and the views do not read
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriteOnlyLimits {
+    /// The most bytes a line of ops may take. Policy name `maxOpsLineBytes`.
+    pub max_ops_line_bytes: Limit,
+    /// The deflated bytes of the part a session is writing that stay in memory
+    /// before they move to a temporary file. Policy name `partSpillBytes`.
+    pub part_spill_bytes: Limit,
+}
+
+impl Default for WriteOnlyLimits {
+    fn default() -> Self {
+        Self {
+            max_ops_line_bytes: Limit::default_of(WriteLimits::DEFAULT_MAX_LINE_BYTES),
+            part_spill_bytes: Limit::default_of(EditLimits::default().part_spill_bytes),
         }
     }
 }
@@ -195,6 +228,8 @@ limit_keys! {
     "maxSharedStringsBytes", u32::MAX as u64, |l| &mut l.read.max_shared_strings_bytes;
     "sharedStringsSpillBytes", 1 << 30, |l| &mut l.read.shared_strings_spill_bytes;
     "maxRowBytes", 1 << 30, |l| &mut l.read.max_row_bytes;
+    "maxOpsLineBytes", 1 << 30, |l| &mut l.write.max_ops_line_bytes;
+    "partSpillBytes", 1 << 30, |l| &mut l.write.part_spill_bytes;
     "maxDiagnostics", 10_000, |l| &mut l.max_diagnostics;
 }
 
