@@ -789,6 +789,47 @@ verifies with it, as an SDK over the C ABI calls `xlsx_graft_verify_path`.
   checks it with `xlsx_graft_policy_check`). When the policy file cannot be
   read, the rules are not checked: the object has `error` and no diagnostic.
 
+### Writing (`write`)
+
+`xlsx-graft write [INPUT] --output FILE --format json` runs one write session
+over the ops on its standard input and prints one JSON object, the session's
+result; the CLI's `write --help` gives the whole contract, which the C ABI
+returns too (`xlsx_graft_write_path`). An SDK over the CLI (PHP, Go) does not
+write yet; a later change adds it. `write` is the one command that reads its
+standard input, so it is the exception to the rule of Running the CLI that
+stdin reads its end at once: an SDK that calls it sends the ops there.
+
+- **The arguments** are `[--policy FILE] --output FILE [INPUT]`. Without
+  `INPUT` the session creates a workbook and its first op is `create`; with
+  it the first op is `open`. An SDK writes each option as one argument,
+  `--name=value`, and `INPUT` after `--`. The workbook written replaces the
+  file at `--output` only when the session ends `ok`; no file is written
+  otherwise.
+- **The ops** are NDJSON on the standard input, one JSON object a line, the
+  last one `save`. The session stops at the first op that is not valid or is
+  refused and reads no more, so a program that sends the ops sees a broken
+  pipe, which it ignores; the object says why the session stopped.
+- **The object** is the `WriteReport` of the C ABI: `{"ok", "failOn",
+  "counts", "carriedCounts", "error", "diagnostics", "carriedDiagnostics",
+  "stylesPart", "sheets"}`. `error` is only the host failing to read or write
+  a file or the standard input (`INPUT`, the policy file, the output or the
+  ops on the standard input); every fault of the policy
+  (`policy_invalid`), of an op (`op_invalid`, `op_refused`) and of the rules in
+  the first op (`rules_invalid`) is a diagnostic. `sheets` and `stylesPart`
+  are empty and `null` when the result is not `ok`.
+- **The exit status** is 0 when `ok`, 1 when not `ok` (a fault of an op, a
+  fault of the rules in the first op, a finding as severe as `failOn`, or a
+  file that could not be read or written), and 2 when the policy is not valid
+  (no op is read) or the command line is not one clap takes. Unlike
+  `verify`, a fault of the rules (`rules_invalid`) is exit 1, because the
+  rules are in the ops, not in the command. **The object is on stdout with
+  exit 0, 1 and 2 alike, one line however the session ended**, and once it is
+  printed stderr is empty. Exit 2 with no object (stdout empty, clap's
+  message on stderr) is a command line the SDK built wrong.
+- **What is a result**: exit 0, 1 or 2 with the object, a result
+  (successful when `ok`). Exit 0 with no object, or one without `ok`, is
+  `invalid_output`.
+
 ### Listing parts (`tree`)
 
 `xlsx-graft tree <path> --format json` prints one JSON object, the parts of

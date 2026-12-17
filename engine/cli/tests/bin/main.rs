@@ -24,6 +24,7 @@ mod verify;
 mod version;
 mod workbook;
 mod write;
+mod write_text;
 
 use std::process::{Command, Output};
 

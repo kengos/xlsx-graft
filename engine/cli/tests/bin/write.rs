@@ -10,7 +10,7 @@ use std::process::{Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// The ops of the session the success case runs.
-const OPS: &str = concat!(
+pub(crate) const OPS: &str = concat!(
     r#"{"op":"create"}"#,
     "\n",
     r#"{"op":"addSheet","name":"Sheet1"}"#,
@@ -31,7 +31,7 @@ const OPEN_JSON: &str = concat!(
 );
 
 /// Runs `xlsx-graft` with `args` and `stdin` as its standard input.
-fn run_with(args: &[&str], stdin: &str) -> Output {
+pub(crate) fn run_with(args: &[&str], stdin: &str) -> Output {
     let mut child = xlsx_graft()
         .args(args)
         .stdin(Stdio::piped())
@@ -45,7 +45,7 @@ fn run_with(args: &[&str], stdin: &str) -> Output {
 }
 
 /// The result `output` printed, without the `origin` of each diagnostic.
-fn printed(output: &Output) -> Value {
+pub(crate) fn printed(output: &Output) -> Value {
     assert_eq!(stdout(output).lines().count(), 1);
     let mut value: Value = serde_json::from_str(stdout(output)).unwrap();
     for record in value["diagnostics"].as_array_mut().unwrap() {
@@ -54,7 +54,7 @@ fn printed(output: &Output) -> Value {
     value
 }
 
-fn json(text: &str) -> Value {
+pub(crate) fn json(text: &str) -> Value {
     serde_json::from_str(text).unwrap()
 }
 
@@ -89,13 +89,12 @@ fn a_session_that_creates_a_workbook_writes_it_and_prints_the_result() {
 }
 
 #[test]
-fn text_is_the_default_format_and_goes_to_stdout() {
-    let folder = tempfile::tempdir().unwrap();
-    let out = folder.path().join("out.xlsx");
-    let output = run_with(&["write", "--output", out.to_str().unwrap()], OPS);
+fn the_long_help_names_the_limits_only_a_write_session_reads() {
+    let output = crate::run(&["write", "--help"]);
     assert_eq!(output.status.code(), Some(0));
-    assert_eq!(stdout(&output), "ok\n");
-    assert_eq!(stderr(&output), "");
+    let help = stdout(&output);
+    assert!(help.contains("maxOpsLineBytes"), "{help}");
+    assert!(help.contains("partSpillBytes"), "{help}");
 }
 
 #[test]
@@ -344,4 +343,36 @@ fn a_fault_of_the_rules_in_the_first_op_is_exit_1_and_writes_no_file() {
         ))
     );
     assert!(!out.exists());
+}
+
+#[test]
+fn an_input_and_an_output_at_the_same_path_are_replaced_by_the_workbook_written() {
+    let folder = tempfile::tempdir().unwrap();
+    let book = folder.path().join("book.xlsx");
+    let path = book.to_str().unwrap();
+    std::fs::copy(fixture("chart.xlsx"), &book).unwrap();
+    let before = std::fs::read(&book).unwrap();
+    let ops = concat!(
+        r#"{"op":"open"}"#,
+        "\n",
+        r#"{"op":"appendRows","sheet":"Sheet1","rows":[{"cells":["D",7]}]}"#,
+        "\n",
+        r#"{"op":"save","properties":{"modified":"2026-12-15T00:00:00Z"}}"#,
+        "\n",
+    );
+    let output = run_with(&["write", path, "--output", path, "--format", "json"], ops);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(
+        printed(&output),
+        json(concat!(
+            r#"{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
+            r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"#,
+            r#""diagnostics":[],"carriedDiagnostics":[],"#,
+            r#""stylesPart":{"cellFormats":1,"cellFormatsAdded":0},"#,
+            r#""sheets":[{"name":"Sheet1","added":false,"firstRow":5,"lastRow":5,"rowsOp":"appendRows"}]}"#,
+        ))
+    );
+    let after = std::fs::read(&book).unwrap();
+    assert_eq!(&after[..2], b"PK");
+    assert_ne!(after, before);
 }
