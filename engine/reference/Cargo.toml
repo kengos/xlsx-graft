@@ -11,6 +11,9 @@ repository.workspace = true
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The gate that the `title` and `summary` of a JSON page in the table are the
+# top-level `title` and `description` of its file.
+serde_json = { workspace = true }
 # The gate that every diagnostic code has a section in a diagnostics page.
 xlsx-graft-diagnostics = { workspace = true }
 

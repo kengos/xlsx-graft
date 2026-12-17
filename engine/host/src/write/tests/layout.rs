@@ -427,6 +427,10 @@ fn each_fault_of_a_row_height_is_at_its_key() {
             invalid("wrong_type", "rowHeight", "an integer", 2, "/row"),
         ),
         (
+            op(r#","row":2.0,"height":1"#),
+            invalid("wrong_type", "rowHeight", "an integer", 2, "/row"),
+        ),
+        (
             op(r#","height":1"#),
             invalid("required", "rowHeight", "row", 2, ""),
         ),

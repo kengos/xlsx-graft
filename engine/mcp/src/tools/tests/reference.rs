@@ -32,8 +32,9 @@ fn list_reference_declares_no_arguments_and_the_page_list_as_its_output_schema()
             "name": "list_reference",
             "title": "List reference pages",
             "description": "Lists the reference pages compiled into the server: each page's uri, \
-                title, summary and the tools it documents. Read a tool's page with get_reference \
-                before calling the tool. Reference page: xlsx-graft://reference/reference",
+                title, summary, the tools it documents and its mimeType. Read a tool's page with \
+                get_reference before calling the tool. Reference page: \
+                xlsx-graft://reference/reference",
             "inputSchema": { "type": "object", "properties": {} },
             "outputSchema": {
                 "type": "object",
@@ -47,8 +48,9 @@ fn list_reference_declares_no_arguments_and_the_page_list_as_its_output_schema()
                                 "title": { "type": "string" },
                                 "summary": { "type": "string" },
                                 "tools": { "type": "array", "items": { "type": "string" } },
+                                "mimeType": { "type": "string" },
                             },
-                            "required": ["uri", "title", "summary", "tools"],
+                            "required": ["uri", "title", "summary", "tools", "mimeType"],
                         },
                     },
                     "howToRead": { "type": "string" },
@@ -86,8 +88,17 @@ fn list_reference_answers_every_page_in_order_and_how_to_read_them() {
             "title": "Reading the reference",
             "summary": "How to list the reference pages and fetch one by its URI.",
             "tools": ["list_reference", "get_reference"],
+            "mimeType": "text/markdown",
         })
     );
+    let schema = content["pages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|page| page["uri"] == "xlsx-graft://reference/write-ops-schema")
+        .unwrap();
+    assert_eq!(schema["tools"], json!([]));
+    assert_eq!(schema["mimeType"], "application/schema+json");
     let text = result["content"][0]["text"].as_str().unwrap();
     assert_eq!(&serde_json::from_str::<Value>(text).unwrap(), content);
 }
@@ -148,10 +159,11 @@ fn get_reference_declares_a_required_uri_and_no_output_schema() {
         json!({
             "name": "get_reference",
             "title": "Get a reference page",
-            "description": "Returns one reference page's markdown, given the page's uri from \
-                list_reference or from the end of a tool's description in tools/list. A uri \
-                that names no page returns a result with isError true. Reference page: \
-                xlsx-graft://reference/reference",
+            "description": "Returns one reference page's text, given the page's uri from \
+                list_reference or from the end of a tool's description in tools/list. The text is \
+                markdown, or for a JSON Schema page the Schema itself; the page's mimeType in \
+                list_reference says which. A uri that names no page returns a result with isError \
+                true. Reference page: xlsx-graft://reference/reference",
             "inputSchema": {
                 "type": "object",
                 "properties": {

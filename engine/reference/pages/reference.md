@@ -11,9 +11,21 @@ about the tools named in that page's `tools` in the `list_reference`
 result: how to call each one, with an example call, and what the call
 returns.
 
-A page whose `tools` is empty explains diagnostic codes instead of tools:
-it has one `## <code>` section per code, and its `summary` says which
-codes it holds (a name ending in `*` stands for every code that starts with it).
+A page whose `tools` is empty is one of three kinds:
+
+- A diagnostics page (`diagnostics-*`) explains diagnostic codes instead of
+  tools: it has one `## <code>` section per code, and its `summary` says which
+  codes it holds (a name ending in `*` stands for every code that starts with it).
+- A write ops page (`write-ops*` and `rows-json`) describes the ops of a write
+  session and how the cells of rows are written. The pages `write-ops`, `write-ops-workbook`
+  and `write-ops-content` have one `## <op>` section per op.
+- A JSON Schema page has a name that ends with `-schema` and the `mimeType`
+  `application/schema+json`. Its text is the Schema itself, with no `# `
+  heading.
+
+The `mimeType` of a page says how to read its text: `text/markdown` for a
+markdown page and `application/schema+json` for a Schema. Its values may grow,
+and a value you do not know is a kind of page you do not know.
 
 Read the page of a tool before calling it. Each tool's description in
 `tools/list` ends with the `uri` of its page.
@@ -30,7 +42,7 @@ Lists every page. The tool takes no arguments.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `pages` | array | One object per page: `uri`, `title`, `summary`, and `tools`, the names of the tools the page documents |
+| `pages` | array | One object per page: `uri`, `title`, `summary`, `tools` (the names of the tools the page documents) and `mimeType` (`text/markdown` or `application/schema+json`) |
 | `howToRead` | string | How to use the pages |
 
 `content` holds the same object as JSON text, for a client that reads
@@ -38,7 +50,7 @@ only `content`. `isError` is `false`.
 
 ## get_reference
 
-Returns one page's markdown. The one argument, `uri`, is a page's `uri`
+Returns one page's text: markdown, or for a JSON Schema page the Schema. The one argument, `uri`, is a page's `uri`
 from `list_reference` or from the end of a tool's description in
 `tools/list`: `xlsx-graft://reference/<page>`.
 
@@ -46,9 +58,11 @@ from `list_reference` or from the end of a tool's description in
 {"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_reference","arguments":{"uri":"xlsx-graft://reference/version"}}}
 ```
 
-The result's `content` is one text part holding the page's markdown: the
-page without its front matter, starting with its `# ` heading. `isError`
-is `false`, and the result has no `structuredContent`.
+The result's `content` is one text part holding the page's text. For a
+markdown page that is the page without its front matter, starting with its
+`# ` heading. For a JSON Schema page it is the Schema, the whole file. The
+result does not say which; the page's `mimeType` in `list_reference` does.
+`isError` is `false`, and the result has no `structuredContent`.
 
 A `uri` that names no page is a tool error: the result has
 `isError: true` and says why in its text, so the client can list the

@@ -1,11 +1,18 @@
-//! One reference page: the front matter (`title`, `summary`, `tools`) read
-//! off the top of the embedded file, and the markdown body after it.
+//! One reference page: for a markdown page the front matter (`title`,
+//! `summary`, `tools`) read off the top of the embedded file and the markdown
+//! body after it; for a JSON page ([`parse_json`]) the `title` and `summary`
+//! written in the table in `embed.rs` (a test compares them with the JSON
+//! Schema's top-level `title` and `description`) and the whole file as the
+//! body.
 //!
 //! A page whose front matter does not have the form [`Page`] describes is
 //! left out of [`crate::pages`]; `crate::tests` checks that every embedded
 //! page is in it, so such a page fails the tests instead.
 
 use crate::{MAX_PAGE_BYTES, URI_PREFIX};
+
+/// The `mimeType` of a markdown page.
+const MARKDOWN: &str = "text/markdown";
 
 /// The line that opens and closes the front matter.
 const FENCE: &str = "---";
@@ -33,6 +40,7 @@ pub struct Page {
     title: &'static str,
     summary: &'static str,
     tools: Vec<&'static str>,
+    mime_type: &'static str,
     body: &'static str,
 }
 
@@ -71,12 +79,51 @@ impl Page {
         &self.tools
     }
 
-    /// The markdown after the front matter, without the blank lines that
-    /// separate the two. It starts with the page's `# ` heading.
+    /// The page's `mimeType`: `text/markdown` for a markdown page (a `.md`
+    /// file) and `application/schema+json` for a JSON Schema page (a `.json`
+    /// file). A client treats a value it does not know as a kind of page it
+    /// does not know: the values may grow.
+    #[must_use]
+    pub fn mime_type(&self) -> &'static str {
+        self.mime_type
+    }
+
+    /// The page's text. For a markdown page, the markdown after the front
+    /// matter, without the blank lines that separate the two; it starts with
+    /// the page's `# ` heading. For a JSON Schema page, the whole file, which
+    /// is the Schema itself.
     #[must_use]
     pub fn body(&self) -> &'static str {
         self.body
     }
+}
+
+/// The `mimeType` of a JSON Schema page.
+const SCHEMA: &str = "application/schema+json";
+
+/// Makes a JSON page: a file in `pages/` whose name ends with `.json`, a
+/// JSON Schema. It has no front matter. `title` and `summary` are the values
+/// the table in `embed.rs` gives, its `tools` is empty, and its body is the
+/// whole file, so a client that prints the body prints the Schema itself.
+/// `None` when the source is longer than [`MAX_PAGE_BYTES`] or `title` or
+/// `summary` is empty.
+pub(crate) fn parse_json(
+    name: &'static str,
+    title: &'static str,
+    summary: &'static str,
+    source: &'static str,
+) -> Option<Page> {
+    if source.len() > MAX_PAGE_BYTES || title.is_empty() || summary.is_empty() {
+        return None;
+    }
+    Some(Page {
+        name,
+        title,
+        summary,
+        tools: Vec::new(),
+        mime_type: SCHEMA,
+        body: source,
+    })
 }
 
 /// Reads one embedded page. `None` when the source is longer than
@@ -107,6 +154,7 @@ pub(crate) fn parse(name: &'static str, source: &'static str) -> Option<Page> {
         title: title?,
         summary: summary?,
         tools: tools?,
+        mime_type: MARKDOWN,
         body,
     })
 }

@@ -16,6 +16,10 @@ use xlsx_graft_cell::{DateSystem, Written};
 use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
 
 pub(super) use batch::batch;
+// The keys of a `rows` op outside its batch, for the tests that compare them
+// with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use batch::ROWS_KEYS;
 
 /// What a sheet added, or a sheet the workbook had that `appendRows` or
 /// `replaceRows` writes to, needs to open the writer of its rows when the

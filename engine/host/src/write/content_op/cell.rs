@@ -8,6 +8,10 @@ use serde_json::Value;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
 
+/// The keys `cell::read` removes from a `cell` op before the remaining keys are decoded as a
+/// tagged cell.
+pub(in crate::write) const CELL_KEYS: &[&str] = &["op", "sheet", "at", "replaceFormat"];
+
 /// A `cell` op: where the cell is, and the JSON of its value.
 pub(in super::super) struct CellOp {
     pub(in super::super) at: CellRef,
@@ -28,7 +32,7 @@ pub(super) fn read(value: &mut Value) -> Result<Content, OpFault> {
         .map_err(|_| OpFault::at(OpReason::NotCellReference, &root.child("at"), ""))?;
     let replace_format = root.boolean("replaceFormat")?.unwrap_or(false);
     value.as_object_mut().into_iter().for_each(|map| {
-        for key in ["op", "sheet", "at", "replaceFormat"] {
+        for key in CELL_KEYS.iter().copied() {
             map.remove(key);
         }
     });

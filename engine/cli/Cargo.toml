@@ -28,6 +28,9 @@ xlsx-graft-host = { workspace = true }
 xlsx-graft-package = { workspace = true }
 # `read`: a workbook and its rows.
 xlsx-graft-read = { workspace = true }
+# `reference`: the reference pages compiled into the binary, listed and
+# printed.
+xlsx-graft-reference = { workspace = true }
 # `read`: a large shared strings table spills to a temporary file.
 xlsx-graft-spool = { workspace = true }
 

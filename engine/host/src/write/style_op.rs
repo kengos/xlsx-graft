@@ -16,6 +16,45 @@ mod color;
 mod fill;
 mod font;
 
+// The lists of keys the groups of a `style` take, for the tests that compare
+// them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use alignment::ALIGNMENT_KEYS;
+#[cfg(test)]
+pub(in crate::write) use border::{BORDER_EDGE_KEYS, BORDER_KEYS};
+#[cfg(test)]
+pub(in crate::write) use color::THEME_COLOR_KEYS;
+#[cfg(test)]
+pub(in crate::write) use fill::FILL_KEYS;
+#[cfg(test)]
+pub(in crate::write) use font::FONT_KEYS;
+
+// The tables of the names an enumerated key may take, for the tests that
+// compare them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use alignment::{HORIZONTALS, VERTICALS};
+#[cfg(test)]
+pub(in crate::write) use border::STYLES as BORDER_STYLES;
+#[cfg(test)]
+pub(in crate::write) use fill::PATTERNS;
+#[cfg(test)]
+pub(in crate::write) use font::{ALIGNS as VERTICAL_ALIGNS, UNDERLINES};
+
+/// The keys a `style` op takes.
+pub(in crate::write) const STYLE_KEYS: &[&str] = &[
+    "op",
+    "name",
+    "font",
+    "fill",
+    "border",
+    "numberFormat",
+    "alignment",
+    "protection",
+];
+
+/// The keys the `protection` object of a `style` op takes.
+pub(in crate::write) const STYLE_PROTECTION_KEYS: &[&str] = &["locked", "hidden"];
+
 /// What a number format code that is refused says.
 const FORMAT_RANGE: &str = "a format code of one or more characters XML 1.0 can hold";
 
@@ -30,16 +69,7 @@ pub(super) struct Declared {
 /// characters.
 pub(super) fn read(raw: &Raw) -> Result<Declared, OpFault> {
     let root = Object::root(&raw.value)?;
-    root.only(&[
-        "op",
-        "name",
-        "font",
-        "fill",
-        "border",
-        "numberFormat",
-        "alignment",
-        "protection",
-    ])?;
+    root.only(STYLE_KEYS)?;
     let name = root.need("name", root.string("name")?)?;
     if name.is_empty() {
         return Err(out_of_range(
@@ -73,7 +103,7 @@ pub(super) fn read(raw: &Raw) -> Result<Declared, OpFault> {
 
 /// The protection `object` states.
 fn protection(object: &Object<'_>) -> Result<Protection, OpFault> {
-    object.only(&["locked", "hidden"])?;
+    object.only(STYLE_PROTECTION_KEYS)?;
     Ok(Protection {
         locked: object.boolean("locked")?,
         hidden: object.boolean("hidden")?,

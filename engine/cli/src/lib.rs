@@ -5,7 +5,7 @@
 //! ([`Cli::try_parse_args`]), hands it to [`run`] and exits with the
 //! [`exit_status`] of what it returns; everything testable lives here.
 //! There are `--version` and the `sheets`, `read`, `verify`, `tree`,
-//! `describe-sheet`, `describe-function` and `write` commands.
+//! `describe-sheet`, `describe-function`, `write` and `reference` commands.
 //!
 //! Every command's output is printed as text or as JSON by `--format`:
 //! `--version` through [`emit`], one value; `sheets` one value too
@@ -23,7 +23,10 @@
 //! [`DescribeFunctionArgs`]).
 //! `write` runs a write session over the ops it reads from the standard
 //! input, and prints its result whatever happened, as `verify` does (see
-//! [`WriteArgs`]). The help is not a command's output: it is text whatever
+//! [`WriteArgs`]).
+//! `reference` lists the reference pages compiled into the binary or prints
+//! one, and exits 2 for a name that is no page's (see [`ReferenceArgs`]).
+//! The help is not a command's output: it is text whatever
 //! `--format` says, as clap's own `-h` / `--help` are.
 
 use clap::error::ErrorKind;
@@ -36,6 +39,7 @@ mod describe_sheet;
 mod error;
 mod format;
 mod read;
+mod reference;
 mod sheets;
 mod text;
 mod tree;
@@ -50,6 +54,7 @@ pub use describe_sheet::DescribeSheetArgs;
 pub use error::CliError;
 pub use format::{Format, Report, emit};
 pub use read::ReadArgs;
+pub use reference::ReferenceArgs;
 pub use sheets::SheetsArgs;
 pub use tree::TreeArgs;
 pub use verify::VerifyArgs;
@@ -134,6 +139,9 @@ enum Command {
     /// Write a workbook: create one or change one, by the ops on the standard input.
     #[command(long_about = write::LONG_ABOUT, after_long_help = write::AFTER_LONG_HELP)]
     Write(WriteArgs),
+    /// Print the reference pages compiled into the binary, or list them.
+    #[command(long_about = reference::LONG_ABOUT, after_long_help = reference::AFTER_LONG_HELP)]
+    Reference(ReferenceArgs),
 }
 
 /// How a run that printed what it had to ended.
@@ -175,6 +183,7 @@ pub fn run(
         Some(Command::DescribeSheet(args)) => describe_sheet::run(args, cli.format, out, err)?,
         Some(Command::DescribeFunction(args)) => describe_function::run(args, cli.format, out)?,
         Some(Command::Write(args)) => write::run(args, cli.format, input, out)?,
+        Some(Command::Reference(args)) => reference::run(args, cli.format, out)?,
         None if cli.version => {
             emit(cli.format, &VersionReport::current(), out)?;
             Outcome::Success

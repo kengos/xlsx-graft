@@ -8,8 +8,32 @@ use super::fields::{Object, OpFault};
 use super::op::Raw;
 use xlsx_graft_write::structure::model::SheetState;
 
+/// The keys an `addSheet` op takes.
+pub(in crate::write) const ADD_SHEET_KEYS: &[&str] = &["op", "name", "position"];
+
+/// The keys a `renameSheet` op takes.
+pub(in crate::write) const RENAME_SHEET_KEYS: &[&str] = &["op", "sheet", "name"];
+
+/// The keys a `deleteSheet` op takes.
+pub(in crate::write) const DELETE_SHEET_KEYS: &[&str] = &["op", "sheet"];
+
+/// The keys a `moveSheet` op takes.
+pub(in crate::write) const MOVE_SHEET_KEYS: &[&str] = &["op", "sheet", "position"];
+
+/// The keys a `setSheetState` op takes.
+pub(in crate::write) const SET_SHEET_STATE_KEYS: &[&str] = &["op", "sheet", "state"];
+
+/// The keys an `activateSheet` op takes.
+pub(in crate::write) const ACTIVATE_SHEET_KEYS: &[&str] = &["op", "sheet"];
+
+/// The keys a `setDefinedName` op takes.
+pub(in crate::write) const SET_DEFINED_NAME_KEYS: &[&str] = &["op", "name", "formula", "scope"];
+
+/// The keys a `removeDefinedName` op takes.
+pub(in crate::write) const REMOVE_DEFINED_NAME_KEYS: &[&str] = &["op", "name", "scope"];
+
 /// What `state` of `setSheetState` may be, as written.
-const STATES: [(&str, SheetState); 3] = [
+pub(in crate::write) const STATES: [(&str, SheetState); 3] = [
     ("visible", SheetState::Visible),
     ("hidden", SheetState::Hidden),
     ("veryHidden", SheetState::VeryHidden),
@@ -71,45 +95,45 @@ pub(super) fn read(raw: &Raw) -> Result<Option<SheetOp>, OpFault> {
     let root = Object::root(&raw.value)?;
     let op = match raw.name.as_str() {
         "addSheet" => {
-            root.only(&["op", "name", "position"])?;
+            root.only(ADD_SHEET_KEYS)?;
             SheetOp::Add {
                 name: text(&root, "name")?,
                 position: root.whole("position")?,
             }
         }
         "renameSheet" => {
-            root.only(&["op", "sheet", "name"])?;
+            root.only(RENAME_SHEET_KEYS)?;
             SheetOp::Rename {
                 sheet: text(&root, "sheet")?,
                 name: text(&root, "name")?,
             }
         }
         "deleteSheet" => {
-            root.only(&["op", "sheet"])?;
+            root.only(DELETE_SHEET_KEYS)?;
             SheetOp::Delete {
                 sheet: text(&root, "sheet")?,
             }
         }
         "moveSheet" => {
-            root.only(&["op", "sheet", "position"])?;
+            root.only(MOVE_SHEET_KEYS)?;
             let sheet = text(&root, "sheet")?;
             let position = root.need("position", root.whole("position")?)?;
             SheetOp::Move { sheet, position }
         }
         "setSheetState" => {
-            root.only(&["op", "sheet", "state"])?;
+            root.only(SET_SHEET_STATE_KEYS)?;
             let sheet = text(&root, "sheet")?;
             let state = root.need("state", root.enumerated("state", &STATES)?)?;
             SheetOp::SetState { sheet, state }
         }
         "activateSheet" => {
-            root.only(&["op", "sheet"])?;
+            root.only(ACTIVATE_SHEET_KEYS)?;
             SheetOp::Activate {
                 sheet: text(&root, "sheet")?,
             }
         }
         "setDefinedName" => {
-            root.only(&["op", "name", "formula", "scope"])?;
+            root.only(SET_DEFINED_NAME_KEYS)?;
             SheetOp::SetName {
                 name: text(&root, "name")?,
                 formula: text(&root, "formula")?,
@@ -117,7 +141,7 @@ pub(super) fn read(raw: &Raw) -> Result<Option<SheetOp>, OpFault> {
             }
         }
         "removeDefinedName" => {
-            root.only(&["op", "name", "scope"])?;
+            root.only(REMOVE_DEFINED_NAME_KEYS)?;
             SheetOp::RemoveName {
                 name: text(&root, "name")?,
                 scope: root.string("scope")?.map(str::to_owned),

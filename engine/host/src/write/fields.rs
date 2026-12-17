@@ -113,8 +113,10 @@ impl<'v> Object<'v> {
     }
 
     /// The whole number `key` holds, if it is there: an integer of 0 or more.
-    /// A number with a fraction, or a negative one, is `wrong_type`; so is an
-    /// integer past `u64::MAX`, which the JSON parser reads as a float.
+    /// A number with a fraction, a number not written as a plain integer
+    /// (with a decimal point or an exponent: `2.0`, `2e0`), or a negative
+    /// one, is `wrong_type`; so is an integer past `u64::MAX`, which the JSON
+    /// parser reads as a float.
     pub(super) fn whole(&self, key: &str) -> Result<Option<u64>, OpFault> {
         self.typed(key, "an integer", Value::as_u64)
     }

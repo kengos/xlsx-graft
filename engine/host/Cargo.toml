@@ -49,6 +49,9 @@ xlsx-graft-xml = { workspace = true }
 getrandom = { workspace = true }
 
 [dev-dependencies]
+# The pages of the write ops, whose JSON Schema and examples the write session's
+# tests compare with the decoders.
+xlsx-graft-reference = { workspace = true }
 # A directory of its own for the setting file a test writes.
 tempfile = { workspace = true }
 

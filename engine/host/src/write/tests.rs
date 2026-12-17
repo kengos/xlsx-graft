@@ -20,6 +20,7 @@ mod formulas;
 mod layout;
 mod rows;
 mod salt;
+mod schema;
 mod self_verify;
 mod sheets;
 mod styles;

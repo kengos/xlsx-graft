@@ -65,6 +65,16 @@ unknown keys); 0 is out_of_range for each:
 The XML a session reads (INPUT's parts) is limited by the same maxXml* keys as
 verify.
 
+A session of four ops:
+{"op":"create"}
+{"op":"addSheet","name":"Sheet1"}
+{"op":"rows","sheet":"Sheet1","columns":[{"type":"string"},{"type":"number"}],"rows":[{"cells":["a",1]},{"cells":["b",2]}]}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}
+
+The ops are described by `xlsx-graft reference write-ops`, which lists every
+op and the page that describes it; their JSON Schema is
+`xlsx-graft reference write-ops-schema`.
+
 Examples:
   xlsx-graft write --output out.xlsx < ops.ndjson
   xlsx-graft write in.xlsx --output out.xlsx --format json < ops.ndjson"##;

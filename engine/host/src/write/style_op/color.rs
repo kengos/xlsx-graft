@@ -6,6 +6,9 @@ use serde_json::Value;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_style::Color;
 
+/// The keys a theme color object of a `style` op takes.
+pub(in crate::write) const THEME_COLOR_KEYS: &[&str] = &["theme", "tint"];
+
 /// How an RGB color is written.
 const FORM: &str = "#RRGGBB";
 
@@ -40,7 +43,7 @@ fn rgb(text: &str) -> Option<Color> {
 /// The theme color `theme` (0 to 11) of an object, lightened or darkened by
 /// its `tint` (-1 to 1) when it has one.
 fn theme(object: &Object<'_>) -> Result<Color, OpFault> {
-    object.only(&["theme", "tint"])?;
+    object.only(THEME_COLOR_KEYS)?;
     let index = object.need("theme", object.whole("theme")?)?;
     let tint = object.number("tint")?;
     let range = |key: &str, hint: &str| OpFault::at(OpReason::OutOfRange, &object.child(key), hint);

@@ -1,0 +1,1651 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "xlsx-graft://reference/write-ops-schema",
+  "title": "JSON Schema of the ops of a write session",
+  "description": "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json.",
+  "type": "object",
+  "required": [
+    "op"
+  ],
+  "properties": {
+    "op": {
+      "enum": [
+        "activateSheet",
+        "addSheet",
+        "appendRows",
+        "cell",
+        "columnWidth",
+        "create",
+        "deleteSheet",
+        "freezePanes",
+        "merge",
+        "moveSheet",
+        "open",
+        "protectSheet",
+        "removeDefinedName",
+        "renameSheet",
+        "replaceRows",
+        "rowHeight",
+        "rows",
+        "save",
+        "setDefinedName",
+        "setSheetState",
+        "style",
+        "unmerge",
+        "unprotectSheet"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "create"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/createOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "open"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/openOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "save"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/saveOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "addSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/addSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "renameSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/renameSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "deleteSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/deleteSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "moveSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/moveSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "setSheetState"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/setSheetStateOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "activateSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/activateSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "setDefinedName"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/setDefinedNameOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "removeDefinedName"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/removeDefinedNameOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "style"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/styleOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "rows"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/rowsOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "appendRows"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/rowsOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "replaceRows"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/rowsOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "cell"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/cellOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "merge"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/mergeOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "unmerge"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/unmergeOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "columnWidth"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/columnWidthOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "rowHeight"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/rowHeightOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "freezePanes"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/freezePanesOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "protectSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/protectSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "unprotectSheet"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/unprotectSheetOp"
+      }
+    }
+  ],
+  "$defs": {
+    "createOp": {
+      "description": "Makes a new workbook from the engine's built-in blank one. The workbook has no sheet until its first addSheet.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "const": "create"
+        },
+        "default": {
+          "$ref": "#/$defs/defaultSettings"
+        },
+        "rules": {
+          "$ref": "#/$defs/rules"
+        }
+      }
+    },
+    "openOp": {
+      "description": "Edits the input workbook the session is given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "const": "open"
+        },
+        "rules": {
+          "$ref": "#/$defs/rules"
+        }
+      }
+    },
+    "saveOp": {
+      "description": "Writes the workbook. The last op of a session.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op"
+      ],
+      "properties": {
+        "op": {
+          "const": "save"
+        },
+        "properties": {
+          "$ref": "#/$defs/saveProperties"
+        }
+      }
+    },
+    "addSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "name"
+      ],
+      "properties": {
+        "op": {
+          "const": "addSheet"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "position": {
+          "description": "A position counted from 1.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "renameSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "name"
+      ],
+      "properties": {
+        "op": {
+          "const": "renameSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "deleteSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet"
+      ],
+      "properties": {
+        "op": {
+          "const": "deleteSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        }
+      }
+    },
+    "moveSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "position"
+      ],
+      "properties": {
+        "op": {
+          "const": "moveSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "position": {
+          "description": "A position counted from 1.",
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "setSheetStateOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "state"
+      ],
+      "properties": {
+        "op": {
+          "const": "setSheetState"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "visible",
+            "hidden",
+            "veryHidden"
+          ]
+        }
+      }
+    },
+    "activateSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet"
+      ],
+      "properties": {
+        "op": {
+          "const": "activateSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        }
+      }
+    },
+    "setDefinedNameOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "name",
+        "formula"
+      ],
+      "properties": {
+        "op": {
+          "const": "setDefinedName"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "formula": {
+          "description": "A formula written without a leading =.",
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "description": "The name of the sheet the defined name is scoped to; the workbook when left out.",
+          "type": "string"
+        }
+      }
+    },
+    "removeDefinedNameOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "name"
+      ],
+      "properties": {
+        "op": {
+          "const": "removeDefinedName"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "description": "The name of the sheet the defined name is scoped to; the workbook when left out.",
+          "type": "string"
+        }
+      }
+    },
+    "styleOp": {
+      "description": "Declares a style under a name. Declaring a style changes nothing in the workbook until a rows or cell op uses it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "name"
+      ],
+      "properties": {
+        "op": {
+          "const": "style"
+        },
+        "name": {
+          "description": "The name the style is declared under, compared as written.",
+          "type": "string",
+          "minLength": 1
+        },
+        "font": {
+          "$ref": "#/$defs/font"
+        },
+        "fill": {
+          "$ref": "#/$defs/fill"
+        },
+        "border": {
+          "$ref": "#/$defs/border"
+        },
+        "numberFormat": {
+          "description": "A number format code.",
+          "type": "string",
+          "minLength": 1
+        },
+        "alignment": {
+          "$ref": "#/$defs/alignment"
+        },
+        "protection": {
+          "$ref": "#/$defs/styleProtection"
+        }
+      }
+    },
+    "rowsOp": {
+      "description": "The rows op, the appendRows op and the replaceRows op take the same keys.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "rows"
+      ],
+      "properties": {
+        "op": {
+          "enum": [
+            "rows",
+            "appendRows",
+            "replaceRows"
+          ]
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "The element i declares column i + 1.",
+          "type": "array",
+          "maxItems": 16384,
+          "items": {
+            "$ref": "#/$defs/column"
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/row"
+          }
+        }
+      }
+    },
+    "cellOp": {
+      "description": "One cell. Besides op, sheet, at and replaceFormat, the keys are those of a tagged cell of a row.",
+      "type": "object",
+      "required": [
+        "op",
+        "sheet",
+        "at"
+      ],
+      "properties": {
+        "op": {
+          "const": "cell"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "at": {
+          "description": "A cell reference such as B3.",
+          "type": "string"
+        },
+        "replaceFormat": {
+          "type": "boolean"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "style"
+          ]
+        },
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "formula"
+          ]
+        },
+        {
+          "required": [
+            "string"
+          ]
+        },
+        {
+          "required": [
+            "number"
+          ]
+        },
+        {
+          "required": [
+            "bool"
+          ]
+        },
+        {
+          "required": [
+            "date"
+          ]
+        },
+        {
+          "required": [
+            "time"
+          ]
+        },
+        {
+          "required": [
+            "datetime"
+          ]
+        },
+        {
+          "required": [
+            "duration"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ],
+      "if": {
+        "properties": {
+          "replaceFormat": {
+            "const": true
+          }
+        },
+        "required": [
+          "replaceFormat"
+        ]
+      },
+      "then": {
+        "required": [
+          "style"
+        ]
+      },
+      "allOf": [
+        {
+          "$ref": "#/$defs/cellTags"
+        }
+      ],
+      "unevaluatedProperties": false
+    },
+    "mergeOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "merge"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "A range of more than one cell, such as A1:B2.",
+          "type": "string"
+        },
+        "clearValues": {
+          "type": "boolean"
+        }
+      }
+    },
+    "unmergeOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "unmerge"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "A range of more than one cell, such as A1:B2.",
+          "type": "string"
+        }
+      }
+    },
+    "columnWidthOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "columns",
+        "width"
+      ],
+      "properties": {
+        "op": {
+          "const": "columnWidth"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "A column or a range of columns, such as B or B:D.",
+          "type": "string"
+        },
+        "width": {
+          "description": "The width in characters; null removes the column's own width.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 255
+        }
+      }
+    },
+    "rowHeightOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "row",
+        "height"
+      ],
+      "properties": {
+        "op": {
+          "const": "rowHeight"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "height": {
+          "description": "The height in points; null removes the row's own height.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 409
+        }
+      }
+    },
+    "freezePanesOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet"
+      ],
+      "properties": {
+        "op": {
+          "const": "freezePanes"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "rows": {
+          "description": "How many rows to freeze; 0 when left out.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048575
+        },
+        "columns": {
+          "description": "How many columns to freeze; 0 when left out.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 16383
+        }
+      }
+    },
+    "protectSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet"
+      ],
+      "properties": {
+        "op": {
+          "const": "protectSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "password": {
+          "type": "string",
+          "minLength": 1
+        },
+        "salt": {
+          "description": "16 bytes in base64, with the padding ==.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9+/]{22}==$"
+        },
+        "spinCount": {
+          "description": "100000 when left out.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000000
+        },
+        "allow": {
+          "$ref": "#/$defs/allow"
+        }
+      },
+      "dependentRequired": {
+        "salt": [
+          "password"
+        ],
+        "spinCount": [
+          "password"
+        ]
+      }
+    },
+    "unprotectSheetOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet"
+      ],
+      "properties": {
+        "op": {
+          "const": "unprotectSheet"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        }
+      }
+    },
+    "rules": {
+      "description": "The rules of a verification: where the workbook must work, what it allows that is denied by default, and how strict to be.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bestEffort": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "functions": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "parts": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "allow": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "failOn": {
+          "enum": [
+            "error",
+            "warn"
+          ]
+        }
+      }
+    },
+    "defaultSettings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "font": {
+          "$ref": "#/$defs/defaultFont"
+        },
+        "rowHeight": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 409
+        }
+      }
+    },
+    "defaultFont": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "size"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 409
+        }
+      }
+    },
+    "saveProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "created": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "The created date, UTC. Not allowed for an opened workbook."
+        },
+        "modified": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$",
+          "description": "The modified date, UTC."
+        }
+      }
+    },
+    "font": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "size": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 409
+        },
+        "bold": {
+          "type": "boolean"
+        },
+        "italic": {
+          "type": "boolean"
+        },
+        "strike": {
+          "type": "boolean"
+        },
+        "underline": {
+          "enum": [
+            "none",
+            "single",
+            "double",
+            "singleAccounting",
+            "doubleAccounting"
+          ]
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "verticalAlign": {
+          "enum": [
+            "baseline",
+            "superscript",
+            "subscript"
+          ]
+        }
+      }
+    },
+    "fill": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pattern"
+      ],
+      "properties": {
+        "pattern": {
+          "enum": [
+            "none",
+            "solid",
+            "mediumGray",
+            "darkGray",
+            "lightGray",
+            "darkHorizontal",
+            "darkVertical",
+            "darkDown",
+            "darkUp",
+            "darkGrid",
+            "darkTrellis",
+            "lightHorizontal",
+            "lightVertical",
+            "lightDown",
+            "lightUp",
+            "lightGrid",
+            "lightTrellis",
+            "gray125",
+            "gray0625"
+          ]
+        },
+        "foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "background": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "border": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "left": {
+          "$ref": "#/$defs/borderEdge"
+        },
+        "right": {
+          "$ref": "#/$defs/borderEdge"
+        },
+        "top": {
+          "$ref": "#/$defs/borderEdge"
+        },
+        "bottom": {
+          "$ref": "#/$defs/borderEdge"
+        },
+        "diagonal": {
+          "$ref": "#/$defs/borderEdge"
+        },
+        "diagonalUp": {
+          "type": "boolean"
+        },
+        "diagonalDown": {
+          "type": "boolean"
+        }
+      }
+    },
+    "borderEdge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "style"
+      ],
+      "properties": {
+        "style": {
+          "enum": [
+            "none",
+            "thin",
+            "medium",
+            "dashed",
+            "dotted",
+            "thick",
+            "double",
+            "hair",
+            "mediumDashed",
+            "dashDot",
+            "mediumDashDot",
+            "dashDotDot",
+            "mediumDashDotDot",
+            "slantDashDot"
+          ]
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "color": {
+      "description": "A color: #RRGGBB, or a color of the workbook's theme.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^#[0-9A-Fa-f]{6}$"
+        },
+        {
+          "$ref": "#/$defs/themeColor"
+        }
+      ]
+    },
+    "themeColor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "theme"
+      ],
+      "properties": {
+        "theme": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 11
+        },
+        "tint": {
+          "description": "Lightens (above 0) or darkens (below 0) the color.",
+          "type": "number",
+          "minimum": -1,
+          "maximum": 1
+        }
+      }
+    },
+    "alignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "horizontal": {
+          "enum": [
+            "general",
+            "left",
+            "center",
+            "right",
+            "fill",
+            "justify",
+            "centerContinuous",
+            "distributed"
+          ]
+        },
+        "vertical": {
+          "enum": [
+            "top",
+            "center",
+            "bottom",
+            "justify",
+            "distributed"
+          ]
+        },
+        "wrapText": {
+          "type": "boolean"
+        },
+        "shrinkToFit": {
+          "type": "boolean"
+        },
+        "indent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "textRotation": {
+          "description": "Degrees from 0 to 180, or 255 for stacked text.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 180
+            },
+            {
+              "const": 255
+            }
+          ]
+        }
+      }
+    },
+    "styleProtection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "locked": {
+          "type": "boolean"
+        },
+        "hidden": {
+          "type": "boolean"
+        }
+      }
+    },
+    "allow": {
+      "description": "What a protected sheet allows. selectLockedCells and selectUnlockedCells are true when left out; the others are false.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "selectLockedCells": {
+          "type": "boolean"
+        },
+        "selectUnlockedCells": {
+          "type": "boolean"
+        },
+        "formatCells": {
+          "type": "boolean"
+        },
+        "formatColumns": {
+          "type": "boolean"
+        },
+        "formatRows": {
+          "type": "boolean"
+        },
+        "insertColumns": {
+          "type": "boolean"
+        },
+        "insertRows": {
+          "type": "boolean"
+        },
+        "insertHyperlinks": {
+          "type": "boolean"
+        },
+        "deleteColumns": {
+          "type": "boolean"
+        },
+        "deleteRows": {
+          "type": "boolean"
+        },
+        "sort": {
+          "type": "boolean"
+        },
+        "autoFilter": {
+          "type": "boolean"
+        },
+        "pivotTables": {
+          "type": "boolean"
+        },
+        "editObjects": {
+          "type": "boolean"
+        },
+        "editScenarios": {
+          "type": "boolean"
+        }
+      }
+    },
+    "styleName": {
+      "description": "The name of a style an earlier style op declared.",
+      "type": "string"
+    },
+    "column": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "description": "How the column's plain values are read; auto when absent.",
+          "enum": [
+            "auto",
+            "string",
+            "number",
+            "bool",
+            "date",
+            "time",
+            "datetime",
+            "duration"
+          ]
+        },
+        "style": {
+          "$ref": "#/$defs/styleName"
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cells"
+      ],
+      "properties": {
+        "row": {
+          "description": "The row number. Left out, the row is the row after the row before it.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1048576
+        },
+        "height": {
+          "description": "The height of the row in points; the row has no height of its own when left out.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 409
+        },
+        "cells": {
+          "description": "The element i is the cell of column i + 1; null writes no cell.",
+          "type": "array",
+          "maxItems": 16384,
+          "items": {
+            "$ref": "#/$defs/rowCell"
+          }
+        }
+      }
+    },
+    "rowCell": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/taggedCell"
+        }
+      ]
+    },
+    "taggedCell": {
+      "description": "A cell that is an object: at most one tag besides style. With no tag, the cell has no value and only the cell format.",
+      "allOf": [
+        {
+          "$ref": "#/$defs/cellTags"
+        }
+      ],
+      "type": "object",
+      "unevaluatedProperties": false,
+      "maxProperties": 4
+    },
+    "cellTags": {
+      "description": "The keys of a tagged cell and of a cell op, and the rule that at most one tag is given. Which other keys are allowed is up to the schema that refers to this one.",
+      "properties": {
+        "style": {
+          "$ref": "#/$defs/styleName"
+        },
+        "value": {
+          "description": "A value read by the column's type; null is an empty cell.",
+          "type": [
+            "string",
+            "number",
+            "boolean",
+            "null"
+          ]
+        },
+        "string": {
+          "type": "string"
+        },
+        "formula": {
+          "description": "A formula, written without the =. result and array go only with it.",
+          "type": "string"
+        },
+        "result": {
+          "description": "The value the formula was last calculated to.",
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        "array": {
+          "description": "The range of an array formula, whose top-left cell is the cell of the formula, such as E3:G5, or one cell.",
+          "type": "string"
+        },
+        "number": {
+          "type": "number"
+        },
+        "bool": {
+          "type": "boolean"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$"
+        },
+        "datetime": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$"
+        },
+        "duration": {
+          "type": "string",
+          "pattern": "^[0-9]{1,8}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$"
+        },
+        "error": {
+          "enum": [
+            "#NULL!",
+            "#DIV/0!",
+            "#VALUE!",
+            "#REF!",
+            "#NAME?",
+            "#NUM!",
+            "#N/A",
+            "#GETTING_DATA"
+          ]
+        }
+      },
+      "dependentSchemas": {
+        "result": {
+          "required": [
+            "formula"
+          ]
+        },
+        "array": {
+          "required": [
+            "formula"
+          ]
+        }
+      },
+      "oneOf": [
+        {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "value"
+                ]
+              },
+              {
+                "required": [
+                  "formula"
+                ]
+              },
+              {
+                "required": [
+                  "string"
+                ]
+              },
+              {
+                "required": [
+                  "number"
+                ]
+              },
+              {
+                "required": [
+                  "bool"
+                ]
+              },
+              {
+                "required": [
+                  "date"
+                ]
+              },
+              {
+                "required": [
+                  "time"
+                ]
+              },
+              {
+                "required": [
+                  "datetime"
+                ]
+              },
+              {
+                "required": [
+                  "duration"
+                ]
+              },
+              {
+                "required": [
+                  "error"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "required": [
+            "value"
+          ]
+        },
+        {
+          "required": [
+            "formula"
+          ]
+        },
+        {
+          "required": [
+            "string"
+          ]
+        },
+        {
+          "required": [
+            "number"
+          ]
+        },
+        {
+          "required": [
+            "bool"
+          ]
+        },
+        {
+          "required": [
+            "date"
+          ]
+        },
+        {
+          "required": [
+            "time"
+          ]
+        },
+        {
+          "required": [
+            "datetime"
+          ]
+        },
+        {
+          "required": [
+            "duration"
+          ]
+        },
+        {
+          "required": [
+            "error"
+          ]
+        }
+      ]
+    }
+  }
+}
