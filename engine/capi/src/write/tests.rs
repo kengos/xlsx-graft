@@ -2,6 +2,7 @@
 //! does in each, and the sessions from a path and from bytes.
 
 use super::XlsxGraftWrite;
+use super::feed::{Done, Feed};
 use crate::status::*;
 use serde_json::Value;
 
@@ -116,7 +117,10 @@ fn a_session_that_writes_a_file_returns_no_workbook() {
 #[test]
 fn a_session_that_does_not_end_in_ok_returns_no_workbook() {
     let mut write = XlsxGraftWrite::bytes(None, b"").unwrap();
-    write.send(b"{\"op\":\"addSheet\"}\n").unwrap();
+    assert_eq!(
+        write.send(b"{\"op\":\"addSheet\"}\n"),
+        Err(XLSX_GRAFT_ERR_WRITE_ENDED)
+    );
     write.finish().unwrap();
     assert_eq!(result(&write), without_origin(OP_INVALID_JSON));
     assert_eq!(write.workbook(), Ok(None));
@@ -134,6 +138,38 @@ fn the_result_and_the_workbook_wait_for_finish_and_finish_is_idempotent() {
     assert_eq!(write.result(), Ok(json.as_str()));
     assert_eq!(write.send(b"x"), Err(XLSX_GRAFT_ERR_WRITE_ENDED));
     assert_eq!(write.result(), Ok(json.as_str()));
+}
+
+#[test]
+fn a_chunk_that_stops_the_session_is_refused_and_the_handle_then_holds_the_result() {
+    let mut write = XlsxGraftWrite::bytes(None, b"").unwrap();
+    assert_eq!(
+        write.send(b"{\"op\":\"addSheet\"}\n"),
+        Err(XLSX_GRAFT_ERR_WRITE_ENDED)
+    );
+    assert_eq!(result(&write), without_origin(OP_INVALID_JSON));
+    assert_eq!(write.workbook(), Ok(None));
+    assert_eq!(write.send(b""), Err(XLSX_GRAFT_ERR_WRITE_ENDED));
+    assert_eq!(
+        write.send(CREATE.as_bytes()),
+        Err(XLSX_GRAFT_ERR_WRITE_ENDED)
+    );
+    assert_eq!(write.finish(), Ok(()));
+    assert_eq!(result(&write), without_origin(OP_INVALID_JSON));
+}
+
+#[test]
+fn a_session_whose_thread_panics_is_a_panic_for_the_send_and_for_the_finish() {
+    let feed = Feed::start(|_ops| -> Done { panic!("boom") }).unwrap();
+    assert_eq!(
+        XlsxGraftWrite::taking(feed).send(b"x"),
+        Err(XLSX_GRAFT_ERR_PANIC)
+    );
+    let feed = Feed::start(|_ops| -> Done { panic!("boom") }).unwrap();
+    assert_eq!(
+        XlsxGraftWrite::taking(feed).finish(),
+        Err(XLSX_GRAFT_ERR_PANIC)
+    );
 }
 
 #[test]

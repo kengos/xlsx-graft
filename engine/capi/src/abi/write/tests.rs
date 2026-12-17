@@ -134,7 +134,7 @@ fn a_session_closed_before_finish_writes_no_file() {
 
 #[test]
 fn a_panic_on_a_handle_refuses_every_later_call_but_its_close() {
-    let feed = Feed::start(|_ops| -> Done { panic!("boom") });
+    let feed = Feed::start(|_ops| -> Done { panic!("boom") }).unwrap();
     let write = Box::into_raw(Box::new(XlsxGraftWrite::taking(feed)));
     let (mut p, mut len) = (ptr::null(), 0);
     // SAFETY: `write` is a live handle; the out pointers are writable slots.
@@ -156,6 +156,34 @@ fn a_panic_on_a_handle_refuses_every_later_call_but_its_close() {
         assert_eq!(xlsx_graft_write_close(write), XLSX_GRAFT_OK);
     }
     assert!(p.is_null());
+}
+
+#[test]
+fn a_panic_of_the_sessions_thread_found_by_a_send_refuses_every_later_call_but_its_close() {
+    let feed = Feed::start(|_ops| -> Done { panic!("boom") }).unwrap();
+    let write = Box::into_raw(Box::new(XlsxGraftWrite::taking(feed)));
+    let (mut p, mut len) = (ptr::null(), 0);
+    // SAFETY: `write` is a live handle; the out pointers are writable slots.
+    unsafe {
+        assert_eq!(
+            xlsx_graft_write_send(write, b"x".as_ptr(), 1),
+            XLSX_GRAFT_ERR_PANIC
+        );
+        assert_eq!(
+            xlsx_graft_write_send(write, b"x".as_ptr(), 1),
+            XLSX_GRAFT_ERR_PANIC
+        );
+        assert_eq!(xlsx_graft_write_finish(write), XLSX_GRAFT_ERR_PANIC);
+        assert_eq!(
+            xlsx_graft_write_result(write, &raw mut p, &raw mut len),
+            XLSX_GRAFT_ERR_PANIC
+        );
+        assert_eq!(
+            xlsx_graft_write_workbook(write, &raw mut p, &raw mut len),
+            XLSX_GRAFT_ERR_PANIC
+        );
+        assert_eq!(xlsx_graft_write_close(write), XLSX_GRAFT_OK);
+    }
 }
 
 #[test]

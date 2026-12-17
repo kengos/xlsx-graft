@@ -64,7 +64,10 @@ unsafe fn on(write: *const XlsxGraftWrite, body: impl FnOnce() -> Result<(), i32
 /// [`XLSX_GRAFT_ERR_INVALID_ARG`](crate::XLSX_GRAFT_ERR_INVALID_ARG) when a
 /// path is not UTF-8 or `options` is not such an object,
 /// [`XLSX_GRAFT_ERR_NULL_ARG`](crate::XLSX_GRAFT_ERR_NULL_ARG) when a pointer
-/// that must not be null is; neither writes `*out_write`.
+/// that must not be null is,
+/// [`XLSX_GRAFT_ERR_IO`](crate::XLSX_GRAFT_ERR_IO) when the library's thread
+/// cannot be started (the reason is in `xlsx_graft_error_message`); none of
+/// them writes `*out_write`.
 ///
 /// # Safety
 ///
@@ -146,8 +149,11 @@ pub unsafe extern "C" fn xlsx_graft_write_bytes(
 ///
 /// Returns [`XLSX_GRAFT_OK`](crate::XLSX_GRAFT_OK), or
 /// [`XLSX_GRAFT_ERR_WRITE_ENDED`](crate::XLSX_GRAFT_ERR_WRITE_ENDED) when
-/// the session has stopped (the chunk is discarded and not applied; why is in
-/// the result).
+/// the session has stopped (the lines of the chunk before the line that stopped
+/// the session have been applied, and the rest of the chunk, or all of it in a
+/// later call, is discarded; why is in the result),
+/// [`XLSX_GRAFT_ERR_PANIC`](crate::XLSX_GRAFT_ERR_PANIC) after a panic of the
+/// session's thread (then every call but the close returns it).
 ///
 /// # Safety
 ///
@@ -176,7 +182,9 @@ pub unsafe extern "C" fn xlsx_graft_write_send(
 /// Ends the ops and waits for the session to end: it saves the workbook and
 /// verifies it in this call. A handle that has stopped, or was finished, is
 /// left as it is and the call returns
-/// [`XLSX_GRAFT_OK`](crate::XLSX_GRAFT_OK).
+/// [`XLSX_GRAFT_OK`](crate::XLSX_GRAFT_OK);
+/// [`XLSX_GRAFT_ERR_PANIC`](crate::XLSX_GRAFT_ERR_PANIC) after a panic of the
+/// session's thread (then every call but the close returns it).
 ///
 /// # Safety
 ///

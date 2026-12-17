@@ -41,8 +41,10 @@ pub const XLSX_GRAFT_ERR_CLOSED: i32 = 10;
 pub const XLSX_GRAFT_ERR_REQUEST_INVALID: i32 = 11;
 /// A write handle's session has stopped (an op that is not valid, a policy
 /// that is not valid, a line after `save`) or its ops were already ended by
-/// `xlsx_graft_write_finish`: the chunk is discarded and not applied, and what
-/// is left is `xlsx_graft_write_finish`, `xlsx_graft_write_result`,
+/// `xlsx_graft_write_finish`. In the send that stopped it, the lines of the
+/// chunk before the line that stopped it have been applied and the rest of the
+/// chunk is discarded; in a later send the whole chunk is discarded. What is
+/// left is `xlsx_graft_write_finish`, `xlsx_graft_write_result`,
 /// `xlsx_graft_write_workbook` and the close. It is not a fault of the call:
 /// why the session stopped is in the result.
 pub const XLSX_GRAFT_ERR_WRITE_ENDED: i32 = 12;

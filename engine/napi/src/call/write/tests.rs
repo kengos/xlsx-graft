@@ -46,6 +46,17 @@ const POLICY_INVALID_JSON: &str = concat!(
     r#""stylesPart":null,"sheets":[]}"#,
 );
 
+/// The result of a session whose first op is not `create` or `open`.
+const OP_INVALID_JSON: &str = concat!(
+    r#"{"ok":false,"failOn":"error","counts":{"error":1,"warn":0,"notice":0},"#,
+    r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"#,
+    r#""diagnostics":[{"code":"op_invalid","severity":"error","message":"#,
+    r#""the session does not start with a `create` or `open` op","#,
+    r#""args":{"reason":"missing_open","op":"addSheet","hint":""},"#,
+    r#""location":{"line":1,"pointer":"/op"},"decidedBy":null,"fix":null}],"#,
+    r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#,
+);
+
 /// `json` without the `"origin"` member of each diagnostic, which names a
 /// line of the engine's source.
 fn without_origin(json: &str) -> String {
@@ -150,4 +161,29 @@ fn finish_and_close_close_the_handle_and_a_second_close_does_nothing() {
     let mut write = Write::bytes(None, "");
     write.close();
     assert_eq!(write.send(b"x"), XLSX_GRAFT_ERR_NULL_ARG);
+}
+
+#[test]
+fn a_write_dropped_before_its_finish_writes_no_file() {
+    let folder = tempfile::tempdir().unwrap();
+    let output = folder.path().join("out.xlsx");
+    let mut write = Write::path(None, output.to_str().unwrap(), "");
+    assert_eq!(write.send(OPS.as_bytes()), XLSX_GRAFT_OK);
+    drop(write);
+    assert!(!output.exists());
+    assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 0);
+}
+
+#[test]
+fn a_chunk_that_stops_the_session_is_refused_and_the_finish_gives_the_result() {
+    let mut write = Write::bytes(None, "");
+    assert_eq!(
+        write.send(b"{\"op\":\"addSheet\"}\n"),
+        XLSX_GRAFT_ERR_WRITE_ENDED
+    );
+    assert_eq!(write.send(OPS.as_bytes()), XLSX_GRAFT_ERR_WRITE_ENDED);
+    let finished = write.finish();
+    assert_eq!(finished.status, XLSX_GRAFT_OK);
+    assert_eq!(without_origin(&finished.result.unwrap()), OP_INVALID_JSON);
+    assert_eq!(finished.workbook, None);
 }

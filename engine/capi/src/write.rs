@@ -2,7 +2,8 @@
 //! deciding logic of its entry points in safe Rust; `abi/write.rs` only
 //! marshals.
 //!
-//! A handle is in one of two states. While it takes ops it holds a [`Feed`];
+//! A handle is in one of two states. While it takes ops it holds a [`Feed`],
+//! which runs the session on a thread of the library's;
 //! once its session has stopped it holds the session's result. A policy that
 //! is not valid gives a handle already in the state that holds the result:
 //! the session never started, and its result says why. `options.rs` reads the
@@ -14,7 +15,7 @@ mod options;
 use crate::status::{
     XLSX_GRAFT_ERR_PANIC, XLSX_GRAFT_ERR_WRITE_ENDED, XLSX_GRAFT_ERR_WRITE_PENDING,
 };
-use feed::{Done, Feed};
+use feed::{Done, Feed, Sent};
 use std::cell::Cell;
 use std::path::PathBuf;
 use xlsx_graft_host::{Input, WriteReport, WriteRequest, WriteSetup, write_bytes, write_path};
@@ -63,7 +64,9 @@ impl XlsxGraftWrite {
     ///
     /// [`XLSX_GRAFT_ERR_INVALID_ARG`](crate::XLSX_GRAFT_ERR_INVALID_ARG) when
     /// `options` is not an object of the key `policy`;
-    /// [`XLSX_GRAFT_ERR_PANIC`] when the result cannot be written as JSON.
+    /// [`XLSX_GRAFT_ERR_PANIC`] when the result cannot be written as JSON;
+    /// [`XLSX_GRAFT_ERR_IO`](crate::XLSX_GRAFT_ERR_IO) when the session's
+    /// thread cannot be started.
     pub(crate) fn path(input: Option<&str>, output: &str, options: &[u8]) -> Result<Self, i32> {
         let input = input.map(PathBuf::from);
         let output = PathBuf::from(output);
@@ -87,8 +90,9 @@ impl XlsxGraftWrite {
         })
     }
 
-    /// A handle that takes ops for the session `run`, or one that has
-    /// stopped when the policy in `options` is not valid.
+    /// A handle that takes ops for the session `run`, which runs on its own
+    /// thread, or one that has stopped when the policy in `options` is not
+    /// valid.
     fn begin(
         options: &[u8],
         run: impl FnOnce(WriteRequest<'_>) -> Done + Send + 'static,
@@ -97,7 +101,7 @@ impl XlsxGraftWrite {
         let policy = policy.as_ref().map_or(Input::Absent, Input::Value);
         let state = match WriteSetup::read(policy) {
             Err(report) => State::Ended(Ended::of(&report, None)?),
-            Ok(mut setup) => State::Taking(Feed::start(move |ops| run(setup.request(ops)))),
+            Ok(mut setup) => State::Taking(Feed::start(move |ops| run(setup.request(ops)))?),
         };
         Ok(Self::with(state))
     }
@@ -116,19 +120,27 @@ impl XlsxGraftWrite {
         Self::with(State::Taking(feed))
     }
 
-    /// Gives the session the next chunk of the ops.
+    /// Gives the session the next chunk of the ops and returns when the
+    /// session has applied every line the chunk ends, or has stopped; a chunk
+    /// of no bytes does nothing while the session takes ops.
     ///
     /// # Errors
     ///
-    /// [`XLSX_GRAFT_ERR_WRITE_ENDED`] when the session has stopped; the chunk
-    /// is discarded and not applied.
+    /// [`XLSX_GRAFT_ERR_WRITE_ENDED`] when the session has stopped, in this
+    /// call or before. In the call that stopped it, the lines of the chunk before
+    /// that line have been applied and the rest of the chunk is discarded; in a
+    /// later call the whole chunk is discarded. The handle holds the result. [`XLSX_GRAFT_ERR_PANIC`] when the session's thread
+    /// panicked, or the result cannot be written as JSON.
     pub(crate) fn send(&mut self, chunk: &[u8]) -> Result<(), i32> {
-        match &mut self.state {
-            State::Taking(feed) => {
-                feed.send(chunk);
-                Ok(())
+        let State::Taking(feed) = &mut self.state else {
+            return Err(XLSX_GRAFT_ERR_WRITE_ENDED);
+        };
+        match feed.send(chunk)? {
+            Sent::Taken => Ok(()),
+            Sent::Ended(done) => {
+                self.state = State::Ended(Ended::of(&done.report, done.workbook)?);
+                Err(XLSX_GRAFT_ERR_WRITE_ENDED)
             }
-            State::Ended(_) => Err(XLSX_GRAFT_ERR_WRITE_ENDED),
         }
     }
 
@@ -137,12 +149,13 @@ impl XlsxGraftWrite {
     ///
     /// # Errors
     ///
-    /// [`XLSX_GRAFT_ERR_PANIC`] when the result cannot be written as JSON.
+    /// [`XLSX_GRAFT_ERR_PANIC`] when the session's thread panicked, or the
+    /// result cannot be written as JSON.
     pub(crate) fn finish(&mut self) -> Result<(), i32> {
         let taken = std::mem::replace(&mut self.state, State::Ended(Ended::default()));
         self.state = match taken {
             State::Taking(feed) => {
-                let Done { report, workbook } = feed.finish();
+                let Done { report, workbook } = feed.finish()?;
                 State::Ended(Ended::of(&report, workbook)?)
             }
             ended @ State::Ended(_) => ended,

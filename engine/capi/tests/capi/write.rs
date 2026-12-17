@@ -8,7 +8,7 @@ use std::ptr;
 use xlsx_graft_capi::*;
 
 /// The ops of the session every success case runs.
-const OPS: &str = concat!(
+pub(crate) const OPS: &str = concat!(
     r#"{"op":"create"}"#,
     "\n",
     r#"{"op":"addSheet","name":"Sheet1"}"#,
@@ -20,7 +20,7 @@ const OPS: &str = concat!(
 );
 
 /// The result of `OPS`.
-const OK_JSON: &str = concat!(
+pub(crate) const OK_JSON: &str = concat!(
     r#"{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
     r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"#,
     r#""diagnostics":[],"carriedDiagnostics":[],"#,
@@ -29,13 +29,13 @@ const OK_JSON: &str = concat!(
 );
 
 /// `bytes` as the pointer and the length of an input, as a binding passes it.
-fn input(bytes: &[u8]) -> (*const u8, usize) {
+pub(crate) fn input(bytes: &[u8]) -> (*const u8, usize) {
     (bytes.as_ptr(), bytes.len())
 }
 
 /// A session over no input that returns the workbook in memory, under
 /// `options`.
-fn create(options: &str) -> (i32, *mut XlsxGraftWrite) {
+pub(crate) fn create(options: &str) -> (i32, *mut XlsxGraftWrite) {
     let mut write = ptr::null_mut();
     // SAFETY: the options are alive for the call, `write` is a writable slot.
     let status = unsafe {
@@ -50,26 +50,26 @@ fn create(options: &str) -> (i32, *mut XlsxGraftWrite) {
     (status, write)
 }
 
-fn send(write: *mut XlsxGraftWrite, chunk: &str) -> i32 {
+pub(crate) fn send(write: *mut XlsxGraftWrite, chunk: &str) -> i32 {
     let (ptr, len) = input(chunk.as_bytes());
     // SAFETY: `write` is a live handle, the chunk alive for the call.
     unsafe { xlsx_graft_write_send(write, ptr, len) }
 }
 
-fn finish(write: *mut XlsxGraftWrite) -> i32 {
+pub(crate) fn finish(write: *mut XlsxGraftWrite) -> i32 {
     // SAFETY: `write` is a live handle.
     unsafe { xlsx_graft_write_finish(write) }
 }
 
-fn close(write: *mut XlsxGraftWrite) {
+pub(crate) fn close(write: *mut XlsxGraftWrite) {
     // SAFETY: `write` is a live handle, closed once.
     assert_eq!(unsafe { xlsx_graft_write_close(write) }, XLSX_GRAFT_OK);
 }
 
 /// What a result or a workbook lent: its status and bytes (none for NULL).
-type Lent = (i32, Option<Vec<u8>>);
+pub(crate) type Lent = (i32, Option<Vec<u8>>);
 
-fn result(write: *const XlsxGraftWrite) -> (i32, String) {
+pub(crate) fn result(write: *const XlsxGraftWrite) -> (i32, String) {
     let (mut ptr, mut len) = (ptr::null(), 0);
     // SAFETY: `write` is a live handle, the out pointers writable slots.
     let status = unsafe { xlsx_graft_write_result(write, &raw mut ptr, &raw mut len) };
@@ -81,7 +81,7 @@ fn result(write: *const XlsxGraftWrite) -> (i32, String) {
     (status, String::from_utf8(bytes.to_vec()).unwrap())
 }
 
-fn workbook(write: *const XlsxGraftWrite) -> Lent {
+pub(crate) fn workbook(write: *const XlsxGraftWrite) -> Lent {
     let (mut ptr, mut len) = (ptr::dangling(), 7);
     // SAFETY: `write` is a live handle, the out pointers writable slots.
     let status = unsafe { xlsx_graft_write_workbook(write, &raw mut ptr, &raw mut len) };
@@ -98,7 +98,7 @@ fn workbook(write: *const XlsxGraftWrite) -> Lent {
 
 /// `json` without the `origin` of each diagnostic, which names a line of the
 /// engine's source.
-fn without_origin(json: &str) -> Value {
+pub(crate) fn without_origin(json: &str) -> Value {
     let mut value: Value = serde_json::from_str(json).unwrap();
     for key in ["diagnostics", "carriedDiagnostics"] {
         for record in value[key].as_array_mut().unwrap() {

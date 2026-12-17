@@ -437,6 +437,70 @@ JSON as `value`.
   the CLI, so they do not check on build: a fault of the policy shows up as
   `policy_invalid` diagnostics in the result of the first verify.
 
+### Writing through the C ABI
+
+`xlsx_graft_write_path` and `xlsx_graft_write_bytes` start a write session and
+write a write handle (`XlsxGraftWrite`); `xlsx_graft_write_send` gives it the
+ops (NDJSON, one JSON object a line, `create` or `open` first and `save` last)
+in chunks; `xlsx_graft_write_finish` ends the ops and waits for the session;
+`xlsx_graft_write_result` lends the result's JSON,
+`xlsx_graft_write_workbook` the workbook of a session in memory, and
+`xlsx_graft_write_close` frees the handle. The Node.js addon's `Write`
+(`Write.path(input, output, options)` and `Write.bytes(buffer, options)`) has
+the getters `status` and `message` of the start, `send(chunk)`, which returns
+the C ABI's status as a number, `finish()`, which finishes the session, copies
+out and closes the handle and returns `{status, message, result, workbook}`,
+and `close()`.
+
+- **The order of calls:** make the handle (a path or bytes), `send` each chunk
+  of the ops, `finish`, read the `result` (and the `workbook` of a session in
+  memory), copy what you keep, then `close`. A handle is an object of its own
+  here, unlike a verify or view handle, because the ops arrive over many
+  calls; an SDK closes it on every path (`ensure`, `try`/`finally`, `defer`).
+- **A send returns when the session has applied every line the chunk ends,
+  or has stopped.** A chunk may end inside a line: the rest of the line is the
+  start of the next chunk. The memory a send needs is the line being read and
+  the chunk. A `len` of 0 does nothing while the session takes ops.
+- **`XLSX_GRAFT_ERR_WRITE_ENDED` is not a failure.** A session stops at its
+  first op that is not valid or is refused, at a line after `save` and at a
+  failure of the host. The send whose chunk holds the line that stopped it
+  returns `WRITE_ENDED`, and so does every later send (a `len` of 0 too). In
+  the send that stopped it, the lines of the chunk before that line have been
+  applied and the rest of the chunk is discarded; in every later send the
+  whole chunk is discarded. The SDK stops sending, calls `finish`
+  and reads the result, which holds the cause; it can be read without a
+  `finish` too. A policy that is not valid gives a handle already stopped: the
+  start returns `OK`, the first send returns `WRITE_ENDED`, and the result
+  holds the `policy_invalid` diagnostics.
+- **`finish` saves and verifies.** The session saves the workbook and verifies
+  what it wrote inside the call, so it can take as long as the workbook is
+  large. Sending the `save` op does not save by itself. A handle closed before
+  `finish` ends the session without saving: no file is written and no
+  workbook returned. A `finish` on a handle that has stopped, or was finished,
+  returns `OK` and changes nothing.
+- **`result` and `workbook` return `XLSX_GRAFT_ERR_WRITE_PENDING` while the
+  handle takes ops.** `workbook` is NULL with a length of 0 for a session
+  that is not `ok` or writes a file. What they lend lives until the close;
+  copy it out before.
+- **`write_bytes` copies its input**, so the buffer may be freed once the
+  call returns; an input given by a path is read by the session.
+- **One call at a time.** Never call on a write handle from two threads at
+  once; the handle may move between threads when the SDK's own lock orders
+  the calls.
+- **Making a handle that takes ops starts a thread of the library's** (a handle
+  made already stopped by a policy that is not valid starts none), which runs the
+  session. When it cannot be started the call returns `XLSX_GRAFT_ERR_IO` and
+  writes no handle; `xlsx_graft_error_message` says why, on the thread that
+  made the call. No other call starts a thread.
+- **A panic of the session's thread** makes the next `send` or `finish` return
+  `XLSX_GRAFT_ERR_PANIC`, and then every call on the handle but its close
+  does; the close frees the handle all the same.
+- **After a fork**, a child process must not call anything on a handle made
+  before the fork: the session's thread does not exist in the child.
+- **Large parts of a workbook are kept in temporary files** in the operating
+  system's temporary folder; a session that writes a file also makes a
+  temporary file next to the output before it replaces the output.
+
 ### Viewing through the C ABI
 
 `xlsx_graft_tree_path` and `xlsx_graft_tree_bytes` show the parts of a
