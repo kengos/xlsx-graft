@@ -5,14 +5,20 @@
 //! headings and the counts) and the path written and the sheets.
 
 use std::fmt;
+use std::path::Path;
 use xlsx_graft_host::WriteReport;
 
 /// A [`WriteReport`] as the text a person reads.
-pub(super) struct WriteText<'a>(pub(super) &'a WriteReport);
+pub(super) struct WriteText<'a> {
+    pub(super) report: &'a WriteReport,
+    /// The path the workbook is written to.
+    #[allow(dead_code, reason = "the text names the path from the next change")]
+    pub(super) output: &'a Path,
+}
 
 impl fmt::Display for WriteText<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        writeln!(f, "{}", if self.0.ok { "ok" } else { "not ok" })
+        writeln!(f, "{}", if self.report.ok { "ok" } else { "not ok" })
     }
 }
 

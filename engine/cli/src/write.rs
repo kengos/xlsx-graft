@@ -13,8 +13,9 @@ mod text;
 use crate::{CliError, Format, Outcome, Report, emit};
 use clap::Args;
 pub(crate) use help::{AFTER_LONG_HELP, LONG_ABOUT};
+use serde::{Serialize, Serializer};
 use std::io::{self, BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use text::WriteText;
 use xlsx_graft_host::{FailOn, Input, WriteReport, WriteSetup, read_setting, write_path};
 
@@ -44,7 +45,11 @@ pub(crate) fn run(
     out: &mut dyn Write,
 ) -> Result<Outcome, CliError> {
     let (report, invalid) = session(args, ops);
-    emit(format, &report, out)?;
+    let written = Written {
+        report: &report,
+        output: &args.output,
+    };
+    emit(format, &written, out)?;
     Ok(outcome(&report, invalid))
 }
 
@@ -85,9 +90,29 @@ fn outcome(report: &WriteReport, invalid: bool) -> Outcome {
     }
 }
 
-impl Report for WriteReport {
+/// The result of a session and the path it writes to: what is printed. The
+/// JSON is the result alone; the text also says where the workbook went.
+struct Written<'a> {
+    report: &'a WriteReport,
+    output: &'a Path,
+}
+
+impl Serialize for Written<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.report.serialize(serializer)
+    }
+}
+
+impl Report for Written<'_> {
     fn write_text(&self, out: &mut dyn Write) -> io::Result<()> {
-        write!(out, "{}", WriteText(self))
+        write!(
+            out,
+            "{}",
+            WriteText {
+                report: self.report,
+                output: self.output,
+            }
+        )
     }
 }
 
