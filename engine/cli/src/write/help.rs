@@ -31,7 +31,8 @@ JSON (--format json) is one line, a contract:
                rules of the first op
   counts       how many of each severity diagnostics lists
   error        null, or {"code": "io", "message": TEXT} when INPUT, the policy
-               file or the output cannot be opened, read or written
+               file, the output or the ops on the standard input cannot be
+               opened, read or written
   diagnostics  every problem found, as every host prints them: the faults of
                the policy (policy_invalid), of an op (op_invalid, op_refused)
                and of the rules of the first op (rules_invalid, target_invalid),
@@ -45,13 +46,24 @@ printed, stderr stays empty.
 
 Exit status: 0 when ok. 1 when not ok: a fault of an op or of the rules in the
 first op (rules_invalid, which is a fault of the ops, not of the command), a
-finding as severe as failOn, or INPUT, the policy file or the output that
-cannot be opened, read or written (error says why). 2 when the policy is not
-valid (diagnostics say why; no op is read), or for a command line not taken
-(clap's message on stderr, and no object). When stdout closes early, nothing
-more is printed, and the status is 0.
+finding as severe as failOn, or INPUT, the policy file, the output or the ops
+on the standard input that cannot be opened, read or written (error says
+why). 2 when the policy is not valid (diagnostics say why; no op is read), or
+for a command line not taken (clap's message on stderr, and no object). When
+stdout closes early, nothing more is printed, and the status is 0.
 
 The policy (--policy FILE) is a JSON object of at most 1 MiB, as for verify.
+Two keys are read by write alone (verify does not read them, and they are not
+unknown keys); 0 is out_of_range for each:
+  maxOpsLineBytes  the most bytes of one op's line (default 1 MiB, at most
+                   1 GiB); a line is read whole into memory
+  partSpillBytes   how many compressed bytes of a part being written stay in
+                   memory before they move to a temporary file (default
+                   8 MiB, at most 1 GiB); not a limit, a part over it is
+                   still written. It applies when the session creates a
+                   workbook and when it opens one.
+The XML a session reads (INPUT's parts) is limited by the same maxXml* keys as
+verify.
 
 Examples:
   xlsx-graft write --output out.xlsx < ops.ndjson

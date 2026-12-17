@@ -18,6 +18,14 @@ use xlsx_graft_diagnostics::{Fix, Location, Record, Severity};
 ///   part_denied /xl/vbaProject.bin — The package holds a macro ...
 ///     fix (rules): add macro to parts.allow
 /// ```
+///
+/// A diagnostic of a write session's ops says the line of the ops and the
+/// JSON pointer in it, after the place and before the defined name:
+///
+/// ```text
+/// error
+///   op_invalid line 3 at /style — the op names a style that no earlier `style` op declared
+/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct DiagnosticsText<'a>(pub &'a [Record]);
 
@@ -55,9 +63,10 @@ fn line(f: &mut fmt::Formatter<'_>, record: &Record) -> fmt::Result {
     }
 }
 
-/// Where in the package `location` points, each part after a space: the
-/// part (or else the zip entry, or else the relationships part), the place
-/// in it, and the defined name the problem was reached through.
+/// Where `location` points, each part after a space: the part (or else the
+/// zip entry, or else the relationships part), the place in it, the line of
+/// the ops and the JSON pointer in that line (`at <pointer>`, left out when
+/// it is empty), and the defined name the problem was reached through.
 fn place(f: &mut fmt::Formatter<'_>, location: &Location) -> fmt::Result {
     let package = (location.part.as_ref())
         .or(location.entry.as_ref())
@@ -67,6 +76,13 @@ fn place(f: &mut fmt::Formatter<'_>, location: &Location) -> fmt::Result {
     }
     if let Some(place) = &location.place {
         write!(f, " {place}")?;
+    }
+    if let Some(line) = location.line {
+        write!(f, " line {line}")?;
+    }
+    let pointer = (location.pointer.as_ref()).filter(|pointer| !pointer.as_str().is_empty());
+    if let Some(pointer) = pointer {
+        write!(f, " at {pointer}")?;
     }
     if let Some(name) = &location.defined_name {
         write!(f, " via {name}")?;
