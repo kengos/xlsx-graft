@@ -30,7 +30,7 @@
 //!   hint `style`, otherwise). It also discards the styles earlier ops laid
 //!   over the cell, and a later overlay is laid over the format it gave.
 //! - The faults of the value are those of a cell of a row (`op_invalid`, with
-//!   the reasons `docs/rows-json.md` gives), a `style` no op declared is
+//!   the reasons `engine/reference/pages/rows-json.md` gives), a `style` no op declared is
 //!   `style_undeclared`, a date that has no serial date-time is
 //!   `date_out_of_range`, and a string past 32,767 UTF-16 code units is cut
 //!   and reported as `cell_truncated`.

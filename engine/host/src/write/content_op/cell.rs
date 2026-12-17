@@ -8,7 +8,8 @@ use serde_json::Value;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
 
-/// The keys of a `cell` op that are read as the op is read, before the keys of the cell itself.
+/// The keys `cell::read` removes from a `cell` op before the remaining keys are decoded as a
+/// tagged cell.
 pub(in crate::write) const CELL_KEYS: &[&str] = &["op", "sheet", "at", "replaceFormat"];
 
 /// A `cell` op: where the cell is, and the JSON of its value.

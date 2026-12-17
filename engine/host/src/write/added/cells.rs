@@ -4,10 +4,11 @@
 //!
 //! - `rows` writes the `rows` of a batch, and may give the `columns` that
 //!   say the type and cell format of columns 1, 2, …; the shape, the types
-//!   and the tags are in `docs/rows-json.md`. A row that leaves out its `row`
-//!   is the row after the row before it, and the first row of a `rows` op is
-//!   the row after the last row the sheet was given. A row is written when it
-//!   is given, so the rows must come from the top of the sheet to the bottom:
+//!   and the tags are in `engine/reference/pages/rows-json.md`. A row that
+//!   leaves out its `row` is the row after the row before it, and the first
+//!   row of a `rows` op is the row after the last row the sheet was given. A
+//!   row is written when it is given, so the rows must come from the top of
+//!   the sheet to the bottom:
 //!   a row that is not after the last one is `row_out_of_order`, with its
 //!   `row` and `lastRow`. The line is read one row at a time, each row pushed
 //!   to the sheet as it is read, so the faults of a `rows` op come in the order

@@ -33,7 +33,7 @@ pub(in crate::write) const SET_DEFINED_NAME_KEYS: &[&str] = &["op", "name", "for
 pub(in crate::write) const REMOVE_DEFINED_NAME_KEYS: &[&str] = &["op", "name", "scope"];
 
 /// What `state` of `setSheetState` may be, as written.
-const STATES: [(&str, SheetState); 3] = [
+pub(in crate::write) const STATES: [(&str, SheetState); 3] = [
     ("visible", SheetState::Visible),
     ("hidden", SheetState::Hidden),
     ("veryHidden", SheetState::VeryHidden),

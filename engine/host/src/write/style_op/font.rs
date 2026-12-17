@@ -17,7 +17,7 @@ pub(in crate::write) const FONT_KEYS: &[&str] = &[
 ];
 
 /// What `underline` may be, as written.
-const UNDERLINES: [(&str, Underline); 5] = [
+pub(in crate::write) const UNDERLINES: [(&str, Underline); 5] = [
     ("none", Underline::None),
     ("single", Underline::Single),
     ("double", Underline::Double),
@@ -26,7 +26,7 @@ const UNDERLINES: [(&str, Underline); 5] = [
 ];
 
 /// What `verticalAlign` may be, as written.
-const ALIGNS: [(&str, VerticalAlign); 3] = [
+pub(in crate::write) const ALIGNS: [(&str, VerticalAlign); 3] = [
     ("baseline", VerticalAlign::Baseline),
     ("superscript", VerticalAlign::Superscript),
     ("subscript", VerticalAlign::Subscript),

@@ -16,6 +16,30 @@ mod color;
 mod fill;
 mod font;
 
+// The lists of keys the groups of a `style` take, for the tests that compare
+// them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use alignment::ALIGNMENT_KEYS;
+#[cfg(test)]
+pub(in crate::write) use border::{BORDER_EDGE_KEYS, BORDER_KEYS};
+#[cfg(test)]
+pub(in crate::write) use color::THEME_COLOR_KEYS;
+#[cfg(test)]
+pub(in crate::write) use fill::FILL_KEYS;
+#[cfg(test)]
+pub(in crate::write) use font::FONT_KEYS;
+
+// The tables of the names an enumerated key may take, for the tests that
+// compare them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use alignment::{HORIZONTALS, VERTICALS};
+#[cfg(test)]
+pub(in crate::write) use border::STYLES as BORDER_STYLES;
+#[cfg(test)]
+pub(in crate::write) use fill::PATTERNS;
+#[cfg(test)]
+pub(in crate::write) use font::{ALIGNS as VERTICAL_ALIGNS, UNDERLINES};
+
 /// The keys a `style` op takes.
 pub(in crate::write) const STYLE_KEYS: &[&str] = &[
     "op",

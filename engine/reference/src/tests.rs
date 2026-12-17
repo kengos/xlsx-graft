@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 mod diagnostics;
+mod write_ops;
 
 /// The crate's `pages/` directory.
 fn pages_dir() -> PathBuf {
@@ -30,28 +31,39 @@ fn entries_in_pages_dir() -> BTreeSet<String> {
 #[test]
 fn the_embedded_table_and_the_pages_directory_list_the_same_pages() {
     let entries = entries_in_pages_dir();
-    let on_disk: BTreeSet<String> = entries
+    let on_disk: BTreeSet<(String, String)> = entries
         .iter()
-        .filter_map(|entry| entry.strip_suffix(".md"))
-        .map(str::to_string)
+        .filter_map(|entry| {
+            let (name, extension) = entry.rsplit_once('.')?;
+            matches!(extension, "md" | "json").then(|| (name.to_string(), extension.to_string()))
+        })
         .collect();
-    for name in &on_disk {
+    for (name, extension) in &on_disk {
         assert!(
             name.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'),
-            "pages/{name}.md: a page name, the last segment of its URI, is [a-z0-9-] only"
+            "pages/{name}.{extension}: a page name, the last segment of its URI, is [a-z0-9-] only"
         );
     }
     assert!(
         !on_disk.is_empty(),
-        "pages/ holds no .md file: the test reads the wrong directory"
+        "pages/ holds no .md or .json file: the test reads the wrong directory"
     );
     assert_eq!(
         on_disk.len(),
         entries.len(),
-        "pages/ holds entries other than .md files: {entries:?}"
+        "pages/ holds entries other than .md and .json files: {entries:?}"
     );
-    let embedded: BTreeSet<String> = embed::PAGES.iter().map(|p| p.name.to_string()).collect();
+    let names: BTreeSet<&String> = on_disk.iter().map(|(name, _)| name).collect();
+    assert_eq!(
+        names.len(),
+        on_disk.len(),
+        "pages/ holds a .md file and a .json file of the same name: {on_disk:?}"
+    );
+    let embedded: BTreeSet<(String, String)> = embed::PAGES
+        .iter()
+        .map(|p| (p.name.to_string(), p.kind.extension().to_string()))
+        .collect();
     assert_eq!(
         embedded,
         on_disk,
@@ -59,6 +71,20 @@ fn the_embedded_table_and_the_pages_directory_list_the_same_pages() {
         on_disk.difference(&embedded).collect::<Vec<_>>(),
         embedded.difference(&on_disk).collect::<Vec<_>>()
     );
+}
+
+#[test]
+fn a_page_name_ends_with_schema_when_and_only_when_its_file_is_json() {
+    for source in embed::PAGES {
+        assert_eq!(
+            source.name.ends_with("-schema"),
+            source.kind == embed::Kind::Json,
+            "pages/{}.{}: a name that ends with \"-schema\" is a JSON Schema page (.json), \
+             and a JSON page's name ends with it",
+            source.name,
+            source.kind.extension()
+        );
+    }
 }
 
 #[test]
@@ -75,22 +101,37 @@ fn every_embedded_page_is_served_in_name_order() {
 }
 
 #[test]
-fn every_page_is_within_the_size_limit_and_opens_with_its_title() {
+fn every_page_is_within_the_size_limit_and_a_markdown_page_opens_with_its_title() {
     for source in embed::PAGES {
         assert!(
             source.source.len() <= MAX_PAGE_BYTES,
-            "pages/{}.md is {} bytes, over MAX_PAGE_BYTES ({MAX_PAGE_BYTES})",
+            "pages/{}.{} is {} bytes, over MAX_PAGE_BYTES ({MAX_PAGE_BYTES})",
             source.name,
+            source.kind.extension(),
             source.source.len()
         );
     }
     for page in pages() {
-        let heading = format!("# {}\n", page.title());
-        assert!(
-            page.body().starts_with(&heading),
-            "the body of {} does not open with {heading:?}",
-            page.name()
-        );
+        let kind = embed::PAGES
+            .iter()
+            .find(|p| p.name == page.name())
+            .map(|p| p.kind);
+        if kind == Some(embed::Kind::Markdown) {
+            let heading = format!("# {}\n", page.title());
+            assert!(
+                page.body().starts_with(&heading),
+                "the body of {} does not open with {heading:?}",
+                page.name()
+            );
+            assert_eq!(page.mime_type(), "text/markdown", "{}", page.name());
+        } else {
+            assert_eq!(
+                page.mime_type(),
+                "application/schema+json",
+                "{}",
+                page.name()
+            );
+        }
         assert!(
             embed::PAGES
                 .iter()
@@ -98,6 +139,38 @@ fn every_page_is_within_the_size_limit_and_opens_with_its_title() {
             "the body of {} is not the end of its file",
             page.name()
         );
+    }
+}
+
+#[test]
+fn the_title_and_summary_of_a_json_page_in_the_table_are_the_title_and_description_of_its_file() {
+    let mut checked = 0;
+    for source in embed::PAGES.iter().filter(|p| p.kind == embed::Kind::Json) {
+        let value: serde_json::Value =
+            serde_json::from_str(source.source).expect("a JSON page is JSON");
+        assert_eq!(
+            Some(source.title),
+            value["title"].as_str(),
+            "the title of {} in embed.rs is not the top-level title of its file",
+            source.name
+        );
+        assert_eq!(
+            Some(source.summary),
+            value["description"].as_str(),
+            "the summary of {} in embed.rs is not the top-level description of its file",
+            source.name
+        );
+        assert!(!source.title.is_empty() && !source.summary.is_empty());
+        checked += 1;
+    }
+    assert!(checked > 0);
+}
+
+#[test]
+fn a_json_page_body_is_its_whole_file() {
+    for source in embed::PAGES.iter().filter(|p| p.kind == embed::Kind::Json) {
+        let page = page(&format!("{URI_PREFIX}{}", source.name)).expect("a JSON page is served");
+        assert_eq!(page.body(), source.source, "{}", source.name);
     }
 }
 

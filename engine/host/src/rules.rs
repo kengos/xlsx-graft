@@ -30,6 +30,9 @@ use crate::walk::{KeyPath, Reporter, Side};
 use serde_json::{Map, Value};
 use xlsx_graft_diagnostics::{Diagnostics, PartKind};
 
+/// The keys of the rules the caller passes.
+pub(crate) const RULES_KEYS: [&str; 5] = ["targets", "bestEffort", "functions", "parts", "failOn"];
+
 /// The rules the caller passes: where the workbook must work, what it
 /// allows that is denied by default, and how strict to be.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -50,8 +53,7 @@ impl CallerRules {
             return (Self::default(), false);
         };
         let top = KeyPath::default();
-        let known = ["targets", "bestEffort", "functions", "parts", "failOn"];
-        let Some(map) = reporter.object(&value, &top, &known) else {
+        let Some(map) = reporter.object(&value, &top, &RULES_KEYS) else {
             return (Self::default(), false);
         };
         let targets = list(map, "targets", &top, &mut reporter);

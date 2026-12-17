@@ -15,7 +15,7 @@ pub(in crate::write) const ALIGNMENT_KEYS: &[&str] = &[
 ];
 
 /// What `horizontal` may be, as written.
-const HORIZONTALS: [(&str, HorizontalAlignment); 8] = [
+pub(in crate::write) const HORIZONTALS: [(&str, HorizontalAlignment); 8] = [
     ("general", HorizontalAlignment::General),
     ("left", HorizontalAlignment::Left),
     ("center", HorizontalAlignment::Center),
@@ -27,7 +27,7 @@ const HORIZONTALS: [(&str, HorizontalAlignment); 8] = [
 ];
 
 /// What `vertical` may be, as written.
-const VERTICALS: [(&str, VerticalAlignment); 5] = [
+pub(in crate::write) const VERTICALS: [(&str, VerticalAlignment); 5] = [
     ("top", VerticalAlignment::Top),
     ("center", VerticalAlignment::Center),
     ("bottom", VerticalAlignment::Bottom),

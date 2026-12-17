@@ -31,6 +31,12 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+// The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
+// that compare them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use cell::CELL_KEYS;
+#[cfg(test)]
+pub(in crate::write) use protect::ALLOW;
 
 /// The keys a `merge` op takes.
 pub(in crate::write) const MERGE_KEYS: &[&str] = &["op", "sheet", "range", "clearValues"];

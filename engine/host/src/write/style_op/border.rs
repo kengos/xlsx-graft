@@ -19,7 +19,7 @@ pub(in crate::write) const BORDER_KEYS: &[&str] = &[
 pub(in crate::write) const BORDER_EDGE_KEYS: &[&str] = &["style", "color"];
 
 /// What the `style` of a side may be, as written.
-const STYLES: [(&str, BorderStyle); 14] = [
+pub(in crate::write) const STYLES: [(&str, BorderStyle); 14] = [
     ("none", BorderStyle::None),
     ("thin", BorderStyle::Thin),
     ("medium", BorderStyle::Medium),

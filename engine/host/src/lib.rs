@@ -71,8 +71,9 @@
 //! column types and cell formats, and `rows`, each with its number and cells)
 //! into the `Row` values a `RowsWriter` takes, one row at a time: each row is
 //! checked and given to the caller's `push` as soon as it is read, and no JSON
-//! value tree of the batch is built. The JSON's shape and the order of its
-//! faults are in `docs/rows-json.md`.
+//! value tree of the batch is built. The JSON's shape is in
+//! `engine/reference/pages/rows-json.md`, and the order of its faults is in
+//! the `# Errors` of [`rows::read_rows`].
 //!
 //! # Writing
 //!
