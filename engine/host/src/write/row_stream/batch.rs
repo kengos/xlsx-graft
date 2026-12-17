@@ -12,6 +12,9 @@ use xlsx_graft_cell::{CellError, CellRef, CellValue};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::{Row, RowsWriter, WriteError};
 
+/// The keys of a `rows`, `appendRows` or `replaceRows` op outside its `rows` and `columns`.
+pub(in crate::write) const ROWS_KEYS: &[&str] = &["op", "sheet"];
+
 /// Writes the rows of the batch the line `line` holds, a row without a `row`
 /// following the last row given. `lookups` gives the cell format of a style
 /// name. The line is read one row at a time, and each row is pushed to the
@@ -57,8 +60,7 @@ pub(in super::super) fn batch<'s>(
         index += 1;
         Ok(())
     };
-    read_with(line, &["op", "sheet"], lookups, last, &mut push)
-        .map_err(|error| rows_stop(error, run))
+    read_with(line, ROWS_KEYS, lookups, last, &mut push).map_err(|error| rows_stop(error, run))
 }
 
 /// What a row of a `rows`, `appendRows` or `replaceRows` op fails to be pushed

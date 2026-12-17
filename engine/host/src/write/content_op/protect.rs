@@ -17,7 +17,8 @@ const BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
 /// What each key of `allow` sets.
 type Allow = (&'static str, fn(&mut SheetProtection) -> &mut bool);
 
-const ALLOW: [Allow; 15] = [
+/// The keys the `allow` object of a `protectSheet` op takes, and what each sets.
+pub(in crate::write) const ALLOW: [Allow; 15] = [
     ("selectLockedCells", |p| &mut p.allow_select_locked_cells),
     ("selectUnlockedCells", |p| {
         &mut p.allow_select_unlocked_cells

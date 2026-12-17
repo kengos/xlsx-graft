@@ -4,6 +4,16 @@ use super::out_of_range;
 use crate::write::fields::{Object, OpFault};
 use xlsx_graft_style::{Alignment, HorizontalAlignment, VerticalAlignment};
 
+/// The keys the `alignment` object of a `style` op takes.
+pub(in crate::write) const ALIGNMENT_KEYS: &[&str] = &[
+    "horizontal",
+    "vertical",
+    "wrapText",
+    "shrinkToFit",
+    "indent",
+    "textRotation",
+];
+
 /// What `horizontal` may be, as written.
 const HORIZONTALS: [(&str, HorizontalAlignment); 8] = [
     ("general", HorizontalAlignment::General),
@@ -28,14 +38,7 @@ const VERTICALS: [(&str, VerticalAlignment); 5] = [
 /// The alignment `object` states: an `indent` of 0 to 4294967295 and a
 /// `textRotation` of 0 to 180 degrees, or 255 for stacked text.
 pub(super) fn read(object: &Object<'_>) -> Result<Alignment, OpFault> {
-    object.only(&[
-        "horizontal",
-        "vertical",
-        "wrapText",
-        "shrinkToFit",
-        "indent",
-        "textRotation",
-    ])?;
+    object.only(ALIGNMENT_KEYS)?;
     let indent = object
         .whole("indent")?
         .map(|indent| {

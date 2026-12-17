@@ -4,6 +4,20 @@ use super::color;
 use crate::write::fields::{Object, OpFault};
 use xlsx_graft_style::{Border, BorderSide, BorderStyle};
 
+/// The keys the `border` object of a `style` op takes.
+pub(in crate::write) const BORDER_KEYS: &[&str] = &[
+    "left",
+    "right",
+    "top",
+    "bottom",
+    "diagonal",
+    "diagonalUp",
+    "diagonalDown",
+];
+
+/// The keys an edge object (`left`, `right`, `top`, `bottom` or `diagonal`) of the `border` of a `style` op takes.
+pub(in crate::write) const BORDER_EDGE_KEYS: &[&str] = &["style", "color"];
+
 /// What the `style` of a side may be, as written.
 const STYLES: [(&str, BorderStyle); 14] = [
     ("none", BorderStyle::None),
@@ -24,15 +38,7 @@ const STYLES: [(&str, BorderStyle); 14] = [
 
 /// The border `object` states.
 pub(super) fn read(object: &Object<'_>) -> Result<Border, OpFault> {
-    object.only(&[
-        "left",
-        "right",
-        "top",
-        "bottom",
-        "diagonal",
-        "diagonalUp",
-        "diagonalDown",
-    ])?;
+    object.only(BORDER_KEYS)?;
     Ok(Border {
         left: side(object, "left")?,
         right: side(object, "right")?,
@@ -49,7 +55,7 @@ fn side(parent: &Object<'_>, key: &str) -> Result<Option<BorderSide>, OpFault> {
     parent
         .object(key)?
         .map(|object| {
-            object.only(&["style", "color"])?;
+            object.only(BORDER_EDGE_KEYS)?;
             Ok(BorderSide {
                 style: object.need("style", object.enumerated("style", &STYLES)?)?,
                 color: color::read(&object, "color")?,
