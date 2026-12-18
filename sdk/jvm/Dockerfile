@@ -33,9 +33,14 @@ COPY --from=line /opt/java/openjdk /opt/jdk-line
 
 # gpg signs the files of the Maven Central bundle (scripts/release/maven-bundle.sh;
 # the dry run signs with a key generated for it, deleted when the container
-# exits).
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends gnupg \
+# exits). CI builds this image on every JVM line at once, and once the
+# `apt-get update` of all five lines failed at the same time (`docker build -q`
+# printed nothing apt-get wrote, so the log did not show why). apt retries a failed download
+# up to 10 times rather than its default 3, waiting longer each time (up to
+# 30 s between two tries, apt's default), so apt keeps trying for about 3
+# minutes before the image build fails.
+RUN apt-get -o Acquire::Retries=10 update \
+  && apt-get -o Acquire::Retries=10 install -y --no-install-recommends gnupg \
   && rm -rf /var/lib/apt/lists/*
 
 # Nothing a gate runs writes into the mounted checkout, which it would leave
@@ -64,10 +69,36 @@ FROM tools
 # is no configuration, and the test task picks up its launcher only when it
 # runs. So every task a gate runs is run once over a throwaway class and its
 # test, after which the gate's --offline builds fetch nothing.
+#
+# Each Gradle run below is run up to three times. CI builds this image on
+# every JVM line and in release:dry-run at once, and each image build fetches
+# the same dependencies from Maven Central and the Gradle Plugin Portal, which
+# can refuse some of the requests (a rate limit, a dropped connection). After
+# a failed Gradle run the build waits 20 s, after a second one 60 s, each plus
+# 0 to 19 s chosen at random, so CI jobs whose Gradle runs failed at the same
+# moment do not run Gradle again at the same moment. The files a failed
+# Gradle run downloaded stay in Gradle's cache, so the next run downloads
+# only the rest. A Gradle run that fails for another reason (a build file the
+# lockfiles no longer satisfy, a failing test) is also run three times, so the
+# image build then fails only after 80 to 118 s of waiting.
 WORKDIR /warm
 COPY settings.gradle.kts build.gradle.kts gradle.properties gradle.lockfile buildscript-gradle.lockfile ./
 RUN <<'WARM'
 set -eu
+retry() {
+  attempt=1
+  until "$@"; do
+    case $attempt in
+      1) delay=20 ;;
+      2) delay=60 ;;
+      *) return 1 ;;
+    esac
+    delay=$((delay + $(shuf -i 0-19 -n 1)))
+    attempt=$((attempt + 1))
+    echo "warm: $* failed; attempt $attempt of 3 after $delay s" >&2
+    sleep "$delay"
+  done
+}
 mkdir -p src/main/java/warm src/test/java/warm
 cat > src/main/java/warm/Warm.java <<'JAVA'
 package warm;
@@ -101,8 +132,8 @@ class WarmTest {
   }
 }
 JAVA
-gradle spotlessCheck compileJava compileTestJava javadoc test jacocoTestCoverageVerification
-gradle publishToMavenLocal -Dmaven.repo.local=/tmp/warm-repo
+retry gradle spotlessCheck compileJava compileTestJava javadoc test jacocoTestCoverageVerification
+retry gradle publishToMavenLocal -Dmaven.repo.local=/tmp/warm-repo
 cd /
 rm -rf /warm /tmp/warm-repo /tmp/gradle-build
 WARM
