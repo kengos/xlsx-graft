@@ -13,7 +13,7 @@ fn parse(args: &[&str]) -> Cli {
 
 fn run_to_string(args: &[&str]) -> String {
     let mut out = Vec::new();
-    let outcome = run(&parse(args), &mut out, &mut io::sink()).unwrap();
+    let outcome = run(&parse(args), &mut io::empty(), &mut out, &mut io::sink()).unwrap();
     assert_eq!(outcome, Outcome::Success);
     String::from_utf8(out).unwrap()
 }
@@ -126,7 +126,7 @@ fn a_full_stdout_is_an_error_rather_than_a_panic() {
     for args in [&["--version"][..], &[]] {
         // A zero-length buffer takes no bytes, like a full disk.
         let mut full: &mut [u8] = &mut [];
-        let err = run(&parse(args), &mut full, &mut io::sink()).unwrap_err();
+        let err = run(&parse(args), &mut io::empty(), &mut full, &mut io::sink()).unwrap_err();
         assert!(matches!(err, CliError::Write(e) if e.kind() == io::ErrorKind::WriteZero));
     }
 }
@@ -146,7 +146,13 @@ fn a_stdout_that_fails_only_on_flush_is_an_error_too() {
         }
     }
 
-    let err = run(&parse(&["--version"]), &mut FlushFails, &mut io::sink()).unwrap_err();
+    let err = run(
+        &parse(&["--version"]),
+        &mut io::empty(),
+        &mut FlushFails,
+        &mut io::sink(),
+    )
+    .unwrap_err();
     assert!(matches!(err, CliError::Write(e) if e.kind() == io::ErrorKind::StorageFull));
 }
 

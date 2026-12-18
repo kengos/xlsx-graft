@@ -6,9 +6,11 @@
 //! ([`XlsxGraftRows`]), whose entry points are in `abi/`. A verify handle
 //! ([`XlsxGraftVerify`]) holds the result of one verification as JSON, and a
 //! view handle ([`XlsxGraftView`]) the result of one view of a workbook (its
-//! tree, or the cells of a sheet) as JSON. The logic of the handles is safe
-//! Rust in `book.rs`, `rows.rs`, `verify.rs` and `view.rs`; `abi/` only
-//! marshals.
+//! tree, or the cells of a sheet) as JSON. A write handle
+//! ([`XlsxGraftWrite`]) is one write session: it is sent the ops as chunks of
+//! NDJSON and lends its result as JSON and, for a session in memory, the
+//! workbook. The logic of the handles is safe Rust in `book.rs`, `rows.rs`,
+//! `verify.rs`, `view.rs` and `write.rs`; `abi/` only marshals.
 //!
 //! The rules of the surface are the caller's contract as much as ours, so
 //! `include/xlsx_graft.h` states each one again for the C side:
@@ -43,6 +45,7 @@ mod status;
 mod value;
 mod verify;
 mod view;
+mod write;
 
 pub use abi::book::{
     xlsx_graft_book_close, xlsx_graft_book_diagnostics, xlsx_graft_book_open_bytes,
@@ -59,6 +62,10 @@ pub use abi::view::{
     xlsx_graft_describe_sheet_bytes, xlsx_graft_describe_sheet_path, xlsx_graft_tree_bytes,
     xlsx_graft_tree_path, xlsx_graft_view_close, xlsx_graft_view_result,
 };
+pub use abi::write::{
+    xlsx_graft_write_bytes, xlsx_graft_write_close, xlsx_graft_write_finish, xlsx_graft_write_path,
+    xlsx_graft_write_result, xlsx_graft_write_send, xlsx_graft_write_workbook,
+};
 pub use abi::xlsx_graft_error_message;
 pub use book::XlsxGraftBook;
 pub use rows::XlsxGraftRows;
@@ -71,7 +78,8 @@ pub use status::{
     XLSX_GRAFT_ERR_CLOSED, XLSX_GRAFT_ERR_INVALID_ARG, XLSX_GRAFT_ERR_IO, XLSX_GRAFT_ERR_NULL_ARG,
     XLSX_GRAFT_ERR_PANIC, XLSX_GRAFT_ERR_REQUEST_INVALID, XLSX_GRAFT_ERR_SHEET_AMBIGUOUS,
     XLSX_GRAFT_ERR_SHEET_NOT_FOUND, XLSX_GRAFT_ERR_SHEET_NOT_WORKSHEET,
-    XLSX_GRAFT_ERR_SHEET_UNREADABLE, XLSX_GRAFT_ERR_WORKBOOK_UNREADABLE, XLSX_GRAFT_OK,
+    XLSX_GRAFT_ERR_SHEET_UNREADABLE, XLSX_GRAFT_ERR_WORKBOOK_UNREADABLE,
+    XLSX_GRAFT_ERR_WRITE_ENDED, XLSX_GRAFT_ERR_WRITE_PENDING, XLSX_GRAFT_OK,
 };
 pub use value::{
     XLSX_GRAFT_VALUE_BOOLEAN, XLSX_GRAFT_VALUE_DATE, XLSX_GRAFT_VALUE_DATETIME,
@@ -80,6 +88,7 @@ pub use value::{
 };
 pub use verify::XlsxGraftVerify;
 pub use view::XlsxGraftView;
+pub use write::XlsxGraftWrite;
 
 /// Writes the engine version: a pointer to its UTF-8 bytes into `*out_ptr`
 /// and their length into `*out_len`.

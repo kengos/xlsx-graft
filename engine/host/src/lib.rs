@@ -71,8 +71,9 @@
 //! column types and cell formats, and `rows`, each with its number and cells)
 //! into the `Row` values a `RowsWriter` takes, one row at a time: each row is
 //! checked and given to the caller's `push` as soon as it is read, and no JSON
-//! value tree of the batch is built. The JSON's shape and the order of its
-//! faults are in `docs/rows-json.md`.
+//! value tree of the batch is built. The JSON's shape is in
+//! `engine/reference/pages/rows-json.md`, and the order of its faults is in
+//! the `# Errors` of [`rows::read_rows`].
 //!
 //! # Writing
 //!
@@ -81,10 +82,13 @@
 //! writes a file; [`write_bytes`] runs one in memory. A [`WriteRequest`] gives
 //! the ops, the [`Policy`] and the [`WriteLimits`], and the [`WriteReport`]
 //! has the keys of a [`Report`] and the `carriedDiagnostics` of what the input
-//! workbook already had. An op that is not valid is `op_invalid`, with the
-//! `line` and the `pointer` of the fault in the diagnostic's location, and the
-//! first fault ends the session with no workbook written. The ops, `create`,
-//! `open` and `save` for now, are in the module's documentation.
+//! workbook already had. A host makes the request with [`WriteSetup`], which
+//! reads the policy (a fault of it is the session's result, [`WriteReport`]
+//! `policy_invalid`) and gives the limits and the salt source. An op that is
+//! not valid is `op_invalid`, with the `line` and the `pointer` of the fault
+//! in the diagnostic's location, and the first fault ends the session with no
+//! workbook written. The ops, `create`, `open` and `save` for now, are in the
+//! module's documentation.
 //!
 //! # Functions
 //!
@@ -119,7 +123,7 @@ mod write;
 pub use function::{FunctionDescription, FunctionText, describe_function};
 pub use input::{Input, MAX_REQUEST_BYTES, MAX_SETTING_BYTES, read_setting};
 pub use policy::Policy;
-pub use policy::limits::{HostLimits, LIMITS, LimitKey, ReadOnlyLimits};
+pub use policy::limits::{HostLimits, LIMITS, LimitKey, ReadOnlyLimits, WriteOnlyLimits};
 pub use prepare::{
     Options, Prepared, RequestError, check_policy, prepare, prepare_parts, prepare_request,
 };
@@ -138,8 +142,8 @@ pub use tree::{
 pub use value::{Escape, serialize_value, write_escaped, write_value};
 pub use view::{View, ViewOptionsError, sheet_options, tree_options};
 pub use write::{
-    RowsOp, SheetEntry, StylesPartReport, WriteLimits, WriteReport, WriteRequest, write_bytes,
-    write_path,
+    RowsOp, SheetEntry, StylesPartReport, WriteLimits, WriteReport, WriteRequest, WriteSetup,
+    write_bytes, write_path,
 };
 /// A diagnostic with where it was found: what [`Policy::read`] returns for
 /// each fault, and what [`Report::diagnostics`] lists.

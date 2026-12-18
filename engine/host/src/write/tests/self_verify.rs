@@ -25,7 +25,7 @@ const WEB: &str =
 fn in_memory(lines: &[&str], input: Option<&[u8]>) -> (String, Option<Vec<u8>>) {
     let text = ops(lines);
     let mut reader = Cursor::new(text.as_bytes());
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::default();
     let request = WriteRequest {
         ops: &mut reader,
@@ -42,7 +42,7 @@ fn in_memory(lines: &[&str], input: Option<&[u8]>) -> (String, Option<Vec<u8>>) 
 fn in_file(lines: &[&str], input: Option<&Path>, output: &Path) -> String {
     let text = ops(lines);
     let mut reader = Cursor::new(text.as_bytes());
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::default();
     let request = WriteRequest {
         ops: &mut reader,
@@ -290,7 +290,7 @@ fn in_memory_under(
 ) -> (String, Option<Vec<u8>>) {
     let text = ops(lines);
     let mut reader = Cursor::new(text.as_bytes());
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::read(Input::Bytes(policy.as_bytes())).unwrap();
     let request = WriteRequest {
         ops: &mut reader,

@@ -17,12 +17,16 @@ mod describe_sheet_failures;
 mod output;
 mod read;
 mod read_failures;
+mod reference_list;
+mod reference_page;
 mod sheets;
 mod tree;
 mod usage;
 mod verify;
 mod version;
 mod workbook;
+mod write;
+mod write_text;
 
 use std::process::{Command, Output};
 

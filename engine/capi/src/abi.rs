@@ -12,6 +12,7 @@ pub mod book;
 pub mod rows;
 pub mod verify;
 pub mod view;
+pub mod write;
 
 use crate::guard::guard;
 use crate::message::lent;

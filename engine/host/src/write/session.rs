@@ -20,7 +20,7 @@ use crate::prepare::{Options, Prepared, prepare};
 use crate::report::FailOn;
 use crate::walk::camel_case;
 use serde_json::Value;
-use std::io::{Cursor, Read, Seek};
+use std::io::{self, Cursor, Read, Seek};
 use std::path::Path;
 use xlsx_graft_diagnostics::{Diagnostics, Location, OpReason, Record};
 use xlsx_graft_package::Package;
@@ -77,7 +77,7 @@ pub(super) struct Session<'a> {
     /// than Excel (`Targets::names_other_apps`).
     other_apps: bool,
     /// Gives the 16 random bytes of a protection's salt.
-    salt: &'a mut dyn FnMut() -> [u8; 16],
+    salt: &'a mut dyn FnMut() -> io::Result<[u8; 16]>,
 }
 
 /// Runs the session `request` holds, over `input` when there is one, into

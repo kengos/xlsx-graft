@@ -875,6 +875,7 @@ dependencies = [
  "xlsx-graft-host",
  "xlsx-graft-package",
  "xlsx-graft-read",
+ "xlsx-graft-reference",
  "xlsx-graft-spool",
 ]
 
@@ -928,6 +929,7 @@ dependencies = [
 name = "xlsx-graft-host"
 version = "0.0.0"
 dependencies = [
+ "getrandom",
  "serde",
  "serde_json",
  "tempfile",
@@ -937,6 +939,7 @@ dependencies = [
  "xlsx-graft-diagnostics",
  "xlsx-graft-package",
  "xlsx-graft-read",
+ "xlsx-graft-reference",
  "xlsx-graft-spool",
  "xlsx-graft-style",
  "xlsx-graft-verify",
@@ -998,6 +1001,7 @@ dependencies = [
 name = "xlsx-graft-reference"
 version = "0.0.0"
 dependencies = [
+ "serde_json",
  "thiserror",
  "xlsx-graft-diagnostics",
 ]

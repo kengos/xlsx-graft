@@ -1,7 +1,7 @@
 //! Unit tests for the limits a policy may set: the table, and the table the
 //! module's documentation holds.
 
-use super::{HostLimits, LIMITS, MAX_SAFE};
+use super::{HostLimits, LIMITS, MAX_SAFE, WriteOnlyLimits};
 use std::collections::BTreeSet;
 use xlsx_graft_diagnostics::{Limit, LimitSource};
 use xlsx_graft_read::ReadLimits;
@@ -35,16 +35,17 @@ fn spellings(n: u64) -> Vec<String> {
 
 #[test]
 fn every_limit_has_its_own_name_and_a_default_inside_its_hard_max() {
-    assert_eq!(LIMITS.len(), 25);
+    assert_eq!(LIMITS.len(), 27);
     let names: BTreeSet<&str> = LIMITS.iter().map(|key| key.name).collect();
     assert_eq!(names.len(), LIMITS.len());
     for key in LIMITS {
-        // The spill threshold is a size at which the table moves, not a
-        // most or a least.
+        // A spill threshold is a size at which bytes move to a temporary
+        // file, not a most or a least.
         assert!(
             key.name.starts_with("max")
                 || key.name.starts_with("min")
-                || key.name == "sharedStringsSpillBytes",
+                || key.name == "sharedStringsSpillBytes"
+                || key.name == "partSpillBytes",
             "{}",
             key.name
         );
@@ -136,4 +137,35 @@ fn the_limits_cells_are_read_under_come_from_verify_and_from_read() {
     assert_eq!(read.max_shared_strings_bytes, policy(12));
     assert_eq!(read.shared_strings_spill_bytes, 13);
     assert_eq!(read.max_row_bytes, policy(14));
+}
+
+#[test]
+fn the_limits_only_a_write_session_uses_are_set_by_their_keys_and_change_nothing_else() {
+    let mut limits = HostLimits::default();
+    for (name, value) in [("maxOpsLineBytes", 5), ("partSpillBytes", 6)] {
+        let key = LIMITS.iter().find(|key| key.name == name).unwrap();
+        key.set(&mut limits, value);
+    }
+    let policy = Limit::policy_of;
+    assert_eq!(
+        limits,
+        HostLimits {
+            write: WriteOnlyLimits {
+                max_ops_line_bytes: policy(5),
+                part_spill_bytes: policy(6),
+            },
+            ..HostLimits::default()
+        }
+    );
+}
+
+#[test]
+fn the_limits_of_a_write_session_default_to_1_mib_a_line_and_8_mib_a_part() {
+    assert_eq!(
+        HostLimits::default().write,
+        WriteOnlyLimits {
+            max_ops_line_bytes: Limit::default_of(1_048_576),
+            part_spill_bytes: Limit::default_of(8_388_608),
+        }
+    );
 }

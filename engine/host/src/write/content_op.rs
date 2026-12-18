@@ -26,10 +26,54 @@ use super::fields::{Object, OpFault};
 use super::op::Raw;
 use super::skeleton::Field;
 use serde_json::Value;
+use std::io;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+// The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
+// that compare them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use cell::CELL_KEYS;
+#[cfg(test)]
+pub(in crate::write) use protect::ALLOW;
+
+/// The keys a `merge` op takes.
+pub(in crate::write) const MERGE_KEYS: &[&str] = &["op", "sheet", "range", "clearValues"];
+
+/// The keys an `unmerge` op takes.
+pub(in crate::write) const UNMERGE_KEYS: &[&str] = &["op", "sheet", "range"];
+
+/// The keys a `columnWidth` op takes.
+pub(in crate::write) const COLUMN_WIDTH_KEYS: &[&str] = &["op", "sheet", "columns", "width"];
+
+/// The keys a `rowHeight` op takes.
+pub(in crate::write) const ROW_HEIGHT_KEYS: &[&str] = &["op", "sheet", "row", "height"];
+
+/// The keys a `freezePanes` op takes.
+pub(in crate::write) const FREEZE_PANES_KEYS: &[&str] = &["op", "sheet", "rows", "columns"];
+
+/// The keys an `unprotectSheet` op takes.
+pub(in crate::write) const UNPROTECT_SHEET_KEYS: &[&str] = &["op", "sheet"];
+
+/// The keys a `protectSheet` op takes.
+pub(in crate::write) const PROTECT_SHEET_KEYS: &[&str] =
+    &["op", "sheet", "password", "salt", "spinCount", "allow"];
+
+/// Why a content op could not be read: a fault of the op, or the failure of
+/// the source of the salt of a password.
+pub(super) enum ContentFault {
+    /// The op does not have the keys and values its name takes: an `op_invalid`.
+    Op(OpFault),
+    /// The salt source returned an error.
+    Salt(io::Error),
+}
+
+impl From<OpFault> for ContentFault {
+    fn from(fault: OpFault) -> Self {
+        Self::Op(fault)
+    }
+}
 
 /// A content op and the sheet it is for, as the op names it.
 pub(super) struct Content {
@@ -79,36 +123,22 @@ pub(super) enum ContentOp {
 /// of a protection's salt when the op gives a password and no salt.
 pub(super) fn read(
     raw: &mut Raw,
-    salt: &mut dyn FnMut() -> [u8; 16],
-) -> Result<Option<Content>, OpFault> {
+    salt: &mut dyn FnMut() -> io::Result<[u8; 16]>,
+) -> Result<Option<Content>, ContentFault> {
     let content = match raw.name.as_str() {
         "rows" => rows(raw, ContentOp::Rows)?,
         "appendRows" => rows(raw, ContentOp::AppendRows)?,
         "replaceRows" => rows(raw, ContentOp::ReplaceRows)?,
         "cell" => cell::read(&mut raw.value)?,
-        "merge" => {
-            let keys = ["op", "sheet", "range", "clearValues"];
-            keyed(&raw.value, &keys, layout::merge)?
-        }
-        "unmerge" => keyed(&raw.value, &["op", "sheet", "range"], layout::unmerge)?,
-        "columnWidth" => {
-            let keys = ["op", "sheet", "columns", "width"];
-            keyed(&raw.value, &keys, layout::width)?
-        }
-        "rowHeight" => keyed(
-            &raw.value,
-            &["op", "sheet", "row", "height"],
-            layout::row_height,
-        )?,
-        "freezePanes" => {
-            let keys = ["op", "sheet", "rows", "columns"];
-            keyed(&raw.value, &keys, layout::freeze)?
-        }
-        "unprotectSheet" => keyed(&raw.value, &["op", "sheet"], layout::unprotect)?,
-        "protectSheet" => {
-            let keys = ["op", "sheet", "password", "salt", "spinCount", "allow"];
-            keyed(&raw.value, &keys, |root| protect::read(root, salt))?
-        }
+        "merge" => keyed(&raw.value, MERGE_KEYS, layout::merge)?,
+        "unmerge" => keyed(&raw.value, UNMERGE_KEYS, layout::unmerge)?,
+        "columnWidth" => keyed(&raw.value, COLUMN_WIDTH_KEYS, layout::width)?,
+        "rowHeight" => keyed(&raw.value, ROW_HEIGHT_KEYS, layout::row_height)?,
+        "freezePanes" => keyed(&raw.value, FREEZE_PANES_KEYS, layout::freeze)?,
+        "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
+        "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
+            protect::read(root, salt)
+        })?,
         _ => return Ok(None),
     };
     Ok(Some(content))
@@ -120,17 +150,17 @@ pub(super) fn text<'v>(root: &Object<'v>, key: &str) -> Result<&'v str, OpFault>
 }
 
 /// The op whose keys are `keys`, its `sheet` and what `read` makes of the rest.
-fn keyed(
+fn keyed<E: Into<ContentFault>>(
     value: &Value,
     keys: &[&str],
-    read: impl FnOnce(&Object<'_>) -> Result<ContentOp, OpFault>,
-) -> Result<Content, OpFault> {
+    read: impl FnOnce(&Object<'_>) -> Result<ContentOp, E>,
+) -> Result<Content, ContentFault> {
     let root = Object::root(value)?;
     root.only(keys)?;
     let sheet = text(&root, "sheet")?.to_owned();
     Ok(Content {
         sheet,
-        op: read(&root)?,
+        op: read(&root).map_err(Into::into)?,
     })
 }
 

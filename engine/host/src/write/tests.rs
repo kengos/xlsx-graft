@@ -19,6 +19,8 @@ mod existing_rows;
 mod formulas;
 mod layout;
 mod rows;
+mod salt;
+mod schema;
 mod self_verify;
 mod sheets;
 mod styles;
@@ -269,7 +271,7 @@ fn a_core_part_the_package_already_holds_without_a_relationship_is_an_io_error()
 fn path_report(lines: &[&str], input: Option<&Path>, output: &Path) -> Value {
     let text = ops(lines);
     let mut reader = Cursor::new(text.as_bytes());
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::default();
     let request = WriteRequest {
         ops: &mut reader,
@@ -359,7 +361,7 @@ fn the_workbook_in_memory_is_returned_only_with_a_report_that_is_ok() {
     let mut reader = Cursor::new(
         &b"{\"op\":\"create\"}\n{\"op\":\"addSheet\",\"name\":\"A\"}\n{\"op\":\"save\"}\n"[..],
     );
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let policy = Policy::default();
     let request = WriteRequest {
         ops: &mut reader,

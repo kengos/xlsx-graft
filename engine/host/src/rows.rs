@@ -1,7 +1,7 @@
 //! [`read_rows`]: a batch of rows read from JSON, one row at a time, as the
 //! `Row` values xlsx-graft-write's `RowsWriter` takes. The shape, the column
-//! types, the tags and the errors are in `docs/rows-json.md`, and the JSON
-//! Schema is `docs/rows-json.schema.json`.
+//! types and the tags are in `engine/reference/pages/rows-json.md`, and the
+//! JSON Schema is `engine/reference/pages/write-ops-schema.json`.
 //!
 //! The object has `columns` (optional: the type and cell format of columns
 //! 1, 2, …) and `rows` (each `{"row": N, "height": H, "cells": [...]}`, with

@@ -353,7 +353,7 @@ fn created_on_an_opened_workbook_is_refused_at_its_key() {
 /// A request over `ops` and a policy of the defaults.
 fn request<'a>(
     ops: &'a mut dyn BufRead,
-    salt: &'a mut dyn FnMut() -> [u8; 16],
+    salt: &'a mut dyn FnMut() -> io::Result<[u8; 16]>,
 ) -> WriteRequest<'a> {
     static POLICY: std::sync::OnceLock<Policy> = std::sync::OnceLock::new();
     WriteRequest {
@@ -395,7 +395,7 @@ fn error_of(report: &crate::WriteReport) -> (bool, String) {
 
 #[test]
 fn ops_that_cannot_be_read_are_an_io_error_of_the_report() {
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let mut broken = Broken;
     let request = request(&mut broken, &mut salt);
     let done = run(request, None, Sink::Bytes(&mut MemorySpools));
@@ -412,7 +412,7 @@ fn ops_that_cannot_be_read_are_an_io_error_of_the_report() {
 #[test]
 fn an_input_that_cannot_be_read_is_an_io_error_of_the_report() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let opener: Opener<'_> = Box::new(|_| Ok((Baseline::empty(), Box::new(Broken) as Reader<'_>)));
     let done = run(
         request(&mut ops, &mut salt),
@@ -431,7 +431,7 @@ fn an_input_that_cannot_be_read_is_an_io_error_of_the_report() {
 #[test]
 fn an_input_that_cannot_be_opened_is_the_failure_the_opener_gives() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let opener: Opener<'_> = Box::new(|_| Err(Stop::io(String::from("no such file"))));
     let done = run(
         request(&mut ops, &mut salt),
@@ -447,7 +447,7 @@ fn an_input_that_cannot_be_opened_is_the_failure_the_opener_gives() {
 #[test]
 fn an_input_whose_findings_cannot_be_computed_is_the_report_the_opener_gives() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
-    let mut salt = <[u8; 16]>::default;
+    let mut salt = || Ok([0; 16]);
     let report = Report::io_failure(String::from("no findings"), FailOn::Warn);
     let opener: Opener<'_> = Box::new(|_| Err(Stop::baseline(report)));
     let done = run(

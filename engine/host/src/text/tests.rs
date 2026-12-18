@@ -136,6 +136,33 @@ fn the_place_is_the_part_or_the_entry_or_the_rels_part_then_the_place_and_the_na
 }
 
 #[test]
+fn a_line_of_the_ops_and_a_pointer_in_it_follow_the_place() {
+    let text = |location: Location| DiagnosticsText(&push(ratio(), location)).to_string();
+    assert_eq!(
+        text(Location::default().with_line(2)),
+        "error\n  zip_ratio_exceeded line 2 — the zip entry inflates 1 bytes to 1001, more than 1000 times as many\n    fix (policy): maxCompressionRatio: 1001\n"
+    );
+    assert_eq!(
+        text(Location::default().with_line(2).with_pointer("/rows/0")),
+        "error\n  zip_ratio_exceeded line 2 at /rows/0 — the zip entry inflates 1 bytes to 1001, more than 1000 times as many\n    fix (policy): maxCompressionRatio: 1001\n"
+    );
+    assert_eq!(
+        text(Location::default().with_line(1).with_pointer("")),
+        "error\n  zip_ratio_exceeded line 1 — the zip entry inflates 1 bytes to 1001, more than 1000 times as many\n    fix (policy): maxCompressionRatio: 1001\n"
+    );
+    let reached = Location::default()
+        .with_part("/xl/workbook.xml")
+        .with_place("B2")
+        .with_line(3)
+        .with_pointer("/rules")
+        .with_defined_name("MyFn");
+    assert_eq!(
+        text(reached),
+        "error\n  zip_ratio_exceeded /xl/workbook.xml B2 line 3 at /rules via MyFn — the zip entry inflates 1 bytes to 1001, more than 1000 times as many\n    fix (policy): maxCompressionRatio: 1001\n"
+    );
+}
+
+#[test]
 fn an_io_failure_is_said_before_the_last_line_and_a_strict_fail_on_is_named() {
     let report = Report::io_failure("book.xlsx could not be opened".to_owned(), FailOn::Warn);
     assert_eq!(

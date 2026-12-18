@@ -5,7 +5,7 @@
 //! ([`Cli::try_parse_args`]), hands it to [`run`] and exits with the
 //! [`exit_status`] of what it returns; everything testable lives here.
 //! There are `--version` and the `sheets`, `read`, `verify`, `tree`,
-//! `describe-sheet` and `describe-function` commands.
+//! `describe-sheet`, `describe-function`, `write` and `reference` commands.
 //!
 //! Every command's output is printed as text or as JSON by `--format`:
 //! `--version` through [`emit`], one value; `sheets` one value too
@@ -20,20 +20,26 @@
 //! or a number of columns the host does not take (exit 2).
 //! `describe-function` prints its description for every name, one the
 //! compatibility table does not list included, and exits 0 (see
-//! [`DescribeFunctionArgs`]). The
-//! help is not a command's output: it is text whatever `--format` says,
-//! as clap's own `-h` / `--help` are.
+//! [`DescribeFunctionArgs`]).
+//! `write` runs a write session over the ops it reads from the standard
+//! input, and prints its result whatever happened, as `verify` does (see
+//! [`WriteArgs`]).
+//! `reference` lists the reference pages compiled into the binary or prints
+//! one, and exits 2 for a name that is no page's (see [`ReferenceArgs`]).
+//! The help is not a command's output: it is text whatever
+//! `--format` says, as clap's own `-h` / `--help` are.
 
 use clap::error::ErrorKind;
 use clap::{CommandFactory, Parser, Subcommand};
 use std::ffi::OsString;
-use std::io::{self, Write};
+use std::io::{self, BufRead, Write};
 
 mod describe_function;
 mod describe_sheet;
 mod error;
 mod format;
 mod read;
+mod reference;
 mod sheets;
 mod text;
 mod tree;
@@ -41,16 +47,19 @@ mod verify;
 mod version;
 mod view;
 mod workbook;
+mod write;
 
 pub use describe_function::DescribeFunctionArgs;
 pub use describe_sheet::DescribeSheetArgs;
 pub use error::CliError;
 pub use format::{Format, Report, emit};
 pub use read::ReadArgs;
+pub use reference::ReferenceArgs;
 pub use sheets::SheetsArgs;
 pub use tree::TreeArgs;
 pub use verify::VerifyArgs;
 pub use version::VersionReport;
+pub use write::WriteArgs;
 
 /// The command line.
 #[derive(Debug, Parser)]
@@ -127,6 +136,12 @@ enum Command {
         after_long_help = describe_function::AFTER_LONG_HELP
     )]
     DescribeFunction(DescribeFunctionArgs),
+    /// Write a workbook: create one or change one, by the ops on the standard input.
+    #[command(long_about = write::LONG_ABOUT, after_long_help = write::AFTER_LONG_HELP)]
+    Write(WriteArgs),
+    /// Print the reference pages compiled into the binary, or list them.
+    #[command(long_about = reference::LONG_ABOUT, after_long_help = reference::AFTER_LONG_HELP)]
+    Reference(ReferenceArgs),
 }
 
 /// How a run that printed what it had to ended.
@@ -143,7 +158,8 @@ pub enum Outcome {
     Invalid,
 }
 
-/// Runs the parsed command line, writing its output to `out` and, in
+/// Runs the parsed command line, reading what a command takes from the
+/// standard input from `input`, writing its output to `out` and, in
 /// text, what went wrong to `err`.
 ///
 /// With nothing to do (no flag, no subcommand) it prints the help, as text
@@ -153,7 +169,12 @@ pub enum Outcome {
 ///
 /// [`CliError`] when the workbook cannot be opened or read on the host, or
 /// the output cannot be serialized or written.
-pub fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<Outcome, CliError> {
+pub fn run(
+    cli: &Cli,
+    input: &mut dyn BufRead,
+    out: &mut dyn Write,
+    err: &mut dyn Write,
+) -> Result<Outcome, CliError> {
     let outcome = match &cli.command {
         Some(Command::Sheets(args)) => sheets::run(args, cli.format, out, err)?,
         Some(Command::Read(args)) => read::run(args, cli.format, out, err)?,
@@ -161,6 +182,8 @@ pub fn run(cli: &Cli, out: &mut dyn Write, err: &mut dyn Write) -> Result<Outcom
         Some(Command::Tree(args)) => tree::run(args, cli.format, out)?,
         Some(Command::DescribeSheet(args)) => describe_sheet::run(args, cli.format, out, err)?,
         Some(Command::DescribeFunction(args)) => describe_function::run(args, cli.format, out)?,
+        Some(Command::Write(args)) => write::run(args, cli.format, input, out)?,
+        Some(Command::Reference(args)) => reference::run(args, cli.format, out)?,
         None if cli.version => {
             emit(cli.format, &VersionReport::current(), out)?;
             Outcome::Success

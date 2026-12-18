@@ -4,18 +4,19 @@
 
 use super::book::Book;
 use super::content_op;
+use super::content_op::ContentFault;
 use super::fields::OpFault;
 use super::op::{self, Raw};
 use super::sheet_op;
 use super::stop::Stop;
 use super::style_op;
 use super::styles::Styles;
-use std::io::{Read, Seek};
+use std::io::{self, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_write::WriteLimits;
 
 /// The op names a line after the first may give.
-const VALID: [&str; 21] = [
+pub(in crate::write) const VALID: [&str; 21] = [
     "addSheet",
     "renameSheet",
     "deleteSheet",
@@ -47,13 +48,14 @@ pub(super) struct Env<'a, 'b, R> {
     pub(super) styles: &'a mut Styles,
     pub(super) limits: &'a WriteLimits,
     pub(super) diagnostics: &'a mut Diagnostics,
-    pub(super) salt: &'a mut dyn FnMut() -> [u8; 16],
+    pub(super) salt: &'a mut dyn FnMut() -> io::Result<[u8; 16]>,
 }
 
 /// Applies the op `raw` on line `line` to `env`. `create` and `open` after
 /// the first line are `open_not_first`, and a name not in `VALID` is
 /// `unknown_value`. The JSON of the rows or the cell of a content op is taken
-/// out of `raw`.
+/// out of `raw`. A salt source that returns an error ends the session with an
+/// `io` error.
 pub(super) fn op<R: Read + Seek>(
     raw: &mut Raw,
     line: u64,
@@ -74,7 +76,13 @@ pub(super) fn op<R: Read + Seek>(
     if let Some(sheet) = sheet_op::read(raw).map_err(invalid)? {
         return env.book.sheet(line, &sheet, env.limits, env.diagnostics);
     }
-    match content_op::read(raw, env.salt).map_err(invalid)? {
+    let parsed = content_op::read(raw, env.salt).map_err(|fault| match fault {
+        ContentFault::Op(fault) => invalid(fault),
+        ContentFault::Salt(error) => {
+            Stop::io(format!("the salt of a password could not be made: {error}"))
+        }
+    });
+    match parsed? {
         Some(content) => env.book.content(
             line,
             &name,

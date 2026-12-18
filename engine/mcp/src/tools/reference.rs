@@ -4,7 +4,7 @@
 //! `get_reference` finds a page with [`xlsx_graft_reference::page`], the
 //! crate's one lookup by URI. A `resources/read` method added to the server
 //! later must call the same function, so that the tool and the method
-//! answer the same markdown for the same URI.
+//! answer the same text for the same URI.
 
 use super::{IsError, Tool, no_arguments, structured, text_result};
 use crate::Context;
@@ -17,8 +17,8 @@ pub(super) const LIST: Tool = Tool {
     name: "list_reference",
     title: "List reference pages",
     description: "Lists the reference pages compiled into the server: each page's uri, title, \
-                  summary and the tools it documents. Read a tool's page with get_reference \
-                  before calling the tool.",
+                  summary, the tools it documents and its mimeType. Read a tool's page with \
+                  get_reference before calling the tool.",
     input_schema: no_arguments,
     output_schema: Some(list_output_schema),
     run: list,
@@ -29,16 +29,18 @@ pub(super) const LIST: Tool = Tool {
 pub(super) const GET: Tool = Tool {
     name: "get_reference",
     title: "Get a reference page",
-    description: "Returns one reference page's markdown, given the page's uri from \
-                  list_reference or from the end of a tool's description in tools/list. A uri \
-                  that names no page returns a result with isError true.",
+    description: "Returns one reference page's text, given the page's uri from \
+                  list_reference or from the end of a tool's description in tools/list. The text \
+                  is markdown, or for a JSON Schema page the Schema itself; the page's mimeType \
+                  in list_reference says which. A uri that names no page returns a result with \
+                  isError true.",
     input_schema: get_input_schema,
     output_schema: None,
     run: get,
     page: "reference",
 };
 
-/// `{ "pages": [{ "uri", "title", "summary", "tools" }], "howToRead" }`.
+/// `{ "pages": [{ "uri", "title", "summary", "tools", "mimeType" }], "howToRead" }`.
 fn list_output_schema() -> Value {
     json!({
         "type": "object",
@@ -52,8 +54,9 @@ fn list_output_schema() -> Value {
                         "title": { "type": "string" },
                         "summary": { "type": "string" },
                         "tools": { "type": "array", "items": { "type": "string" } },
+                        "mimeType": { "type": "string" },
                     },
-                    "required": ["uri", "title", "summary", "tools"],
+                    "required": ["uri", "title", "summary", "tools", "mimeType"],
                 },
             },
             "howToRead": { "type": "string" },
@@ -62,8 +65,8 @@ fn list_output_schema() -> Value {
     })
 }
 
-/// Returns every embedded page's `uri`, `title`, `summary` and `tools` as
-/// `pages`, and [`HOW_TO_READ`] as `howToRead`. Any `arguments` are
+/// Returns every embedded page's `uri`, `title`, `summary`, `tools` and
+/// `mimeType` as `pages`, and [`HOW_TO_READ`] as `howToRead`. Any `arguments` are
 /// ignored.
 fn list(_arguments: &Value, _context: &Context) -> Result<Value, RpcError> {
     let pages: Vec<Value> = pages()
@@ -74,6 +77,7 @@ fn list(_arguments: &Value, _context: &Context) -> Result<Value, RpcError> {
                 "title": page.title(),
                 "summary": page.summary(),
                 "tools": page.tools(),
+                "mimeType": page.mime_type(),
             })
         })
         .collect();
@@ -96,7 +100,8 @@ fn get_input_schema() -> Value {
     })
 }
 
-/// Returns the markdown of the page `arguments.uri` names.
+/// Returns the text of the page `arguments.uri` names: markdown, or the
+/// Schema of a JSON Schema page.
 ///
 /// A `uri` that names no page is a tool error (`isError: true`), which the
 /// client's language model reads; the language model can call

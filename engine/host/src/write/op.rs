@@ -15,6 +15,24 @@ use xlsx_graft_cell::DateTime;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::blank::{DefaultFont, DefaultFontError, Defaults};
 
+/// The keys a `create` op takes.
+pub(in crate::write) const CREATE_KEYS: &[&str] = &["op", "default", "rules"];
+
+/// The keys an `open` op takes.
+pub(in crate::write) const OPEN_KEYS: &[&str] = &["op", "rules"];
+
+/// The keys a `save` op takes.
+pub(in crate::write) const SAVE_KEYS: &[&str] = &["op", "properties"];
+
+/// The keys the `default` object of a `create` op takes.
+pub(in crate::write) const DEFAULT_KEYS: &[&str] = &["font", "rowHeight"];
+
+/// The keys the `font` object of the `default` of a `create` op takes.
+pub(in crate::write) const DEFAULT_FONT_KEYS: &[&str] = &["name", "size"];
+
+/// The keys the `properties` object of a `save` op takes.
+pub(in crate::write) const PROPERTIES_KEYS: &[&str] = &["created", "modified"];
+
 /// What the `font` of `default` says about a name that is refused.
 const NAME_RANGE: &str = "a name of one or more characters XML 1.0 can hold";
 
@@ -129,7 +147,7 @@ pub(super) fn unknown(raw: &Raw, valid: &[&str]) -> OpFault {
 /// The keys of `create`: the defaults of the built-in workbook and the rules.
 pub(super) fn create(raw: &Raw) -> Result<(Defaults, Option<Value>), OpFault> {
     let root = Object::root(&raw.value)?;
-    root.only(&["op", "default", "rules"])?;
+    root.only(CREATE_KEYS)?;
     let defaults = match root.object("default")? {
         Some(object) => defaults(&object)?,
         None => Defaults::default(),
@@ -140,7 +158,7 @@ pub(super) fn create(raw: &Raw) -> Result<(Defaults, Option<Value>), OpFault> {
 /// The keys of `open`: the rules.
 pub(super) fn open(raw: &Raw) -> Result<Option<Value>, OpFault> {
     let root = Object::root(&raw.value)?;
-    root.only(&["op", "rules"])?;
+    root.only(OPEN_KEYS)?;
     Ok(root.get("rules").cloned())
 }
 
@@ -149,7 +167,7 @@ pub(super) fn open(raw: &Raw) -> Result<Option<Value>, OpFault> {
 /// `save` gives it.
 pub(super) fn save(raw: &Raw, opened: bool) -> Result<Properties, OpFault> {
     let root = Object::root(&raw.value)?;
-    root.only(&["op", "properties"])?;
+    root.only(SAVE_KEYS)?;
     match root.object("properties")? {
         Some(object) => properties(&object, opened),
         None => Ok(Properties::default()),
@@ -157,7 +175,7 @@ pub(super) fn save(raw: &Raw, opened: bool) -> Result<Properties, OpFault> {
 }
 
 fn defaults(object: &Object<'_>) -> Result<Defaults, OpFault> {
-    object.only(&["font", "rowHeight"])?;
+    object.only(DEFAULT_KEYS)?;
     let font = match object.object("font")? {
         Some(font) => Some(self::font(&font)?),
         None => None,
@@ -168,7 +186,7 @@ fn defaults(object: &Object<'_>) -> Result<Defaults, OpFault> {
 }
 
 fn font(object: &Object<'_>) -> Result<DefaultFont, OpFault> {
-    object.only(&["name", "size"])?;
+    object.only(DEFAULT_FONT_KEYS)?;
     let name = object.need("name", object.string("name")?)?;
     let size = object.need("size", object.number("size")?)?;
     DefaultFont::new(name, size).map_err(|error| {
@@ -182,7 +200,7 @@ fn font(object: &Object<'_>) -> Result<DefaultFont, OpFault> {
 }
 
 fn properties(object: &Object<'_>, opened: bool) -> Result<Properties, OpFault> {
-    object.only(&["created", "modified"])?;
+    object.only(PROPERTIES_KEYS)?;
     if opened && object.get("created").is_some() {
         let pointer = object.child("created");
         return Err(OpFault::at(OpReason::CreatedOnOpen, &pointer, ""));

@@ -437,6 +437,70 @@ JSON as `value`.
   the CLI, so they do not check on build: a fault of the policy shows up as
   `policy_invalid` diagnostics in the result of the first verify.
 
+### Writing through the C ABI
+
+`xlsx_graft_write_path` and `xlsx_graft_write_bytes` start a write session and
+write a write handle (`XlsxGraftWrite`); `xlsx_graft_write_send` gives it the
+ops (NDJSON, one JSON object a line, `create` or `open` first and `save` last)
+in chunks; `xlsx_graft_write_finish` ends the ops and waits for the session;
+`xlsx_graft_write_result` lends the result's JSON,
+`xlsx_graft_write_workbook` the workbook of a session in memory, and
+`xlsx_graft_write_close` frees the handle. The Node.js addon's `Write`
+(`Write.path(input, output, options)` and `Write.bytes(buffer, options)`) has
+the getters `status` and `message` of the start, `send(chunk)`, which returns
+the C ABI's status as a number, `finish()`, which finishes the session, copies
+out and closes the handle and returns `{status, message, result, workbook}`,
+and `close()`.
+
+- **The order of calls:** make the handle (a path or bytes), `send` each chunk
+  of the ops, `finish`, read the `result` (and the `workbook` of a session in
+  memory), copy what you keep, then `close`. A handle is an object of its own
+  here, unlike a verify or view handle, because the ops arrive over many
+  calls; an SDK closes it on every path (`ensure`, `try`/`finally`, `defer`).
+- **A send returns when the session has applied every line the chunk ends,
+  or has stopped.** A chunk may end inside a line: the rest of the line is the
+  start of the next chunk. The memory a send needs is the line being read and
+  the chunk. A `len` of 0 does nothing while the session takes ops.
+- **`XLSX_GRAFT_ERR_WRITE_ENDED` is not a failure.** A session stops at its
+  first op that is not valid or is refused, at a line after `save` and at a
+  failure of the host. The send whose chunk holds the line that stopped it
+  returns `WRITE_ENDED`, and so does every later send (a `len` of 0 too). In
+  the send that stopped it, the lines of the chunk before that line have been
+  applied and the rest of the chunk is discarded; in every later send the
+  whole chunk is discarded. The SDK stops sending, calls `finish`
+  and reads the result, which holds the cause; it can be read without a
+  `finish` too. A policy that is not valid gives a handle already stopped: the
+  start returns `OK`, the first send returns `WRITE_ENDED`, and the result
+  holds the `policy_invalid` diagnostics.
+- **`finish` saves and verifies.** The session saves the workbook and verifies
+  what it wrote inside the call, so it can take as long as the workbook is
+  large. Sending the `save` op does not save by itself. A handle closed before
+  `finish` ends the session without saving: no file is written and no
+  workbook returned. A `finish` on a handle that has stopped, or was finished,
+  returns `OK` and changes nothing.
+- **`result` and `workbook` return `XLSX_GRAFT_ERR_WRITE_PENDING` while the
+  handle takes ops.** `workbook` is NULL with a length of 0 for a session
+  that is not `ok` or writes a file. What they lend lives until the close;
+  copy it out before.
+- **`write_bytes` copies its input**, so the buffer may be freed once the
+  call returns; an input given by a path is read by the session.
+- **One call at a time.** Never call on a write handle from two threads at
+  once; the handle may move between threads when the SDK's own lock orders
+  the calls.
+- **Making a handle that takes ops starts a thread of the library's** (a handle
+  made already stopped by a policy that is not valid starts none), which runs the
+  session. When it cannot be started the call returns `XLSX_GRAFT_ERR_IO` and
+  writes no handle; `xlsx_graft_error_message` says why, on the thread that
+  made the call. No other call starts a thread.
+- **A panic of the session's thread** makes the next `send` or `finish` return
+  `XLSX_GRAFT_ERR_PANIC`, and then every call on the handle but its close
+  does; the close frees the handle all the same.
+- **After a fork**, a child process must not call anything on a handle made
+  before the fork: the session's thread does not exist in the child.
+- **Large parts of a workbook are kept in temporary files** in the operating
+  system's temporary folder; a session that writes a file also makes a
+  temporary file next to the output before it replaces the output.
+
 ### Viewing through the C ABI
 
 `xlsx_graft_tree_path` and `xlsx_graft_tree_bytes` show the parts of a
@@ -724,6 +788,47 @@ verifies with it, as an SDK over the C ABI calls `xlsx_graft_verify_path`.
   (`new` does not check it, unlike the `new` of an SDK over the C ABI, which
   checks it with `xlsx_graft_policy_check`). When the policy file cannot be
   read, the rules are not checked: the object has `error` and no diagnostic.
+
+### Writing (`write`)
+
+`xlsx-graft write [INPUT] --output FILE --format json` runs one write session
+over the ops on its standard input and prints one JSON object, the session's
+result; the CLI's `write --help` gives the whole contract, which the C ABI
+returns too (`xlsx_graft_write_path`). An SDK over the CLI (PHP, Go) does not
+write yet; a later change adds it. `write` is the one command that reads its
+standard input, so it is the exception to the rule of Running the CLI that
+stdin reads its end at once: an SDK that calls it sends the ops there.
+
+- **The arguments** are `[--policy FILE] --output FILE [INPUT]`. Without
+  `INPUT` the session creates a workbook and its first op is `create`; with
+  it the first op is `open`. An SDK writes each option as one argument,
+  `--name=value`, and `INPUT` after `--`. The workbook written replaces the
+  file at `--output` only when the session ends `ok`; no file is written
+  otherwise.
+- **The ops** are NDJSON on the standard input, one JSON object a line, the
+  last one `save`. The session stops at the first op that is not valid or is
+  refused and reads no more, so a program that sends the ops sees a broken
+  pipe, which it ignores; the object says why the session stopped.
+- **The object** is the `WriteReport` of the C ABI: `{"ok", "failOn",
+  "counts", "carriedCounts", "error", "diagnostics", "carriedDiagnostics",
+  "stylesPart", "sheets"}`. `error` is only the host failing to read or write
+  a file or the standard input (`INPUT`, the policy file, the output or the
+  ops on the standard input); every fault of the policy
+  (`policy_invalid`), of an op (`op_invalid`, `op_refused`) and of the rules in
+  the first op (`rules_invalid`) is a diagnostic. `sheets` and `stylesPart`
+  are empty and `null` when the result is not `ok`.
+- **The exit status** is 0 when `ok`, 1 when not `ok` (a fault of an op, a
+  fault of the rules in the first op, a finding as severe as `failOn`, or a
+  file that could not be read or written), and 2 when the policy is not valid
+  (no op is read) or the command line is not one clap takes. Unlike
+  `verify`, a fault of the rules (`rules_invalid`) is exit 1, because the
+  rules are in the ops, not in the command. **The object is on stdout with
+  exit 0, 1 and 2 alike, one line however the session ended**, and once it is
+  printed stderr is empty. Exit 2 with no object (stdout empty, clap's
+  message on stderr) is a command line the SDK built wrong.
+- **What is a result**: exit 0, 1 or 2 with the object, a result
+  (successful when `ok`). Exit 0 with no object, or one without `ok`, is
+  `invalid_output`.
 
 ### Listing parts (`tree`)
 

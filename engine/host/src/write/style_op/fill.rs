@@ -4,8 +4,11 @@ use super::color;
 use crate::write::fields::{Object, OpFault};
 use xlsx_graft_style::{Fill, PatternType};
 
+/// The keys the `fill` object of a `style` op takes.
+pub(in crate::write) const FILL_KEYS: &[&str] = &["pattern", "foreground", "background"];
+
 /// What `pattern` may be, as written.
-const PATTERNS: [(&str, PatternType); 19] = [
+pub(in crate::write) const PATTERNS: [(&str, PatternType); 19] = [
     ("none", PatternType::None),
     ("solid", PatternType::Solid),
     ("mediumGray", PatternType::MediumGray),
@@ -29,7 +32,7 @@ const PATTERNS: [(&str, PatternType); 19] = [
 
 /// The pattern fill `object` states; its `pattern` is needed.
 pub(super) fn read(object: &Object<'_>) -> Result<Fill, OpFault> {
-    object.only(&["pattern", "foreground", "background"])?;
+    object.only(FILL_KEYS)?;
     let pattern = object.need("pattern", object.enumerated("pattern", &PATTERNS)?)?;
     Ok(Fill::Pattern {
         pattern,

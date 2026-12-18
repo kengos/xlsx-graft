@@ -9,13 +9,13 @@ use xlsx_graft_diagnostics::Code;
 
 /// One `## <heading>` section of a page: the heading and the lines under it
 /// up to the next `## ` heading.
-struct Section {
+pub(super) struct Section {
     /// The page's name, the file name without `.md`.
-    page: &'static str,
+    pub(super) page: &'static str,
     /// The text after `## `.
-    heading: String,
+    pub(super) heading: String,
     /// The lines under the heading, outside code fences.
-    lines: Vec<&'static str>,
+    pub(super) lines: Vec<&'static str>,
 }
 
 /// Whether the page `name` is a diagnostics page.
@@ -27,9 +27,12 @@ fn is_diagnostics_page(name: &str) -> bool {
 /// in page-name order. A line between two ```` ``` ```` fences (a fence may
 /// be indented) is not read, so a `## ` line inside an example is not a
 /// heading. A page that ends inside a fence fails.
-fn sections(wanted: impl Fn(&str) -> bool) -> Vec<Section> {
+pub(super) fn sections(wanted: impl Fn(&str) -> bool) -> Vec<Section> {
     let mut found: Vec<Section> = Vec::new();
-    for page in embed::PAGES.iter().filter(|p| wanted(p.name)) {
+    for page in embed::PAGES
+        .iter()
+        .filter(|p| p.kind == embed::Kind::Markdown && wanted(p.name))
+    {
         let mut in_fence = false;
         for line in page.source.lines() {
             if line.trim().starts_with("```") {
@@ -249,14 +252,55 @@ fn a_diagnostics_page_documents_no_tool() {
     }
 }
 
+/// The three kinds of page whose `tools` is empty, which `HOW_TO_READ` and
+/// `pages/reference.md` name.
+#[derive(Debug, PartialEq, Eq)]
+enum EmptyToolsKind {
+    /// `diagnostics-*`: one `## <code>` section per diagnostic code.
+    Diagnostics,
+    /// `write-ops*` (the ops of a write session) and `rows-json`.
+    WriteOps,
+    /// A name that ends with `-schema`, whose `mimeType` is
+    /// `application/schema+json` and whose body is the Schema itself.
+    Schema,
+}
+
+/// The kind of the page whose `tools` is empty and whose name is `name`, or
+/// `None` when it is none of the three.
+fn empty_tools_kind(name: &str, mime_type: &str) -> Option<EmptyToolsKind> {
+    if name.ends_with("-schema") && mime_type == "application/schema+json" {
+        Some(EmptyToolsKind::Schema)
+    } else if is_diagnostics_page(name) {
+        Some(EmptyToolsKind::Diagnostics)
+    } else if name.starts_with("write-ops") || name == "rows-json" {
+        Some(EmptyToolsKind::WriteOps)
+    } else {
+        None
+    }
+}
+
 #[test]
-fn a_page_whose_tools_is_empty_is_a_diagnostics_page() {
+fn a_page_whose_tools_is_empty_is_a_diagnostics_page_a_write_ops_page_or_a_schema() {
+    let mut kinds = Vec::new();
     for page in crate::pages().iter().filter(|p| p.tools().is_empty()) {
+        let kind = empty_tools_kind(page.name(), page.mime_type());
         assert!(
-            is_diagnostics_page(page.name()),
-            "pages/{}.md has `tools: []` but its name does not start with \"diagnostics-\"; \
-             HOW_TO_READ and pages/reference.md tell a client that a page whose `tools` is empty explains diagnostic codes",
+            kind.is_some(),
+            "pages/{} has `tools: []` but is none of the three kinds HOW_TO_READ and pages/reference.md \
+             name: a name that starts with \"diagnostics-\", a name that starts with \"write-ops\" or is \
+             \"rows-json\", or a name that ends with \"-schema\" and has the mimeType application/schema+json",
             page.name()
+        );
+        kinds.extend(kind);
+    }
+    for expected in [
+        EmptyToolsKind::Diagnostics,
+        EmptyToolsKind::WriteOps,
+        EmptyToolsKind::Schema,
+    ] {
+        assert!(
+            kinds.contains(&expected),
+            "no page is of the kind {expected:?}"
         );
     }
 }
