@@ -35,8 +35,9 @@ $(eval $(call sdk_lang,jvm,JVM))
 sdk\:lock\:jvm: override JVM_VER = $(firstword $(JVM_LINES))
 sdk\:lock\:jvm: ## Re-resolve sdk/jvm's gradle.lockfile and buildscript-gradle.lockfile after a build file edit (then: git add them)
 	@echo "== sdk:lock:jvm (Temurin $(JVM_PATCH)) =="
-	docker build -q --target tools --build-arg JVM_PATCH=$(JVM_PATCH) --build-arg JVM_LINE=$(JVM_VER) \
-		-t $(JVM_IMAGE)-tools sdk/jvm >/dev/null
+	@# --progress=plain, not -q, for the reason _sdk-image-jvm gives.
+	docker build --progress=plain --target tools --build-arg JVM_PATCH=$(JVM_PATCH) --build-arg JVM_LINE=$(JVM_VER) \
+		-t $(JVM_IMAGE)-tools sdk/jvm
 	$(GATE_LOCK) docker run --rm --init --label "xlsx-graft.tree=$(CURDIR)" \
 		-v "$(CURDIR):/repo" -w /repo/sdk/jvm $(JVM_IMAGE)-tools \
 		gradle --project-cache-dir /tmp/gradle-project dependencies --write-locks
@@ -48,10 +49,16 @@ sdk\:format\:jvm: override JVM_VER = $(lastword $(JVM_LINES))
 sdk\:format\:jvm: _sdk-image-jvm ## Apply Spotless (google-java-format) to sdk/jvm's sources (then: git diff)
 	$(JVM_IN_DOCKER) '$(JVM_GRADLE) spotlessApply'
 
+# --progress=plain, not -q: with -q BuildKit prints nothing a RUN instruction
+# wrote, even when it fails, so when the Dockerfile's RUN that runs Gradle
+# once to download the dependencies failed, the log showed no Gradle error.
+# docker build's output goes to the gate's log; with V=1, and in the targets
+# that are not gates (sdk:format:jvm, release:assemble), to the terminal (in
+# CI, the job's log).
 _sdk-image-jvm:
 	@echo "== sdk jvm image (Temurin $(JVM_PATCH)) =="
-	@docker build -q --build-arg JVM_PATCH=$(JVM_PATCH) --build-arg JVM_LINE=$(JVM_VER) \
-		-t $(JVM_IMAGE) sdk/jvm >/dev/null
+	@docker build --progress=plain --build-arg JVM_PATCH=$(JVM_PATCH) --build-arg JVM_LINE=$(JVM_VER) \
+		-t $(JVM_IMAGE) sdk/jvm
 
 # Lint, the tests at 100% line coverage, then the jar as a user gets it:
 # published from a copy of the checkout into a Maven repository of its own,
