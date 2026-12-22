@@ -48,6 +48,16 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `write-shared-verified`, which also verifies the file it wrote) (bench/ruby,
   in Docker, 8 GiB), and write the peak memory and time to
   `dist/bench/compare.{json,md}` / `dist/bench/cli.{json,md}`.
+- `make bench:try` is not a gate and not a member of `make verify` either: it
+  runs every writer (rubyXL, caxlsx, fast_excel with bench/ruby/write.rb,
+  openpyxl with bench/python/write.py, and the CLI's `write` with the NDJSON
+  that fixtures-gen's `shared-ops` writes) and every editor (rubyXL, openpyxl
+  and the CLI) once on a workbook of `BENCH_TRY_ROWS` rows (10), in the bench
+  image (Docker), and reads each workbook written back with the CLI's
+  `read --format json`. It prints a line `PASS <run>` or
+  `FAIL <run>: <why>` for each run, and one line `PASS openpyxl has lxml` or
+  `FAIL openpyxl has lxml: <why>` (openpyxl is meant to run with lxml), not one
+  PASS/FAIL line, and exits non-zero when one fails.
 - `make fixtures:repack` is not a gate and not a member of `make verify`: it
   writes each workbook of `fixtures/` again with the engine's writer
   (engine/fixtures-gen, in Docker) into `fixtures/generated/repacked/`, as it

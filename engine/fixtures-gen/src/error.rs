@@ -16,9 +16,10 @@ pub enum FixturesGenError {
     /// `blank` or `row-height` is not followed by exactly one directory, or
     /// `write-shared` or `write-shared-verified` is not followed by exactly a
     /// directory and a book, `ops-worst` is not followed by exactly one
-    /// directory, or `write-ops` by exactly two paths.
+    /// directory, `write-ops` by exactly two paths, or `shared-ops` by exactly
+    /// a directory and a book.
     #[error(
-        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | ops-worst <dir> | write-ops <ops.ndjson> <out.xlsx> | write-shared <dir> shared-<n> | write-shared-verified <dir> shared-<n>"
+        "usage: xlsx-graft-fixtures-gen <dir> [rows-<n>|shared-<n>...] | repack <fixtures-dir> <dir> | cells <dir> | blank <dir> | rows <fixtures-dir> <dir> | row-height <dir> | styles <fixtures-dir> <dir> | structure <fixtures-dir> <dir> | layout <fixtures-dir> <dir> | cells-edit <fixtures-dir> <dir> | ops <fixtures-dir> <dir> | ops-worst <dir> | write-ops <ops.ndjson> <out.xlsx> | write-shared <dir> shared-<n> | write-shared-verified <dir> shared-<n> | shared-ops <dir> shared-<n>"
     )]
     Usage,
     /// A book on the command line is not `rows-<n>` or `shared-<n>` with
@@ -110,6 +111,11 @@ pub enum FixturesGenError {
         /// The error, as text.
         detail: String,
     },
+    /// `shared-ops` was given a book that is not `shared-<n>` with `<n>` a
+    /// decimal number from 1 to [`MAX_ROWS`]; the field is the argument as
+    /// given.
+    #[error("{0:?} is not shared-<n> with <n> from 1 to {MAX_ROWS}")]
+    SharedOpsBook(String),
     /// `row-height` could not write the workbook at `path`: its defaults were
     /// refused, the built-in workbook could not be edited, or the zip or the
     /// file could not be written. `detail` says which.
@@ -129,12 +135,13 @@ pub enum FixturesGenError {
 impl FixturesGenError {
     /// The binary's exit status for this error: 2 for a command line it
     /// cannot read ([`Usage`](Self::Usage), [`Book`](Self::Book),
-    /// [`WriteSharedBook`](Self::WriteSharedBook)),
+    /// [`WriteSharedBook`](Self::WriteSharedBook),
+    /// [`SharedOpsBook`](Self::SharedOpsBook)),
     /// 1 for a workbook it could not write or report.
     #[must_use]
     pub fn exit_status(&self) -> u8 {
         match self {
-            Self::Usage | Self::Book(_) | Self::WriteSharedBook(_) => 2,
+            Self::Usage | Self::Book(_) | Self::WriteSharedBook(_) | Self::SharedOpsBook(_) => 2,
             Self::Io { .. }
             | Self::Xlsx { .. }
             | Self::Repack { .. }
