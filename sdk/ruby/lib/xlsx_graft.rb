@@ -36,6 +36,12 @@ require_relative "xlsx_graft/view_options"
 require_relative "xlsx_graft/view_call"
 require_relative "xlsx_graft/view_report"
 require_relative "xlsx_graft/viewer"
+require_relative "xlsx_graft/session_lines"
+require_relative "xlsx_graft/write_call"
+require_relative "xlsx_graft/write_handle"
+require_relative "xlsx_graft/write_session"
+require_relative "xlsx_graft/write_report"
+require_relative "xlsx_graft/writer"
 
 # Ruby bindings for xlsx-graft, an engine that reads, verifies, creates and
 # edits xlsx workbooks.
@@ -63,6 +69,13 @@ require_relative "xlsx_graft/viewer"
 #   viewer.tree("book.xlsx").value.parts.each { |part| puts part.name }
 #   grid = viewer.describe_sheet("book.xlsx", sheet: "Data", range: "A1:H50").value
 #   grid.rows.each { |row| p row.cells.map(&:value) }
+#
+# @example Writing a workbook ({Writer})
+#   writer = XlsxGraft::Writer.new
+#   result = writer.create("out.xlsx", created: Time.utc(2026, 12, 15)) do |book|
+#     book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
+#   end
+#   warn result.diagnostics.map(&:message).join("\n") unless result.success?
 module XlsxGraft
   class << self
     # The engine's version.

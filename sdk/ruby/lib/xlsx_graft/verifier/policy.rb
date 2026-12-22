@@ -5,7 +5,7 @@ require "json"
 module XlsxGraft
   class Verifier
     # A policy, or the rules of a call, as the engine takes it: JSON whose
-    # keys are camelCase. {Verifier} uses it.
+    # keys are camelCase. {Verifier} and {Writer} both use it.
     class Policy
       class << self
         # @param policy [Hash] keys in snake_case or camelCase, those of the
