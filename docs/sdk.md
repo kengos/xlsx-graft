@@ -1413,3 +1413,65 @@ later SDK takes the same shape in its own language's idiom.
   their run stopped by their end, their `Close` or the book's close. A
   book takes a lock of its own, so its goroutines may share it; each rows
   object is one goroutine's at a time.
+
+## Writing in an SDK
+
+How an SDK offers a write session, whichever way it reaches the engine
+([the C ABI](#writing-through-the-c-abi)). Ruby's `XlsxGraft::Writer` set
+it; a later SDK takes the same shape in its own language's idiom. This
+section grows with the SDKs' write methods: so far it holds how a session
+starts, ends and stops.
+
+- **A writer, then sessions.** The host's policy goes to the constructor
+  (checked there, as for [a verifier](#verifying-in-an-sdk)), the
+  caller's rules and dates to each session, in the language's own style:
+
+  | SDK | Constructor | Sessions |
+  | --- | --- | --- |
+  | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
+
+  A session over paths writes the file at `output` (replaced whole or not
+  at all); one in memory takes the input as bytes and returns the workbook
+  it wrote as bytes.
+- **The block is the session.** The SDK starts the session before it calls
+  the block and ends it however the block ends:
+  1. The block returns: the SDK sends the `save` op, ends the session
+     (the engine saves and verifies the workbook), closes the handle and
+     returns the result.
+  2. The block raises: nothing is saved, the handle is closed and the
+     exception is the caller's.
+  3. The block leaves with `break`, `return` or `throw` (or the
+     language's own early exit): nothing is saved, the handle is closed
+     and the exit leaves the block as it would without a session (a `break`
+     returns its value, a `throw` reaches its `catch`).
+  4. The session could not start (the library cannot start the session's
+     thread): the block is not called and the result fails with an `io`
+     `error`.
+
+  The SDK holds the ops and sends them once 64 KiB are held, or when
+  `stopped?` is asked, or when the block ends, so an op the block writes
+  may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
+  one line with the engine's names; its keys are not renamed.
+- **Stopping.** The engine ends a session at its first op that is not
+  valid or is refused. The block's session object tells with `stopped?`
+  (Ruby), which first sends the ops written so far. Once it is true, an
+  op the block writes sends nothing, and the result of the session says
+  why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
+  with the `line` of the op, and no file is written. A block that never
+  asks goes on to its end, and the same result comes. An input that cannot
+  be read is an `io` `error` of the result: the session reads the input
+  itself, so the block is called.
+- **The result** is a `Result`: `success?` is the engine's `ok`, `error`
+  is set only when the host or the engine failed (`io`, `panic`, and the
+  SDK's own `unknown_status` and `diagnostics_unreadable`, as for
+  [a verifier](#verifying-in-an-sdk)), and `diagnostics` are the
+  engine's, `origin` aside. A session that stopped, or whose workbook
+  did not verify, fails with the engine's diagnostics and no `error`.
+- **What raises** is a mistake of the caller's: a policy the engine does
+  not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
+  that is not UTF-8 (the engine takes no other, and unlike a verification
+  the SDK cannot read the file and send its bytes, as the output is a
+  file) and an op or rules JSON cannot write (Ruby `ArgumentError`), and a
+  session object used after its block ended (Ruby `ClosedError`). A setup
+  with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
+  which only a call the SDK built wrongly gets, raises `Error`.
