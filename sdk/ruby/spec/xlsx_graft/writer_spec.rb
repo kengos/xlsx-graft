@@ -3,55 +3,16 @@
 TABLE = File.join(FIXTURES, "table.xlsx")
 
 RSpec.describe XlsxGraft::Writer do
+  include WriteSpy
+
   let(:writer) { described_class.new }
   let(:dir) { Dir.mktmpdir }
-  # What the engine library was given, taken from the WriteCall the writer made.
-  let(:sent) { { made: [], chunks: [], finishes: [] } }
   let(:output) do
     File.join(dir, "out.xlsx")
   end
 
-  before do
-    allow(XlsxGraft::WriteCall).to receive(:new).and_wrap_original do |original, *args|
-      original.call(*args).tap { |call| spy_on(call) }
-    end
-  end
-
   after do
     FileUtils.remove_entry(dir)
-  end
-
-  def spy_on(call)
-    record(call, :make) { |args| sent[:made] << args.first }
-    record(call, :chunk) { |args| sent[:chunks] << args.last.dup }
-    record(call, :finish) { |args| sent[:finishes] << args }
-  end
-
-  # Records the arguments of each call of `name` on `call`, which still runs.
-  def record(call, name)
-    allow(call).to receive(name).and_wrap_original do |original, *args|
-      yield args
-      original.call(*args)
-    end
-  end
-
-  # The attributes of a WriteOutput, those not given being as for a session that
-  # wrote nothing.
-  def written(**attributes)
-    have_attributes(workbook: nil, sheets: [], styles_part: nil, carried_diagnostics: [],
-                    stop: nil, **attributes)
-  end
-
-  def sheet_of(name, added, first_row, last_row)
-    XlsxGraft::WriteOutputSheet.new(name:, added:, first_row:, last_row:, rows_op: nil)
-  end
-
-  def styles_of(cell_formats, cell_formats_added)
-    XlsxGraft::WriteOutputStylesPart.new(cell_formats:, cell_formats_added:)
-  end
-
-  def stop_at(call)
-    XlsxGraft::WriteOutputStop.new(call:, item: nil)
   end
 
   # The NDJSON the first example of #create sends, in one chunk.
