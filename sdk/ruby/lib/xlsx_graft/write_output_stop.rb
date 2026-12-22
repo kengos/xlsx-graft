@@ -10,7 +10,9 @@ module XlsxGraft
   #   @return [Integer] which call of the block's op methods wrote the op the
   #     session stopped at, counted from 0 (`raw_op` included)
   # @!attribute [r] item
-  #   @return [Object, nil] the element of the rows given to a row method that
-  #     the session stopped at; nil until the SDK has row methods
+  #   @return [Integer, nil] which element of the rows given to a row method the
+  #     engine stopped the session at, counted from 0; nil when the stop is not
+  #     at a row (the pointer of the diagnostic is neither `/rows/N` nor a pointer
+  #     under it, or the op is not a row method)
   WriteOutputStop = Data.define(:call, :item)
 end

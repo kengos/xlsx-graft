@@ -60,12 +60,19 @@ module XlsxGraft
     # block raises is counted too, then writes the Hash the block returns as
     # one line of JSON.
     def send_line
-      number = @calls
-      @calls += 1
+      number = next_call
       @handle.line(JSON.generate(yield, strict: true), number:)
       nil
     rescue JSON::GeneratorError, JSON::NestingError => e
       raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
+    end
+
+    # The number of the call being made: how many calls came before it. Adds 1
+    # to the count of calls.
+    def next_call
+      number = @calls
+      @calls += 1
+      number
     end
 
     # Writes the line of an op method: the op's name, the values the op needs

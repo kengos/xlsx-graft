@@ -4,9 +4,10 @@ module XlsxGraft
   # One write session's handle: it holds the lines of the session until 64 KiB
   # are held, sends them to the engine in one chunk, and knows whether the
   # engine has ended the session. It keeps the number of the call that wrote
-  # each line it holds, and, after the engine ended the session, of each line
-  # of the chunk it ended in, so the memory it uses does not grow with the
-  # number of lines sent.
+  # each line it holds and, for a line of an op that holds rows, which element
+  # of the rows its first row is; after the engine ended the session it keeps
+  # both for each line of the chunk it ended in, so the memory it uses does not
+  # grow with the number of lines sent.
   #
   # Only the {Writer} closes it; the {WriteSession} the caller gets can only
   # give it lines.
@@ -16,19 +17,38 @@ module XlsxGraft
     CHUNK_BYTES = 64 << 10
     private_constant :CHUNK_BYTES
 
+    class << self
+      # The most bytes the SDK puts in a line of a row method's op: 64 KiB, or
+      # the policy's `maxOpsLineBytes` when the policy's value is smaller (not the
+      # engine's limit, which is the policy's value or 1 MiB).
+      #
+      # @param max [Integer, nil] the policy's `maxOpsLineBytes`; nil when it sets none
+      # @return [Integer]
+      def line_bytes_within(max)
+        [CHUNK_BYTES, max].compact.min
+      end
+    end
+
+    # @return [Integer] the most bytes a line of an op that holds rows may
+    #   have; the caller splits the rows into lines of at most this many bytes
+    attr_reader :line_bytes
+
     # @param call [WriteCall]
     # @param handle [Integer] the address {WriteCall#make} returned
     # @param first [String] the `create` or `open` line, without a line break
-    def initialize(call, handle, first)
+    # @param line_bytes [Integer] the most bytes a line of an op that holds rows
+    #   may have
+    def initialize(call, handle, first, line_bytes: CHUNK_BYTES)
       @call = call
       @handle = handle
-      @buffer = +""
-      @numbers = []
+      @line_bytes = line_bytes
+      empty_held
       @sent = 0
       @ended_numbers = []
+      @ended_first_items = []
       @stopped = false
       @closed = false
-      hold(first, nil)
+      hold(first, nil, nil)
     end
 
     # Holds a line, and sends the lines held when they are 64 KiB or more.
@@ -36,12 +56,15 @@ module XlsxGraft
     #
     # @param json [String] a line without a line break
     # @param number [Integer, nil] the number of the call that wrote it
+    # @param first_item [Integer, nil] for a line of an op that holds rows, the
+    #   number (from 0) of the element of the call's rows that is the line's
+    #   first row
     # @raise [ClosedError] once closed
-    def line(json, number: nil)
+    def line(json, number: nil, first_item: nil)
       raise ClosedError, "the write session has ended" if @closed
       return if @stopped
 
-      hold(json, number)
+      hold(json, number, first_item)
       flush if @buffer.bytesize >= CHUNK_BYTES
     end
 
@@ -63,10 +86,15 @@ module XlsxGraft
     #   it is a line of the chunk the engine ended the session in and a call
     #   wrote it; nil for any other line
     def number_at(line)
-      index = line - @sent - 1
-      return if index.negative?
+      at(@ended_numbers, line)
+    end
 
-      @ended_numbers[index]
+    # @param line [Integer] as for {#number_at}
+    # @return [Integer, nil] for a line of an op that holds rows in the chunk
+    #   the engine ended the session in, the number (from 0) of the element of
+    #   the call's rows that is the line's first row; nil for any other line
+    def first_item_at(line)
+      at(@ended_first_items, line)
     end
 
     # Sends the `save` line and what is held, and ends the session's lines.
@@ -100,9 +128,15 @@ module XlsxGraft
 
     private
 
-    def hold(json, number)
+    def hold(json, number, first_item)
       @buffer << json << "\n"
       @numbers << number
+      @first_items << first_item
+    end
+
+    def at(kept, line)
+      index = line - @sent - 1
+      kept[index] unless index.negative?
     end
 
     # Sends the lines held, if any. A status other than OK (the engine ended
@@ -112,8 +146,13 @@ module XlsxGraft
       return if @buffer.empty?
 
       sent(@call.chunk(@handle, @buffer))
+      empty_held
+    end
+
+    def empty_held
       @buffer = +""
       @numbers = []
+      @first_items = []
     end
 
     def sent(status)
@@ -122,6 +161,7 @@ module XlsxGraft
       else
         @stopped = true
         @ended_numbers = @numbers
+        @ended_first_items = @first_items
       end
     end
   end

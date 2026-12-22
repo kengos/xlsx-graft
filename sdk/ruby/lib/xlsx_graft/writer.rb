@@ -29,6 +29,7 @@ module XlsxGraft
       library = Library.open(path: library)
       @call = WriteCall.new(library)
       @options = %({"policy":#{Verifier::Policy.checked(VerifyCall.new(library), policy)}})
+      @line_bytes = WriteHandle.line_bytes_within(max_ops_line_bytes(policy))
       freeze
     end
 
@@ -133,7 +134,9 @@ module XlsxGraft
       begin
         refusal = Thread.handle_interrupt(Object => :never) do
           status, address = @call.make(how, input, output, @options)
-          handle = WriteHandle.new(@call, address, first) if status == StatusDiagnostic::OK
+          if status == StatusDiagnostic::OK
+            handle = WriteHandle.new(@call, address, first, line_bytes: @line_bytes)
+          end
           refused(status) unless handle
         end
         return refusal unless handle
@@ -144,6 +147,11 @@ module XlsxGraft
         Thread.handle_interrupt(Object => :never) { handle.close } if handle
       end
       report
+    end
+
+    # The policy's `maxOpsLineBytes`, which the engine has already checked.
+    def max_ops_line_bytes(policy)
+      policy && Verifier::Policy.camelized(policy)["maxOpsLineBytes"]
     end
 
     def refused(status)

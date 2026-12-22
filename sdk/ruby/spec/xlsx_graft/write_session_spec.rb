@@ -1,49 +1,7 @@
 # frozen_string_literal: true
 
-MERGED = File.join(FIXTURES, "merged.xlsx")
-
 RSpec.describe XlsxGraft::WriteSession do
   include WriteSpy
-
-  let(:writer) { XlsxGraft::Writer.new }
-
-  def create_book(&)
-    writer.create_bytes(created: Time.utc(2026, 12, 15), &)
-  end
-
-  def open_book(&)
-    writer.open_bytes(File.binread(MERGED), modified: Time.utc(2026, 12, 15), &)
-  end
-
-  # The NDJSON of a created workbook's session that writes the given op lines.
-  def created_chunk(*lines)
-    ['{"op":"create"}', *lines, '{"op":"save","properties":{"created":"2026-12-15T00:00:00Z"}}']
-      .map { |line| "#{line}\n" }.join
-  end
-
-  # The NDJSON of an opened workbook's session that writes the given op lines.
-  def opened_chunk(*lines)
-    ['{"op":"open"}', *lines, '{"op":"save","properties":{"modified":"2026-12-15T00:00:00Z"}}']
-      .map { |line| "#{line}\n" }.join
-  end
-
-  # The Result of a session the engine accepted, with the sheets and the styles part it reports.
-  def accepted(sheets, formats = styles_of(1, 0))
-    have_attributes(success?: true, error: nil, diagnostics: [],
-                    value: written(workbook: start_with("PK"), styles_part: formats, sheets:))
-  end
-
-  # The Result of a session the engine ended at the op of the call `call`, with the one
-  # diagnostic it gave.
-  def stopped_at(call, text, args:, line:, pointer: "")
-    reason, op, hint = args
-    diagnostic = have_attributes(code: "op_invalid", severity: "error", message: text,
-                                 args: { "reason" => reason, "op" => op, "hint" => hint },
-                                 location: { "line" => line, "pointer" => pointer },
-                                 decided_by: nil, fix: nil)
-    have_attributes(success?: false, error: nil, diagnostics: [diagnostic],
-                    value: written(stop: stop_at(call)))
-  end
 
   describe "the ops of the workbook" do
     context "with addSheet, renameSheet, moveSheet and activateSheet" do
@@ -171,19 +129,20 @@ RSpec.describe XlsxGraft::WriteSession do
                     columns: [{ type: "string" }, { type: "number" }])
         end
       end
-      let(:chunk) do
-        created_chunk(
-          '{"op":"addSheet","name":"Sheet1"}',
-          '{"op":"rows","sheet":"Sheet1","columns":[{"type":"string"},' \
-          '{"type":"number"}],"rows":[{"cells":["a",1]},{"row":5,"height":30,' \
-          '"cells":[{"date":"2026-12-15"},null]},' \
-          '{"cells":[{"datetime":"2026-12-15T09:05:07.000"}]}]}'
+      let(:chunks) do
+        chunks_of(
+          [create_line, '{"op":"addSheet","name":"Sheet1"}'],
+          ['{"op":"rows","sheet":"Sheet1","columns":[{"type":"string"},' \
+           '{"type":"number"}],"rows":[{"cells":["a",1]},{"row":5,"height":30,' \
+           '"cells":[{"date":"2026-12-15"},null]},' \
+           '{"cells":[{"datetime":"2026-12-15T09:05:07.000"}]}]}'],
+          [created_save]
         )
       end
 
       it "sends one line of the Array rows, the Hash rows and the columns" do
         expect(result).to accepted([sheet_of("Sheet1", true, 1, 6)])
-        expect(sent[:chunks]).to eq([chunk])
+        expect(sent[:chunks]).to eq(chunks)
       end
     end
 
@@ -195,17 +154,17 @@ RSpec.describe XlsxGraft::WriteSession do
           book.rows("Sheet1", [nil])
         end
       end
-      let(:chunk) do
-        created_chunk('{"op":"addSheet","name":"Sheet1"}',
-                      '{"op":"rows","sheet":"Sheet1","rows":[{"cells":[1]},{"cells":[2]}]}',
-                      '{"op":"rows","sheet":"Sheet1","rows":[null]}')
+      let(:chunks) do
+        chunks_of([create_line, '{"op":"addSheet","name":"Sheet1"}'],
+                  ['{"op":"rows","sheet":"Sheet1","rows":[{"cells":[1]},{"cells":[2]}]}'],
+                  ['{"op":"rows","sheet":"Sheet1","rows":[null]}'])
       end
 
       it "reads the Lazy to the end and sends a row that is not an Array or a Hash as it is" do
         expect(result).to stopped_at(2, "the op is not a JSON object",
                                      args: ["not_object", "rows", ""], line: 4,
-                                     pointer: "/rows/0")
-        expect(sent[:chunks]).to eq([chunk])
+                                     pointer: "/rows/0", item: 0)
+        expect(sent[:chunks]).to eq(chunks)
       end
     end
 
@@ -217,17 +176,17 @@ RSpec.describe XlsxGraft::WriteSession do
                     columns: [{ type: "string", number_format: "0" }])
         end
       end
-      let(:chunk) do
-        created_chunk('{"op":"addSheet","name":"Sheet1"}',
-                      '{"op":"rows","sheet":"Sheet1","columns":[{"type":"string",' \
-                      '"numberFormat":"0"}],"rows":[{"rowHeight":3,"cells":[1]}]}')
+      let(:chunks) do
+        chunks_of([create_line, '{"op":"addSheet","name":"Sheet1"}'],
+                  ['{"op":"rows","sheet":"Sheet1","columns":[{"type":"string",' \
+                   '"numberFormat":"0"}],"rows":[{"rowHeight":3,"cells":[1]}]}'])
       end
 
       it "sends the keys of the columns and of a Hash row as camelCase" do
         expect(result).to stopped_at(1, "the op has a key it does not take",
                                      args: ["unknown_key", "rows", ""], line: 3,
                                      pointer: "/columns/0/numberFormat")
-        expect(sent[:chunks]).to eq([chunk])
+        expect(sent[:chunks]).to eq(chunks)
       end
     end
 
@@ -242,10 +201,10 @@ RSpec.describe XlsxGraft::WriteSession do
       it "sends the cells as they are" do
         expect(result).to stopped_at(1, "the op has a value that is not an array",
                                      args: ["wrong_type", "rows", "an array"], line: 3,
-                                     pointer: "/rows/0/cells")
+                                     pointer: "/rows/0/cells", item: 0)
         expect(sent[:chunks]).to eq(
-          [created_chunk('{"op":"addSheet","name":"Sheet1"}',
-                         '{"op":"rows","sheet":"Sheet1","rows":[{"cells":null}]}')]
+          chunks_of([create_line, '{"op":"addSheet","name":"Sheet1"}'],
+                    ['{"op":"rows","sheet":"Sheet1","rows":[{"cells":null}]}'])
         )
       end
     end
@@ -396,27 +355,30 @@ RSpec.describe XlsxGraft::WriteSession do
       let(:result) do
         open_book { |book| book.append_rows("Sheet1", [["x", 1]], columns: [{ type: "string" }]) }
       end
-      let(:chunk) do
-        opened_chunk('{"op":"appendRows","sheet":"Sheet1","columns":[{"type":"string"}],' \
-                     '"rows":[{"cells":["x",1]}]}')
+      let(:chunks) do
+        chunks_of([open_line],
+                  ['{"op":"appendRows","sheet":"Sheet1","columns":[{"type":"string"}],' \
+                   '"rows":[{"cells":["x",1]}]}'],
+                  [opened_save])
       end
 
       it "sends one line of the rows" do
         expect(result).to accepted([sheet_of("Sheet1", false, 9, 9, "appendRows")], styles_of(4, 0))
-        expect(sent[:chunks]).to eq([chunk])
+        expect(sent[:chunks]).to eq(chunks)
       end
     end
 
     context "with replaceRows" do
       let(:result) { open_book { |book| book.replace_rows("Sheet1", [["a"]]) } }
-      let(:chunk) do
-        opened_chunk('{"op":"replaceRows","sheet":"Sheet1","rows":[{"cells":["a"]}]}')
+      let(:chunks) do
+        chunks_of([open_line], ['{"op":"replaceRows","sheet":"Sheet1","rows":[{"cells":["a"]}]}'],
+                  [opened_save])
       end
 
       it "sends one line of the rows, without columns" do
         expect(result).to accepted([sheet_of("Sheet1", false, 1, 1, "replaceRows")],
                                    styles_of(4, 0))
-        expect(sent[:chunks]).to eq([chunk])
+        expect(sent[:chunks]).to eq(chunks)
       end
     end
   end
@@ -456,7 +418,9 @@ RSpec.describe XlsxGraft::WriteSession do
           .to raise_error(ArgumentError, /a cell is nil/)
         book.add_sheet(nil)
       end
-      expect(sent[:chunks]).to eq([created_chunk('{"op":"addSheet","name":null}')])
+      expect(sent[:chunks]).to eq(
+        chunks_of([create_line], ['{"op":"addSheet","name":null}', created_save])
+      )
     end
   end
 

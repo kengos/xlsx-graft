@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 RSpec.describe XlsxGraft::WriteReport do
-  let(:handle) { instance_double(XlsxGraft::WriteHandle, number_at: nil) }
+  let(:handle) { instance_double(XlsxGraft::WriteHandle, number_at: nil, first_item_at: nil) }
   let(:ok_json) do
     <<~JSON.delete("\n")
       {"ok":true,"failOn":"error","counts":{},"carriedCounts":{},"error":null,
@@ -40,8 +40,8 @@ RSpec.describe XlsxGraft::WriteReport do
       %("diagnostics":[#{diagnostics}],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]})
   end
 
-  def error_record(line, code: "op_invalid", severity: "error")
-    location = line ? %({"line":#{line}}) : "{}"
+  def error_record(line, code: "op_invalid", severity: "error", pointer: nil)
+    location = line ? %({"line":#{line}#{%(,"pointer":"#{pointer}") if pointer}}) : "{}"
     %({"code":"#{code}","severity":"#{severity}","message":"m","args":{},) +
       %("location":#{location},"decidedBy":null,"fix":null})
   end
@@ -102,6 +102,39 @@ RSpec.describe XlsxGraft::WriteReport do
     result = described_class.call(0, failed_json(diagnostics), nil, handle)
     expect(result.value).to empty_output(stop: XlsxGraft::WriteOutputStop.new(call: 2, item: nil))
     expect(handle).to have_received(:number_at).once.with(4)
+  end
+
+  describe "the item of the stop" do
+    def item_for(pointer, first_item)
+      allow(handle).to receive_messages(number_at: 4, first_item_at: first_item)
+      json = failed_json(error_record(7, pointer:))
+      described_class.call(0, json, nil, handle).value.stop
+    end
+
+    it "is the element the op line starts at plus the number in /rows/N, for a pointer in a row" do
+      expect(item_for("/rows/3/cells/0", 100))
+        .to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: 103))
+      expect(item_for("/rows/3", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: 103))
+      expect(item_for("/rows/12", 0)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: 12))
+      expect(handle).to have_received(:first_item_at).with(7).at_least(:once)
+    end
+
+    it "is nil for a pointer that goes on after /rows/N with a character other than a /" do
+      expect(item_for("/rows/3x", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+    end
+
+    it "is nil for a pointer that is not in /rows/N, and for no pointer" do
+      expect(item_for("/rowsX/1", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+      expect(item_for("/columns/0", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+      expect(item_for("/rows", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+      expect(item_for("", 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+      expect(item_for(nil, 100)).to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+    end
+
+    it "is nil for a line that is not a line of a row method's op (first_item_at returns nil)" do
+      expect(item_for("/rows/3/cells/0", nil))
+        .to eq(XlsxGraft::WriteOutputStop.new(call: 4, item: nil))
+    end
   end
 
   it "has no stop for an error with no line" do

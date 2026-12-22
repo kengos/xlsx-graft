@@ -75,11 +75,25 @@ module XlsxGraft
       # Where the engine stopped: the call of the block that wrote the line of
       # the first error, when the first diagnostic of severity `error` has a
       # `location.line` and WriteHandle#number_at returns the call of the block
-      # that wrote that line.
+      # that wrote that line, and which element of the rows that call was given
+      # the error is at.
       def stop(diagnostics, handle)
-        line = diagnostics.find { |d| d.severity == "error" }&.location&.fetch("line", nil)
+        error = diagnostics.find { |d| d.severity == "error" }
+        line = error&.location&.fetch("line", nil)
         call = line && handle.number_at(line)
-        call && WriteOutputStop.new(call:, item: nil)
+        return unless call
+
+        first_item = handle.first_item_at(line)
+        WriteOutputStop.new(call:, item: item(error.location["pointer"], first_item))
+      end
+
+      # The element of the rows the error is at: where the op line starts plus the
+      # number N of a pointer that is `/rows/N` or a pointer under it (`/rows/N/...`);
+      # nil for a pointer that is neither, and for a line that is not a line of a
+      # row method's op (`first_item_at` returns nil).
+      def item(pointer, first_item)
+        match = first_item && pointer&.match(%r{\A/rows/(\d+)(?:/|\z)})
+        first_item + match[1].to_i if match
       end
     end
   end

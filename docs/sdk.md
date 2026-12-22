@@ -1420,7 +1420,8 @@ How an SDK offers a write session, whichever way it reaches the engine
 ([the C ABI](#writing-through-the-c-abi)). Ruby's `XlsxGraft::Writer` set
 it; a later SDK takes the same shape in its own language's idiom. This
 section grows with the SDKs' write methods: so far it holds how a session
-starts, ends and stops, its op methods and the values of its cells.
+starts, ends and stops, its op methods, the values of its cells and how rows
+are sent in chunks.
 
 - **A writer, then sessions.** The host's policy goes to the constructor
   (checked there, as for [a verifier](#verifying-in-an-sdk)), the
@@ -1449,7 +1450,8 @@ starts, ends and stops, its op methods and the values of its cells.
      `io` `error`, and its value is nil.
 
   The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` is asked, or when the block ends, so an op the block writes
+  `stopped?` is asked, or when a row method is called and each time it
+  completes an op line, or when the block ends, so an op the block writes
   may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
   one line with the engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
@@ -1483,6 +1485,41 @@ starts, ends and stops, its op methods and the values of its cells.
   Enumerable. A row is an Array of cells, or a Hash
   `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
   Hashes, one for each column.
+- **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
+  `replace_rows` one at a time (Ruby: with `each`) and sends them as the
+  lines of several ops of the same name on the same sheet, each with the
+  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
+  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
+  policy's value is smaller (the engine's limit is the policy's
+  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed
+  before the row that would make it longer than this limit; a row that alone
+  makes a line longer than the limit is sent alone, and the engine decides
+  whether it is too large (`too_large`). The SDK keeps no row it has sent,
+  so the memory used does not grow with the number of rows. Splitting
+  changes no meaning: the engine numbers a row that leaves out `row` after
+  the last row written, across the ops of the session (for `replaceRows`,
+  the first op starts at row 1 and a later op follows the last row of the
+  `replaceRows` op before it on the same sheet). Rows that are empty are one op with no rows. The first
+  `replaceRows` op of the session on a sheet replaces its rows (rows that
+  are empty then remove all of them); a later call on the same sheet writes
+  after the last row the `replaceRows` op before it on the same sheet
+  wrote.
+
+  A row method first sends the ops the SDK holds, and reads no rows when the
+  session has stopped. It sends each op line once the line is complete, and
+  when the engine stops the session at that line it reads no more rows (the
+  row that closed the line has been read and is not sent).
+
+  A value given as the rows that is not a sequence of rows (Ruby: an object
+  without `each`, such as nil) is sent as the value of `rows`, and the
+  engine refuses it (`wrong_type`). A cell the SDK refuses in the middle of
+  the rows raises as for any value, and so does an exception raised by the
+  caller's own `each`: the op lines completed before that row have been
+  sent; a block that rescues the exception and goes on saves those rows, and
+  the rows read after the last completed line are not sent; when the
+  exception leaves the block, nothing is saved. Where the engine stopped,
+  counted in the elements of the rows the caller gave, is `stop.item`
+  (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1515,10 +1552,15 @@ starts, ends and stops, its op methods and the values of its cells.
 
   `result.value.stop` (Ruby `WriteOutputStop(call, item)`) says which call
   of the block the engine stopped the session at: `call` counts the op
-  methods the block called, from 0 (`raw_op` included); `item` is the
-  element of the rows given to a row method, and nil otherwise (always nil
-  until the SDK has row methods). It is set only when the engine stopped
-  the session at the send of an op a call of the block wrote. It is nil
+  methods the block called, from 0 (`raw_op` included); `item` says which
+  element of the rows given to a row method the engine stopped at, from 0
+  (an Integer): when the diagnostic's `location.line` is a line of a row
+  method's ops and its `location.pointer` is `/rows/N` or a pointer under it
+  (`/rows/N/cells/0`), `item` is the number of the element the line starts
+  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
+  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
+  call that is not a row method. It is set only when the engine stopped the
+  session at the send of an op a call of the block wrote. It is nil
   when the session stopped at the `create`, `open` or `save` line, at a
   fault the engine finds when the session ends after the last chunk is
   sent (not at a send; the `location.line` of its diagnostic is the line of

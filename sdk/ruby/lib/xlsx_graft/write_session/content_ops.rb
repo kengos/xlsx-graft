@@ -26,13 +26,33 @@ module XlsxGraft
 
       # Writes rows to a sheet the session added.
       #
+      # The rows are read one at a time with `each` and sent as the lines of
+      # several `rows` ops on the same sheet, each line at most a size
+      # the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
+      # policy's value is smaller, so the memory used does not grow with the
+      # number of rows. A row that leaves out `row` is numbered after the row
+      # before it, also across two lines. A row that alone makes a line longer
+      # than this limit is sent alone in one line, and the engine decides
+      # whether it is too large (`too_large`).
+      #
+      # A row method first sends the ops the SDK holds, and reads no rows when
+      # the session has stopped. It sends each op line once the line is
+      # complete, and when the engine stops the session at that line it reads no
+      # more rows (the row that closed the line has been read and is not sent).
+      # When a cell raises ArgumentError in the middle of the rows (or the
+      # caller's own `each` raises), the op lines completed before that row have
+      # been sent; a block that rescues the exception and goes on saves those
+      # rows, and the rows read after the last completed line are not sent; when
+      # the exception leaves the block, nothing is saved.
+      #
       # @param sheet [String] the sheet
-      # @param rows [#to_a] the rows, each an Array of cells or a Hash
+      # @param rows [#each] the rows, each an Array of cells or a Hash
       #   (`{ row: 2, height: 30, cells: [...] }`); a cell is a value
-      #   {CellJson} takes. The method calls `to_a` on it to get the Array of
-      #   all the rows, so nil gives an op with no rows
+      #   {CellJson} takes. An object without `each` (nil or a number) is sent
+      #   as the value of `rows` unchanged, and the engine refuses it with
+      #   `wrong_type`. Rows that are empty send one op with no rows
       # @param columns [Array<Hash>, nil] the type and style of each column
-      #   (`[{ type: "date", style: "Day" }]`)
+      #   (`[{ type: "date", style: "Day" }]`), sent with each line
       # @return [nil]
       # @raise [ArgumentError] for a cell {CellJson} refuses (a Symbol or a
       #   BigDecimal, for example) or a value JSON cannot write
@@ -41,27 +61,34 @@ module XlsxGraft
         rows_op("rows", sheet, rows, columns)
       end
 
-      # Writes rows after the last row of a sheet the workbook had.
+      # Writes rows after the last row of a sheet the workbook had, and after
+      # the rows of the ops before it. The rows are read and sent as for
+      # {#rows}; a row that leaves out `row` is numbered after the last row the
+      # sheet had or the ops before this call wrote, whichever is later, also across two
+      # lines.
       #
       # @param sheet [String] the sheet
-      # @param rows [#to_a] as for {#rows}
+      # @param rows [#each] as for {#rows}
       # @param columns [Array<Hash>, nil] as for {#rows}
       # @return [nil]
-      # @raise [ArgumentError] for a cell {CellJson} refuses (a Symbol or a
-      #   BigDecimal, for example) or a value JSON cannot write
+      # @raise [ArgumentError] as for {#rows}
       # @raise [ClosedError] once the block has ended
       def append_rows(sheet, rows, columns: nil)
         rows_op("appendRows", sheet, rows, columns)
       end
 
-      # Writes rows in place of the rows of a sheet the workbook had.
+      # Writes rows in place of the rows of a sheet the workbook had. The rows
+      # are read and sent as for {#rows}; a row that leaves out `row` is numbered
+      # after the row before it, also across two lines. The first `replaceRows`
+      # op of the session on the sheet replaces its rows (rows that are empty then
+      # remove all of them); a later call on the same sheet writes after the last
+      # row the `replaceRows` op before it on the same sheet wrote.
       #
       # @param sheet [String] the sheet
-      # @param rows [#to_a] as for {#rows}
+      # @param rows [#each] as for {#rows}
       # @param columns [Array<Hash>, nil] as for {#rows}
       # @return [nil]
-      # @raise [ArgumentError] for a cell {CellJson} refuses (a Symbol or a
-      #   BigDecimal, for example) or a value JSON cannot write
+      # @raise [ArgumentError] as for {#rows}
       # @raise [ClosedError] once the block has ended
       def replace_rows(sheet, rows, columns: nil)
         rows_op("replaceRows", sheet, rows, columns)
@@ -183,30 +210,20 @@ module XlsxGraft
 
       private
 
-      # Writes all the rows as one line, whichever op it is.
+      # Writes the rows as the lines of one or more ops of the same name, whichever
+      # op it is, and stops reading them once the engine has stopped the session.
       def rows_op(name, sheet, rows, columns)
-        send_line do
-          line = { "op" => name, "sheet" => sheet }
-          line["columns"] = Verifier::Policy.camelized(columns) unless columns.nil?
-          line.merge("rows" => rows.to_a.map { |row| row_json(row) })
+        number = next_call
+        return if @handle.stopped?
+
+        limit = @handle.line_bytes
+        RowsOpLines.each(name, sheet, rows, columns, limit:) do |json, first_item|
+          @handle.line(json, number:, first_item:)
+          break if @handle.stopped?
         end
-      end
-
-      # An Array is the cells of a row; a Hash is a row, whose cells are
-      # converted when they are an Array. A row that is neither an Array nor a
-      # Hash is sent unconverted, and the engine refuses it with `not_object`.
-      def row_json(row)
-        case row
-        when Array then { "cells" => row.map { |cell| CellJson.call(cell) } }
-        when Hash then hash_row(Verifier::Policy.camelized(row))
-        else row
-        end
-      end
-
-      def hash_row(row)
-        return row unless row["cells"].is_a?(Array)
-
-        row.merge("cells" => row["cells"].map { |cell| CellJson.call(cell) })
+        nil
+      rescue JSON::GeneratorError, JSON::NestingError => e
+        raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
       end
 
       # The cell's keys besides the op's: the style alone when the value is left out.

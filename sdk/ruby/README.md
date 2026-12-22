@@ -215,14 +215,31 @@ end
   engine does, and stops the session for one it does not take. An op that
   has no method is written with `raw_op(hash)`, with the engine's names as
   they are.
-- `rows`, `append_rows` and `replace_rows` take an Enumerable of rows: each
-  an Array of cells, or a Hash `{ row: 2, height: 30, cells: [...] }`.
-  `columns:` is an Array of `{ type:, style: }` Hashes. `rows` writes to a
-  sheet the session added: a row must come after the last row written, and
-  a `cell` after the last cell written, from the top down and left to right
-  (otherwise `row_out_of_order` or `cell_behind_rows`);
-  `append_rows` and `replace_rows` write to a sheet the opened workbook had.
-  A style is declared with `style` before a cell or column uses it.
+- `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
+  read one at a time, each row an Array of cells, or a Hash
+  `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of
+  `{ type:, style: }` Hashes. The gem sends the rows as the lines of several
+  ops of the same name on the same sheet, each line at most a size the gem
+  chooses, or at most the policy's `maxOpsLineBytes` when the policy's value
+  is smaller, so the memory used does not grow with the number of rows; a
+  row that leaves out `row` is numbered after the row before it, across
+  lines too. A row that alone makes a line longer than this limit is sent
+  alone, and the engine decides whether it is too large. An object without
+  `each` (nil, a number) is sent as the value of `rows`, and the engine
+  refuses it (`wrong_type`). A row method first sends the ops the gem holds,
+  and reads no rows when the session has stopped. It sends each op line once
+  the line is complete, and when the engine stops the session at that line it
+  reads no more rows (the row that closed the line has been read and is not
+  sent). When a cell raises `ArgumentError` in the middle of the rows (or the
+  caller's own `each` raises), the op lines completed before that row have
+  been sent; a block that rescues the exception and goes on saves those rows,
+  and the rows read after the last completed line are not sent; when the
+  exception leaves the block, nothing is saved. `rows` writes to a sheet
+  the session added: a row must come after the last row written, and a `cell`
+  after the last cell written, from the top down and left to right (otherwise
+  `row_out_of_order` or `cell_behind_rows`); `append_rows` and `replace_rows`
+  write to a sheet the opened workbook had. A style is declared with `style`
+  before a cell or column uses it.
 - A cell is nil (a row writes no cell; `cell` empties the cell), a String,
   an Integer, a Float, true or false (read by the column's type), a Date, a
   Time (written as its own wall-clock time, not converted to UTC), an
@@ -239,7 +256,10 @@ end
   block that never asks goes on to its end and the same result comes.
   `result.value.stop` is an `XlsxGraft::WriteOutputStop(call, item)`: the
   number (from 0) of the call of the block the engine stopped at, `raw_op`
-  included; it is nil when the session did not stop at a call of the block.
+  included, and, when the engine stopped at a row of the rows given to
+  `rows`, `append_rows` or `replace_rows`, the `item`, the number (from 0)
+  of the row among those rows. The `stop` is nil when the session did not
+  stop at a call of the block; `item` is nil when the stop is not at a row.
 - The result is successful when the engine's `ok` is true; a session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`. `result.error` is set when the host or the engine failed (`io`,
