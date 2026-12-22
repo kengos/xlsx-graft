@@ -72,7 +72,13 @@ pub(super) fn attributes<B: BufRead>(
     offset: u64,
 ) -> Result<(), Halt> {
     let allowed: &[&str] = match frame {
-        Frame::Sst { .. } => &["count", "uniqueCount"],
+        // ECMA-376-1:2016 `sml.xsd` declares no `xml:space` on the root
+        // `sst`, but caxlsx 4.5.0 writes one there when it writes a shared
+        // strings table. XML 1.0 (Fifth Edition) §2.10 defines `xml:space`
+        // for any element (a valid document declares it where it is used),
+        // and the text of a `t` keeps its white space whatever `xml:space`
+        // says, so the root's is taken and not read.
+        Frame::Sst { .. } => &["count", "uniqueCount", "xml:space"],
         Frame::Rst(frame) => rst::allowed(frame),
     };
     ignorable

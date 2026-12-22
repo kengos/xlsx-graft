@@ -45,6 +45,23 @@ fn with_cell(book: Book, index: u64) -> Book {
         .rel("/xl/workbook.xml", "worksheet", sheet)
 }
 
+/// A workbook whose shared strings table (one string) and whose sheet
+/// both carry `xml:space="preserve"` on their roots, with `A1` the shared
+/// string `index`.
+fn with_xml_space(index: u64) -> Book {
+    let table = format!(r#"<sst xmlns="{MAIN}" xml:space="preserve"><si><t>a</t></si></sst>"#);
+    let sheet = "/xl/worksheets/sheet1.xml";
+    let xml = format!(
+        r#"<worksheet xmlns="{MAIN}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xml:space="preserve"><sheetData><row r="1"><c r="A1" t="s"><v>{index}</v></c></row></sheetData></worksheet>"#
+    );
+    let workbook = format!(
+        r#"<workbook xmlns="{MAIN}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="S" sheetId="1" r:id="rId2"/></sheets></workbook>"#
+    );
+    (with_table(&table).main("application/xml", &workbook))
+        .part(sheet, WORKSHEET, &xml)
+        .rel("/xl/workbook.xml", "worksheet", sheet)
+}
+
 /// `shared_string_too_long` of the string `index`, `length` long.
 fn too_long(index: u64, length: u64) -> (Diagnostic, String) {
     (
@@ -234,4 +251,12 @@ fn a_failure_of_the_host_while_reading_the_table_is_an_error() {
     )
     .unwrap_err();
     assert!(matches!(error, VerifyError::Package(_)), "{error:?}");
+}
+
+#[test]
+fn xml_space_on_the_roots_of_a_worksheet_and_the_table_raises_no_diagnostic() {
+    assert_eq!(check(with_xml_space(0)), vec![]);
+    // The cell is read and the table is counted to its end: an index past
+    // its one string is missing.
+    assert_eq!(check(with_xml_space(1)), vec![missing(1)]);
 }

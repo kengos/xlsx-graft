@@ -4,7 +4,7 @@
 //! `mc:AlternateContent` right inside `worksheet` or deeper.
 
 use super::super::NS;
-use super::{book_of, briefs, clean, on_sheet, read, row, rows};
+use super::{R, book_of, briefs, clean, on_sheet, read, row, rows};
 
 /// What reading a sheet whose XML is `xml` found, [`briefs`]ed.
 fn refused(xml: &str) -> Vec<(String, String)> {
@@ -109,6 +109,12 @@ fn an_attribute_the_schema_does_not_give_is_refused() {
         (r#"<row x="1"/>"#, "x"),
         (r#"<row><c><v a="1">1</v></c></row>"#, "a"),
         (r#"<row><c t="inlineStr"><is a="1"/></c></row>"#, "a"),
+        (r#"<row xml:space="preserve"/>"#, "xml:space"),
+        (r#"<row><c xml:space="preserve"/></row>"#, "xml:space"),
+        (
+            r#"<row><c><v xml:space="preserve">1</v></c></row>"#,
+            "xml:space",
+        ),
     ] {
         let expected = format!("schema:UnexpectedAttribute:{name}");
         assert_eq!(found(body), (0, vec![on_sheet(&expected)]), "{body}");
@@ -118,9 +124,34 @@ fn an_attribute_the_schema_does_not_give_is_refused() {
         refused(&xml),
         vec![on_sheet("schema:UnexpectedAttribute:x")]
     );
+    // The root takes `xml:space` alone of the attributes of XML's namespace.
+    let xml = format!(r#"<worksheet xmlns="{NS}" xml:lang="en"><sheetData/></worksheet>"#);
+    assert_eq!(
+        refused(&xml),
+        vec![on_sheet("schema:UnexpectedAttribute:xml:lang")]
+    );
+    let xml = format!(r#"<worksheet xmlns="{NS}"><sheetData xml:space="preserve"/></worksheet>"#);
+    assert_eq!(
+        refused(&xml),
+        vec![on_sheet("schema:UnexpectedAttribute:xml:space")]
+    );
     // The values of the attributes not read are not looked at.
     let body = r#"<row spans="x" ht="x" hidden="x"><c cm="x" vm="x" ph="x"><v>1</v></c></row>"#;
     assert_eq!(clean(body), vec![row(1, &["n:1"])]);
+}
+
+#[test]
+fn xml_space_on_the_root_worksheet_is_taken_and_changes_no_value() {
+    // caxlsx 4.5.0 writes `xml:space="preserve"` on the root by default,
+    // and `xml:space="default"` when it is asked to.
+    let body = r#"<row r="1"><c r="A1" t="inlineStr"><is><t xml:space="preserve"> a b </t></is></c><c r="B1"><v>1.5</v></c></row>"#;
+    let expected = (vec![row(1, &["s: a b ", "n:1.5"])], vec![]);
+    for space in ["", r#" xml:space="preserve""#, r#" xml:space="default""#] {
+        let xml = format!(
+            r#"<worksheet xmlns="{NS}" xmlns:r="{R}"{space}><sheetData>{body}</sheetData></worksheet>"#
+        );
+        assert_eq!(read(book_of(&xml)), expected, "{space}");
+    }
 }
 
 #[test]
