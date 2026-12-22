@@ -22,17 +22,19 @@ module XlsxGraft
         read(path) { |data| yield(:bytes, data) }
       end
 
-      private
-
       # `path` as UTF-8 text when its bytes are UTF-8, else nil. A path marked
       # with another encoding is not converted: Ruby opens a file by a path's
       # bytes, so the engine has to be given those bytes or none.
+      #
+      # @api private
       def utf8(path)
         return unless UTF8_COMPATIBLE.include?(path.encoding)
 
         text = path.dup.force_encoding(Encoding::UTF_8)
         text if text.valid_encoding?
       end
+
+      private
 
       # `string`'s bytes as UTF-8 text, a byte that is no UTF-8 replaced.
       def text(string)

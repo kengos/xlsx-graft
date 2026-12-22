@@ -21,6 +21,11 @@ module XlsxGraft
     # raises ArgumentError rather than making a diagnostic.
     REQUEST_INVALID = 11
 
+    # The status of a write handle's send when the session has ended. Not a
+    # failure of the call, so not one of {CODES}: why the session ended is in
+    # the session's result.
+    WRITE_ENDED = 12
+
     CODES = {
       1 => ["null_arg", "the engine was passed a null pointer"],
       PANIC => ["panic", "the engine panicked; the call did not complete"],

@@ -146,6 +146,135 @@ warn "#{result.error.code}: #{result.error.message}" if result.error
 - A viewer does not change once it is made: share one between threads, and
   call it from them at once.
 
+## Writing a workbook
+
+```ruby
+require "xlsx_graft"
+
+writer = XlsxGraft::Writer.new
+result = writer.create("out.xlsx", modified: Time.now) do |book|
+  book.style("Head", font: { bold: true })
+  book.add_sheet("Report")
+  book.rows("Report", [[XlsxGraft::Cell.string("Item", style: "Head"),
+                         XlsxGraft::Cell.string("Total", style: "Head")],
+                       ["a", 1],
+                       ["b", 2]],
+            columns: [{ type: "string" }, { type: "number" }])
+  book.cell("Report", "B4", XlsxGraft::Cell.formula("SUM(B2:B3)", result: 3), style: "Head")
+  book.freeze_panes("Report", rows: 1)
+end
+puts(result.success? ? "saved" : "not saved")
+result.diagnostics.each { |d| warn "#{d.severity} #{d.code}: #{d.message}" }
+warn "#{result.error.code}: #{result.error.message}" if result.error
+```
+
+Editing a workbook that exists writes the changed workbook to another file:
+
+```ruby
+result = writer.open("in.xlsx", "out.xlsx", modified: Time.now) do |book|
+  book.cell("Data", "B2", 42)
+end
+```
+
+- `Writer.new(policy:, library:)` takes the host's policy, as `Verifier.new`
+  does; a policy the engine does not take raises `XlsxGraft::PolicyInvalid`.
+  There are four entry points, each taking a block:
+  `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)` and
+  `open_bytes(data, ...)`. The `_bytes` forms return the workbook in memory
+  (`result.value.workbook`, BINARY); `open_bytes` also takes its input as
+  bytes. Each takes the rules of the call as keywords, each optional:
+  `targets:`, `best_effort:`, `allow_functions:`, `allow_parts:` and
+  `fail_on:`; the dates `save` writes as `created:` and `modified:` (a
+  Time is written in UTC to the second, a String as it is; `open` and
+  `open_bytes` take `modified:` only); and, for `create` and
+  `create_bytes`, `default:` (the `default` of the `create` op, such as
+  `{ font: { name: "Yu Gothic", size: 11 }, row_height: 20 }`). Without
+  `created:` and `modified:`, the engine writes no date, so the same ops
+  make the same bytes.
+- The block is the session. When it returns, the gem sends `save` and the
+  engine saves the workbook, replacing the file at `output` whole or not
+  at all, and verifies it; the block's own value is not used. When the
+  block raises, or leaves with `break`, `return` or `throw`, nothing is
+  saved and the file is not written; the exception is raised again, or the
+  `break` value is returned, as without a session. The book has no `save`
+  or `close`, and a book used after its block ended raises
+  `XlsxGraft::ClosedError`.
+- There is one method on the book for each op except `create`, `open` and
+  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
+  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
+  `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
+  `protect_sheet` and `unprotect_sheet`. A value the op needs is a
+  positional argument, in the order of the op's table in the reference
+  pages `write-ops-workbook` and `write-ops-content`
+  (`xlsx-graft reference <page>`); a key it may leave out is a keyword.
+  A keyword left out or nil is not sent, and a positional nil is sent as
+  `null` (`column_width("Data", "B", nil)` removes the width). The keys of
+  a Hash such as `font:` or `allow:` may be snake_case or camelCase. A
+  method returns nil. The gem does not check the content of a value; the
+  engine does, and stops the session for one it does not take. An op that
+  has no method is written with `raw_op(hash)`, with the engine's names as
+  they are.
+- `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
+  read one at a time, each row an Array of cells, or a Hash
+  `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of
+  `{ type:, style: }` Hashes. The gem sends the rows as the lines of several
+  ops of the same name on the same sheet, each line at most a size the gem
+  chooses, or at most the policy's `maxOpsLineBytes` when the policy's value
+  is smaller, so the memory used does not grow with the number of rows; a
+  row that leaves out `row` is numbered after the row before it, across
+  lines too. A row that alone makes a line longer than this limit is sent
+  alone, and the engine decides whether it is too large. An object without
+  `each` (nil, a number) is sent as the value of `rows`, and the engine
+  refuses it (`wrong_type`). A row method first sends the ops the gem holds,
+  and reads no rows when the session has stopped. It sends each op line once
+  the line is complete, and when the engine stops the session at that line it
+  reads no more rows (the row that closed the line has been read and is not
+  sent). When a cell raises `ArgumentError` in the middle of the rows (or the
+  caller's own `each` raises), the op lines completed before that row have
+  been sent; a block that rescues the exception and goes on saves those rows,
+  and the rows read after the last completed line are not sent; when the
+  exception leaves the block, nothing is saved. `rows` writes to a sheet
+  the session added: a row must come after the last row written, and a `cell`
+  after the last cell written, from the top down and left to right (otherwise
+  `row_out_of_order` or `cell_behind_rows`); `append_rows` and `replace_rows`
+  write to a sheet the opened workbook had. A style is declared with `style`
+  before a cell or column uses it.
+- A cell is nil (a row writes no cell; `cell` empties the cell), a String,
+  an Integer, a Float, true or false (read by the column's type), a Date, a
+  Time (written as its own wall-clock time, not converted to UTC), an
+  `XlsxGraft::TimeOfDay`, an `XlsxGraft::CellError`, or a Hash with a tag
+  (`{ formula: "SUM(B2:B3)", result: 3 }`). The functions of `XlsxGraft::Cell`
+  build the Hash: `Cell.string`, `number`, `bool`, `date`, `time`,
+  `datetime`, `duration`, `error`, `value` and `formula`. `cell(sheet, at,
+  value, style:)` may leave the value out to write the style alone, keeping the
+  cell's value.
+- The engine ends a session at its first op that is not valid or is
+  refused. `book.stopped?` tells (it first sends the ops written so far);
+  once it is true, the methods send nothing. The reason is in
+  `result.diagnostics`, with the `line` of the op, and no file is written. A
+  block that never asks goes on to its end and the same result comes.
+  `result.value.stop` is an `XlsxGraft::WriteOutputStop(call, item)`: the
+  number (from 0) of the call of the block the engine stopped at, `raw_op`
+  included, and, when the engine stopped at a row of the rows given to
+  `rows`, `append_rows` or `replace_rows`, the `item`, the number (from 0)
+  of the row among those rows. The `stop` is nil when the session did not
+  stop at a call of the block; `item` is nil when the stop is not at a row.
+- The result is successful when the engine's `ok` is true; a session that
+  stopped, or whose workbook did not verify, fails with `diagnostics` and no
+  `error`. `result.error` is set when the host or the engine failed (`io`,
+  `panic`, `unknown_status`, `diagnostics_unreadable`). `result.value` is an
+  `XlsxGraft::WriteOutput` (`workbook`, `sheets`, `styles_part`,
+  `carried_diagnostics`, `stop`), also when the result failed; it is nil only
+  when the gem got no result JSON it could read.
+- A block missing, a path that is not UTF-8, a value JSON cannot write, a
+  cell of a class the gem does not convert (a Symbol, a BigDecimal or a
+  DateTime, for example), a cell Hash that has `style` while `style:` is
+  given too, and a cell Hash with a key the `cell` op sets itself (`op`,
+  `sheet`, `at`) raise `ArgumentError`.
+- A writer does not change once it is made: share one between threads, each
+  making sessions of its own.
+
 ## The engine's version
 
 ```ruby

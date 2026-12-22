@@ -12,6 +12,10 @@ require_relative "xlsx_graft/capi/input"
 require_relative "xlsx_graft/time_of_day"
 require_relative "xlsx_graft/cell_error"
 require_relative "xlsx_graft/cell_values"
+require_relative "xlsx_graft/cell"
+require_relative "xlsx_graft/cell_json"
+require_relative "xlsx_graft/tagged_cell"
+require_relative "xlsx_graft/rows_op_lines"
 require_relative "xlsx_graft/engine_diagnostics"
 require_relative "xlsx_graft/row"
 require_relative "xlsx_graft/sheet_info"
@@ -20,6 +24,7 @@ require_relative "xlsx_graft/book"
 require_relative "xlsx_graft/xlsx_reader"
 require_relative "xlsx_graft/path_input"
 require_relative "xlsx_graft/verify_call"
+require_relative "xlsx_graft/report_errors"
 require_relative "xlsx_graft/verify_report"
 require_relative "xlsx_graft/verifier"
 require_relative "xlsx_graft/tree"
@@ -36,6 +41,16 @@ require_relative "xlsx_graft/view_options"
 require_relative "xlsx_graft/view_call"
 require_relative "xlsx_graft/view_report"
 require_relative "xlsx_graft/viewer"
+require_relative "xlsx_graft/session_lines"
+require_relative "xlsx_graft/write_call"
+require_relative "xlsx_graft/write_handle"
+require_relative "xlsx_graft/write_session"
+require_relative "xlsx_graft/write_output_sheet"
+require_relative "xlsx_graft/write_output_styles_part"
+require_relative "xlsx_graft/write_output_stop"
+require_relative "xlsx_graft/write_output"
+require_relative "xlsx_graft/write_report"
+require_relative "xlsx_graft/writer"
 
 # Ruby bindings for xlsx-graft, an engine that reads, verifies, creates and
 # edits xlsx workbooks.
@@ -63,6 +78,13 @@ require_relative "xlsx_graft/viewer"
 #   viewer.tree("book.xlsx").value.parts.each { |part| puts part.name }
 #   grid = viewer.describe_sheet("book.xlsx", sheet: "Data", range: "A1:H50").value
 #   grid.rows.each { |row| p row.cells.map(&:value) }
+#
+# @example Writing a workbook ({Writer})
+#   writer = XlsxGraft::Writer.new
+#   result = writer.create("out.xlsx", created: Time.utc(2026, 12, 15)) do |book|
+#     book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
+#   end
+#   warn result.diagnostics.map(&:message).join("\n") unless result.success?
 module XlsxGraft
   class << self
     # The engine's version.

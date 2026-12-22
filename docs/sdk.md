@@ -1413,3 +1413,190 @@ later SDK takes the same shape in its own language's idiom.
   their run stopped by their end, their `Close` or the book's close. A
   book takes a lock of its own, so its goroutines may share it; each rows
   object is one goroutine's at a time.
+
+## Writing in an SDK
+
+How an SDK offers a write session, whichever way it reaches the engine
+([the C ABI](#writing-through-the-c-abi)). Ruby's `XlsxGraft::Writer` set
+it; a later SDK takes the same shape in its own language's idiom. This
+section grows with the SDKs' write methods: so far it holds how a session
+starts, ends and stops, its op methods, the values of its cells and how rows
+are sent in chunks.
+
+- **A writer, then sessions.** The host's policy goes to the constructor
+  (checked there, as for [a verifier](#verifying-in-an-sdk)), the
+  caller's rules and dates to each session, in the language's own style:
+
+  | SDK | Constructor | Sessions |
+  | --- | --- | --- |
+  | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
+
+  A session over paths writes the file at `output` (replaced whole or not
+  at all); one in memory takes the input as bytes and returns the workbook
+  it wrote as bytes.
+- **The block is the session.** The SDK starts the session before it calls
+  the block and ends it however the block ends:
+  1. The block returns: the SDK sends the `save` op, ends the session
+     (the engine saves and verifies the workbook), closes the handle and
+     returns the result.
+  2. The block raises: nothing is saved, the handle is closed and the
+     exception is the caller's.
+  3. The block leaves with `break`, `return` or `throw` (or the
+     language's own early exit): nothing is saved, the handle is closed
+     and the exit leaves the block as it would without a session (a `break`
+     returns its value, a `throw` reaches its `catch`).
+  4. The session's handle could not be made (the library cannot start the
+     session's thread): the block is not called and the result fails with an
+     `io` `error`, and its value is nil.
+
+  The SDK holds the ops and sends them once 64 KiB are held, or when
+  `stopped?` is asked, or when a row method is called and each time it
+  completes an op line, or when the block ends, so an op the block writes
+  may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
+  one line with the engine's names; its keys are not renamed.
+- **The op methods.** The session object has one method for each op
+  other than `create`, `open` and `save`, which the SDK sends itself.
+  Every SDK follows these rules:
+  - The method is named after the op in the language's style (Ruby:
+    snake_case, `set_sheet_state` for `setSheetState`).
+  - The op's required keys are positional arguments, in the order of the
+    op's table in the engine's reference pages `write-ops-workbook` and
+    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
+    when the op has one. Its optional keys are keyword (named) arguments.
+  - A keyword argument left out, or nil, is not sent. A positional
+    argument that is nil is sent as `null`, so
+    `column_width(sheet, "B", nil)` removes the width of column B.
+  - The keys of a Hash given as a keyword's value (`font:`, `allow:`,
+    and the Hashes inside) may be snake_case or camelCase, and are sent
+    as camelCase.
+  - The SDK does not check the content of a value: a value the engine
+    does not take ends the session with an `op_invalid` or `op_refused`
+    diagnostic.
+  - A method returns nothing. Once the session has stopped, a method
+    sends nothing.
+
+  An op that has no method is written with `raw_op`.
+
+  | SDK | Methods |
+  | --- | --- |
+  | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
+
+  `rows`, `append_rows` and `replace_rows` take the rows as an
+  Enumerable. A row is an Array of cells, or a Hash
+  `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
+  Hashes, one for each column.
+- **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
+  `replace_rows` one at a time (Ruby: with `each`) and sends them as the
+  lines of several ops of the same name on the same sheet, each with the
+  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
+  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
+  policy's value is smaller (the engine's limit is the policy's
+  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed
+  before the row that would make it longer than this limit; a row that alone
+  makes a line longer than the limit is sent alone, and the engine decides
+  whether it is too large (`too_large`). The SDK keeps no row it has sent,
+  so the memory used does not grow with the number of rows. Splitting
+  changes no meaning: the engine numbers a row that leaves out `row` after
+  the last row written, across the ops of the session (for `replaceRows`,
+  the first op starts at row 1 and a later op follows the last row of the
+  `replaceRows` op before it on the same sheet). Rows that are empty are one op with no rows. The first
+  `replaceRows` op of the session on a sheet replaces its rows (rows that
+  are empty then remove all of them); a later call on the same sheet writes
+  after the last row the `replaceRows` op before it on the same sheet
+  wrote.
+
+  A row method first sends the ops the SDK holds, and reads no rows when the
+  session has stopped. It sends each op line once the line is complete, and
+  when the engine stops the session at that line it reads no more rows (the
+  row that closed the line has been read and is not sent).
+
+  A value given as the rows that is not a sequence of rows (Ruby: an object
+  without `each`, such as nil) is sent as the value of `rows`, and the
+  engine refuses it (`wrong_type`). A cell the SDK refuses in the middle of
+  the rows raises as for any value, and so does an exception raised by the
+  caller's own `each`: the op lines completed before that row have been
+  sent; a block that rescues the exception and goes on saves those rows, and
+  the rows read after the last completed line are not sent; when the
+  exception leaves the block, nothing is saved. Where the engine stopped,
+  counted in the elements of the rows the caller gave, is `stop.item`
+  (below).
+- **Cell values.** A cell of a row, and the `value` of `cell`, is a
+  value of the language. The SDK sends it as follows:
+
+  | SDK | Value | Sent |
+  | --- | --- | --- |
+  | Ruby | nil | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Ruby | String, Integer, Float, true, false | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | Ruby | Date | `{"date":"YYYY-MM-DD"}` |
+  | Ruby | Time | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the Time's own wall-clock time, not converted to UTC |
+  | Ruby | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
+  | Ruby | `CellError` | `{"error":"#N/A"}` |
+  | Ruby | Hash | a tagged cell of the reference page `rows-json`, its keys snake_case or camelCase |
+
+  The functions of `Cell` build a tagged cell: `Cell.string`,
+  `Cell.number`, `Cell.bool`, `Cell.date`, `Cell.time`,
+  `Cell.datetime`, `Cell.duration`, `Cell.error` and `Cell.value`, each
+  `(value, style: nil)`, and `Cell.formula(text, result: nil, array: nil,
+  style: nil)`. Each returns a frozen Hash with the same keys as a tagged cell
+  written by hand. `cell(sheet, at, value, style:)` may leave the
+  value out to write the style alone, keeping the cell's value.
+- **Stopping.** The engine ends a session at its first op that is not
+  valid or is refused. The block's session object tells with `stopped?`
+  (Ruby), which first sends the ops written so far. Once it is true, an
+  op the block writes sends nothing, and the result of the session says
+  why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
+  with the `line` of the op, and no file is written. A block that never
+  asks goes on to its end, and the same result comes. An input that cannot
+  be read is an `io` `error` of the result: the session reads the input
+  itself, so the block is called.
+
+  `result.value.stop` (Ruby `WriteOutputStop(call, item)`) says which call
+  of the block the engine stopped the session at: `call` counts the op
+  methods the block called, from 0 (`raw_op` included); `item` says which
+  element of the rows given to a row method the engine stopped at, from 0
+  (an Integer): when the diagnostic's `location.line` is a line of a row
+  method's ops and its `location.pointer` is `/rows/N` or a pointer under it
+  (`/rows/N/cells/0`), `item` is the number of the element the line starts
+  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
+  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
+  call that is not a row method. It is set only when the engine stopped the
+  session at the send of an op a call of the block wrote. It is nil
+  when the session stopped at the `create`, `open` or `save` line, at a
+  fault the engine finds when the session ends after the last chunk is
+  sent (not at a send; the `location.line` of its diagnostic is the line of
+  the op, which may be in any chunk), and when it did not stop. The SDK adds
+  it to the value, not to the diagnostics: the `location.line` of a
+  diagnostic is the line of the NDJSON the SDK sent.
+- **The result** is a `Result`: `success?` is the engine's `ok`, `error`
+  is set only when the host or the engine failed (`io`, `panic`, and the
+  SDK's own `unknown_status` and `diagnostics_unreadable`, as for
+  [a verifier](#verifying-in-an-sdk)), and `diagnostics` are the
+  engine's, `origin` aside. A session that stopped, or whose workbook
+  did not verify, fails with the engine's diagnostics and no `error`.
+
+  Its value is a `WriteOutput`, also for a result that failed. It is nil
+  only when the SDK got no result JSON from the engine that it could read:
+  a status other than OK, JSON it cannot read, or a session that could not
+  start. It holds `workbook` (the bytes of a session in memory that is
+  ok), `sheets`, `styles_part` and `carried_diagnostics`, which are the
+  keys of the engine's result ([Writing (`write`)](#writing-write)), and
+  `stop`. When the result is not ok, `workbook` is nil, `sheets` is empty
+  and `styles_part` is nil. `carried_diagnostics` is empty when the
+  workbook written was not verified.
+
+  | SDK | Value | Sheet | Styles part | Stop |
+  | --- | --- | --- | --- | --- |
+  | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
+- **What raises** is a mistake of the caller's: a policy the engine does
+  not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
+  that is not UTF-8 (the engine takes no other, and unlike a verification
+  the SDK cannot read the file and send its bytes, as the output is a
+  file), an op or rules JSON cannot write, a cell of a class the table of
+  Cell values does not list (Ruby: a Symbol, a BigDecimal or a DateTime,
+  for example; a DateTime too, although it is a Date), a cell Hash that has
+  `style` while the `style:` keyword is given too, and a cell Hash with a
+  key the `cell` op sets itself (`op`, `sheet`, `at`) (Ruby
+  `ArgumentError`), and a session object used after its block ended (Ruby
+  `ClosedError`). A setup
+  with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
+  which only a call the SDK built wrongly gets, raises `Error`.
