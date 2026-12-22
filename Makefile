@@ -377,20 +377,29 @@
 #   Benchmarks (in Docker; not a gate, not in verify: the result changes with
 #   the machine and the day; the one exception is bench:memory, a gate in
 #   verify, under "Is it correct?" and in mk/bench/memory.mk)
-#     make bench:compare        the four workbooks fixtures:generate writes,
+#     make bench:compare [BENCH_READERS=a,b]
+#                               the four workbooks fixtures:generate writes,
 #                               read by rubyXL, Roo, Creek, Xsv, simple_xlsx_reader,
 #                               the Ruby SDK and the CLI (and verified by the
-#                               last two), three runs each in a container of 8
+#                               last two), and the two shared ones written by
+#                               rubyXL, caxlsx, fast_excel, openpyxl, the CLI and
+#                               the engine and edited by rubyXL, openpyxl and the
+#                               CLI, three runs each in a container of 8
 #                               GiB: peak memory and time, written to
-#                               dist/bench/compare.json and .md (bench/ruby)
-#     make bench:cli            the same for the CLI alone, into
-#                               dist/bench/cli.json and .md
+#                               dist/bench/compare.json and .md (bench/ruby);
+#                               BENCH_READERS (reader names of
+#                               bench/ruby/plan.rb) keeps only those readers
+#     make bench:cli [BENCH_READERS=a,b]
+#                               the same for the CLI alone (and the engine's
+#                               write), into dist/bench/cli.json and .md
 #     make bench:try [BENCH_TRY_ROWS=10]
 #                               every writer (rubyXL, caxlsx, fast_excel,
 #                               openpyxl, the CLI) and editor (rubyXL,
-#                               openpyxl, the CLI) once on a small workbook,
-#                               each result read back with the CLI: a line PASS
-#                               or FAIL for each, and one for whether openpyxl
+#                               openpyxl, the CLI), run as compare.rb runs it,
+#                               once on a small workbook, every value of each
+#                               result read back with the CLI: a line PASS
+#                               or FAIL for each, one for the loading of each
+#                               library alone, and one for whether openpyxl
 #                               has lxml (bench/ruby/try.rb)
 #
 #   Housekeeping (removes things, proves nothing)

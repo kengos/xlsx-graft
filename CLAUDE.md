@@ -45,17 +45,30 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   the four workbooks `make fixtures:generate` writes with the Ruby xlsx gems
   (`bench:compare` only) and the CLI, write the rows of the two shared
   workbooks with the engine (fixtures-gen's `write-shared`, and
-  `write-shared-verified`, which also verifies the file it wrote) (bench/ruby,
-  in Docker, 8 GiB), and write the peak memory and time to
-  `dist/bench/compare.{json,md}` / `dist/bench/cli.{json,md}`.
+  `write-shared-verified`, which also verifies the file it wrote), write those
+  rows with rubyXL, caxlsx, fast_excel, openpyxl and the CLI's `write`, and edit
+  the two shared workbooks with rubyXL, openpyxl and the CLI's `write` (bench/ruby/plan/writes.rb:
+  the CLI's write and edit read the NDJSON that fixtures-gen's `shared-ops` writes into
+  `fixtures/generated/shared-ops/`) (bench/ruby, in Docker, 8 GiB), and write
+  the peak memory and time to `dist/bench/compare.{json,md}` /
+  `dist/bench/cli.{json,md}` (three tables of the runs ("Reading and verifying",
+  "Writing" and "Editing") and one of the loading alone; `bench:cli` has only the CLI's and the engine's readers).
+  `BENCH_READERS=<reader>,<reader>` (names in bench/ruby/plan.rb) narrows
+  either to those readers; `bench:memory` passes its five readers
+  with `--readers` (mk/bench/memory.mk).
 - `make bench:try` is not a gate and not a member of `make verify` either: it
   runs every writer (rubyXL, caxlsx, fast_excel with bench/ruby/write.rb,
   openpyxl with bench/python/write.py, and the CLI's `write` with the NDJSON
   that fixtures-gen's `shared-ops` writes) and every editor (rubyXL, openpyxl
   and the CLI) once on a workbook of `BENCH_TRY_ROWS` rows (10), in the bench
-  image (Docker), and reads each workbook written back with the CLI's
-  `read --format json`. It prints a line `PASS <run>` or
-  `FAIL <run>: <why>` for each run, and one line `PASS openpyxl has lxml` or
+  image (Docker), with the command, input and check that bench/ruby/plan.rb
+  gives compare.rb, and compares every value of every row of each workbook
+  written, read back with the CLI's `read --format json`, with the expected
+  one. It prints a line `PASS <reader>` or
+  `FAIL <reader>: <why>` for each run (the reader's name in plan.rb, such as
+  `rubyxl_write`), for the loading alone of each of the six library readers
+  (its script with `--require-only`) a line `PASS startup <reader>` or
+  `FAIL startup <reader>: <why>`, and one line `PASS openpyxl has lxml` or
   `FAIL openpyxl has lxml: <why>` (openpyxl is meant to run with lxml), not one
   PASS/FAIL line, and exits non-zero when one fails.
 - `make fixtures:repack` is not a gate and not a member of `make verify`: it
