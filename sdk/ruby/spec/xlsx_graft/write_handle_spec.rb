@@ -70,6 +70,41 @@ RSpec.describe XlsxGraft::WriteHandle do
     end
   end
 
+  describe ".line_bytes_within" do
+    it "is 64 KiB, or the policy's limit when the policy's value is smaller" do
+      limits = [nil, 1000, 65_536, 65_537, 1_048_576].map do |max|
+        described_class.line_bytes_within(max)
+      end
+      expect(limits).to eq([65_536, 1000, 65_536, 65_536, 65_536])
+    end
+  end
+
+  describe "#line_bytes" do
+    it "is 65,536 unless the handle is given another limit" do
+      expect(handle.line_bytes).to eq(65_536)
+      expect(described_class.new(call, 77, "{}", line_bytes: 1000).line_bytes).to eq(1000)
+    end
+  end
+
+  describe "#first_item_at" do
+    it "names the element the op line the engine stopped at starts at, nil for the others" do
+      handle.line(%({"op":"rows"}), number: 0, first_item: 0)
+      handle.line(%({"op":"rows"}), number: 0, first_item: 40)
+      handle.line(%({"op":"cell"}), number: 1)
+      allow(call).to receive(:chunk).and_return(12)
+      expect(handle.stopped?).to be(true)
+      expect([0, 1, 2, 3, 4, 5].map { |line| handle.first_item_at(line) }).to eq(
+        [nil, nil, 0, 40, nil, nil]
+      )
+    end
+
+    it "is nil for every line while the session has not stopped" do
+      handle.line(%({"op":"rows"}), number: 0, first_item: 0)
+      expect(handle.first_item_at(2)).to be_nil
+      expect(handle.first_item_at(1)).to be_nil
+    end
+  end
+
   describe "#number_at" do
     it "names the call that sent the line the engine stopped at, and nil for the other lines" do
       handle.line(%({"op":"a"}), number: 0)
