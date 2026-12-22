@@ -177,6 +177,7 @@ mod blank;
 mod book;
 mod cells;
 mod cells_edit;
+mod command;
 mod error;
 mod formulas;
 mod layout;
@@ -234,26 +235,10 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// books, the directory cannot be created, a workbook cannot be written
 /// or renamed, or writing a line to `out` fails.
 pub fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
-    if let Some((command, rest)) = args.split_first() {
-        if let Some(verified) = command.to_str().and_then(write_shared::verified) {
-            return write_shared::run(rest, out, verified);
-        }
-        match command.to_str() {
-            Some("repack") => return repack::run(rest, out),
-            Some("cells") => return cells::run(rest, out),
-            Some("blank") => return blank::run(rest, out),
-            Some("rows") => return rows::run(rest, out),
-            Some("row-height") => return row_height::run(rest, out),
-            Some("styles") => return styles::run(rest, out),
-            Some("structure") => return structure::run(rest, out),
-            Some("layout") => return layout::run(rest, out),
-            Some("formulas") => return formulas::run(rest, out),
-            Some("cells-edit") => return cells_edit::run(rest, out),
-            Some("ops") => return ops::run(rest, out),
-            Some("ops-worst") => return ops_worst::generate(rest, out),
-            Some("write-ops") => return ops_worst::write(rest, out),
-            _ => {}
-        }
+    if let Some((command, rest)) = args.split_first()
+        && let Some(result) = command::subcommand(command, rest, out)
+    {
+        return result;
     }
     let (dir, books) = parse(args)?;
     fs::create_dir_all(&dir).map_err(|source| FixturesGenError::Io {
