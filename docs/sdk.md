@@ -1444,9 +1444,9 @@ starts, ends and stops.
      language's own early exit): nothing is saved, the handle is closed
      and the exit leaves the block as it would without a session (a `break`
      returns its value, a `throw` reaches its `catch`).
-  4. The session could not start (the library cannot start the session's
-     thread): the block is not called and the result fails with an `io`
-     `error`.
+  4. The session's handle could not be made (the library cannot start the
+     session's thread): the block is not called and the result fails with an
+     `io` `error`, and its value is nil.
 
   The SDK holds the ops and sends them once 64 KiB are held, or when
   `stopped?` is asked, or when the block ends, so an op the block writes
@@ -1461,12 +1461,39 @@ starts, ends and stops.
   asks goes on to its end, and the same result comes. An input that cannot
   be read is an `io` `error` of the result: the session reads the input
   itself, so the block is called.
+
+  `result.value.stop` (Ruby `WriteOutputStop(call, item)`) says which call
+  of the block the engine stopped the session at: `call` counts the op
+  methods the block called, from 0 (`raw_op` included); `item` is the
+  element of the rows given to a row method, and nil otherwise (always nil
+  until the SDK has row methods). It is set only when the engine stopped
+  the session at the send of an op a call of the block wrote. It is nil
+  when the session stopped at the `create`, `open` or `save` line, at a
+  fault the engine finds when the session ends after the last chunk is
+  sent (not at a send; the `location.line` of its diagnostic is the line of
+  the op, which may be in any chunk), and when it did not stop. The SDK adds
+  it to the value, not to the diagnostics: the `location.line` of a
+  diagnostic is the line of the NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for
   [a verifier](#verifying-in-an-sdk)), and `diagnostics` are the
   engine's, `origin` aside. A session that stopped, or whose workbook
   did not verify, fails with the engine's diagnostics and no `error`.
+
+  Its value is a `WriteOutput`, also for a result that failed. It is nil
+  only when the SDK got no result JSON from the engine that it could read:
+  a status other than OK, JSON it cannot read, or a session that could not
+  start. It holds `workbook` (the bytes of a session in memory that is
+  ok), `sheets`, `styles_part` and `carried_diagnostics`, which are the
+  keys of the engine's result ([Writing (`write`)](#writing-write)), and
+  `stop`. When the result is not ok, `workbook` is nil, `sheets` is empty
+  and `styles_part` is nil. `carried_diagnostics` is empty when the
+  workbook written was not verified.
+
+  | SDK | Value | Sheet | Styles part | Stop |
+  | --- | --- | --- | --- | --- |
+  | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
 - **What raises** is a mistake of the caller's: a policy the engine does
   not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
   that is not UTF-8 (the engine takes no other, and unlike a verification
