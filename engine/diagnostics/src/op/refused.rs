@@ -155,5 +155,46 @@ pub(crate) fn refused_message(
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),
+        OpRefusal::StyleNotDifferential
+        | OpRefusal::DataValidationsTooMany
+        | OpRefusal::ConditionalFormatsTooMany
+        | OpRefusal::RulePartlyInRange
+        | OpRefusal::RemoveDataValidationOnAddedSheet
+        | OpRefusal::RemoveConditionalFormatOnAddedSheet
+        | OpRefusal::DataValidationMissing
+        | OpRefusal::ConditionalFormatMissing => rule_message(reason, hint, max),
+    }
+}
+
+/// The message of the refusals of the data validation and conditional format
+/// ops; empty for another reason (`refused_message` calls it with these eight
+/// reasons only).
+pub(super) fn rule_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
+    match reason {
+        OpRefusal::StyleNotDifferential => {
+            format!("the style has `{hint}`, which a conditional format cannot hold")
+        }
+        OpRefusal::DataValidationsTooMany => {
+            format!("the sheets of the session would hold more than {max} data validations in all")
+        }
+        OpRefusal::ConditionalFormatsTooMany => format!(
+            "the sheets of the session would hold more than {max} conditional format rules in all"
+        ),
+        OpRefusal::RulePartlyInRange => format!(
+            "the range covers the range `{hint}` of a rule in part, and an op removes only the rules whose range it covers whole"
+        ),
+        OpRefusal::RemoveDataValidationOnAddedSheet => String::from(
+            "`removeDataValidation` removes a data validation the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::RemoveConditionalFormatOnAddedSheet => String::from(
+            "`removeConditionalFormat` removes a conditional format the workbook has, and a sheet the session added has none",
+        ),
+        OpRefusal::DataValidationMissing => String::from(
+            "the sheet has no data validation whose range is inside the range, so there is nothing to remove",
+        ),
+        OpRefusal::ConditionalFormatMissing => String::from(
+            "the sheet has no conditional format rule whose range is inside the range, so there is nothing to remove",
+        ),
+        _ => String::new(),
     }
 }

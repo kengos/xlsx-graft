@@ -121,5 +121,31 @@ reasons! {
         /// The `array` of a formula cell is a range whose top-left cell is not
         /// the cell the formula is written in; `hint` is that cell.
         ArrayNotAtCell => "array_not_at_cell",
+        /// A key of a `dataValidation` or `conditionalFormat` op (or of the
+        /// `alert` or a point of one) is one the op takes, but not with the
+        /// `type`, `rule`, `operator` or point `type` the op gives, or not
+        /// together with another key it gives (`values` and `formula`,
+        /// `orEqual` and `stdDev`, `alert.show: false` and the other keys of
+        /// `alert`); `hint` is the values of `type`, `rule`, `operator` or the
+        /// point `type` that take the key, separated by `, `, or, for two
+        /// keys that exclude each other, the other key.
+        KeyNotForType => "key_not_for_type",
+        /// The `points` of a `conditionalFormat` op are not as many as its
+        /// rule takes; `hint` is that number (`2 or 3`, `2`, or the number of
+        /// icons of the icon set).
+        PointsCount => "points_count",
+        /// The `min` and the `max` of an op are the same kind of literal, and
+        /// `min` is greater than `max`; `hint` is empty.
+        MinAfterMax => "min_after_max",
+        /// A value of the `values` of a `dataValidation` list holds a comma,
+        /// which separates the values of a list; `hint` is empty.
+        ListValueComma => "list_value_comma",
+        /// A value of the `values` of a `dataValidation` list is the empty
+        /// string; `hint` is empty.
+        ListValueEmpty => "list_value_empty",
+        /// The `values` of a `dataValidation` list, joined by commas, are
+        /// longer than Excel allows; `hint` is empty and `max` is the most
+        /// UTF-16 code units, 255.
+        ListTooLong => "list_too_long",
     }
 }

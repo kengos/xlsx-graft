@@ -12,7 +12,7 @@ use xlsx_graft_xml::is_xml_char;
 
 mod alignment;
 mod border;
-mod color;
+pub(in crate::write) mod color;
 mod fill;
 mod font;
 

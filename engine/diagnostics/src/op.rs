@@ -119,6 +119,18 @@ pub(crate) fn invalid_message(
         OpReason::ArrayNotAtCell => format!(
             "the range of an array formula must start at the cell the formula is written in, `{hint}`"
         ),
+        OpReason::KeyNotForType => format!(
+            "the key does not go with the rest of the op: `{hint}` is the values it is taken with, or the key it cannot be given with"
+        ),
+        OpReason::PointsCount => format!("the rule takes {hint} points"),
+        OpReason::MinAfterMax => String::from("`min` is greater than `max`"),
+        OpReason::ListValueComma => {
+            String::from("a value of the list holds a comma, which separates the values of a list")
+        }
+        OpReason::ListValueEmpty => String::from("a value of the list is empty"),
+        OpReason::ListTooLong => format!(
+            "the values of the list, joined by commas, are longer than the {max} UTF-16 code units Excel allows"
+        ),
     }
 }
 

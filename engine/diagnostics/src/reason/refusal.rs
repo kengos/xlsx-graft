@@ -173,5 +173,32 @@ reasons! {
         /// header row, which replaces the header cells too; `hint` is the
         /// `ref` of the table.
         TableHeader => "table_header",
+        /// A `style` a `conditionalFormat` op names has an item a conditional
+        /// format cannot hold (`font.name`, `font.size`, `alignment` or
+        /// `protection`); `hint` is the first such item, such as `font.size`.
+        StyleNotDifferential => "style_not_differential",
+        /// A `dataValidation` op would leave the sheets of the session with
+        /// more than `max` data validations that the session added, in all.
+        DataValidationsTooMany => "data_validations_too_many",
+        /// A `conditionalFormat` op would leave the sheets of the session with
+        /// more than `max` conditional format rules that the session added,
+        /// in all.
+        ConditionalFormatsTooMany => "conditional_formats_too_many",
+        /// The `range` of a `removeDataValidation` or `removeConditionalFormat`
+        /// op covers a rule's range in part and not whole; `hint` is the
+        /// rule's range, such as `A1:C10`.
+        RulePartlyInRange => "rule_partly_in_range",
+        /// A `removeDataValidation` op names a sheet the session added, which
+        /// has no data validation of the workbook to remove.
+        RemoveDataValidationOnAddedSheet => "remove_data_validation_on_added_sheet",
+        /// A `removeConditionalFormat` op names a sheet the session added,
+        /// which has no conditional format of the workbook to remove.
+        RemoveConditionalFormatOnAddedSheet => "remove_conditional_format_on_added_sheet",
+        /// The `range` of a `removeDataValidation` op has no data validation
+        /// of the sheet inside it.
+        DataValidationMissing => "data_validation_missing",
+        /// The `range` of a `removeConditionalFormat` op has no conditional
+        /// format rule of the sheet inside it.
+        ConditionalFormatMissing => "conditional_format_missing",
     }
 }
