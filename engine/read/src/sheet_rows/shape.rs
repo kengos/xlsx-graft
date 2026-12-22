@@ -214,7 +214,14 @@ pub(super) fn attributes<B: BufRead>(
         ],
         Frame::Cell { .. } => &["r", "s", "t", "cm", "vm", "ph"],
         Frame::Rst(frame) => rst::allowed(frame),
-        Frame::Worksheet { .. } | Frame::SheetData | Frame::Value => &[],
+        // ECMA-376-1:2016 `sml.xsd` declares no `xml:space` on the root
+        // `worksheet`, but caxlsx 4.5.0 writes one there by default. XML 1.0
+        // (Fifth Edition) §2.10 defines `xml:space` for any element (a valid
+        // document declares it where it is used), and the text of a `t`
+        // keeps its white space whatever `xml:space` says, so the root's is
+        // taken and not read.
+        Frame::Worksheet { .. } => &["xml:space"],
+        Frame::SheetData | Frame::Value => &[],
     };
     ignorable.take(start, reader, offset)?;
     let mut values = Values {

@@ -134,8 +134,11 @@
 //!   does not allow where it stands, in another namespace than the root's
 //!   (one of the two `sst` namespaces), or out of the schema's order; text
 //!   where only elements may stand; a run without its `t`. What is skipped
-//!   is not checked inside, nor are the values of `count`, `uniqueCount`
-//!   and `xml:space`, which nothing reads.
+//!   is not checked inside. An `xml:space` on the root `sst` is taken, as
+//!   one on a `t` is (`sml.xsd` declares none on the root, but XML 1.0
+//!   (Fifth Edition) §2.10 defines it for any element), and the values of
+//!   `count`, `uniqueCount` and `xml:space`, which nothing reads, are not
+//!   checked.
 //!   Where only elements may stand, only white space written as such may
 //!   stand between them: a character reference (`&#32;`) is text even when
 //!   it stands for white space, and so is a CDATA section that holds

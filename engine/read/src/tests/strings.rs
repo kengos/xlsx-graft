@@ -18,6 +18,23 @@ fn a_string_is_its_text_and_the_text_of_each_run() {
 }
 
 #[test]
+fn xml_space_on_the_root_sst_is_taken_and_changes_no_value() {
+    let body = "<si><t> a  b </t></si><si><r><t>c </t></r></si>";
+    for space in ["", r#" xml:space="preserve""#, r#" xml:space="default""#] {
+        let xml = format!(r#"<sst xmlns="{NS}" count="2" uniqueCount="2"{space}>{body}</sst>"#);
+        let (mut strings, seen) = read(book_with(Item::stored(
+            "xl/sharedStrings.xml",
+            xml.as_bytes(),
+        )));
+        assert_eq!(
+            (values(&mut strings), seen),
+            (vec![" a  b ".to_owned(), "c ".to_owned()], vec![]),
+            "{space}"
+        );
+    }
+}
+
+#[test]
 fn phonetic_runs_and_their_properties_are_not_part_of_the_value() {
     let body = concat!(
         r#"<si><t>課きく 毛こ</t><rPh sb="0" eb="1"><t>カ</t></rPh>"#,

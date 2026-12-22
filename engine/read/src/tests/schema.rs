@@ -94,6 +94,7 @@ fn an_attribute_the_schema_does_not_have_is_refused() {
     let attribute = SchemaReason::UnexpectedAttribute;
     refused_as(&format!(r#"<sst xmlns="{NS}" x="1"/>"#), 0, attribute, "x");
     body_refused_as(r#"<si a="1"/>"#, 0, attribute, "a");
+    body_refused_as(r#"<si xml:space="preserve"/>"#, 0, attribute, "xml:space");
     body_refused_as(r#"<si><r b="1"><t/></r></si>"#, 4, attribute, "b");
     body_refused_as(r#"<si><t space="preserve"/></si>"#, 4, attribute, "space");
     body_refused_as(
