@@ -163,8 +163,9 @@
 #     make sdk:lock:go          re-resolve sdk/go's go.mod files and
 #                               tools/go.sum after a go.mod edit (then: git
 #                               add sdk/go)
-#     make bench:lock           re-resolve bench/ruby/Gemfile.lock after a
-#                               Gemfile edit (then: git add it)
+#     make bench:lock           re-resolve bench/ruby/Gemfile.lock and
+#                               bench/python/requirements.txt after a Gemfile
+#                               or requirements.in edit (then: git add them)
 #
 #   Open in Excel for Mac (on the host, not in Docker; not a gate, not in
 #   verify, never in CI)
@@ -384,6 +385,13 @@
 #                               dist/bench/compare.json and .md (bench/ruby)
 #     make bench:cli            the same for the CLI alone, into
 #                               dist/bench/cli.json and .md
+#     make bench:try [BENCH_TRY_ROWS=10]
+#                               every writer (rubyXL, caxlsx, fast_excel,
+#                               openpyxl, the CLI) and editor (rubyXL,
+#                               openpyxl, the CLI) once on a small workbook,
+#                               each result read back with the CLI: a line PASS
+#                               or FAIL for each, and one for whether openpyxl
+#                               has lxml (bench/ruby/try.rb)
 #
 #   Housekeeping (removes things, proves nothing)
 #     make clean:all            this tree's engine/target, lcov.info, dist/,

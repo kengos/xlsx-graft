@@ -160,15 +160,25 @@
 //! Excel opens what the writer makes and which values it calculates. It says
 //! which workbooks it skipped and why.
 //!
+//! `xlsx-graft-fixtures-gen shared-ops <dir> shared-<n>` is the seventeenth
+//! command (`make bench:try` runs it): it writes the operations that write
+//! and edit the workbook `shared-<n>` with the engine, as two NDJSON files for
+//! the CLI's `write` command: `shared-<n>.ndjson` (`create`, the sheet
+//! `Data`, its header row and `<n>` data rows of the values of
+//! [`write_shared_book`] in `rows` ops of at most the longest line the host
+//! reads, and `save`) and `shared-<n>-edit.ndjson` (`open`, the number -1 in
+//! column A of the sheet's row `<n> / 2 + 1`, and `save`), so that the
+//! libraries the benchmarks compare with write and edit the same values.
+//!
 //! The binary prints the path of each workbook once it is written, and
 //! exits 0. It exits 2 when the arguments are not a directory followed by
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout`, `formulas`, `cells-edit` or `ops` is not
 //! followed by two directories, when `cells`, `blank`, `rows` or `row-height`
-//! is not followed by one directory, or when `write-shared` or
-//! `write-shared-verified` is not followed by a directory and a `shared-<n>`
-//! book, or when `ops-worst` is not followed by one directory or `write-ops`
-//! by two paths, and 1 when a workbook cannot be written
+//! is not followed by one directory, or when `write-shared`,
+//! `write-shared-verified` or `shared-ops` is not followed by a directory and a
+//! `shared-<n>` book, or when `ops-worst` is not followed by one directory or
+//! `write-ops` by two paths, and 1 when a workbook cannot be written
 //! (for `write-shared-verified`, also when its verification finds a finding the
 //! write introduced that is as strong as `failOn`, or findings dropped past
 //! `maxDiagnostics` that are) or its path cannot be printed ([`FixturesGenError::exit_status`]).
@@ -187,6 +197,7 @@ mod repack;
 mod row_height;
 mod rows;
 mod shared;
+mod shared_ops;
 mod spec;
 mod structure;
 mod styles;
@@ -227,7 +238,8 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// `./rows` or `./row-height`. When the first argument is `write-shared` or
 /// `write-shared-verified`, a directory and a book `shared-<n>` follow it, and
 /// a directory named `write-shared` or `write-shared-verified` is written
-/// `./write-shared` or `./write-shared-verified`.
+/// `./write-shared` or `./write-shared-verified`. When the first argument is
+/// `shared-ops`, a directory and a book `shared-<n>` follow it too.
 ///
 /// # Errors
 ///

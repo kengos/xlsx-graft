@@ -4,7 +4,7 @@
 
 use crate::{
     FixturesGenError, blank, cells, cells_edit, formulas, layout, ops, ops_worst, repack,
-    row_height, rows, structure, styles, write_shared,
+    row_height, rows, shared_ops, structure, styles, write_shared,
 };
 use std::ffi::OsString;
 use std::io::Write;
@@ -33,6 +33,7 @@ pub(crate) fn subcommand(
         "ops" => ops::run,
         "ops-worst" => ops_worst::generate,
         "write-ops" => ops_worst::write,
+        "shared-ops" => shared_ops::run,
         _ => return None,
     };
     Some(run(rest, out))

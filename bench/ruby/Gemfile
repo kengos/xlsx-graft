@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
-# The gems `make bench:compare` measures against xlsx-graft. Their versions are
-# the ones in Gemfile.lock (`make bench:lock` writes it); the report names them.
+# The gems `make bench:compare` measures against xlsx-graft: the readers, and
+# the writers (caxlsx, fast_excel and rubyXL, which also reads and edits). Their
+# versions are the ones in Gemfile.lock (`make bench:lock` writes it); the
+# report names them.
 source "https://rubygems.org"
 
+gem "caxlsx"
 gem "creek"
+gem "fast_excel"
 gem "roo"
 gem "rubyXL"
 gem "simple_xlsx_reader"
