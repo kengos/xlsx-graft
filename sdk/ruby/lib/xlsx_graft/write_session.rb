@@ -1,6 +1,8 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "write_session/workbook_ops"
+require_relative "write_session/content_ops"
 
 module XlsxGraft
   # The book a {Writer} block gets: the session's ops are written on it. It
@@ -13,6 +15,9 @@ module XlsxGraft
   #     warn "stopped" if book.stopped?
   #   end
   class WriteSession
+    include WorkbookOps
+    include ContentOps
+
     # @api private
     def initialize(handle)
       @handle = handle
@@ -35,12 +40,7 @@ module XlsxGraft
     #   text that is not UTF-8, nesting too deep)
     # @raise [ClosedError] once the block has ended
     def raw_op(operation)
-      number = @calls
-      @calls += 1
-      @handle.line(JSON.generate(operation, strict: true), number:)
-      nil
-    rescue JSON::GeneratorError, JSON::NestingError => e
-      raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
+      send_line { operation }
     end
 
     # Whether the engine has ended the session, as it does at the first op
@@ -52,6 +52,28 @@ module XlsxGraft
     # @raise [ClosedError] once the block has ended
     def stopped?
       @handle.stopped?
+    end
+
+    private
+
+    # Adds 1 to the number of calls before the block runs, so a call whose
+    # block raises is counted too, then writes the Hash the block returns as
+    # one line of JSON.
+    def send_line
+      number = @calls
+      @calls += 1
+      @handle.line(JSON.generate(yield, strict: true), number:)
+      nil
+    rescue JSON::GeneratorError, JSON::NestingError => e
+      raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
+    end
+
+    # Writes the line of an op method: the op's name, the values the op needs
+    # (a nil is sent as null), and the keys the op may leave out (a nil is not
+    # sent; the keyword names and the keys of the Hashes inside are written in
+    # camelCase).
+    def op(name, required, **optional)
+      send_line { { "op" => name, **required, **Verifier::Policy.camelized(optional.compact) } }
     end
   end
 end
