@@ -143,10 +143,7 @@ module XlsxGraft
     end
 
     def refused(status)
-      if status == StatusDiagnostic::INVALID_ARG
-        raise Error, "the engine refused a call this gem built (status #{status}): " \
-                     "a bug of the gem"
-      end
+      raise Error, ReportErrors.bug(status) if status == StatusDiagnostic::INVALID_ARG
 
       message = @call.error_message if status == StatusDiagnostic::IO
       Result.failure([], error: StatusDiagnostic.call(status, message:))
