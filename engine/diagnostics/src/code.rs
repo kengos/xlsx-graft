@@ -1490,7 +1490,8 @@ diagnostics! {
         /// location.
         hint: Echo,
         /// The most the reason allows, when it has one
-        /// (`formula_too_long`); left out of `args` otherwise.
+        /// (`formula_too_long` and `list_too_long`); left out of `args`
+        /// otherwise.
         max: OptionalNumber,
     } => "op_invalid", Error,
         message: crate::op::invalid_message(*reason, op, hint, *max),
@@ -1511,7 +1512,8 @@ diagnostics! {
         /// The largest value the op may give, when the reason has one
         /// (`position_out_of_range`, `merges_too_many`,
         /// `sheets_with_rows_too_many`, `column_widths_too_many`,
-        /// `row_heights_too_many`); for
+        /// `row_heights_too_many`, `data_validations_too_many`,
+        /// `conditional_formats_too_many`); for
         /// `style_items_too_many`, the most items the list of the styles
         /// part that `hint` names may have; left out of `args` otherwise.
         max: OptionalNumber,

@@ -15,7 +15,7 @@ const FORM: &str = "#RRGGBB";
 /// The color `key` of `parent` holds, if it is there: a string is an opaque
 /// RGB color (`not_color` when it is not `#` and six hex digits) and an object
 /// is a theme color.
-pub(super) fn read(parent: &Object<'_>, key: &str) -> Result<Option<Color>, OpFault> {
+pub(in crate::write) fn read(parent: &Object<'_>, key: &str) -> Result<Option<Color>, OpFault> {
     let at = parent.child(key);
     match parent.get(key) {
         None => Ok(None),

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "xlsx-graft://reference/write-ops-schema",
   "title": "JSON Schema of the ops of a write session",
-  "description": "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json.",
+  "description": "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-cell-rules, and the cells of rows in rows-json.",
   "type": "object",
   "required": [
     "op"
@@ -15,13 +15,17 @@
         "appendRows",
         "cell",
         "columnWidth",
+        "conditionalFormat",
         "create",
+        "dataValidation",
         "deleteSheet",
         "freezePanes",
         "merge",
         "moveSheet",
         "open",
         "protectSheet",
+        "removeConditionalFormat",
+        "removeDataValidation",
         "removeDefinedName",
         "renameSheet",
         "replaceRows",
@@ -380,6 +384,66 @@
       },
       "then": {
         "$ref": "#/$defs/unprotectSheetOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "dataValidation"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/dataValidationOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "conditionalFormat"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/conditionalFormatOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "removeDataValidation"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/removeDataValidationOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "removeConditionalFormat"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/removeConditionalFormatOp"
       }
     }
   ],
@@ -986,6 +1050,1035 @@
         "sheet": {
           "description": "The name of a sheet of the workbook, letter case aside.",
           "type": "string"
+        }
+      }
+    },
+    "dataValidationOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range",
+        "type"
+      ],
+      "properties": {
+        "op": {
+          "const": "dataValidation"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "One range or one cell, such as A1:B10 or C3.",
+          "type": "string"
+        },
+        "type": {
+          "description": "What the cells accept.",
+          "enum": [
+            "whole",
+            "decimal",
+            "date",
+            "time",
+            "textLength",
+            "list",
+            "custom"
+          ]
+        },
+        "operator": {
+          "description": "How a cell is compared with min and max, or with value. Types whole, decimal, date, time and textLength.",
+          "enum": [
+            "between",
+            "notBetween",
+            "equal",
+            "notEqual",
+            "lessThan",
+            "lessThanOrEqual",
+            "greaterThan",
+            "greaterThanOrEqual"
+          ]
+        },
+        "min": {
+          "description": "The lower bound, with operator between or notBetween.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "max": {
+          "description": "The upper bound, with operator between or notBetween.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "value": {
+          "description": "The bound of any other operator.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "values": {
+          "description": "The items of a list type, each 1 or more characters with no comma; the items and their commas are at most 255 UTF-16 code units. A list takes values or formula.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[^,]*$"
+          }
+        },
+        "formula": {
+          "description": "A formula, written without the =: the range of a list, or the test of a custom type.",
+          "type": "string"
+        },
+        "allowBlank": {
+          "description": "Whether an empty cell is accepted. true when left out.",
+          "type": "boolean"
+        },
+        "dropdown": {
+          "description": "Whether a list shows its arrow. true when left out.",
+          "type": "boolean"
+        },
+        "prompt": {
+          "$ref": "#/$defs/rulePrompt"
+        },
+        "alert": {
+          "$ref": "#/$defs/ruleAlert"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "whole",
+                  "decimal",
+                  "date",
+                  "time",
+                  "textLength"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "operator"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "list"
+              }
+            }
+          },
+          "then": {
+            "anyOf": [
+              {
+                "required": [
+                  "values"
+                ]
+              },
+              {
+                "required": [
+                  "formula"
+                ]
+              }
+            ],
+            "not": {
+              "required": [
+                "values",
+                "formula"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "custom"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "formula"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "operator"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "between",
+                  "notBetween"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "min",
+              "max"
+            ],
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "operator"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "equal",
+                  "notEqual",
+                  "lessThan",
+                  "lessThanOrEqual",
+                  "greaterThan",
+                  "greaterThanOrEqual"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "list",
+                  "custom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "operator"
+                  ]
+                },
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                },
+                {
+                  "required": [
+                    "value"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "whole",
+                  "decimal",
+                  "date",
+                  "time",
+                  "textLength",
+                  "custom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "values"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "whole",
+                  "decimal",
+                  "date",
+                  "time",
+                  "textLength"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "formula"
+                  ]
+                },
+                {
+                  "required": [
+                    "dropdown"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "custom"
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "dropdown"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "conditionalFormatOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range",
+        "rule"
+      ],
+      "properties": {
+        "op": {
+          "const": "conditionalFormat"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "One range or one cell, such as A1:B10 or C3.",
+          "type": "string"
+        },
+        "rule": {
+          "description": "The kind of rule.",
+          "enum": [
+            "cellIs",
+            "expression",
+            "colorScale",
+            "dataBar",
+            "iconSet",
+            "top",
+            "bottom",
+            "aboveAverage",
+            "belowAverage",
+            "uniqueValues",
+            "duplicateValues",
+            "containsText",
+            "notContainsText",
+            "beginsWith",
+            "endsWith",
+            "containsBlanks",
+            "notContainsBlanks",
+            "containsErrors",
+            "notContainsErrors",
+            "timePeriod"
+          ]
+        },
+        "operator": {
+          "description": "Rule cellIs: how a cell is compared with min and max, or with value.",
+          "enum": [
+            "between",
+            "notBetween",
+            "equal",
+            "notEqual",
+            "lessThan",
+            "lessThanOrEqual",
+            "greaterThan",
+            "greaterThanOrEqual"
+          ]
+        },
+        "min": {
+          "description": "Rule cellIs, operator between or notBetween.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "max": {
+          "description": "Rule cellIs, operator between or notBetween.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "value": {
+          "description": "Rule cellIs, any other operator.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "formula": {
+          "description": "Rule expression: a formula, written without the =, that is true for the cells that get the style.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The text of containsText, notContainsText, beginsWith and endsWith: 1 to 255 UTF-16 code units.",
+          "type": "string",
+          "minLength": 1
+        },
+        "rank": {
+          "description": "Rules top and bottom: 1 to 1000 (1 to 100 with percent).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "percent": {
+          "description": "Rules top and bottom: true counts rank as a percent. false when left out.",
+          "type": "boolean"
+        },
+        "orEqual": {
+          "description": "Rules aboveAverage and belowAverage: true includes the cells equal to the average. false when left out. Not with stdDev.",
+          "type": "boolean"
+        },
+        "stdDev": {
+          "description": "Rules aboveAverage and belowAverage: the number of standard deviations from the average. Not with orEqual.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3
+        },
+        "period": {
+          "description": "Rule timePeriod.",
+          "enum": [
+            "today",
+            "yesterday",
+            "tomorrow",
+            "last7Days",
+            "thisWeek",
+            "lastWeek",
+            "nextWeek",
+            "thisMonth",
+            "lastMonth",
+            "nextMonth"
+          ]
+        },
+        "points": {
+          "description": "Rules colorScale (2 or 3 points), dataBar (2 points; min and max when left out) and iconSet (one point for each icon of the set).",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/rulePoint"
+          }
+        },
+        "color": {
+          "description": "Rule dataBar: the color of the bars.",
+          "$ref": "#/$defs/color"
+        },
+        "iconSet": {
+          "description": "Rule iconSet: the icon set.",
+          "enum": [
+            "3Arrows",
+            "3ArrowsGray",
+            "3Flags",
+            "3TrafficLights1",
+            "3TrafficLights2",
+            "3Signs",
+            "3Symbols",
+            "3Symbols2",
+            "4Arrows",
+            "4ArrowsGray",
+            "4RedToBlack",
+            "4Rating",
+            "4TrafficLights",
+            "5Arrows",
+            "5ArrowsGray",
+            "5Rating",
+            "5Quarters"
+          ]
+        },
+        "reverse": {
+          "description": "Rule iconSet: true reverses the order of the icons. false when left out.",
+          "type": "boolean"
+        },
+        "showValue": {
+          "description": "Rules dataBar and iconSet: false hides the cell's value. true when left out.",
+          "type": "boolean"
+        },
+        "style": {
+          "$ref": "#/$defs/styleName",
+          "description": "The style the cells get when the rule holds. Every rule but colorScale, dataBar and iconSet needs it."
+        },
+        "stopIfTrue": {
+          "description": "true stops the rules after this one for a cell it holds for. false when left out.",
+          "type": "boolean"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "cellIs"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "operator"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "expression"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "formula"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "top",
+                  "bottom"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rank"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "containsText",
+                  "notContainsText",
+                  "beginsWith",
+                  "endsWith"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "text"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "timePeriod"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "period"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "iconSet"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "iconSet",
+              "points"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "colorScale"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "points"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "const": "dataBar"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "color"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "colorScale",
+                  "dataBar",
+                  "iconSet"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "style"
+                  ]
+                },
+                {
+                  "required": [
+                    "stopIfTrue"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule"
+            ],
+            "properties": {
+              "rule": {
+                "enum": [
+                  "cellIs",
+                  "expression",
+                  "top",
+                  "bottom",
+                  "aboveAverage",
+                  "belowAverage",
+                  "uniqueValues",
+                  "duplicateValues",
+                  "containsText",
+                  "notContainsText",
+                  "beginsWith",
+                  "endsWith",
+                  "containsBlanks",
+                  "notContainsBlanks",
+                  "containsErrors",
+                  "notContainsErrors",
+                  "timePeriod"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "style"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "operator"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "between",
+                  "notBetween"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "required": [
+                "value"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "operator"
+            ],
+            "properties": {
+              "operator": {
+                "enum": [
+                  "equal",
+                  "notEqual",
+                  "lessThan",
+                  "lessThanOrEqual",
+                  "greaterThan",
+                  "greaterThanOrEqual"
+                ]
+              }
+            }
+          },
+          "then": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "min"
+                  ]
+                },
+                {
+                  "required": [
+                    "max"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule",
+              "operator"
+            ],
+            "properties": {
+              "rule": {
+                "const": "cellIs"
+              },
+              "operator": {
+                "enum": [
+                  "between",
+                  "notBetween"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "min",
+              "max"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "rule",
+              "operator"
+            ],
+            "properties": {
+              "rule": {
+                "const": "cellIs"
+              },
+              "operator": {
+                "enum": [
+                  "equal",
+                  "notEqual",
+                  "lessThan",
+                  "lessThanOrEqual",
+                  "greaterThan",
+                  "greaterThanOrEqual"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "value"
+            ]
+          }
+        }
+      ]
+    },
+    "removeDataValidationOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "removeDataValidation"
+        },
+        "sheet": {
+          "description": "A sheet the workbook had.",
+          "type": "string"
+        },
+        "range": {
+          "description": "The range the data validations lie in: each one is removed if its range is inside this one.",
+          "type": "string"
+        }
+      }
+    },
+    "removeConditionalFormatOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "removeConditionalFormat"
+        },
+        "sheet": {
+          "description": "A sheet the workbook had.",
+          "type": "string"
+        },
+        "range": {
+          "description": "The range the conditional formats lie in: each one is removed if its range is inside this one.",
+          "type": "string"
+        }
+      }
+    },
+    "ruleBound": {
+      "description": "A number, or an object with one tag: number, date, time, datetime, formula or string. Which forms a type or a rule takes is in the page write-ops-cell-rules.",
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "$ref": "#/$defs/ruleBoundTag"
+        }
+      ]
+    },
+    "ruleBoundTag": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "number": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "time": {
+          "type": "string",
+          "pattern": "^[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$"
+        },
+        "datetime": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\\.[0-9]+)?)?$"
+        },
+        "formula": {
+          "description": "A formula, written without the =.",
+          "type": "string"
+        },
+        "string": {
+          "type": "string"
+        }
+      }
+    },
+    "rulePoint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "description": "What the point is the threshold of. min and max take no value; every other type needs one.",
+          "enum": [
+            "min",
+            "max",
+            "number",
+            "percent",
+            "percentile",
+            "formula"
+          ]
+        },
+        "value": {
+          "description": "A number, or {\"formula\"}; a formula type takes only {\"formula\"}. percent and percentile take 0 to 100.",
+          "$ref": "#/$defs/ruleBound"
+        },
+        "color": {
+          "description": "The color at the point. A colorScale needs it; a dataBar and an iconSet take none.",
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "rulePrompt": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "message"
+      ],
+      "description": "The message shown when a cell of the range is selected.",
+      "properties": {
+        "title": {
+          "description": "1 to 32 UTF-16 code units.",
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "description": "1 to 255 UTF-16 code units.",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "ruleAlert": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The message shown for a value the cells do not accept.",
+      "properties": {
+        "show": {
+          "description": "false shows no message and accepts the value; style, title and message then go unused. true when left out.",
+          "type": "boolean"
+        },
+        "style": {
+          "description": "stop when left out.",
+          "enum": [
+            "stop",
+            "warning",
+            "information"
+          ]
+        },
+        "title": {
+          "description": "1 to 32 UTF-16 code units.",
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "description": "1 to 255 UTF-16 code units.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "if": {
+        "required": [
+          "show"
+        ],
+        "properties": {
+          "show": {
+            "const": false
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "style"
+              ]
+            },
+            {
+              "required": [
+                "title"
+              ]
+            },
+            {
+              "required": [
+                "message"
+              ]
+            }
+          ]
         }
       }
     },

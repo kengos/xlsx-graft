@@ -19,6 +19,7 @@ mod existing_rows;
 mod formulas;
 mod layout;
 mod rows;
+mod rules;
 mod salt;
 mod schema;
 mod self_verify;

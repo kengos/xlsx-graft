@@ -65,10 +65,12 @@
 //!
 //! # The ops that write the content of a sheet
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-//! write to a sheet the session added with `addSheet`; `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet`,
-//! `unprotectSheet`, `appendRows` and `replaceRows` change a sheet the
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `protectSheet`,
+//! `dataValidation` and `conditionalFormat` write to a sheet the session added
+//! with `addSheet`; `cell`, `merge`, `unmerge`, `columnWidth`, `rowHeight`,
+//! `freezePanes`, `protectSheet`, `unprotectSheet`, `appendRows`,
+//! `replaceRows`, `dataValidation`, `conditionalFormat`,
+//! `removeDataValidation` and `removeConditionalFormat` change a sheet the
 //! workbook had. Each op and the faults it gives are described in the file
 //! that applies it:
 //!
@@ -88,6 +90,16 @@
 //! - `cell` on a sheet the workbook had (a value, a cell format laid over the
 //!   cell's own or replacing it, and the refusal of a value for a cell a
 //!   formula owns): `engine/host/src/write/existing/cells.rs`
+//! - `dataValidation`, `conditionalFormat`, `removeDataValidation` and
+//!   `removeConditionalFormat`: the op is read in
+//!   `engine/host/src/write/content_op/rules.rs` and the files under it (the
+//!   keys, their types and values, the keys a `type` or a `rule` takes, the
+//!   ranges and the counts); `engine/host/src/write/rules.rs` holds the rules
+//!   a sheet is given and counts them against the limit of the session, and
+//!   `engine/host/src/write/added.rs` and `engine/host/src/write/existing.rs`
+//!   give them to a sheet the session added and to one the workbook had (the
+//!   remove ops are refused for a sheet the session added). The saved
+//!   worksheet does not hold them yet
 //! - the `style` ops and when the styles part is written:
 //!   `engine/host/src/write/styles.rs`
 //! - the formulas of `rows` and `cell` (the tag `formula`, with `result` and
@@ -152,6 +164,7 @@ mod op_run;
 mod report;
 mod row_stream;
 mod rows_fault;
+mod rules;
 mod save;
 mod session;
 mod setup;
