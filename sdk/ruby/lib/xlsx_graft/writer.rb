@@ -55,12 +55,16 @@ module XlsxGraft
     # @param allow_parts [Array<String>, nil] as for {Verifier#verify}
     # @param fail_on [String, Symbol, nil] as for {Verifier#verify}
     # @yieldparam book [WriteSession]
-    # @return [Result] successful when the engine's `ok` is true, with no value
-    #   yet; the diagnostics are the engine's. It fails with `error` set when
-    #   the session could not start (`io`) or the host or the engine failed,
-    #   and without when an op was not valid or the workbook did not verify:
-    #   then no file is written and the diagnostics say why. A block that left
-    #   with `break` returns its own value instead.
+    # @return [Result] successful when the engine's `ok` is true; the
+    #   diagnostics are the engine's. Its value is a {WriteOutput}, also when
+    #   the result fails; it is nil only when the engine gave no result JSON
+    #   the SDK could read (a status other than OK, JSON it cannot read, or a
+    #   session whose handle could not be made, the block then not called). It
+    #   fails with `error` set when the session's handle could not be made
+    #   (`io`) or the host or the engine failed, and without when an op was not
+    #   valid or the workbook did not verify: then no file is written and the
+    #   diagnostics say why. A block that left with `break` returns its own
+    #   value instead.
     # @raise [ArgumentError] without a block, for an `output` that is not
     #   UTF-8, or a value JSON cannot write
     # @raise [LibraryNotFound] when no engine library is found
@@ -74,8 +78,8 @@ module XlsxGraft
               SessionLines.save(created:, modified:), &)
     end
 
-    # As {#create}, the workbook being returned in memory: the value of the
-    # result is its bytes (BINARY).
+    # As {#create}, the workbook being returned in memory: the `workbook` of
+    # the value of the result is its bytes (BINARY).
     def create_bytes(default: nil, created: nil, modified: nil, targets: nil, best_effort: nil,
                      allow_functions: nil, allow_parts: nil, fail_on: nil, &)
       rules = Verifier::Policy.rules(targets:, best_effort:, allow_functions:, allow_parts:,
@@ -135,7 +139,7 @@ module XlsxGraft
         return refusal unless handle
 
         yield WriteSession.new(handle)
-        report = WriteReport.call(*handle.finish(save))
+        report = WriteReport.call(*handle.finish(save), handle)
       ensure
         Thread.handle_interrupt(Object => :never) { handle.close } if handle
       end
@@ -143,10 +147,7 @@ module XlsxGraft
     end
 
     def refused(status)
-      if status == StatusDiagnostic::INVALID_ARG
-        raise Error, "the engine refused a call this gem built (status #{status}): " \
-                     "a bug of the gem"
-      end
+      raise Error, ReportErrors.bug(status) if status == StatusDiagnostic::INVALID_ARG
 
       message = @call.error_message if status == StatusDiagnostic::IO
       Result.failure([], error: StatusDiagnostic.call(status, message:))

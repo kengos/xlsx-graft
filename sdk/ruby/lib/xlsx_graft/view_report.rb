@@ -24,7 +24,7 @@ module XlsxGraft
       def call(status, text, content)
         return parsed(text, content) if status == StatusDiagnostic::OK
         raise ArgumentError, refusal(text) if status == StatusDiagnostic::REQUEST_INVALID
-        raise Error, bug(status) if status == StatusDiagnostic::INVALID_ARG
+        raise Error, ReportErrors.bug(status) if status == StatusDiagnostic::INVALID_ARG
 
         Result.failure([], error: StatusDiagnostic.call(status))
       end
@@ -40,27 +40,15 @@ module XlsxGraft
           "and gave no reason"
       end
 
-      def bug(status)
-        "the engine refused a call this gem built (status #{status}): a bug of the gem"
-      end
-
       def parsed(json, content)
         view = JSON.parse(json, freeze: true)
         value = content.call(view)
         diagnostics = view.fetch("diagnostics").map { |r| EngineDiagnostics.diagnostic(r) }.freeze
         return Result.success(value, diagnostics:) if view.fetch("ok") == true
 
-        Result.failure(diagnostics, error: failure(view.fetch("error")), value:)
+        Result.failure(diagnostics, error: ReportErrors.failure(view.fetch("error")), value:)
       rescue JSON::ParserError, KeyError, TypeError, NoMethodError => e
-        unreadable("the engine's result could not be read: #{e.message}")
-      end
-
-      def failure(error)
-        error && StatusDiagnostic.of(error.fetch("code"), error.fetch("message"))
-      end
-
-      def unreadable(message)
-        Result.failure([], error: StatusDiagnostic.of("diagnostics_unreadable", message))
+        ReportErrors.unreadable("the engine's result could not be read: #{e.message}")
       end
     end
   end

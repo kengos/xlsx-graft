@@ -35,6 +35,32 @@ RSpec.describe XlsxGraft::Writer do
     end
   end
 
+  # The attributes of a WriteOutput, those not given being as for a session that
+  # wrote nothing.
+  def written(**attributes)
+    have_attributes(workbook: nil, sheets: [], styles_part: nil, carried_diagnostics: [],
+                    stop: nil, **attributes)
+  end
+
+  def sheet_of(name, added, first_row, last_row)
+    XlsxGraft::WriteOutputSheet.new(name:, added:, first_row:, last_row:, rows_op: nil)
+  end
+
+  def styles_of(cell_formats, cell_formats_added)
+    XlsxGraft::WriteOutputStylesPart.new(cell_formats:, cell_formats_added:)
+  end
+
+  def stop_at(call)
+    XlsxGraft::WriteOutputStop.new(call:, item: nil)
+  end
+
+  # The NDJSON the first example of #create sends, in one chunk.
+  def created_chunk
+    [%({"op":"create"}\n), %({"op":"addSheet","name":"Sheet1"}\n),
+     %({"op":"rows","sheet":"Sheet1","rows":[{"cells":["a",1]}]}\n),
+     %({"op":"save","properties":{"created":"2026-12-15T00:00:00Z"}}\n)].join
+  end
+
   def read_rows(path)
     rows = []
     XlsxGraft::XlsxReader.open(path) do |book|
@@ -49,13 +75,11 @@ RSpec.describe XlsxGraft::Writer do
         book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
         book.raw_op({ "op" => "rows", "sheet" => "Sheet1", "rows" => [{ "cells" => ["a", 1] }] })
       end
-      expect(result).to have_attributes(success?: true, error: nil, diagnostics: [], value: nil)
-      expect(sent[:chunks]).to eq(
-        [[%({"op":"create"}\n),
-          %({"op":"addSheet","name":"Sheet1"}\n),
-          %({"op":"rows","sheet":"Sheet1","rows":[{"cells":["a",1]}]}\n),
-          %({"op":"save","properties":{"created":"2026-12-15T00:00:00Z"}}\n)].join]
+      expect(result).to have_attributes(
+        success?: true, error: nil, diagnostics: [],
+        value: written(styles_part: styles_of(1, 0), sheets: [sheet_of("Sheet1", true, 1, 1)])
       )
+      expect(sent[:chunks]).to eq([created_chunk])
       expect(read_rows(output)).to eq([["a", 1.0]])
     end
 
@@ -73,16 +97,33 @@ RSpec.describe XlsxGraft::Writer do
       expect(sent[:chunks]).to eq([%({"op":"create"}\n), %({"op":"addSheet"}\n)])
     end
 
-    it "fails with the engine's diagnostic and writes no file when an op is not valid" do
+    it "fails with the engine's diagnostic, sets value.stop to call 0 and writes no file " \
+       "when the op of the block's first call is not valid" do
       result = writer.create(output) { |book| book.raw_op({ "op" => "addSheet" }) }
-      expect(result).to have_attributes(success?: false, error: nil, value: nil)
+      expect(result).to have_attributes(success?: false, error: nil)
       expect(result.diagnostics.size).to eq(1)
       expect(result.diagnostics.first).to have_attributes(
         code: "op_invalid", severity: "error", message: "the op has no `name`",
         args: { "hint" => "name", "op" => "addSheet", "reason" => "required" },
         location: { "line" => 2, "pointer" => "" }, decided_by: nil, fix: nil
       )
+      expect(result.value).to written(stop: stop_at(0))
       expect(File.exist?(output)).to be(false)
+    end
+
+    it "sets value.stop to call 1 when the op of the block's second call is not valid" do
+      result = writer.create(output) do |book|
+        book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
+        book.raw_op({ "op" => "addSheet" })
+      end
+      expect(result.success?).to be(false)
+      expect(result.diagnostics.size).to eq(1)
+      expect(result.diagnostics.first).to have_attributes(
+        code: "op_invalid", severity: "error", message: "the op has no `name`",
+        args: { "hint" => "name", "op" => "addSheet", "reason" => "required" },
+        location: { "line" => 3, "pointer" => "" }, decided_by: nil, fix: nil
+      )
+      expect(result.value).to written(stop: stop_at(1))
     end
 
     it "puts the rules and the default in the create line as the caller gave them" do
@@ -103,8 +144,10 @@ RSpec.describe XlsxGraft::Writer do
         book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
       end
       expect(result).to have_attributes(success?: true, error: nil, diagnostics: [])
-      expect(result.value.encoding).to eq(Encoding::BINARY)
-      expect(result.value).to start_with("PK")
+      expect(result.value.workbook.encoding).to eq(Encoding::BINARY)
+      expect(result.value).to written(workbook: start_with("PK"),
+                                      sheets: [sheet_of("Sheet1", true, nil, nil)],
+                                      styles_part: styles_of(1, 0))
       expect(sent[:made]).to eq([:bytes])
     end
   end
@@ -112,7 +155,9 @@ RSpec.describe XlsxGraft::Writer do
   describe "#open and #open_bytes" do
     it "edits a workbook from a path into a file" do
       result = writer.open(TABLE, output, modified: Time.utc(2026, 12, 15)) { nil }
-      expect(result).to have_attributes(success?: true, error: nil, diagnostics: [], value: nil)
+      expect(result).to have_attributes(success?: true, error: nil, diagnostics: [])
+      expect(result.value).to written(sheets: [sheet_of("Data", false, nil, nil)],
+                                      styles_part: styles_of(1, 0))
       expect(sent[:chunks]).to eq(
         [[%({"op":"open"}\n),
           %({"op":"save","properties":{"modified":"2026-12-15T00:00:00Z"}}\n)].join]
@@ -123,7 +168,10 @@ RSpec.describe XlsxGraft::Writer do
     it "edits a workbook from bytes into bytes" do
       result = writer.open_bytes(File.binread(TABLE), modified: Time.utc(2026, 12, 15)) { nil }
       expect(result).to have_attributes(success?: true, error: nil, diagnostics: [])
-      expect(result.value).to start_with("PK")
+      expect(result.value.workbook.encoding).to eq(Encoding::BINARY)
+      expect(result.value).to written(workbook: start_with("PK"),
+                                      sheets: [sheet_of("Data", false, nil, nil)],
+                                      styles_part: styles_of(1, 0))
     end
 
     it "does not take created:" do
@@ -133,8 +181,9 @@ RSpec.describe XlsxGraft::Writer do
 
     it "fails with an io error when the input cannot be read" do
       result = writer.open("/nowhere/in.xlsx", output) { nil }
-      expect(result).to have_attributes(success?: false, value: nil)
+      expect(result).to have_attributes(success?: false)
       expect(result.error).to have_attributes(code: "io", message: include("/nowhere/in.xlsx"))
+      expect(result.value).to written
     end
 
     it "raises ArgumentError for an input that is not UTF-8" do
@@ -241,14 +290,14 @@ RSpec.describe XlsxGraft::Writer do
       result = writer.create(output) do |book|
         book.raw_op({ "op" => "addSheet", "name" => "Sheet1" })
       end
-      expect(result.success?).to be(false)
-      expect(result.diagnostics.size).to eq(1)
+      expect(result).to have_attributes(success?: false, diagnostics: have_attributes(size: 1))
       expect(result.diagnostics.first).to have_attributes(
         code: "op_invalid", severity: "error",
         message: "the line is longer than the 10 bytes an op may take",
         args: { "hint" => "10", "op" => "", "reason" => "too_large" },
         location: { "line" => 1 }, decided_by: nil, fix: nil
       )
+      expect(result.value).to written
     end
   end
 end
