@@ -1,14 +1,22 @@
 # frozen_string_literal: true
 
-# Compares xlsx-graft with the Ruby xlsx gems on the generated workbooks, and
-# writes what it measured:
+# Compares xlsx-graft with the Ruby and Python xlsx libraries on the generated
+# workbooks (reading, verifying, writing and editing), and writes what it
+# measured:
 #
-#   ruby compare.rb [--only cli] --out <prefix>
+#   ruby compare.rb [--only cli] [--books a,b] [--readers x,y] --out <prefix>
 #
 # <prefix>.json holds the conditions and, for each book and reader, the runs
 # (status, peak memory, time), the status of the pair, the largest peak memory
 # and the median time; <prefix>.md the same as tables (report.rb).
 # `--only cli` keeps the readers that run a program of the engine, with no Ruby.
+# The writers and editors (plan/writes.rb) run on the shared-* books: the
+# library ones write or edit through their scripts, and the CLI's write and edit
+# (cli_write, cli_edit) read, on their standard input, the NDJSON that
+# fixtures-gen's `shared-ops` writes (compare.rb runs `shared-ops` for each
+# shared book first). compare.rb deletes the workbook a writer or an editor
+# writes (Plan.output) before each run of that writer or editor, so that every
+# run of the pair writes a new file.
 # The book `ops-worst` is a write session of the worst ops, which only the
 # reader engine_ops runs (compare.rb has fixtures-gen write the session first).
 # `make bench:compare` and `make bench:cli` run it in the image bench/ruby builds.
@@ -43,7 +51,7 @@ require_relative "report"
 module Bench
   # Runs the pairs and writes the files.
   class Compare
-    GEMS = %w[rubyXL roo creek xsv simple_xlsx_reader fiddle nokogiri rubyzip].freeze
+    GEMS = %w[rubyXL roo creek xsv simple_xlsx_reader caxlsx fast_excel fiddle nokogiri rubyzip].freeze
 
     def initialize(options)
       @options = options
@@ -53,6 +61,7 @@ module Bench
 
     def call
       prepare_ops
+      prepare_shared_ops
       results = startups + readings
       data = {
         "conditions" => conditions, "runs" => @options[:runs], "timeout_seconds" => @options[:timeout],
@@ -75,6 +84,19 @@ module Bench
       abort "ops-worst failed: the session engine_ops runs was not written" unless ok
     end
 
+    # Creates Plan::WRITE_DIR, and has fixtures-gen write the NDJSON the CLI's
+    # write and edit read (Plan::Writes::SHARED_OPS_DIR) for each shared book,
+    # when cli_write or cli_edit is to run.
+    def prepare_shared_ops
+      FileUtils.mkdir_p(Plan::WRITE_DIR) # no writer or editor creates Plan::WRITE_DIR
+      return unless @readers.intersect?(Plan::Writes::CLI.keys)
+
+      @books.select { |book| book.start_with?("shared-") }.each do |book|
+        ok = system(Plan.fixtures_gen, "shared-ops", Plan::Writes::SHARED_OPS_DIR, book, out: File::NULL)
+        abort "shared-ops #{book} failed: the NDJSON the CLI's write and edit read was not written" unless ok
+      end
+    end
+
     def startups
       @readers.map { |r| Plan.startup_of(r) }.uniq.map do |startup|
         measure(Report::STARTUP, startup, Plan.command(startup, nil), nil)
@@ -87,15 +109,17 @@ module Bench
       pairs = @books.product(@readers).select { |book, reader| Plan.applies?(reader, book) }
       pairs.map do |book, reader|
         path = Plan.book_path(@options[:book_dir], book)
-        measure(book, reader, Plan.command(reader, path, book), Plan.check(reader, book))
+        measure(book, reader, Plan.command(reader, path, book), Plan.check(reader, book), Plan.input(reader, book),
+                Plan.output(reader, book))
       end
     end
 
     # The runs of one pair, and what they come to.
-    def measure(book, reader, command, check)
+    def measure(book, reader, command, check, input = nil, output = nil)
       runs = []
       @options[:runs].times do |n|
-        run = Measure.run(command, timeout: @options[:timeout], check: check)
+        FileUtils.rm_f(output) if output
+        run = Measure.run(command, timeout: @options[:timeout], check: check, input: input)
         runs << run
         progress(book, reader, n + 1, run)
         break if %i[timeout oom].include?(run[:status])
@@ -134,6 +158,7 @@ module Bench
         "container" => "#{`uname -m`.strip}, nproc #{`nproc`.strip}, memory limit #{memory_max}",
         "Ruby" => RUBY_VERSION,
         "gems" => GEMS.map { |name| "#{name} #{Gem.loaded_specs[name]&.version || "?"}" }.join(", "),
+        "Python" => python_versions,
         "engine" => engine_version
       }
     end
@@ -142,6 +167,20 @@ module Bench
     def memory_max
       %w[/sys/fs/cgroup/memory.max /sys/fs/cgroup/memory/memory.limit_in_bytes]
         .find { |path| File.exist?(path) }&.then { |path| File.read(path).strip } || "unknown"
+    end
+
+    # The Python of BENCH_PYTHON and the versions of the libraries the Python
+    # writers and editors use, or "unknown" when BENCH_PYTHON is not set or does not run.
+    def python_versions
+      python = ENV["BENCH_PYTHON"]
+      return "unknown" if python.nil? || python.empty?
+
+      code = "import sys, importlib.metadata as m; " \
+             "print(sys.version.split()[0] + ', ' + ', '.join(n + ' ' + m.version(n) for n in ('openpyxl', 'lxml', 'et-xmlfile')))"
+      text = IO.popen([python, "-c", code], err: File::NULL, &:read).to_s.strip
+      $?.success? && !text.empty? ? text : "unknown"
+    rescue SystemCallError
+      "unknown"
     end
 
     def engine_version
@@ -153,8 +192,8 @@ end
 
 options = { runs: Bench::RUNS, timeout: Bench::TIMEOUT_SECONDS, book_dir: "fixtures/generated" }
 OptionParser.new do |parser|
-  parser.banner = "usage: compare.rb [--only cli] --out <prefix>"
-  parser.on("--only cli", %w[cli], "the pairs of the engine's programs (the CLI and the writer) alone") { options[:only_cli] = true }
+  parser.banner = "usage: compare.rb [--only cli] [--books a,b] [--readers x,y] --out <prefix>"
+  parser.on("--only cli", %w[cli], "the pairs of the engine's programs (the CLI's read, verify, write and edit, and the fixtures-gen binary's writes) alone") { options[:only_cli] = true }
   parser.on("--out PREFIX", "write PREFIX.json and PREFIX.md") { |v| options[:out] = v }
   parser.on("--books LIST") { |v| options[:books] = v.split(",") }
   parser.on("--readers LIST") { |v| options[:readers] = v.split(",") }
@@ -166,6 +205,9 @@ abort "--runs must be at least 1" if options[:runs] < 1
 abort "--timeout must be at least 1 second" if options[:timeout] < 1
 abort "--out is required" unless options[:out]
 (options[:readers] || []).each { |r| abort "unknown reader #{r}" unless Bench::Plan::READERS.key?(r) }
+if options[:only_cli]
+  (options[:readers] || []).each { |r| abort "--only cli runs the CLI's and the engine's readers, and #{r} is not one" unless Bench::Plan::CLI_READERS.key?(r) }
+end
 (options[:books] || []).each { |b| abort "not a book name: #{b}" unless Bench::Plan.expected_counts(b) }
 
 Bench::Compare.new(options).call

@@ -1,8 +1,9 @@
 # Benchmarks
 
-What reading, verifying and writing a large workbook costs in memory,
-measured against the Ruby xlsx gems, and the limits `make bench:memory`
-holds the engine to.
+What reading, verifying, writing and editing a large workbook costs in
+memory, with the reading measured against the Ruby xlsx gems, and the writing
+and editing against the Ruby xlsx gems and openpyxl, and the limits
+`make bench:memory` holds the engine to.
 
 ## The claim
 
@@ -139,6 +140,100 @@ took 14 and 36 MiB on `shared-100000` and `shared-1000000`, and `verify`
 write + self-verify 10 and 20 MiB, and the write of one row 6 MiB. CI's
 runners vary in speed, so its times are not shown.
 
+## Writing and editing against other libraries
+
+What writing the rows of `shared-<n>` and editing one cell of `shared-<n>.xlsx`
+cost with the Ruby and Python libraries and with the CLI.
+
+**What each run writes or edits.** Every writer writes the rows of
+`shared-<n>`: a header row, then `<n>` rows of one number and two strings of
+about 48 bytes that differ in every row. Every editor opens
+`shared-<n>.xlsx`, sets column A of row `<n>` / 2 + 1 of the sheet `Data` to
+-1, and saves the workbook to another file. All of them write into
+`fixtures/generated/written/` as `<book>-<reader>.xlsx`.
+
+**How each library is used.**
+
+- rubyXL writes with `RubyXL::Workbook` and its default options: the library
+  has no way to stream rows, so it keeps every cell until it saves. For the edit it calls
+  `RubyXL::Parser.parse` and `change_contents`.
+- caxlsx writes with `Axlsx::Package` and its default options
+  (`use_shared_strings` false): it keeps every
+  row until it serializes.
+- fast_excel writes with `constant_memory: true`, which streams each row.
+- openpyxl writes with `Workbook(write_only=True)` and lxml installed. For the
+  edit it calls `load_workbook`, which loads the whole workbook (a workbook
+  opened with `read_only=True` cannot be saved).
+- The CLI writes with `xlsx-graft write --output FILE` and reads the NDJSON of
+  the rows (`shared-<n>.ndjson`, which `fixtures-gen shared-ops` wrote before
+  the run) from its standard input. For the edit it runs
+  `xlsx-graft write shared-<n>.xlsx --output FILE` with the NDJSON of an open,
+  a cell and a save (`shared-<n>-edit.ndjson`). The CLI's time includes
+  reading and parsing the NDJSON it reads from its standard input and verifying the workbook it wrote before
+  it puts the file in place (the CLI's `write` has no option that skips the
+  verification). The libraries make their values inside the process, and none
+  of them verifies what it wrote.
+
+A run counts when its exit status is 0 and its last output line is what the
+reader must print: for a library, the path of the file it wrote; for the CLI,
+a JSON report with `ok: true`. That the workbooks hold the right values is
+checked by `make bench:try`, which runs the same commands on a workbook of 10
+rows and compares every value of every row, read back with the CLI's `read`,
+with the expected one.
+
+Measured on 2026-12-22 between 09:46 and 10:05 UTC, on commit f2f1047, with
+the change that added the writing and editing tables in the working tree:
+
+- Machine: Apple M3 Pro; Docker Desktop 29.8.0, given 6 CPUs and 17.5 GiB; the
+  container is aarch64 Linux, `nproc` 6, memory limit 8 GiB
+- Ruby 4.0.7; rubyXL 3.4.38, caxlsx 4.5.0, fast_excel 0.6.1
+  (`bench/ruby/Gemfile.lock`)
+- Python 3.11.2 (Debian bookworm); openpyxl 3.1.5, lxml 6.2.1, et-xmlfile 2.0.0
+  (`bench/python/requirements.txt`)
+- Docker's load: `docker stats` before the run showed a container of another
+  job at 200% CPU (of 600%) and, after it, at 512%; the six other containers
+  used between 0% and 5%. The times may be longer for the other job's load; the peak memory is
+  not affected by it.
+
+Writing:
+
+| Reader | shared-100000 | shared-1000000 |
+| --- | --- | --- |
+| rubyXL, write | 949 MiB (+918) · 12.1 s | killed past 8 GiB |
+| caxlsx, write | 121 MiB (+89) · 2.2 s | 948 MiB (+916) · 25.8 s |
+| fast_excel, write (constant_memory) | 27 MiB (+2) · 0.6 s | 27 MiB (+2) · 4.8 s |
+| openpyxl, write (write_only) | 28 MiB (+1) · 1.6 s | 27 MiB (+0) · 12.8 s |
+| xlsx-graft CLI, write + self-verify | 9 MiB (+6) · 0.8 s | 15 MiB (+12) · 6.8 s |
+
+Editing:
+
+| Reader | shared-100000 | shared-1000000 |
+| --- | --- | --- |
+| rubyXL, edit | 1133 MiB (+1102) · 25.3 s | killed past 8 GiB |
+| openpyxl, edit | 206 MiB (+179) · 3.5 s | 1855 MiB (+1828) · 38.0 s |
+| xlsx-graft CLI, edit + self-verify | 8 MiB (+5) · 1.7 s | 14 MiB (+11) · 15.2 s |
+
+| Library | Loading |
+| --- | --- |
+| rubyXL, write.rb | 31 MiB · 0.2 s |
+| caxlsx, write.rb | 32 MiB · 0.1 s |
+| fast_excel, write.rb | 25 MiB · 0.1 s |
+| openpyxl, write.py | 27 MiB · 0.1 s |
+| xlsx-graft CLI | 3 MiB · 0.0 s |
+| rubyXL, edit.rb | 31 MiB · 0.1 s |
+| openpyxl, edit.py | 27 MiB · 0.1 s |
+
+How to read it: the memory of fast_excel in `constant_memory` mode and of
+openpyxl in `write_only` mode does not grow with the rows (27 to 28 MiB on both
+sizes), and the CLI's write takes 9 MiB on 100,000 rows and 15 MiB on
+1,000,000 rows, including the verification of the workbook it wrote. rubyXL and
+caxlsx keep the rows until they save, so their memory grows with the rows, and
+rubyXL is killed past 8 GiB on 1,000,000 rows. In the edit, rubyXL and
+openpyxl read the whole workbook, so their memory grows with the rows too
+(rubyXL is killed past 8 GiB on 1,000,000 rows); the CLI's edit takes 8 MiB on
+100,000 rows and 14 MiB on 1,000,000 rows, of which 5 and 11 MiB are its own
+(the rest is the CLI's loading).
+
 ## The gate: `make bench:memory`
 
 `make bench:memory` is a member of `make verify` and a job of CI. It
@@ -223,12 +318,26 @@ All three run in Docker; none needs Ruby or Rust on the host.
    engine's write, with and without its self-verification, of the rows of
    the two shared workbooks, and writes `dist/bench/compare.md` (the tables above) and
    `dist/bench/compare.json` (every run). It takes about half an hour,
-   most of it the gems on 1,000,000 rows. It is not a gate: its figures
+   most of it the gems on 1,000,000 rows, and the writers and editors of the
+   section "Writing and editing against other libraries" take about 20
+   minutes more (measured on 2026-12-22). It is not a gate: its figures
    change with the machine and the day.
 3. `make bench:memory` runs the gate: one PASS or FAIL line, the figures
    in `dist/bench/memory.md` and, without `V=1`, `.make-logs/bench_memory.log`.
 
 `make bench:cli` measures the CLI alone on the four workbooks, and the
 engine's write, with and without its self-verification, of the rows of the
-two shared workbooks and a write session of the worst ops, for a machine
-where the gems are not wanted.
+two shared workbooks, a write session of the worst ops, and the CLI's write and
+edit of the two shared workbooks (`cli_write`, `cli_edit`), for a machine where
+the gems are not wanted.
+
+`make bench:compare` also measures the writers and editors of the section
+"Writing and editing against other libraries" (rubyXL, caxlsx, fast_excel and
+openpyxl, and the CLI's `write`); `bench:cli` measures only the CLI's write and
+edit of them. `BENCH_READERS` keeps only the readers it names, for example
+`make bench:compare BENCH_READERS=rubyxl_write,caxlsx_write,fast_excel_write,openpyxl_write,cli_write,rubyxl_edit,openpyxl_edit,cli_edit`
+for that section's tables alone (the names are in `bench/ruby/plan.rb`).
+`make bench:try` runs each of those writers and editors once on a workbook of
+10 rows and checks every value of what it wrote, and runs the loading alone
+of each of the six libraries (their script with `--require-only`); it prints a
+line for each and is not a gate.

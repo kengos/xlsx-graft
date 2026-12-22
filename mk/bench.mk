@@ -80,23 +80,32 @@ _bench-image:
 	@docker build -q --label "xlsx-graft.tree=$(CURDIR)" --build-arg RUBY_VERSION=$(BENCH_RUBY_PATCH) \
 		-f bench/ruby/Dockerfile -t $(BENCH_IMAGE) bench >/dev/null
 
+# BENCH_READERS narrows what bench:compare and bench:cli measure to the readers
+# it names (a comma-separated list of the names in bench/ruby/plan.rb, such as
+# BENCH_READERS=cli_write,cli_edit); when BENCH_READERS is empty, bench:compare
+# and bench:cli measure every reader they run.
+BENCH_READERS ?=
+BENCH_READERS_ARG = $(if $(BENCH_READERS),--readers $(BENCH_READERS))
+
 # Every book of Plan::BOOKS (the four `make fixtures:generate` writes) with
-# every Ruby reader and the CLI, three runs each: peak memory and time, with the cost of loading the reader
+# every Ruby reader, every Ruby and Python writer and editor, and the CLI, three runs each: peak memory and time, with the cost of loading the reader
 # subtracted. Takes hours when a reader needs the 30 minutes it is allowed on a
 # book of 1,000,000 rows.
-bench\:compare: fixtures\:generate _engine-capi-lib _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Compare xlsx-graft with rubyXL, Roo, Creek, Xsv and simple_xlsx_reader on the generated workbooks; writes dist/bench/compare.json and .md (not in verify)
+bench\:compare: fixtures\:generate _engine-capi-lib _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Compare xlsx-graft with the Ruby and Python xlsx libraries (read, write and edit) on the generated workbooks; BENCH_READERS narrows it; writes dist/bench/compare.json and .md (not in verify)
 	@echo "== bench:compare =="
-	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --out dist/bench/compare
+	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb $(BENCH_READERS_ARG) --out dist/bench/compare
 
-# The engine's programs alone (the CLI, and the fixtures-gen binary that writes),
+# The engine's programs alone (the CLI's read, verify, write and edit, and the
+# fixtures-gen binary that writes),
 # for a machine with no Ruby comparison to make (CI's runner).
-bench\:cli: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Measure the CLI's read and verify and the engine's write on the generated workbooks; writes dist/bench/cli.json and .md (not in verify)
+bench\:cli: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Measure the CLI's read, verify, write and edit and the engine's write on the generated workbooks; BENCH_READERS narrows it; writes dist/bench/cli.json and .md (not in verify)
 	@echo "== bench:cli =="
-	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --out dist/bench/cli
+	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli $(BENCH_READERS_ARG) --out dist/bench/cli
 
 # Every writer and editor of the benchmarks (the Ruby gems, openpyxl and the CLI)
 # once on a workbook of BENCH_TRY_ROWS rows, and what each wrote read back with
-# the CLI (bench/ruby/try.rb): a line PASS or FAIL for each, and one for whether
+# the CLI (bench/ruby/try.rb): a line PASS or FAIL for each, one for the loading
+# of each library alone (its script with --require-only), and one for whether
 # openpyxl has lxml. Not a gate and not a member of verify, for it prints a line
 # per run, not one PASS/FAIL line.
 BENCH_TRY_ROWS ?= 10

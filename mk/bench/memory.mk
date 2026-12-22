@@ -67,8 +67,11 @@ BENCH_MEMORY_OPS_PEAK_MIB := 32
 bench\:memory: ## Gate: the CLI's read and verify peak RSS on 1,000,000 shared-string rows stays under BENCH_MEMORY_PEAK_MIB, the engine's write, with and without its self-verification, under BENCH_MEMORY_WRITE_PEAK_MIB, and their growth from 100,000 rows under BENCH_MEMORY_GROWTH_MIB, and a write session of the worst ops under BENCH_MEMORY_OPS_PEAK_MIB (a member of verify)
 	@$(call gate,_bench-memory,bench:memory)
 
+# --readers names the five readers the gate checks: `--only cli` also includes the
+# CLI's write and edit (plan/writes.rb), which memory.rb does not check and
+# which would add their runs on 1,000,000 rows to the gate's time.
 _bench-memory: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image
 	@echo "== bench:memory: measure =="
-	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --books shared-100000,shared-1000000,ops-worst --out dist/bench/memory
+	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --readers cli_read,cli_verify,engine_write,engine_write_verified,engine_ops --books shared-100000,shared-1000000,ops-worst --out dist/bench/memory
 	@echo "== bench:memory: check =="
 	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/memory.rb dist/bench/memory.json --peak-mib $(BENCH_MEMORY_PEAK_MIB) --write-peak-mib $(BENCH_MEMORY_WRITE_PEAK_MIB) --growth-mib $(BENCH_MEMORY_GROWTH_MIB) --ops-peak-mib $(BENCH_MEMORY_OPS_PEAK_MIB)
