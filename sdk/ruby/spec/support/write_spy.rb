@@ -35,8 +35,8 @@ module WriteSpy
                     stop: nil, **attributes)
   end
 
-  def sheet_of(name, added, first_row, last_row)
-    XlsxGraft::WriteOutputSheet.new(name:, added:, first_row:, last_row:, rows_op: nil)
+  def sheet_of(name, added, first_row, last_row, rows_op = nil)
+    XlsxGraft::WriteOutputSheet.new(name:, added:, first_row:, last_row:, rows_op:)
   end
 
   def styles_of(cell_formats, cell_formats_added)

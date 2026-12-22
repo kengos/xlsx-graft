@@ -1420,7 +1420,7 @@ How an SDK offers a write session, whichever way it reaches the engine
 ([the C ABI](#writing-through-the-c-abi)). Ruby's `XlsxGraft::Writer` set
 it; a later SDK takes the same shape in its own language's idiom. This
 section grows with the SDKs' write methods: so far it holds how a session
-starts, ends and stops.
+starts, ends and stops, its op methods and the values of its cells.
 
 - **A writer, then sessions.** The host's policy goes to the constructor
   (checked there, as for [a verifier](#verifying-in-an-sdk)), the
@@ -1452,6 +1452,57 @@ starts, ends and stops.
   `stopped?` is asked, or when the block ends, so an op the block writes
   may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
   one line with the engine's names; its keys are not renamed.
+- **The op methods.** The session object has one method for each op
+  other than `create`, `open` and `save`, which the SDK sends itself.
+  Every SDK follows these rules:
+  - The method is named after the op in the language's style (Ruby:
+    snake_case, `set_sheet_state` for `setSheetState`).
+  - The op's required keys are positional arguments, in the order of the
+    op's table in the engine's reference pages `write-ops-workbook` and
+    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
+    when the op has one. Its optional keys are keyword (named) arguments.
+  - A keyword argument left out, or nil, is not sent. A positional
+    argument that is nil is sent as `null`, so
+    `column_width(sheet, "B", nil)` removes the width of column B.
+  - The keys of a Hash given as a keyword's value (`font:`, `allow:`,
+    and the Hashes inside) may be snake_case or camelCase, and are sent
+    as camelCase.
+  - The SDK does not check the content of a value: a value the engine
+    does not take ends the session with an `op_invalid` or `op_refused`
+    diagnostic.
+  - A method returns nothing. Once the session has stopped, a method
+    sends nothing.
+
+  An op that has no method is written with `raw_op`.
+
+  | SDK | Methods |
+  | --- | --- |
+  | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
+
+  `rows`, `append_rows` and `replace_rows` take the rows as an
+  Enumerable. A row is an Array of cells, or a Hash
+  `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
+  Hashes, one for each column.
+- **Cell values.** A cell of a row, and the `value` of `cell`, is a
+  value of the language. The SDK sends it as follows:
+
+  | SDK | Value | Sent |
+  | --- | --- | --- |
+  | Ruby | nil | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Ruby | String, Integer, Float, true, false | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | Ruby | Date | `{"date":"YYYY-MM-DD"}` |
+  | Ruby | Time | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the Time's own wall-clock time, not converted to UTC |
+  | Ruby | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
+  | Ruby | `CellError` | `{"error":"#N/A"}` |
+  | Ruby | Hash | a tagged cell of the reference page `rows-json`, its keys snake_case or camelCase |
+
+  The functions of `Cell` build a tagged cell: `Cell.string`,
+  `Cell.number`, `Cell.bool`, `Cell.date`, `Cell.time`,
+  `Cell.datetime`, `Cell.duration`, `Cell.error` and `Cell.value`, each
+  `(value, style: nil)`, and `Cell.formula(text, result: nil, array: nil,
+  style: nil)`. Each returns a frozen Hash with the same keys as a tagged cell
+  written by hand. `cell(sheet, at, value, style:)` may leave the
+  value out to write the style alone, keeping the cell's value.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
   (Ruby), which first sends the ops written so far. Once it is true, an
@@ -1498,7 +1549,12 @@ starts, ends and stops.
   not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
   that is not UTF-8 (the engine takes no other, and unlike a verification
   the SDK cannot read the file and send its bytes, as the output is a
-  file) and an op or rules JSON cannot write (Ruby `ArgumentError`), and a
-  session object used after its block ended (Ruby `ClosedError`). A setup
+  file), an op or rules JSON cannot write, a cell of a class the table of
+  Cell values does not list (Ruby: a Symbol, a BigDecimal or a DateTime,
+  for example; a DateTime too, although it is a Date), a cell Hash that has
+  `style` while the `style:` keyword is given too, and a cell Hash with a
+  key the `cell` op sets itself (`op`, `sheet`, `at`) (Ruby
+  `ArgumentError`), and a session object used after its block ended (Ruby
+  `ClosedError`). A setup
   with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
   which only a call the SDK built wrongly gets, raises `Error`.
