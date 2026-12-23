@@ -1,9 +1,6 @@
 // Builds the options JSON of a verify call (engine/capi/include/xlsx_graft.h,
 // § VERIFY): {"policy": <the checked policy or null>, "rules": {...}}, as
-// UTF-8 bytes. The rules go by the engine's names (targets, bestEffort,
-// functions.allow, parts.allow, failOn); one the caller did not give (null)
-// is not written. VerifyOptions does not check a value: a wrong one is a
-// diagnostic of the engine's (rules_invalid, target_invalid). A string that is
+// UTF-8 bytes. RulesJson.cs writes the rules' keys. A string that is
 // not Unicode (a lone surrogate) is written with U+FFFD in its place; the
 // engine checks that string as it checks any other.
 
@@ -40,15 +37,7 @@ internal static class VerifyOptions
             writer.WritePropertyName("policy");
             writer.WriteRawValue(policy, skipInputValidation: true);
             writer.WriteStartObject("rules");
-            Strings(writer, "targets", targets);
-            Strings(writer, "bestEffort", bestEffort);
-            Allow(writer, "functions", allowFunctions);
-            Allow(writer, "parts", allowParts);
-            if (failOn is not null)
-            {
-                writer.WriteString("failOn", failOn);
-            }
-
+            RulesJson.Write(writer, targets, bestEffort, allowFunctions, allowParts, failOn);
             writer.WriteEndObject();
             writer.WriteEndObject();
         }
@@ -56,33 +45,5 @@ internal static class VerifyOptions
         return buffer.WrittenCount <= MaxBytes
             ? buffer.WrittenSpan.ToArray()
             : throw new ArgumentException($"the policy and the rules are {buffer.WrittenCount} bytes of JSON; the engine takes {MaxBytes}");
-    }
-
-    private static void Allow(Utf8JsonWriter writer, string name, IEnumerable<string>? allow)
-    {
-        if (allow is null)
-        {
-            return;
-        }
-
-        writer.WriteStartObject(name);
-        Strings(writer, "allow", allow);
-        writer.WriteEndObject();
-    }
-
-    private static void Strings(Utf8JsonWriter writer, string name, IEnumerable<string>? values)
-    {
-        if (values is null)
-        {
-            return;
-        }
-
-        writer.WriteStartArray(name);
-        foreach (var value in values)
-        {
-            writer.WriteStringValue(value);
-        }
-
-        writer.WriteEndArray();
     }
 }

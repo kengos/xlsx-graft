@@ -3,8 +3,6 @@
 // and the policy's JSON text, which the engine checked when the verifier was
 // made, and does not change after that, so it needs no lock.
 
-using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace XlsxGraft;
@@ -64,7 +62,7 @@ public sealed class Verifier
     internal Verifier(JsonObject? policy, VerifyCall call)
     {
         this.call = call;
-        this.policy = policy is null ? "null" : Checked(Json(policy));
+        this.policy = PolicyJson.Checked(call, policy);
     }
 
     /// <summary>Verifies the workbook at <paramref name="path"/>.</summary>
@@ -136,27 +134,6 @@ public sealed class Verifier
     {
         var options = VerifyOptions.Build(policy, targets, bestEffort, allowFunctions, allowParts, failOn);
         return Report(call.Bytes(data, options));
-    }
-
-    private static string Json(JsonObject policy)
-    {
-        try
-        {
-            return policy.ToJsonString();
-        }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException)
-        {
-            throw new ArgumentException($"the policy cannot be written as JSON: {error.Message}", nameof(policy), error);
-        }
-    }
-
-    // The policy JSON, when the engine takes it.
-    private string Checked(string json)
-    {
-        var result = Report(call.Policy(Encoding.UTF8.GetBytes(json)));
-        return result.Success
-            ? json
-            : throw new PolicyInvalidException(result.Error is null ? result.Diagnostics : [result.Error, .. result.Diagnostics]);
     }
 
     private static Result Report((int Status, byte[]? Json) outcome) => VerifyReport.Call(outcome.Status, outcome.Json);
