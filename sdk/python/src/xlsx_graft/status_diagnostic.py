@@ -17,6 +17,7 @@ PANIC = 2
 IO = 3
 INVALID_ARG = 4
 REQUEST_INVALID = 11
+WRITE_ENDED = 12
 
 CODES = {
     1: ("null_arg", "the engine was passed a null pointer"),
@@ -31,7 +32,9 @@ CODES = {
     10: ("closed", "the rows' book was closed"),
 }
 # REQUEST_INVALID (11) is not in CODES: a view call that gets it raises
-# ValueError and does not make a diagnostic.
+# ValueError and does not make a diagnostic. WRITE_ENDED (12) is not in CODES
+# either: a write session the engine ended is not a failure of the call, and
+# the session's result says why it ended.
 
 
 def call(status: int, message: str | None = None) -> Diagnostic:

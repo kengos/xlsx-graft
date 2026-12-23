@@ -5,8 +5,15 @@ The engine is a shared C library loaded through ctypes; nothing here
 reimplements it. Calls return a :class:`Result` rather than raising. What
 raises is a setup with no engine library in it (:class:`LibraryNotFoundError`),
 a policy the engine does not take (:class:`PolicyInvalidError`), a book used
-outside its ``with`` block (:class:`ClosedError`) and a value of
-:meth:`Viewer.describe_sheet` that the engine refuses (``ValueError``).
+outside its ``with`` block or a write session used after its ``build``
+function returned (:class:`ClosedError`), a value of
+:meth:`Viewer.describe_sheet` that the engine refuses (``ValueError``), and a
+call of :class:`Writer` made wrongly: a ``build`` that is not callable or
+returns a coroutine, a generator, an async generator or another awaitable, a
+date that is not a ``datetime`` or a ``str``, or a value JSON cannot write
+(``TypeError``); a
+path that is not UTF-8, a naive ``datetime``, or a NaN, an infinity or a lone
+surrogate in an op (``ValueError``).
 
 Example::
 
@@ -27,6 +34,20 @@ Verifying a workbook (:class:`Verifier`)::
 
     verifier = xlsx_graft.Verifier(policy={"max_formula_bytes": 32768})
     result = verifier.verify("book.xlsx", targets=["excel >= 2016"])
+    for d in result.diagnostics:
+        print(f"{d.severity} {d.code}: {d.message}", file=sys.stderr)
+
+Writing a workbook (:class:`Writer`)::
+
+    from datetime import datetime, timezone
+
+    def build(book):
+        book.raw_op({"op": "addSheet", "name": "Sheet1"})
+        book.raw_op({"op": "rows", "sheet": "Sheet1", "rows": [{"cells": ["a", 1]}]})
+
+    writer = xlsx_graft.Writer()
+    created = datetime(2026, 12, 15, tzinfo=timezone.utc)
+    result = writer.create("out.xlsx", build, created=created)
     for d in result.diagnostics:
         print(f"{d.severity} {d.code}: {d.message}", file=sys.stderr)
 
@@ -59,6 +80,8 @@ from xlsx_graft.sheet import Sheet
 from xlsx_graft.tree import Tree, TreePart, TreeRelationship, TreeTarget
 from xlsx_graft.verifier import Verifier
 from xlsx_graft.viewer import Viewer
+from xlsx_graft.write_session import WriteSession
+from xlsx_graft.writer import Writer
 from xlsx_graft.xlsx_reader import XlsxReader
 
 __all__ = [
@@ -85,6 +108,8 @@ __all__ = [
     "TreeTarget",
     "Verifier",
     "Viewer",
+    "WriteSession",
+    "Writer",
     "XlsxReader",
     "__version__",
     "version",
