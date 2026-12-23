@@ -8,21 +8,26 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from xlsx_graft import op_json
+from xlsx_graft.content_ops import ContentOps
+from xlsx_graft.workbook_ops import WorkbookOps
 
 if TYPE_CHECKING:
     from xlsx_graft.write_handle import WriteHandle
 
 
-class WriteSession:
+class WriteSession(WorkbookOps, ContentOps):
     """The session a :class:`~xlsx_graft.Writer` gives its ``build``
     function: the session's ops are written on it. It has no way to close or
     save the session; the writer does when ``build`` returns, and a session
     used after that raises :class:`~xlsx_graft.ClosedError`.
 
+    Each op has a method named after it (``add_sheet`` for ``addSheet``), and
+    :meth:`raw_op` writes any op.
+
     Example::
 
         def build(book):
-            book.raw_op({"op": "addSheet", "name": "Sheet1"})
+            book.add_sheet("Sheet1")
             if book.stopped:
                 print("stopped")
 

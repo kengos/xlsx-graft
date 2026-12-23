@@ -94,8 +94,8 @@ def _styles_part(record: dict[str, Any] | None) -> WriteOutputStylesPart | None:
 # diagnostic whose severity is "error". None when no diagnostic is an error,
 # when that diagnostic has no line, and when WriteHandle.number_at returns None
 # for that line: a line not in the chunk the engine ended the session in, or
-# the create, open or save line. ``item`` is None because the session has no
-# row method.
+# the create, open or save line. ``item`` is None: the package does not
+# compute which element of the rows of a row method the engine stopped at.
 def _stop(diagnostics: tuple[Diagnostic, ...], handle: WriteHandle) -> WriteOutputStop | None:
     error = next((d for d in diagnostics if d.severity == "error"), None)
     line = None if error is None else error.location.get("line")

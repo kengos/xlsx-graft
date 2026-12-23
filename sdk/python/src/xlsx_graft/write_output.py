@@ -69,8 +69,8 @@ class WriteOutputStop:
     the session stopped at, counted from 0 (``raw_op`` included, and a call
     that raised too). ``item`` is which element of the rows given to a row
     method the engine stopped the session at, counted from 0; it is ``None``
-    when the stop is not at a row. :class:`~xlsx_graft.WriteSession` has no
-    method that takes rows, so ``item`` is always ``None``.
+    when the stop is not at a row. The package does not compute ``item`` yet,
+    so ``item`` is always ``None``.
     """
 
     call: int
