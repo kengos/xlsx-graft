@@ -41,8 +41,8 @@ class Writer:
         from datetime import datetime, timezone
 
         def build(book):
-            book.raw_op({"op": "addSheet", "name": "Sheet1"})
-            book.raw_op({"op": "rows", "sheet": "Sheet1", "rows": [{"cells": ["a", 1]}]})
+            book.add_sheet("Sheet1")
+            book.rows("Sheet1", [["a", 1]])
 
         writer = xlsx_graft.Writer()
         created = datetime(2026, 12, 15, tzinfo=timezone.utc)
