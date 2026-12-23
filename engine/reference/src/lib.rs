@@ -42,13 +42,23 @@
 //! The MCP server is the first host: its `list_reference` tool lists the
 //! pages with [`HOW_TO_READ`], and its `get_reference` tool returns one
 //! page's text.
+//!
+//! The crate also embeds one skill, `xlsx-graft` (see [`Skill`]). The
+//! skill's files are the whole of `skills/xlsx-graft/SKILL.md` and, under
+//! `references/`, the body of each `guide-*` page (a guide whose page is not
+//! embedded is not listed). Each file has its SHA-256 digest and its size.
+//! [`skills`] lists the skills, [`skill()`] looks one up by the URI of its
+//! `SKILL.md`, and [`skill_file`] looks a file up by its URI,
+//! `skill://xlsx-graft/<path>`.
 
 mod embed;
 mod error;
 mod page;
+mod skill;
 
 pub use error::ReferenceError;
 pub use page::Page;
+pub use skill::{Frontmatter, SKILL_URI_PREFIX, Skill, SkillFile, skill, skill_file, skills};
 use std::sync::OnceLock;
 
 /// The part of every page's URI before the page's name.
