@@ -2,9 +2,9 @@
 //! workbook that is accepted, one that is refused and one that is not
 //! checked, and the server's policy.
 
+use super::call_with;
 use crate::Context;
 use crate::rpc::{INVALID_PARAMS, RpcError};
-use crate::tools::call as call_with;
 use serde_json::{Value, json};
 use xlsx_graft_host::{Input, Policy};
 

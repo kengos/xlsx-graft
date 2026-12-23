@@ -19,6 +19,7 @@ mod verify;
 mod version;
 
 use crate::Context;
+use crate::methods::Refusal;
 use crate::rpc::{INVALID_PARAMS, RpcError, clip};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -100,20 +101,21 @@ fn descriptor(tool: &Tool) -> Value {
 ///
 /// A tool that does not exist, or a call without a name, is a protocol error
 /// (`INVALID_PARAMS`), as MCP 2025-06-18 says for an unknown tool.
-pub(crate) fn call(params: &Value, context: &Context) -> Result<Value, RpcError> {
+pub(crate) fn call(params: &Value, context: &Context) -> Result<Value, Refusal> {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
-        return Err(RpcError::new(
+        return Err(Refusal::Error(RpcError::new(
             INVALID_PARAMS,
             "tools/call needs a string `name`",
-        ));
+        )));
     };
     let Some(tool) = TOOLS.iter().find(|tool| tool.name == name) else {
-        return Err(RpcError::new(
+        return Err(Refusal::Error(RpcError::new(
             INVALID_PARAMS,
             format!("unknown tool: {}", clip(name)),
-        ));
+        )));
     };
     (tool.run)(params.get("arguments").unwrap_or(&Value::Null), context)
+        .map_err(Refusal::ToolArguments)
 }
 
 /// An input schema that declares no properties. A tool with this schema

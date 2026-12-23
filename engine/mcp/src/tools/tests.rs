@@ -12,13 +12,23 @@ mod verify;
 
 use super::list;
 use crate::Context;
+use crate::methods::Refusal;
 use crate::rpc::{INVALID_PARAMS, RpcError};
 use serde_json::{Value, json};
 use xlsx_graft_core::version;
 
-/// The `tools/call` result of `params` under the default context.
+/// The `tools/call` result of `params` under `context`, or the protocol
+/// error that refuses the call.
+fn call_with(params: &Value, context: &Context) -> Result<Value, RpcError> {
+    super::call(params, context).map_err(|refusal| match refusal {
+        Refusal::Error(error) | Refusal::ToolArguments(error) => error,
+        Refusal::ResourceNotFound => panic!("tools/call reads no resource"),
+    })
+}
+
+/// [`call_with`] under the default context.
 fn call(params: &Value) -> Result<Value, RpcError> {
-    super::call(params, &Context::default())
+    call_with(params, &Context::default())
 }
 
 #[test]

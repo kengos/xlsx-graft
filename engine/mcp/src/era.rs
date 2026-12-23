@@ -17,8 +17,9 @@ pub(crate) enum Era {
 }
 
 /// The kind of the request whose `params` these are. Only the presence of
-/// the revision key is looked at, not its value, so this never returns `Err`.
-pub(crate) fn of(params: &Value) -> Result<Era, RpcError> {
+/// the revision key is looked at, not its value and not the method, so this
+/// never returns `Err`.
+pub(crate) fn of(_method: &str, params: &Value) -> Result<Era, RpcError> {
     let revision = params
         .get("_meta")
         .and_then(|meta| meta.get(PROTOCOL_VERSION_KEY));
