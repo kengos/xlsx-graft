@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import threading
 from typing import Any
 from unittest.mock import create_autospec
 
@@ -143,6 +144,31 @@ class TestNumberAt:
         call.send.return_value = 12
         assert stopped(handle) is True
         assert [handle.number_at(line) for line in range(4)] == [None, None, 0, None]
+
+
+class TestNextNumber:
+    def test_counts_the_calls_from_zero(self, handle: WriteHandle) -> None:
+        assert [handle.next_number() for _ in range(3)] == [0, 1, 2]
+
+    def test_gives_the_next_number_after_the_handle_is_closed_without_raising_closed_error(
+        self, handle: WriteHandle
+    ) -> None:
+        assert handle.next_number() == 0
+        handle.close()
+        assert handle.next_number() == 1
+
+    def test_gives_no_number_twice_to_threads_that_ask_at_once(self, handle: WriteHandle) -> None:
+        numbers: list[int] = []
+
+        def ask() -> None:
+            numbers.extend(handle.next_number() for _ in range(1000))
+
+        threads = [threading.Thread(target=ask) for _ in range(4)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        assert sorted(numbers) == list(range(4000))
 
 
 class TestStart:
