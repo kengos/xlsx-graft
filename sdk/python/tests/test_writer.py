@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 import xlsx_graft
+from write_spy import Spy, written
 from xlsx_graft import (
     ClosedError,
     Diagnostic,
@@ -36,75 +37,9 @@ TABLE = Path(__file__).resolve().parents[3] / "fixtures" / "table.xlsx"
 DEC_15 = datetime(2026, 12, 15, tzinfo=UTC)
 
 
-class Spy:
-    """What the sessions of a test sent to the engine, and the calls they made."""
-
-    def __init__(self) -> None:
-        self.chunks: list[bytes] = []
-        self.made: list[str] = []
-        self.finished = 0
-        self.closed = 0
-        self.events: list[str] = []
-
-    def lines(self) -> list[str]:
-        """Every line sent, without its line break, across the chunks."""
-        return b"".join(self.chunks).decode("utf-8").splitlines()
-
-
-@pytest.fixture
-def spy(monkeypatch: pytest.MonkeyPatch) -> Spy:
-    spy = Spy()
-    send, make, finish = WriteCall.send, WriteCall.make, WriteCall.finish
-    close = WriteCall.close
-
-    def recording_send(self: WriteCall, handle: Any, chunk: bytes) -> int:
-        spy.chunks.append(chunk)
-        return send(self, handle, chunk)
-
-    def recording_make(self: WriteCall, how: str, *rest: Any) -> int:
-        spy.made.append(how)
-        return make(self, how, *rest)
-
-    def recording_finish(self: WriteCall, handle: Any) -> int:
-        spy.finished += 1
-        spy.events.append("finish")
-        return finish(self, handle)
-
-    def recording_close(self: WriteCall, handle: Any) -> int:
-        spy.closed += 1
-        spy.events.append("close")
-        return close(self, handle)
-
-    monkeypatch.setattr(WriteCall, "send", recording_send)
-    monkeypatch.setattr(WriteCall, "make", recording_make)
-    monkeypatch.setattr(WriteCall, "finish", recording_finish)
-    monkeypatch.setattr(WriteCall, "close", recording_close)
-    return spy
-
-
-@pytest.fixture(scope="module")
-def writer(engine_library: str) -> Writer:
-    return Writer(library=engine_library)
-
-
 @pytest.fixture
 def output(tmp_path: Path) -> Path:
     return tmp_path / "out.xlsx"
-
-
-def written(**attrs: Any) -> WriteOutput:
-    """A WriteOutput whose workbook, styles_part and stop are None and whose
-    sheets and carried_diagnostics are empty, but for the attributes given.
-    """
-    empty: dict[str, Any] = {
-        "workbook": None,
-        "sheets": (),
-        "styles_part": None,
-        "carried_diagnostics": (),
-        "stop": None,
-    }
-    empty.update(attrs)
-    return WriteOutput(**empty)
 
 
 def nothing(book: WriteSession) -> None:

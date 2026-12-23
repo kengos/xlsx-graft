@@ -1470,18 +1470,22 @@ are sent in chunks.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
-  - The method is named after the op in the language's style (Ruby:
-    snake_case, `set_sheet_state` for `setSheetState`).
+  - The method is named after the op in the language's style (Ruby and
+    Python: snake_case, `set_sheet_state` for `setSheetState`).
   - The op's required keys are positional arguments, in the order of the
     op's table in the engine's reference pages `write-ops-workbook` and
     `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
-    when the op has one. Its optional keys are keyword (named) arguments.
-  - A keyword argument left out, or nil, is not sent. A positional
-    argument that is nil is sent as `null`, so
-    `column_width(sheet, "B", nil)` removes the width of column B.
-  - The keys of a Hash given as a keyword's value (`font:`, `allow:`,
-    and the Hashes inside) may be snake_case or camelCase, and are sent
-    as camelCase.
+    when the op has one. Its optional keys are keyword (named) arguments
+    (Python: keyword-only arguments).
+  - A keyword argument left out, or nil (Python `None`), is not sent. A
+    positional argument that is nil is sent as `null`, so
+    `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B",
+    None)`) removes the width of column B.
+  - `cell` may leave `value` out (Ruby and Python: leave the argument out)
+    to write the style alone, keeping the cell's value.
+  - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
+    (`font:`, `allow:`, and the Hashes inside) may be snake_case or
+    camelCase, and are sent as camelCase.
   - The SDK does not check the content of a value: a value the engine
     does not take ends the session with an `op_invalid` or `op_refused`
     diagnostic.
@@ -1493,11 +1497,17 @@ are sent in chunks.
   | SDK | Methods |
   | --- | --- |
   | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
+  | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an
   Enumerable. A row is an Array of cells, or a Hash
   `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
-  Hashes, one for each column.
+  Hashes, one for each column. In Python the rows are an iterable, and a
+  row is a `list` or `tuple` of cells or a `Mapping`
+  (`{"row": 2, "height": 30, "cells": [...]}`). A `str` or a value that is
+  not iterable given as the rows is sent as the value of `rows` unchanged,
+  and the engine refuses it; `bytes` and `bytearray` raise `TypeError`. A
+  row that is not a `list`, a `tuple` or a `Mapping` is sent unchanged.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`) and sends them as the
   lines of several ops of the same name on the same sheet, each with the
@@ -1563,6 +1573,9 @@ are sent in chunks.
   style: nil)`. In Ruby, each returns a frozen Hash with the same keys as a
   tagged cell written by hand, and `cell(sheet, at, value, style:)` may leave
   the value out to write the style alone, keeping the cell's value.
+
+  Python's `cell(sheet, at, value, style=...)` may leave the value out too,
+  to write the style alone, keeping the cell's value.
 
   Python's `Cell` has the same functions, with `style` keyword-only (and
   `result`, `array` of `Cell.formula` too). Each call returns a new `dict`.
@@ -1644,3 +1657,9 @@ are sent in chunks.
   returned), each as the Ruby ones above. A cell value of a type the table
   of Cell values does not list, and a cell `Mapping` with the key `style`
   (even when its value is `None`) while `style=` is given, raise `TypeError`.
+  A cell `Mapping` with the key `op`, `sheet` or `at`, which the `cell` op
+  sets itself, raises `ValueError`.
+  A value given to an op method that JSON cannot write (for example a
+  `Decimal`, or a `date` inside a `Mapping`) raises `TypeError`, whose message
+  ends with a hint: give a date or a time as the value of the cell itself, or
+  as text in `Cell.date(...)` and the like.
