@@ -95,10 +95,9 @@ bench\:compare: fixtures\:generate _engine-capi-lib _engine-cli-bin _engine-fixt
 	@echo "== bench:compare =="
 	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb $(BENCH_READERS_ARG) --out dist/bench/compare
 
-# The engine's programs alone (the CLI's read, verify, write and edit, and the
-# fixtures-gen binary that writes),
-# for a machine with no Ruby comparison to make (CI's runner).
-bench\:cli: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Measure the CLI's read, verify, write and edit and the engine's write on the generated workbooks; BENCH_READERS narrows it; writes dist/bench/cli.json and .md (not in verify)
+# The engine's programs alone (the CLI's read, verify, write, edit and write
+# session of the worst ops), for a machine with no Ruby comparison to make (CI's runner).
+bench\:cli: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image ## Measure the CLI's read, verify, write, edit and write session of the worst ops on the generated workbooks; BENCH_READERS narrows it; writes dist/bench/cli.json and .md (not in verify)
 	@echo "== bench:cli =="
 	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli $(BENCH_READERS_ARG) --out dist/bench/cli
 

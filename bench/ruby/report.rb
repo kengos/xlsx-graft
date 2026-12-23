@@ -42,7 +42,7 @@ module Bench
     ].freeze
 
     def write?(reader)
-      reader.end_with?("_write") || %w[engine_write engine_write_verified engine_ops].include?(reader)
+      reader.end_with?("_write") || reader == "cli_ops"
     end
 
     def edit?(reader)
@@ -58,7 +58,7 @@ module Bench
         conditions(data["conditions"]),
         tables(data, results, readers),
         "## Loading alone\n",
-        "Peak memory and median time of loading the reader's library (the CLI: `--version`; the engine's writes: writing one row, without the check; " \
+        "Peak memory and median time of loading the reader's library (the CLI: `--version`; " \
         "the library writers and editors: their script with `--require-only`).\n",
         loading(data)
       ].join("\n")
@@ -102,12 +102,12 @@ module Bench
     end
 
     # Every writer writes the same rows; the mode of each library and what the
-    # CLI's and the engine's time include.
+    # CLI's time includes.
     def writing_note(readers)
       note = +""
-      # engine_ops runs on ops-worst, not on a shared-<rows> book.
-      if readers.any? { |r| r != "engine_ops" }
-        every = readers.include?("engine_ops") ? "Every writer but the engine's write session of the worst ops" : "Every writer"
+      # cli_ops runs on ops-worst, not on a shared-<rows> book.
+      if readers.any? { |r| r != "cli_ops" }
+        every = readers.include?("cli_ops") ? "Every writer but the CLI's write session of the worst ops" : "Every writer"
         note << " #{every} writes the workbook of a shared-<rows> book: a header row and <rows> rows of one number and two strings."
       end
       note += " rubyXL writes with RubyXL::Workbook and its default options." if readers.include?("rubyxl_write")
@@ -115,9 +115,7 @@ module Bench
       note += " fast_excel is used in constant_memory mode." if readers.include?("fast_excel_write")
       note += " openpyxl is used in write_only mode (with lxml)." if readers.include?("openpyxl_write")
       note += " The CLI's write reads and parses the NDJSON of the rows and verifies the workbook it wrote before it keeps it, both inside its time." if readers.include?("cli_write")
-      note += " The engine's write calls the engine's writer from fixtures-gen on rows it builds in the process, with no NDJSON to parse." if readers.include?("engine_write")
-      note += " The engine's write + self-verify does the same, then verifies the file it wrote before it keeps it." if readers.include?("engine_write_verified")
-      note += " The engine's write session of the worst ops runs the NDJSON of ops-worst (lines of nearly 1 MiB that would take the most memory for a parser that builds a tree of JSON values of each line) as a write session." if readers.include?("engine_ops")
+      note += " The CLI's write session of the worst ops runs the NDJSON of ops-worst (lines of nearly 1 MiB that would take the most memory for a parser that builds a tree of JSON values of each line) with a policy that raises maxFormulaBytes to 1 MiB." if readers.include?("cli_ops")
       note
     end
 

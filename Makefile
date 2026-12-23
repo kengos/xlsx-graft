@@ -16,13 +16,17 @@
 #     make version:check        the crates' path dependencies and the SDK
 #                               manifests carry the workspace's version (no
 #                               Docker)
-#     make bench:memory         the CLI's read and verify on the generated
-#                               shared-100000.xlsx and shared-1000000.xlsx, in
-#                               Docker: the peak memory on 1,000,000 rows is at
-#                               most 64 MiB and at most the peak on 100,000
-#                               rows plus 32 MiB; and a write session of the
-#                               worst ops (lines of nearly 1 MiB), whose peak
-#                               is at most 32 MiB (docs/benchmarks.md)
+#     make bench:memory         the CLI's read, verify and write (a new
+#                               workbook and an edit of the shared one) on the
+#                               generated shared-100000.xlsx and
+#                               shared-1000000.xlsx, in Docker: the peak memory
+#                               on 1,000,000 rows is at most 64 MiB (read,
+#                               verify), 32 MiB (writing a new workbook) or
+#                               32 MiB (editing) and at most the peak on
+#                               100,000 rows plus 32 MiB; and
+#                               the CLI's write session of the worst ops (lines
+#                               of nearly 1 MiB), whose peak is at most 32 MiB
+#                               (docs/benchmarks.md)
 #     make release:dry-run      version:check and each registry's dry run (the
 #                               registry's own package checks and the license
 #                               files in each package); nothing is published;
@@ -382,16 +386,16 @@
 #                               read by rubyXL, Roo, Creek, Xsv, simple_xlsx_reader,
 #                               the Ruby SDK and the CLI (and verified by the
 #                               last two), and the two shared ones written by
-#                               rubyXL, caxlsx, fast_excel, openpyxl, the CLI and
-#                               the engine and edited by rubyXL, openpyxl and the
+#                               rubyXL, caxlsx, fast_excel, openpyxl and the CLI,
+#                               and edited by rubyXL, openpyxl and the
 #                               CLI, three runs each in a container of 8
 #                               GiB: peak memory and time, written to
 #                               dist/bench/compare.json and .md (bench/ruby);
 #                               BENCH_READERS (reader names of
 #                               bench/ruby/plan.rb) keeps only those readers
 #     make bench:cli [BENCH_READERS=a,b]
-#                               the same for the CLI alone (and the engine's
-#                               write), into dist/bench/cli.json and .md
+#                               the same for the CLI alone, into
+#                               dist/bench/cli.json and .md
 #     make bench:try [BENCH_TRY_ROWS=10]
 #                               every writer (rubyXL, caxlsx, fast_excel,
 #                               openpyxl, the CLI) and editor (rubyXL,

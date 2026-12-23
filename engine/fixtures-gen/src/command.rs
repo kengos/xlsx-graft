@@ -4,7 +4,7 @@
 
 use crate::{
     FixturesGenError, blank, cells, cells_edit, formulas, layout, ops, ops_worst, repack,
-    row_height, rows, shared_ops, structure, styles, write_shared,
+    row_height, rows, shared_ops, structure, styles,
 };
 use std::ffi::OsString;
 use std::io::Write;
@@ -16,9 +16,6 @@ pub(crate) fn subcommand(
     rest: &[OsString],
     out: &mut dyn Write,
 ) -> Option<Result<(), FixturesGenError>> {
-    if let Some(verified) = command.to_str().and_then(write_shared::verified) {
-        return Some(write_shared::run(rest, out, verified));
-    }
     let run = match command.to_str()? {
         "repack" => repack::run,
         "cells" => cells::run,
@@ -32,7 +29,6 @@ pub(crate) fn subcommand(
         "cells-edit" => cells_edit::run,
         "ops" => ops::run,
         "ops-worst" => ops_worst::generate,
-        "write-ops" => ops_worst::write,
         "shared-ops" => shared_ops::run,
         _ => return None,
     };

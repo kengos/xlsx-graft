@@ -1,8 +1,7 @@
-//! `ops-worst` and `write-ops`: the write session whose lines would take the
-//! most memory for a parser that builds a `serde_json::Value` tree of a line
-//! before it reads its `op`, and the program that runs a session
-//! from a file, which `make bench:memory` measures for the peak memory of
-//! reading a line.
+//! `ops-worst`: the write session whose lines would take the most memory for
+//! a parser that builds a `serde_json::Value` tree of a line before it reads
+//! its `op`, and the policy that session needs, which `make bench:memory`
+//! gives the CLI's `write` to measure the peak memory of reading a line.
 //!
 //! `ops-worst <dir>` writes `<dir>/ops-worst.ndjson` (`worst_session`): `create`,
 //! `addSheet` for 8 sheets (the most a session gives rows to) and, on each
@@ -20,23 +19,22 @@
 //! then a `style` op and a `setDefinedName` op with a text of nearly 1 MiB,
 //! and `save`.
 //!
-//! `write-ops <ops.ndjson> <out.xlsx>` runs the session in a file with the
-//! host's `write_path` under a policy that is the default but for
-//! `maxFormulaBytes`, raised to 1 MiB (the formula of the defined name is
-//! nearly 1 MiB), the default limits and an all-zero salt, and writes the
-//! workbook to `<out.xlsx>`, whose path is a line of the output. It fails when the session
-//! does not end `ok`, so that a session the engine refuses is not measured as
-//! if it ran.
+//! It also writes `<dir>/ops-worst-policy.json` (`POLICY`), the default policy
+//! but for `maxFormulaBytes`, raised to 1 MiB (the formula of the defined name
+//! is nearly 1 MiB), and prints the two paths, one path per line. Under the
+//! default policy the session fails on `formula_too_long`, which is why it
+//! needs this policy. The check of `cli_ops` in bench/ruby/plan.rb requires
+//! the report's `ok` to be true, so a session the CLI refuses is a failed
+//! run, not a measurement.
 
 #[cfg(test)]
 mod tests;
 
 use crate::FixturesGenError;
 use std::ffi::OsString;
-use std::fs::{self, File};
-use std::io::{BufReader, Write};
+use std::fs;
+use std::io::Write;
 use std::path::Path;
-use xlsx_graft_host::{Input, Policy, WriteLimits, WriteRequest, write_path};
 
 /// The number of sheets that are given rows, the most a session gives rows to.
 const SHEETS: usize = 8;
@@ -44,6 +42,10 @@ const SHEETS: usize = 8;
 /// The most bytes a line of the session has: a little less than the most a
 /// line may take, `WriteLimits::DEFAULT_MAX_LINE_BYTES` (1 MiB).
 const LINE_BYTES: usize = 1_040_000;
+
+/// The policy the session needs: `maxFormulaBytes` raised to 1 MiB, the most a
+/// line may take, for the formula of the defined name.
+const POLICY: &str = "{\"maxFormulaBytes\":1048576}\n";
 
 /// The characters of a string cell that is not cut.
 const CELL_CHARS: usize = 32_767;
@@ -56,7 +58,8 @@ const COLUMNS: usize = 16_384;
 const ESCAPED_A: &str = "\\u0061";
 
 /// Runs `ops-worst` for `args`, one directory, which is created if it does not
-/// exist; the path of the file written is a line of `out`.
+/// exist; the paths of the session's file and of the policy's are lines of
+/// `out`.
 pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
     let [dir] = args else {
         return Err(FixturesGenError::Usage);
@@ -65,37 +68,9 @@ pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), Fix
     fs::create_dir_all(dir).map_err(io(dir))?;
     let path = dir.join("ops-worst.ndjson");
     fs::write(&path, worst_session(SHEETS, 2)).map_err(io(&path))?;
-    writeln!(out, "{}", path.display()).map_err(FixturesGenError::Output)
-}
-
-/// Runs `write-ops` for `args`: the session to run and the workbook to write.
-pub(crate) fn write(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
-    let [ops, target] = args else {
-        return Err(FixturesGenError::Usage);
-    };
-    let (ops, target) = (Path::new(ops), Path::new(target));
-    let parent = target.parent().unwrap_or(Path::new(""));
-    fs::create_dir_all(parent).map_err(io(parent))?;
-    let mut reader = BufReader::new(File::open(ops).map_err(io(ops))?);
-    // A fixed salt, so that a session writes the same workbook each time.
-    let mut salt = || Ok([0; 16]);
-    // `Policy::read` accepts this constant; were it refused, the default policy
-    // would apply and `write-ops` would fail on `formula_too_long`.
-    let policy = Policy::read(Input::Bytes(br#"{"maxFormulaBytes":1048576}"#)).unwrap_or_default();
-    let request = WriteRequest {
-        ops: &mut reader,
-        policy: &policy,
-        limits: WriteLimits::default(),
-        salt: &mut salt,
-    };
-    let report = write_path(request, None, target);
-    if !report.ok {
-        return Err(FixturesGenError::Ops {
-            path: target.to_owned(),
-            detail: report.to_json().unwrap_or_default(),
-        });
-    }
-    writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)
+    let policy = dir.join("ops-worst-policy.json");
+    fs::write(&policy, POLICY).map_err(io(&policy))?;
+    writeln!(out, "{}\n{}", path.display(), policy.display()).map_err(FixturesGenError::Output)
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FixturesGenError {

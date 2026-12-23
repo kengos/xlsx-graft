@@ -101,23 +101,7 @@
 //! on the sheet `Data` changed, and the pivot cache that reads it set to be
 //! refreshed when Excel opens the workbook (`PivotRefresh`).
 //!
-//! `xlsx-graft-fixtures-gen write-shared <dir> shared-<n>` is the eleventh
-//! command (`make bench:memory` runs it): it writes `shared-<n>.xlsx` into
-//! `<dir>` with the engine's writer, the values of [`write_shared_book`] in
-//! one sheet `Data` of a `NewWorksheet` whose rows are streamed with a
-//! `RowsWriter`, so that the benchmark measures the writer's memory on the
-//! same rows the reader's benchmarks read.
-//!
-//! `xlsx-graft-fixtures-gen write-shared-verified <dir> shared-<n>` is the
-//! twelfth command (`make bench:memory` runs it too): it writes the same
-//! workbook as `write-shared`, to a temporary file, verifies that file with
-//! the host's `save_verified_path` (the default policy and rules, an empty
-//! baseline) and replaces `<dir>/shared-<n>.xlsx` only when the write
-//! introduced no finding as strong as `failOn` and the collector dropped none
-//! as strong as `failOn` (past `maxDiagnostics`), so that the benchmark
-//! measures the writer's memory with the check.
-//!
-//! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the thirteenth command
+//! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the eleventh command
 //! (`make fixtures:ops`): it writes workbooks with the write sessions of
 //! `xlsx-graft-host`, whose ops are NDJSON files of `src/ops/`:
 //! `ops-create.xlsx` (`create`, `addSheet` `Sheet1` and `save` with created
@@ -140,15 +124,13 @@
 //! format, `null` and a formula, and `save`), to see whether Excel opens what
 //! the sessions write.
 //!
-//! `xlsx-graft-fixtures-gen ops-worst <dir>` and
-//! `xlsx-graft-fixtures-gen write-ops <ops.ndjson> <out.xlsx>` are the
-//! fourteenth and fifteenth commands (`make bench:memory` runs them): the
-//! first writes the NDJSON of a write session whose lines are the most work
-//! to read (`src/ops_worst.rs` says which), the second runs a session from a
-//! file with the host's `write_path`, so that the benchmark measures the peak
-//! memory of reading the lines of a session.
+//! `xlsx-graft-fixtures-gen ops-worst <dir>` is the twelfth command
+//! (`make bench:memory` runs it): it writes the NDJSON of a write session
+//! whose lines are the most work to read (`src/ops_worst.rs` says which) and
+//! the policy that session needs, which the CLI's `write` runs, so that the
+//! benchmark measures the peak memory of reading the lines of a session.
 //!
-//! `xlsx-graft-fixtures-gen formulas <fixtures-dir> <dir>` is the sixteenth
+//! `xlsx-graft-fixtures-gen formulas <fixtures-dir> <dir>` is the thirteenth
 //! command (`make fixtures:formulas`): it writes each workbook of
 //! `<fixtures-dir>` twice, `<stem>-formulas.<ext>` (twelve formulas in
 //! `AA2000` to `AA2011` of its first worksheet, written with `prepare`,
@@ -160,8 +142,9 @@
 //! Excel opens what the writer makes and which values it calculates. It says
 //! which workbooks it skipped and why.
 //!
-//! `xlsx-graft-fixtures-gen shared-ops <dir> shared-<n>` is the seventeenth
-//! command (`make bench:try` runs it): it writes the operations that write
+//! `xlsx-graft-fixtures-gen shared-ops <dir> shared-<n>` is the fourteenth
+//! command (`make bench:try`, `make bench:compare`, `make bench:cli` and
+//! `make bench:memory` run it): it writes the operations that write
 //! and edit the workbook `shared-<n>` with the engine, as two NDJSON files for
 //! the CLI's `write` command: `shared-<n>.ndjson` (`create`, the sheet
 //! `Data`, its header row and `<n>` data rows of the values of
@@ -175,13 +158,10 @@
 //! books of that form with `<n>` from 1 to [`MAX_ROWS`], when `repack`,
 //! `styles`, `structure`, `layout`, `formulas`, `cells-edit` or `ops` is not
 //! followed by two directories, when `cells`, `blank`, `rows` or `row-height`
-//! is not followed by one directory, or when `write-shared`,
-//! `write-shared-verified` or `shared-ops` is not followed by a directory and a
-//! `shared-<n>` book, or when `ops-worst` is not followed by one directory or
-//! `write-ops` by two paths, and 1 when a workbook cannot be written
-//! (for `write-shared-verified`, also when its verification finds a finding the
-//! write introduced that is as strong as `failOn`, or findings dropped past
-//! `maxDiagnostics` that are) or its path cannot be printed ([`FixturesGenError::exit_status`]).
+//! is not followed by one directory, or when `shared-ops` is not followed by a
+//! directory and a `shared-<n>` book, or when `ops-worst` is not followed by one
+//! directory, and 1 when a workbook cannot be written or its path cannot be
+//! printed ([`FixturesGenError::exit_status`]).
 
 mod blank;
 mod book;
@@ -201,7 +181,6 @@ mod shared_ops;
 mod spec;
 mod structure;
 mod styles;
-mod write_shared;
 
 pub use book::{ROWS_HEADER, write_rows_book};
 pub use error::FixturesGenError;
@@ -235,11 +214,8 @@ pub const MAX_ROWS: u32 = 1_048_575;
 /// `./cells-edit` or `./ops`. When the first argument is `cells`, `blank`,
 /// `rows` or `row-height`, one directory follows it, and a directory named
 /// `cells`, `blank`, `rows` or `row-height` is written `./cells`, `./blank`,
-/// `./rows` or `./row-height`. When the first argument is `write-shared` or
-/// `write-shared-verified`, a directory and a book `shared-<n>` follow it, and
-/// a directory named `write-shared` or `write-shared-verified` is written
-/// `./write-shared` or `./write-shared-verified`. When the first argument is
-/// `shared-ops`, a directory and a book `shared-<n>` follow it too.
+/// `./rows` or `./row-height`. When the first argument is `shared-ops`, a
+/// directory and a book `shared-<n>` follow it.
 ///
 /// # Errors
 ///
