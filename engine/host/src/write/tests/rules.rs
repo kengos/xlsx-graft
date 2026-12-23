@@ -76,6 +76,7 @@ fn found(lines: &[&str], input: Option<&[u8]>) -> Value {
         .unwrap()
         .iter()
         .map(|found| {
+            super::page_rows::assert_allowed(found);
             let location = &found["location"];
             json!({
                 "code": found["code"],

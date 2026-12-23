@@ -18,6 +18,7 @@ mod existing_pivot;
 mod existing_rows;
 mod formulas;
 mod layout;
+pub(in crate::write) mod page_rows;
 mod rows;
 mod rules;
 mod salt;
