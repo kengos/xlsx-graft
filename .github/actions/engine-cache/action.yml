@@ -1,9 +1,10 @@
 name: Run a make gate with a warm engine/target
 description: >
   Runs one `make` target, the one a contributor runs, with engine/target
-  restored from the cache before it and saved after it. The toolchain
-  container writes as root, so the action hands engine/target back to the
-  runner between the run and the save.
+  restored from the cache before it and saved after it. It does the same with
+  Gradle's dependency cache for the targets that build the Java SDK image. The
+  toolchain container writes as root, so the action hands engine/target back
+  to the runner between the run and the save.
 
 inputs:
   target:
@@ -41,6 +42,11 @@ runs:
         fi
         echo "prefix=engine-target-${{ runner.os }}-$digest-${TARGET//:/-}-" >> "$GITHUB_OUTPUT"
         echo "lock=${{ hashFiles('engine/Cargo.lock') }}-" >> "$GITHUB_OUTPUT"
+        case $TARGET in
+          sdk:*:jvm | release:dry-run)
+            jvm=$(make --no-print-directory ci:jvm-image-hash)
+            echo "jvm=$jvm" >> "$GITHUB_OUTPUT" ;;
+        esac
 
     # Each saved commit has its own entry, and the newest build of the same
     # lockfile is the one restored. A lockfile change restores nothing rather
@@ -55,15 +61,49 @@ runs:
         key: ${{ steps.key.outputs.prefix }}${{ steps.key.outputs.lock }}${{ github.sha }}
         restore-keys: ${{ steps.key.outputs.prefix }}${{ steps.key.outputs.lock }}
 
-    # Only engine/target is cached. Cargo's download cache stays in the named
-    # volume of a fresh runner: the workspace locks a couple of dozen crates,
-    # which download in seconds.
+    # Cargo's download cache is not kept: it stays in the named volume of a
+    # fresh runner, and the workspace locks a couple of dozen crates, which
+    # download in seconds.
+    #
+    # The targets that build the Java SDK image (a JVM line's gates and
+    # release:dry-run, which builds it for the Maven bundle) also keep Gradle's
+    # dependency cache, which the image build starts from and copies back
+    # (mk/sdk/jvm.mk, JVM_GRADLE_SEED). Each CI run builds that image on every
+    # JVM line and in release:dry-run, and without the cache each build
+    # downloads every dependency from Maven Central, which then answers 429
+    # (#281). The key holds the hash in the image's tag, which make prints
+    # (ci:jvm-image-hash, of the files that decide the dependencies), and there
+    # are no restore-keys: a cache built from other lockfiles would carry their
+    # versions into every later entry. The first run after those files change
+    # finds no entry, so its six builds download every dependency at once, as
+    # before #281, with only the Dockerfile's retries. The release's own
+    # builds (release-artifacts.yml's release:native and release:assemble) do
+    # not match the case above and keep no Gradle cache: what a release
+    # publishes is never built from a cache a CI run saved.
+    - uses: actions/cache/restore@v6
+      id: gradle-restore
+      if: ${{ steps.key.outputs.jvm != '' }}
+      with:
+        path: ${{ runner.temp }}/jvm-gradle
+        key: jvm-gradle-${{ runner.os }}-${{ steps.key.outputs.jvm }}
+
+    # When the restore found the entry of the key, nothing is saved, so
+    # jvm-gradle.copied is written first and make copies nothing back.
     - shell: bash
       env:
         TARGET: ${{ inputs.target }}
         ARGS: ${{ inputs.args }}
+        JVM: ${{ steps.key.outputs.jvm }}
+        SEED: ${{ runner.temp }}/jvm-gradle
+        HIT: ${{ steps.gradle-restore.outputs.cache-hit }}
       run: |
         read -r -a args <<< "$ARGS"
+        if [ -n "$JVM" ]; then
+          args+=("JVM_GRADLE_SEED=$SEED")
+          if [ "$HIT" = true ]; then
+            touch "$SEED.copied"
+          fi
+        fi
         make "$TARGET" "${args[@]}"
 
     # Everything the container wrote is root-owned. Handing it back keeps the
@@ -94,3 +134,32 @@ runs:
       with:
         path: engine/target
         key: ${{ steps.key.outputs.prefix }}${{ steps.key.outputs.lock }}${{ github.sha }}
+
+    # make writes jvm-gradle.copied after the whole dependency cache of a
+    # built image was copied, so a gate that failed before an image was built,
+    # or whose copy failed, saves nothing. A gate that failed after an image
+    # was built still saves. hashFiles() reads only files under the workspace,
+    # and the cache is under runner.temp, so this step checks for the file.
+    - name: Look for the Gradle cache the image build copied
+      id: gradle-built
+      if: ${{ !cancelled() && steps.gradle-restore.outcome == 'success' }}
+      shell: bash
+      env:
+        SEED: ${{ runner.temp }}/jvm-gradle
+      run: |
+        if [ -e "$SEED.copied" ]; then
+          echo "found=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    # Saved when the restore found no entry of the key: the files that decide
+    # the dependencies changed, or the entry was evicted. On main the entry is
+    # one every pull request restores; a pull request's is visible to that
+    # pull request only. The jobs of one run save the same key: the first one
+    # saves it, and the save of each later one fails with a warning.
+    - uses: actions/cache/save@v6
+      if: >-
+        ${{ !cancelled() && steps.gradle-built.outputs.found == 'true'
+        && steps.gradle-restore.outputs.cache-hit != 'true' }}
+      with:
+        path: ${{ runner.temp }}/jvm-gradle
+        key: ${{ steps.gradle-restore.outputs.cache-primary-key }}

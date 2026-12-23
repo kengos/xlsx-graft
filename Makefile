@@ -645,7 +645,7 @@ help: ## Show this help
 # does not decide whether a variable narrowed the gate: a PASS line that
 # carries one is a run with that variable, and the bar is the bare name. A
 # value must not hold a `'`.
-HARNESS_VARS := T NAME V _IN_QUIET JOBS CARGO_VOLUME
+HARNESS_VARS := T NAME V _IN_QUIET JOBS CARGO_VOLUME JVM_GRADLE_SEED
 RUN_ARGS = $(strip $(filter-out $(addsuffix =%,$(HARNESS_VARS)),$(MAKEOVERRIDES)))
 RUN_NAME = $(strip $(or $(NAME),$(T)) $(RUN_ARGS))
 
