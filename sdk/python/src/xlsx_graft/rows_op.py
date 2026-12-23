@@ -1,48 +1,40 @@
-"""The ``dict`` of an op that writes rows: ``rows``, ``appendRows`` or
-``replaceRows``. All the rows are read and written in one op.
+"""Sends the rows of a row method (``rows``, ``appendRows`` or ``replaceRows``)
+to the session's handle, one op line at a time.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from typing import TYPE_CHECKING
 
-from xlsx_graft import cell_json, policy
+from xlsx_graft import rows_op_lines
+
+if TYPE_CHECKING:
+    from xlsx_graft.write_handle import WriteHandle
 
 
-def line(name: str, sheet: str, rows: object, columns: object) -> dict[str, Any]:
-    """The op ``name`` on ``sheet``, with its keys in the order ``op``,
-    ``sheet``, ``columns`` (when not ``None``) and ``rows``.
+def send(handle: WriteHandle, name: str, sheet: str, rows: object, columns: object) -> None:
+    """Writes ``rows`` as the lines of one or more ops ``name`` on ``sheet``,
+    and stops reading them once the engine has ended the session.
 
-    A ``str``, ``bytes``, ``bytearray`` or a value that is not iterable is
-    given as ``rows`` as it is: the engine refuses a ``str`` and a value that
-    is not iterable, and JSON cannot write ``bytes`` and ``bytearray``.
+    The call takes its number first. The lines the handle holds are sent before
+    ``rows`` is read, and ``rows`` is not read when the engine has ended the
+    session.
 
-    Raises ``TypeError`` for a cell :func:`xlsx_graft.cell_json.call` refuses,
-    and what iterating over ``rows`` raises.
+    Raises what :func:`xlsx_graft.rows_op_lines.lines` raises and
+    :class:`~xlsx_graft.ClosedError` once ``build`` has returned.
     """
-    op: dict[str, Any] = {"op": name, "sheet": sheet}
-    if columns is not None:
-        if isinstance(columns, Sequence) and not isinstance(columns, str | bytes | bytearray):
-            columns = list(columns)
-        op["columns"] = policy.camelized(columns)
-    if isinstance(rows, str | bytes | bytearray) or not isinstance(rows, Iterable):
-        op["rows"] = rows
-    else:
-        op["rows"] = [_row(row) for row in rows]
-    return op
+    number = handle.next_number()
+    if _ended(handle):
+        return
+    lines = rows_op_lines.lines(name, sheet, rows, columns, handle.line_bytes)
+    for json, first_item in lines:
+        handle.line(json, number, first_item)
+        if _ended(handle):
+            return
 
 
-# A list or a tuple is the cells of a row; a Mapping is a row, whose cells are
-# converted when they are a list or a tuple. Any other value is sent
-# unconverted, and the engine refuses it with `not_object`.
-def _row(row: object) -> Any:
-    if isinstance(row, list | tuple):
-        return {"cells": [cell_json.call(cell) for cell in row]}
-    if not isinstance(row, Mapping):
-        return row
-    written = policy.camelized(row)
-    cells = written.get("cells")
-    if not isinstance(cells, list | tuple):
-        return written
-    return {**written, "cells": [cell_json.call(cell) for cell in cells]}
+# Were the checks written as `handle.stopped`, mypy would narrow it to False
+# after the first check and report the `return` inside the loop as unreachable.
+# A function call is not narrowed, so each check reads the property again.
+def _ended(handle: WriteHandle) -> bool:
+    return handle.stopped

@@ -1,7 +1,8 @@
 """One write session's handle. The handle holds the lines of the session until
 64 KiB are held, sends them to the engine in one chunk, and records whether the
 engine has ended the session. The handle keeps the number of the call that
-wrote each line it holds and, after the engine ended the session, the number
+wrote each line it holds and, for a line of an op that holds rows, which element
+of the rows its first row is; after the engine ended the session it keeps both
 for each line of the chunk the engine ended it in, so the memory the handle
 uses does not grow with the number of lines sent.
 
@@ -26,6 +27,16 @@ _CHUNK_BYTES = 64 << 10
 _CLOSED = "the write session has ended"
 
 
+def line_bytes_within(maximum: int | None) -> int:
+    """The most bytes the package puts in a line of a row method's op: 64 KiB,
+    or ``maximum``, the policy's ``maxOpsLineBytes``, when it is smaller
+    (``None`` when the policy sets none). Not the engine's limit, which is the
+    policy's value or 1 MiB. A row that alone makes a line longer than this is
+    a line of its own.
+    """
+    return _CHUNK_BYTES if maximum is None else min(_CHUNK_BYTES, maximum)
+
+
 class WriteHandle:
     """The handle of one write session.
 
@@ -34,30 +45,42 @@ class WriteHandle:
     into the library, and the library takes no two calls on one handle at once
     (nor a call on a handle that was closed meanwhile), so the library gets
     the calls on one handle one at a time, even when two threads use the
-    session. :meth:`number_at` only reads the call numbers that :meth:`_flush`
-    kept when the engine ended the session, and is called after
+    session. :meth:`number_at` and :meth:`first_item_at` only read what
+    :meth:`_flush` kept when the engine ended the session, and are called after
     :meth:`finish`.
     """
 
-    def __init__(self, call: WriteCall, first: bytes) -> None:
+    def __init__(self, call: WriteCall, first: bytes, *, line_bytes: int = _CHUNK_BYTES) -> None:
         """``first`` is the ``create`` or ``open`` line, without a line break.
         The ``c_void_p`` that holds the handle is made here, before
         :meth:`start` writes the handle into it, so an exception after the
-        library wrote the handle still finds it to close.
+        library wrote the handle still finds it to close. ``line_bytes`` is the
+        most bytes a line of an op that holds rows may have.
         """
         self._call = call
+        self._line_bytes = line_bytes
         self._address = HANDLE()
         self._lock = threading.Lock()
         self._buffer = bytearray()
         self._numbers: list[int | None] = []
-        # How many lines the engine took, and the call numbers of the lines
-        # of the chunk the engine ended the session in.
+        self._first_items: list[int | None] = []
+        # How many lines the engine took, and the call numbers and first items
+        # of the lines of the chunk the engine ended the session in.
         self._sent = 0
         self._ended_numbers: list[int | None] = []
+        self._ended_first_items: list[int | None] = []
         self._stopped = False
         self._closed = False
         self._calls = 0
         self._hold(first, None)
+
+    @property
+    def line_bytes(self) -> int:
+        """The most bytes a line of an op that holds rows may have; the caller
+        splits the rows into lines of at most this many bytes, except that a
+        row which alone makes a longer line is a line of its own.
+        """
+        return self._line_bytes
 
     def start(self, how: str, source: bytes, output: bytes, options: bytes) -> int:
         """Makes the library's handle, as :meth:`WriteCall.make` does, and
@@ -70,12 +93,14 @@ class WriteHandle:
                 self._address.value = None
             return status
 
-    def line(self, json: bytes, number: int | None = None) -> None:
+    def line(self, json: bytes, number: int | None = None, first_item: int | None = None) -> None:
         """Holds a line, and sends the lines held when they are 64 KiB or
         more. Does nothing when the engine has ended the session.
 
-        ``json`` is a line without a line break and ``number`` the number of
-        the call that wrote it.
+        ``json`` is a line without a line break, ``number`` the number of the
+        call that wrote it, and ``first_item``, for a line of an op that holds
+        rows, the number (from 0) of the element of the call's rows that is the
+        line's first row.
 
         Raises :class:`~xlsx_graft.ClosedError` once closed.
         """
@@ -83,7 +108,7 @@ class WriteHandle:
             self._check_open()
             if self._stopped:
                 return
-            self._hold(json, number)
+            self._hold(json, number, first_item)
             if len(self._buffer) >= _CHUNK_BYTES:
                 self._flush()
 
@@ -118,10 +143,15 @@ class WriteHandle:
         being 1), when it is a line of the chunk the engine ended the session
         in and a call wrote it; ``None`` for any other line.
         """
-        index = line - self._sent - 1
-        if 0 <= index < len(self._ended_numbers):
-            return self._ended_numbers[index]
-        return None
+        return self._ended_at(self._ended_numbers, line)
+
+    def first_item_at(self, line: int) -> int | None:
+        """For ``line`` (as for :meth:`number_at`) of an op that holds rows in
+        the chunk the engine ended the session in, the number (from 0) of the
+        element of the call's rows that is the line's first row; ``None`` for
+        any other line.
+        """
+        return self._ended_at(self._ended_first_items, line)
 
     def finish(self, save: bytes) -> tuple[int, bytes, bytes | None]:
         """Sends the ``save`` line and what is held, and ends the session's
@@ -170,13 +200,18 @@ class WriteHandle:
         if self._closed:
             raise ClosedError(_CLOSED)
 
-    def _hold(self, json: bytes, number: int | None) -> None:
+    def _hold(self, json: bytes, number: int | None, first_item: int | None = None) -> None:
         self._buffer += json + b"\n"
         self._numbers.append(number)
+        self._first_items.append(first_item)
+
+    def _ended_at(self, kept: list[int | None], line: int) -> int | None:
+        index = line - self._sent - 1
+        return kept[index] if 0 <= index < len(kept) else None
 
     # Sends the lines held, if any. A status other than OK (the engine ended
-    # the session, or panicked) means no more is sent; the numbers of the
-    # lines of this chunk are kept.
+    # the session, or panicked) means no more is sent; the call numbers and
+    # first items of the lines of this chunk are kept.
     def _flush(self) -> None:
         if not self._buffer:
             return
@@ -186,5 +221,7 @@ class WriteHandle:
         else:
             self._stopped = True
             self._ended_numbers = self._numbers
+            self._ended_first_items = self._first_items
         self._buffer = bytearray()
         self._numbers = []
+        self._first_items = []

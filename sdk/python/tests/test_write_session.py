@@ -98,10 +98,11 @@ def assert_stopped(
     hint: str,
     line: int,
     pointer: str = "",
+    item: int | None = None,
 ) -> None:
     assert result == Result(
         success=False,
-        value=written(stop=WriteOutputStop(call=call, item=None)),
+        value=written(stop=WriteOutputStop(call=call, item=item)),
         diagnostics=(
             Diagnostic(
                 code="op_invalid",
@@ -518,7 +519,6 @@ class TestRows:
             ADD_SHEET1,
             '{"op":"rows","sheet":"Sheet1","columns":[{"type":"string","numberFormat":"0"}],'
             '"rows":[{"rowHeight":3,"cells":[1]}]}',
-            CREATED_SAVE,
         ]
 
     def test_reads_a_generator_and_sends_empty_rows(self, writer: Writer, spy: Spy) -> None:
@@ -561,7 +561,6 @@ class TestRows:
             CREATE,
             ADD_SHEET1,
             f'{{"op":"rows","sheet":"Sheet1","rows":{sent}}}',
-            CREATED_SAVE,
         ]
 
     @pytest.mark.parametrize("rows", [b"ab", bytearray(b"ab")])
@@ -595,12 +594,12 @@ class TestRows:
             hint="",
             line=3,
             pointer="/rows/0",
+            item=0,
         )
         assert spy.lines() == [
             CREATE,
             ADD_SHEET1,
             f'{{"op":"rows","sheet":"Sheet1","rows":[{sent}]}}',
-            CREATED_SAVE,
         ]
 
     def test_sends_the_cells_of_a_mapping_row_that_are_not_cells_unchanged(
@@ -619,12 +618,12 @@ class TestRows:
             hint="an array",
             line=3,
             pointer="/rows/0/cells",
+            item=0,
         )
         assert spy.lines() == [
             CREATE,
             ADD_SHEET1,
             '{"op":"rows","sheet":"Sheet1","rows":[{"cells":null}]}',
-            CREATED_SAVE,
         ]
 
     def test_sends_a_mapping_row_that_has_no_cells(self, writer: Writer, spy: Spy) -> None:
@@ -641,12 +640,12 @@ class TestRows:
             hint="cells",
             line=3,
             pointer="/rows/0",
+            item=0,
         )
         assert spy.lines() == [
             CREATE,
             ADD_SHEET1,
             '{"op":"rows","sheet":"Sheet1","rows":[{"row":2,"height":30}]}',
-            CREATED_SAVE,
         ]
 
     def test_sends_the_keys_of_a_mapping_row_that_has_no_cells_in_camel_case(
@@ -665,12 +664,12 @@ class TestRows:
             hint="",
             line=3,
             pointer="/rows/0/rowHeight",
+            item=0,
         )
         assert spy.lines() == [
             CREATE,
             ADD_SHEET1,
             '{"op":"rows","sheet":"Sheet1","rows":[{"rowHeight":3}]}',
-            CREATED_SAVE,
         ]
 
     def test_sends_columns_that_are_a_str_unchanged(self, writer: Writer, spy: Spy) -> None:
@@ -692,10 +691,9 @@ class TestRows:
             CREATE,
             ADD_SHEET1,
             '{"op":"rows","sheet":"Sheet1","columns":"ab","rows":[{"cells":[1]}]}',
-            CREATED_SAVE,
         ]
 
-    def test_sends_an_op_line_longer_than_the_64_kib_chunk_the_handle_sends_at_once(
+    def test_splits_rows_longer_than_64_kib_into_several_op_lines(
         self, writer: Writer, spy: Spy
     ) -> None:
         def build(book: WriteSession) -> None:
@@ -704,10 +702,12 @@ class TestRows:
 
         assert_accepted(create(writer, build), (added("Sheet1", 1, 1000),))
         row = '{"cells":["' + "x" * 100 + '"]}'
+        head = '{"op":"rows","sheet":"Sheet1","rows":['
         assert spy.lines() == [
             CREATE,
             ADD_SHEET1,
-            '{"op":"rows","sheet":"Sheet1","rows":[' + ",".join([row] * 1000) + "]}",
+            head + ",".join([row] * 569) + "]}",
+            head + ",".join([row] * 431) + "]}",
             CREATED_SAVE,
         ]
 

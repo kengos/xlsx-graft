@@ -68,9 +68,11 @@ class WriteOutputStop:
     ``call`` is which call of the ``build`` function's op methods wrote the op
     the session stopped at, counted from 0 (``raw_op`` included, and a call
     that raised too). ``item`` is which element of the rows given to a row
-    method the engine stopped the session at, counted from 0; it is ``None``
-    when the stop is not at a row. The package does not compute ``item`` yet,
-    so ``item`` is always ``None``.
+    method the engine stopped the session at, counted from 0, over all the op
+    lines the method sent: when the ``location["pointer"]`` of the diagnostic
+    is ``/rows/N`` or a pointer under it, the number of the element the op line
+    starts at plus N. It is ``None`` for any other pointer, when the diagnostic
+    has no pointer, and for a call that is not a row method.
     """
 
     call: int

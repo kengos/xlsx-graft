@@ -9,6 +9,7 @@ line.
 from __future__ import annotations
 
 import json
+import re
 from typing import TYPE_CHECKING, Any
 
 from xlsx_graft import engine_diagnostics, report_errors, status_diagnostic
@@ -24,6 +25,10 @@ from xlsx_graft.write_output import (
 if TYPE_CHECKING:
     from xlsx_graft.diagnostic import Diagnostic
     from xlsx_graft.write_handle import WriteHandle
+
+# A JSON pointer into the rows of an op: /rows/N or a pointer under it. [0-9]
+# and not \d, which also matches the digits of other scripts.
+_ROWS = re.compile(r"/rows/([0-9]+)(?:/.*)?", re.DOTALL)
 
 
 def call(
@@ -91,13 +96,28 @@ def _styles_part(record: dict[str, Any] | None) -> WriteOutputStylesPart | None:
 
 
 # Where the engine stopped: the call that wrote the line of the first
-# diagnostic whose severity is "error". None when no diagnostic is an error,
-# when that diagnostic has no line, and when WriteHandle.number_at returns None
-# for that line: a line not in the chunk the engine ended the session in, or
-# the create, open or save line. ``item`` is None: the package does not
-# compute which element of the rows of a row method the engine stopped at.
+# diagnostic whose severity is "error", and the element of the call's rows that
+# the pointer of the error names. None when no diagnostic is an error, when that
+# diagnostic has no line, and when WriteHandle.number_at returns None for that
+# line: a line not in the chunk the engine ended the session in, or the create,
+# open or save line.
 def _stop(diagnostics: tuple[Diagnostic, ...], handle: WriteHandle) -> WriteOutputStop | None:
     error = next((d for d in diagnostics if d.severity == "error"), None)
-    line = None if error is None else error.location.get("line")
+    if error is None:
+        return None
+    line = error.location.get("line")
     number = None if line is None else handle.number_at(line)
-    return None if number is None else WriteOutputStop(call=number, item=None)
+    if line is None or number is None:
+        return None
+    item = _item(error.location.get("pointer"), handle.first_item_at(line))
+    return WriteOutputStop(call=number, item=item)
+
+
+# The element of the rows the error is at: where the op line starts plus the
+# number N of a pointer that is /rows/N or a pointer under it; None for any
+# other pointer, and for a line that is not a line of a row method's op.
+def _item(pointer: object, first_item: int | None) -> int | None:
+    if first_item is None or not isinstance(pointer, str):
+        return None
+    match = _ROWS.fullmatch(pointer)
+    return None if match is None else first_item + int(match[1])

@@ -1506,27 +1506,28 @@ are sent in chunks.
   row is a `list` or `tuple` of cells or a `Mapping`
   (`{"row": 2, "height": 30, "cells": [...]}`). A `str` or a value that is
   not iterable given as the rows is sent as the value of `rows` unchanged,
-  and the engine refuses it; `bytes` and `bytearray` raise `TypeError`. A
-  row that is not a `list`, a `tuple` or a `Mapping` is sent unchanged.
+  and the engine refuses it; `bytes` and `bytearray` raise `TypeError`
+  (when the session has not stopped). A row that is not a `list`, a `tuple`
+  or a `Mapping` is sent unchanged.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
-  `replace_rows` one at a time (Ruby: with `each`) and sends them as the
-  lines of several ops of the same name on the same sheet, each with the
-  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
-  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
-  policy's value is smaller (the engine's limit is the policy's
-  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed
-  before the row that would make it longer than this limit; a row that alone
-  makes a line longer than the limit is sent alone, and the engine decides
-  whether it is too large (`too_large`). The SDK keeps no row it has sent,
-  so the memory used does not grow with the number of rows. Splitting
-  changes no meaning: the engine numbers a row that leaves out `row` after
-  the last row written, across the ops of the session (for `replaceRows`,
-  the first op starts at row 1 and a later op follows the last row of the
-  `replaceRows` op before it on the same sheet). Rows that are empty are one op with no rows. The first
+  `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
+  the iterable) and sends them as the lines of one or more ops of the same
+  name on the same sheet, each with the `op`, `sheet`, `columns` (when
+  given) and `rows` keys, and each at most a size the SDK chooses, or at
+  most the policy's `maxOpsLineBytes` when the policy's value is smaller
+  (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB when the
+  policy sets none). A line is closed before the row that would make it
+  longer than this limit; a row that alone makes a line longer than the
+  limit is sent alone, and the engine decides whether it is too large
+  (`too_large`). The SDK keeps no row it has sent, so the memory used does
+  not grow with the number of rows. Splitting changes no meaning: the engine
+  numbers a row that leaves out `row` after the last row written, across the
+  ops of the session (for `replaceRows`, the first op starts at row 1 and a
+  later op follows the last row of the `replaceRows` op before it on the
+  same sheet). Rows that are empty are one op with no rows. The first
   `replaceRows` op of the session on a sheet replaces its rows (rows that
   are empty then remove all of them); a later call on the same sheet writes
-  after the last row the `replaceRows` op before it on the same sheet
-  wrote.
+  after the last row the `replaceRows` op before it on the same sheet wrote.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
@@ -1534,15 +1535,18 @@ are sent in chunks.
   row that closed the line has been read and is not sent).
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
-  without `each`, such as nil) is sent as the value of `rows`, and the
-  engine refuses it (`wrong_type`). A cell the SDK refuses in the middle of
-  the rows raises as for any value, and so does an exception raised by the
-  caller's own `each`: the op lines completed before that row have been
-  sent; a block that rescues the exception and goes on saves those rows, and
-  the rows read after the last completed line are not sent; when the
-  exception leaves the block, nothing is saved. Where the engine stopped,
-  counted in the elements of the rows the caller gave, is `stop.item`
-  (below).
+  without `each`, such as nil; Python: a `str` or a value that is not
+  iterable, such as `None`) is sent as the value of `rows`, and the engine
+  refuses it (`wrong_type`). Python's `bytes` and `bytearray` raise
+  `TypeError` instead (when the session has not stopped). A cell the SDK
+  refuses in the middle of the rows raises as for any value, and so does an
+  exception raised by the caller's own `each` (Python: iterator): the op
+  lines completed before that row have been sent; a block that rescues the
+  exception (Python: a `build` that catches it) and goes on saves those
+  rows, and the rows read after the last completed line are not sent; when
+  the exception leaves the block (Python: `build`), nothing is saved. Where
+  the engine stopped, counted in the elements of the rows the caller gave,
+  is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 

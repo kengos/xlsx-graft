@@ -12,11 +12,11 @@ from typing import TYPE_CHECKING, Any, cast
 from xlsx_graft import report_errors, session_lines, status_diagnostic, write_report
 from xlsx_graft.errors import Error
 from xlsx_graft.library import Library
-from xlsx_graft.policy import checked, rules
+from xlsx_graft.policy import camelized, checked, rules
 from xlsx_graft.result import Result
 from xlsx_graft.verify_call import VerifyCall
 from xlsx_graft.write_call import WriteCall
-from xlsx_graft.write_handle import WriteHandle
+from xlsx_graft.write_handle import WriteHandle, line_bytes_within
 from xlsx_graft.write_output import WriteOutput
 from xlsx_graft.write_session import WriteSession
 
@@ -73,6 +73,9 @@ class Writer:
         found = Library.open(path=library)
         self._call = WriteCall(found)
         self._options = f'{{"policy":{checked(VerifyCall(found), policy)}}}'.encode()
+        # The engine has checked the policy, maxOpsLineBytes included.
+        maximum = None if policy is None else camelized(policy).get("maxOpsLineBytes")
+        self._line_bytes = line_bytes_within(maximum)
 
     def create(
         self,
@@ -239,7 +242,7 @@ class Writer:
         save: bytes,
         build: Callable[[WriteSession], None],
     ) -> Result[WriteOutput]:
-        handle = WriteHandle(self._call, first)
+        handle = WriteHandle(self._call, first, line_bytes=self._line_bytes)
         try:
             status = handle.start(how, source, output, self._options)
             if status != status_diagnostic.OK:
