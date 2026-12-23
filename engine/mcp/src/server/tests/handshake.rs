@@ -2,46 +2,100 @@
 //! ping, and the tool methods reached through the loop.
 
 use super::{PING, talk};
-use serde_json::json;
+use serde_json::{Value, json};
 use xlsx_graft_core::version;
 
-fn initialize_with(params: &str) -> serde_json::Value {
+fn initialize_with(params: &str) -> Value {
     let request = format!(r#"{{"jsonrpc":"2.0","id":1,"method":"initialize"{params}}}"#);
     let mut responses = talk(&request);
     assert_eq!(responses.len(), 1);
     responses.remove(0)
 }
 
-#[test]
-fn initialize_agrees_the_revision_and_names_the_server() {
-    let response = initialize_with(
-        r#","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}"#,
-    );
-    assert_eq!(
-        response,
-        json!({
-            "jsonrpc": "2.0",
-            "id": 1,
-            "result": {
-                "protocolVersion": "2025-06-18",
-                "capabilities": { "tools": {} },
-                "serverInfo": { "name": "xlsx-graft-mcp", "version": version() },
-            },
-        })
-    );
+/// The response line of `initialize` that agrees `revision` and offers
+/// `capabilities`.
+fn initialized(revision: &str, capabilities: &Value) -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "protocolVersion": revision,
+            "capabilities": capabilities,
+            "serverInfo": { "name": "xlsx-graft-mcp", "version": version() },
+            "instructions": "Task procedures are the guide-* reference pages: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. Read a page with get_reference.",
+        },
+    })
 }
 
 #[test]
-fn an_unknown_or_missing_revision_gets_the_one_this_server_speaks() {
-    // 2025-03-26 is not accepted: it requires JSON-RPC batches.
+fn initialize_agrees_each_accepted_revision_and_names_the_server() {
+    for revision in ["2025-06-18", "2025-11-25"] {
+        let response = initialize_with(&format!(
+            r#","params":{{"protocolVersion":"{revision}","capabilities":{{}},"clientInfo":{{"name":"t","version":"0"}}}}"#
+        ));
+        assert_eq!(response, initialized(revision, &json!({ "tools": {} })));
+    }
+}
+
+#[test]
+fn an_unknown_or_missing_revision_gets_the_latest_one_initialize_accepts() {
+    // 2025-03-26 is not accepted: it requires JSON-RPC batches. 2026-07-28
+    // has no `initialize`.
     for params in [
         r#","params":{"protocolVersion":"2025-03-26"}"#,
         r#","params":{"protocolVersion":"1999-01-01"}"#,
+        r#","params":{"protocolVersion":"2026-07-28"}"#,
         r#","params":{"protocolVersion":7}"#,
+        r#","params":{}"#,
         "",
     ] {
-        let response = initialize_with(params);
-        assert_eq!(response["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(
+            initialize_with(params),
+            initialized("2025-11-25", &json!({ "tools": {} })),
+            "{params}"
+        );
+    }
+}
+
+#[test]
+fn a_client_that_names_the_skills_extension_is_offered_it_with_resources() {
+    for settings in [json!({}), json!(true)] {
+        let params = json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": { "extensions": { "io.modelcontextprotocol/skills": settings } },
+        });
+        assert_eq!(
+            initialize_with(&format!(r#","params":{params}"#)),
+            initialized(
+                "2025-11-25",
+                &json!({
+                    "tools": {},
+                    "resources": {},
+                    "extensions": { "io.modelcontextprotocol/skills": {} },
+                })
+            ),
+            "{params}"
+        );
+    }
+}
+
+#[test]
+fn a_client_that_does_not_name_the_skills_extension_is_offered_tools_only() {
+    for extensions in [
+        json!({}),
+        json!({ "io.modelcontextprotocol/tasks": {} }),
+        json!(["io.modelcontextprotocol/skills"]),
+        json!("io.modelcontextprotocol/skills"),
+    ] {
+        let params = json!({
+            "protocolVersion": "2025-11-25",
+            "capabilities": { "extensions": extensions },
+        });
+        assert_eq!(
+            initialize_with(&format!(r#","params":{params}"#)),
+            initialized("2025-11-25", &json!({ "tools": {} })),
+            "{params}"
+        );
     }
 }
 

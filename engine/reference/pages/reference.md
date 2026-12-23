@@ -67,4 +67,5 @@ result does not say which; the page's `mimeType` in `list_reference` does.
 A `uri` that names no page is a tool error: the result has
 `isError: true` and says why in its text, so the client can list the
 pages and try again. A call without a string `uri` is a JSON-RPC error
-(`-32602`, invalid params).
+(`-32602`, invalid params) for a request of MCP 2025-06-18 or 2025-11-25, and a
+result with `isError: true` for a request of MCP 2026-07-28.

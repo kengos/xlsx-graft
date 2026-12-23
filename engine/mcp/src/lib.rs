@@ -13,10 +13,20 @@
 //! than with an SDK: a blocking loop that reads one request line and answers
 //! it needs no async runtime. A malformed or unknown request is answered with
 //! a JSON-RPC error and the loop goes on; only a failure of stdin or stdout
-//! itself ends it, as an [`McpError`]. A request whose `params._meta` names a
-//! protocol revision is answered as MCP 2026-07-28; any other is answered as
-//! a request of a session that starts with `initialize`. The server keeps no
-//! state of either kind of request between requests.
+//! itself ends it, as an [`McpError`].
+//!
+//! The method and the revision that `params._meta` names decide how a request
+//! is answered. `initialize` is answered as a request of a session that
+//! starts with `initialize` (MCP 2025-11-25 and 2025-06-18) whatever
+//! `params._meta` holds. So is any other request whose `params._meta` names no
+//! revision, except `server/discover`, which is answered with INVALID_PARAMS.
+//! A request whose `params._meta` names 2026-07-28 and holds an object of
+//! client capabilities is answered as MCP 2026-07-28, except `ping`, which is
+//! answered with METHOD_NOT_FOUND. A request whose revision is not a string,
+//! or that names 2026-07-28 without an object of client capabilities, is
+//! answered with INVALID_PARAMS; a request that names any other revision is
+//! answered with UNSUPPORTED_PROTOCOL_VERSION. The server keeps no state of
+//! either kind of request between requests.
 //!
 //! The server's state is a [`Context`]: the policy its limits come from. It
 //! is read once at start, from the file `--policy` names ([`start`]), and no
