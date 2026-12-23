@@ -213,11 +213,12 @@ _engine-cli-bin:
 			|| { echo "cli-bin: --version --format json printed $$json, but engine/Cargo.toml says $$want" >&2; exit 1; }; \
 		echo "cli binary: $(CLI_LOCAL)/xlsx-graft"'
 
-# The fixtures-gen binary in release mode, for bench:memory to measure the
-# writer's memory. Private, as it is not a gate: it prints no PASS/FAIL line.
-# The binary is built before the run begins, so that the build is not part of
-# what is measured. One workbook of one row is written, by `write-shared` and
-# by `write-shared-verified`, as a check that the binary runs.
+# The fixtures-gen binary in release mode, for compare.rb to write the NDJSON
+# the CLI's `write` reads (`shared-ops`, `ops-worst`) and, with `ops-worst`,
+# the policy that session runs under. Private, as it is not a gate: it prints
+# no PASS/FAIL line. The binary is built before the run begins, so that the
+# build is not part of what is measured. The NDJSON of one workbook of one row
+# is written by `shared-ops`, as a check that the binary runs.
 FIXTURES_GEN_LOCAL := dist/fixtures-gen/local
 
 _engine-fixtures-gen-bin:
@@ -226,15 +227,10 @@ _engine-fixtures-gen-bin:
 		cargo build -p xlsx-graft-fixtures-gen --bin xlsx-graft-fixtures-gen --release --locked $(CARGO_JOBS); \
 		cp target/release/xlsx-graft-fixtures-gen "$$out/"; \
 		tmp=$$(mktemp -d); \
-		"$$out/xlsx-graft-fixtures-gen" write-shared "$$tmp" shared-1 >/dev/null \
-			|| { echo "fixtures-gen-bin: write-shared shared-1 failed" >&2; exit 1; }; \
-		[ -s "$$tmp/shared-1.xlsx" ] \
-			|| { echo "fixtures-gen-bin: write-shared wrote no shared-1.xlsx" >&2; exit 1; }; \
-		rm -f "$$tmp/shared-1.xlsx"; \
-		"$$out/xlsx-graft-fixtures-gen" write-shared-verified "$$tmp" shared-1 >/dev/null \
-			|| { echo "fixtures-gen-bin: write-shared-verified shared-1 failed" >&2; exit 1; }; \
-		[ -s "$$tmp/shared-1.xlsx" ] \
-			|| { echo "fixtures-gen-bin: write-shared-verified wrote no shared-1.xlsx" >&2; exit 1; }; \
+		"$$out/xlsx-graft-fixtures-gen" shared-ops "$$tmp" shared-1 >/dev/null \
+			|| { echo "fixtures-gen-bin: shared-ops shared-1 failed" >&2; exit 1; }; \
+		[ -s "$$tmp/shared-1.ndjson" ] \
+			|| { echo "fixtures-gen-bin: shared-ops wrote no shared-1.ndjson" >&2; exit 1; }; \
 		rm -rf "$$tmp"; \
 		echo "fixtures-gen binary: $(FIXTURES_GEN_LOCAL)/xlsx-graft-fixtures-gen"'
 
