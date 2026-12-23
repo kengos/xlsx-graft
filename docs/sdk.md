@@ -1430,6 +1430,7 @@ are sent in chunks.
   | SDK | Constructor | Sessions |
   | --- | --- | --- |
   | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
+  | Python | `Writer(policy=None, *, library=None)` | `create(output, build, /, ...)`, `create_bytes(build, /, ...)`, `open(path, output, build, /, ...)`, `open_bytes(data, build, /, ...)`, each taking the function `build`; the same keywords, all keyword-only (`created` and `modified` are an aware `datetime` or a `str`; `open` takes `modified` only: `created` raises `TypeError`) |
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1449,26 +1450,42 @@ are sent in chunks.
      session's thread): the block is not called and the result fails with an
      `io` `error`, and its value is nil.
 
+  Python takes a function `build(session)` in place of a block, and its four
+  cases are: (1) `build` returns, also with a `return` from the middle of
+  it: the SDK saves as above; (2) `build` raises (any `BaseException`):
+  nothing is saved, the handle is closed and the exception is the caller's;
+  (3) has no counterpart in Python: leaving the function without saving
+  takes an exception, which is (2); (4) as above, `build` is not called.
+  A `build` that returns a coroutine, a generator, an async generator or
+  another awaitable is refused with `TypeError`, and nothing is saved:
+  `build` is called as a plain function, so the body of the coroutine or
+  generator it returns is not executed.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` is asked, or when a row method is called and each time it
-  completes an op line, or when the block ends, so an op the block writes
-  may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
+  `stopped?` (Ruby) or the `stopped` property (Python) is asked, or when a
+  row method is called and each time it completes an op line, or when the
+  block ends, so an op the block writes may reach the engine only then.
+  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) writes the op as
   one line with the engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
-  - The method is named after the op in the language's style (Ruby:
-    snake_case, `set_sheet_state` for `setSheetState`).
+  - The method is named after the op in the language's style (Ruby and
+    Python: snake_case, `set_sheet_state` for `setSheetState`).
   - The op's required keys are positional arguments, in the order of the
     op's table in the engine's reference pages `write-ops-workbook` and
     `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
-    when the op has one. Its optional keys are keyword (named) arguments.
-  - A keyword argument left out, or nil, is not sent. A positional
-    argument that is nil is sent as `null`, so
-    `column_width(sheet, "B", nil)` removes the width of column B.
-  - The keys of a Hash given as a keyword's value (`font:`, `allow:`,
-    and the Hashes inside) may be snake_case or camelCase, and are sent
-    as camelCase.
+    when the op has one. Its optional keys are keyword (named) arguments
+    (Python: keyword-only arguments).
+  - A keyword argument left out, or nil (Python `None`), is not sent. A
+    positional argument that is nil is sent as `null`, so
+    `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B",
+    None)`) removes the width of column B.
+  - `cell` may leave `value` out (Ruby and Python: leave the argument out)
+    to write the style alone, keeping the cell's value.
+  - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
+    (`font:`, `allow:`, and the Hashes inside) may be snake_case or
+    camelCase, and are sent as camelCase.
   - The SDK does not check the content of a value: a value the engine
     does not take ends the session with an `op_invalid` or `op_refused`
     diagnostic.
@@ -1480,30 +1497,37 @@ are sent in chunks.
   | SDK | Methods |
   | --- | --- |
   | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
+  | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an
   Enumerable. A row is an Array of cells, or a Hash
   `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
-  Hashes, one for each column.
+  Hashes, one for each column. In Python the rows are an iterable, and a
+  row is a `list` or `tuple` of cells or a `Mapping`
+  (`{"row": 2, "height": 30, "cells": [...]}`). A `str` or a value that is
+  not iterable given as the rows is sent as the value of `rows` unchanged,
+  and the engine refuses it; `bytes` and `bytearray` raise `TypeError`
+  (when the session has not stopped). A row that is not a `list`, a `tuple`
+  or a `Mapping` is sent unchanged.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
-  `replace_rows` one at a time (Ruby: with `each`) and sends them as the
-  lines of several ops of the same name on the same sheet, each with the
-  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
-  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
-  policy's value is smaller (the engine's limit is the policy's
-  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed
-  before the row that would make it longer than this limit; a row that alone
-  makes a line longer than the limit is sent alone, and the engine decides
-  whether it is too large (`too_large`). The SDK keeps no row it has sent,
-  so the memory used does not grow with the number of rows. Splitting
-  changes no meaning: the engine numbers a row that leaves out `row` after
-  the last row written, across the ops of the session (for `replaceRows`,
-  the first op starts at row 1 and a later op follows the last row of the
-  `replaceRows` op before it on the same sheet). Rows that are empty are one op with no rows. The first
+  `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
+  the iterable) and sends them as the lines of one or more ops of the same
+  name on the same sheet, each with the `op`, `sheet`, `columns` (when
+  given) and `rows` keys, and each at most a size the SDK chooses, or at
+  most the policy's `maxOpsLineBytes` when the policy's value is smaller
+  (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB when the
+  policy sets none). A line is closed before the row that would make it
+  longer than this limit; a row that alone makes a line longer than the
+  limit is sent alone, and the engine decides whether it is too large
+  (`too_large`). The SDK keeps no row it has sent, so the memory used does
+  not grow with the number of rows. Splitting changes no meaning: the engine
+  numbers a row that leaves out `row` after the last row written, across the
+  ops of the session (for `replaceRows`, the first op starts at row 1 and a
+  later op follows the last row of the `replaceRows` op before it on the
+  same sheet). Rows that are empty are one op with no rows. The first
   `replaceRows` op of the session on a sheet replaces its rows (rows that
   are empty then remove all of them); a later call on the same sheet writes
-  after the last row the `replaceRows` op before it on the same sheet
-  wrote.
+  after the last row the `replaceRows` op before it on the same sheet wrote.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
@@ -1511,15 +1535,18 @@ are sent in chunks.
   row that closed the line has been read and is not sent).
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
-  without `each`, such as nil) is sent as the value of `rows`, and the
-  engine refuses it (`wrong_type`). A cell the SDK refuses in the middle of
-  the rows raises as for any value, and so does an exception raised by the
-  caller's own `each`: the op lines completed before that row have been
-  sent; a block that rescues the exception and goes on saves those rows, and
-  the rows read after the last completed line are not sent; when the
-  exception leaves the block, nothing is saved. Where the engine stopped,
-  counted in the elements of the rows the caller gave, is `stop.item`
-  (below).
+  without `each`, such as nil; Python: a `str` or a value that is not
+  iterable, such as `None`) is sent as the value of `rows`, and the engine
+  refuses it (`wrong_type`). Python's `bytes` and `bytearray` raise
+  `TypeError` instead (when the session has not stopped). A cell the SDK
+  refuses in the middle of the rows raises as for any value, and so does an
+  exception raised by the caller's own `each` (Python: iterator): the op
+  lines completed before that row have been sent; a block that rescues the
+  exception (Python: a `build` that catches it) and goes on saves those
+  rows, and the rows read after the last completed line are not sent; when
+  the exception leaves the block (Python: `build`), nothing is saved. Where
+  the engine stopped, counted in the elements of the rows the caller gave,
+  is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1532,17 +1559,36 @@ are sent in chunks.
   | Ruby | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
   | Ruby | `CellError` | `{"error":"#N/A"}` |
   | Ruby | Hash | a tagged cell of the reference page `rows-json`, its keys snake_case or camelCase |
+  | Python | `None` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Python | `str`, `int`, `float`, `bool` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | Python | `datetime.datetime` (sent as a `datetime`, not as a `date`, although a `datetime` is a `date`) | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the `tzinfo` is left out, not converted to UTC), truncated to milliseconds |
+  | Python | `datetime.date` | `{"date":"YYYY-MM-DD"}` |
+  | Python | `datetime.time` | `{"time":"hh:mm:ss.sss"}`, the `tzinfo` left out, truncated to milliseconds |
+  | Python | `datetime.timedelta` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation to milliseconds is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | Python | `CellError` | `{"error":"#N/A"}` |
+  | Python | `Mapping` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the mappings inside it (in a list too, not in a tuple), snake_case or camelCase; its other values are not converted (a `date` inside it stays a `date`) |
+
+  In Python, a value of a subclass of a type of the table is sent as that type.
 
   The functions of `Cell` build a tagged cell: `Cell.string`,
   `Cell.number`, `Cell.bool`, `Cell.date`, `Cell.time`,
   `Cell.datetime`, `Cell.duration`, `Cell.error` and `Cell.value`, each
   `(value, style: nil)`, and `Cell.formula(text, result: nil, array: nil,
-  style: nil)`. Each returns a frozen Hash with the same keys as a tagged cell
-  written by hand. `cell(sheet, at, value, style:)` may leave the
-  value out to write the style alone, keeping the cell's value.
+  style: nil)`. In Ruby, each returns a frozen Hash with the same keys as a
+  tagged cell written by hand, and `cell(sheet, at, value, style:)` may leave
+  the value out to write the style alone, keeping the cell's value.
+
+  Python's `cell(sheet, at, value, style=...)` may leave the value out too,
+  to write the style alone, keeping the cell's value.
+
+  Python's `Cell` has the same functions, with `style` keyword-only (and
+  `result`, `array` of `Cell.formula` too). Each call returns a new `dict`.
+  `Cell.duration` also takes a `timedelta`, which it writes as the row `datetime.timedelta` of the table does.
+  The other functions convert nothing.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
-  (Ruby), which first sends the ops written so far. Once it is true, an
+  (Ruby) or the `stopped` property (Python), which first sends the ops
+  written so far. Once it is true, an
   op the block writes sends nothing, and the result of the session says
   why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never
@@ -1550,15 +1596,16 @@ are sent in chunks.
   be read is an `io` `error` of the result: the session reads the input
   itself, so the block is called.
 
-  `result.value.stop` (Ruby `WriteOutputStop(call, item)`) says which call
-  of the block the engine stopped the session at: `call` counts the op
-  methods the block called, from 0 (`raw_op` included); `item` says which
-  element of the rows given to a row method the engine stopped at, from 0
-  (an Integer): when the diagnostic's `location.line` is a line of a row
-  method's ops and its `location.pointer` is `/rows/N` or a pointer under it
-  (`/rows/N/cells/0`), `item` is the number of the element the line starts
-  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
-  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
+  `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`) says
+  which call of the block the engine stopped the session at: `call`
+  counts the op methods the block called, from 0 (`raw_op` included);
+  `item` says which element of the rows given to a row method the engine
+  stopped at, from 0 (Ruby: an Integer; Python: an `int`): when the
+  diagnostic's `location.line` is a line of a row method's ops and its
+  `location.pointer` is `/rows/N` or a pointer under it
+  (`/rows/N/cells/0`), `item` is the number of the element the line
+  starts at plus N. It is nil when the pointer is neither `/rows/N` nor a
+  pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
   call that is not a row method. It is set only when the engine stopped the
   session at the send of an op a call of the block wrote. It is nil
   when the session stopped at the `create`, `open` or `save` line, at a
@@ -1575,18 +1622,22 @@ are sent in chunks.
   did not verify, fails with the engine's diagnostics and no `error`.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
-  only when the SDK got no result JSON from the engine that it could read:
-  a status other than OK, JSON it cannot read, or a session that could not
-  start. It holds `workbook` (the bytes of a session in memory that is
-  ok), `sheets`, `styles_part` and `carried_diagnostics`, which are the
-  keys of the engine's result ([Writing (`write`)](#writing-write)), and
-  `stop`. When the result is not ok, `workbook` is nil, `sheets` is empty
-  and `styles_part` is nil. `carried_diagnostics` is empty when the
-  workbook written was not verified.
+  (Python `None`) only when the SDK got no result JSON from the engine
+  that it could read: a status other than OK, JSON it cannot read, or a
+  session that could not start. It holds `workbook` (the bytes of a
+  session in memory that is ok), `sheets`, `styles_part` and
+  `carried_diagnostics`, which are the keys of the engine's result
+  ([Writing (`write`)](#writing-write)), and `stop`. When the result is
+  not ok, `workbook` is nil, `sheets` is empty and `styles_part` is nil.
+  `carried_diagnostics` is empty when the workbook written was not
+  verified. The Python classes are frozen dataclasses whose `sheets` and
+  `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
+  `workbook` as its length only.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
   | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
+  | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
 - **What raises** is a mistake of the caller's: a policy the engine does
   not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
   that is not UTF-8 (the engine takes no other, and unlike a verification
@@ -1600,3 +1651,19 @@ are sent in chunks.
   `ClosedError`). A setup
   with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
   which only a call the SDK built wrongly gets, raises `Error`.
+
+  Python raises `PolicyInvalidError` (the constructor), `TypeError` (a
+  `build` that is not callable or that returns a coroutine, a generator, an
+  async generator or another awaitable; a value JSON cannot write; a date
+  that is neither a `datetime` nor a `str`), `ValueError` (an input or output
+  path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
+  surrogate in an op) and `ClosedError` (a session used after `build`
+  returned), each as the Ruby ones above. A cell value of a type the table
+  of Cell values does not list, and a cell `Mapping` with the key `style`
+  (even when its value is `None`) while `style=` is given, raise `TypeError`.
+  A cell `Mapping` with the key `op`, `sheet` or `at`, which the `cell` op
+  sets itself, raises `ValueError`.
+  A value given to an op method that JSON cannot write (for example a
+  `Decimal`, or a `date` inside a `Mapping`) raises `TypeError`, whose message
+  ends with a hint: give a date or a time as the value of the cell itself, or
+  as text in `Cell.date(...)` and the like.

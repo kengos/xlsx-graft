@@ -14,10 +14,12 @@ T = TypeVar("T")
 class Result(Generic[T]):
     """Whether the call worked, the value when it did, why it did not when it
     stopped, and the diagnostics either way. ``value`` is ``None`` on a
-    failure, except for a call of :class:`Viewer <xlsx_graft.Viewer>`: its
-    value is a :class:`Tree <xlsx_graft.Tree>` or a :class:`Grid
-    <xlsx_graft.Grid>` also on a failure, and ``None`` only when the package
-    itself failed to get one.
+    failure, except for a call of :class:`Viewer <xlsx_graft.Viewer>` and one
+    of :class:`Writer <xlsx_graft.Writer>`. The value of a Viewer call is a
+    :class:`Tree <xlsx_graft.Tree>` or a :class:`Grid <xlsx_graft.Grid>` also
+    on a failure, and that of a Writer call a :class:`WriteOutput
+    <xlsx_graft.WriteOutput>` also on a failure; each is ``None`` only when the
+    package itself failed to get one.
 
     ``error`` is a :class:`Diagnostic` saying why the call stopped short: the
     workbook or a sheet asked for was refused, or the host or the engine
