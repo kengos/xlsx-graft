@@ -1,9 +1,10 @@
 //! Unit tests for `serve`: the shared conversation driver and the transport
-//! failures here; the handshake, the protocol errors and the reference
-//! pages' example calls in the submodules.
+//! failures here; the handshake, the protocol errors, the reference pages'
+//! example calls and the requests of MCP 2026-07-28 in the submodules.
 
 mod examples;
 mod handshake;
+mod modern;
 mod protocol;
 
 use super::serve;

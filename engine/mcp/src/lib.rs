@@ -13,7 +13,10 @@
 //! than with an SDK: a blocking loop that reads one request line and answers
 //! it needs no async runtime. A malformed or unknown request is answered with
 //! a JSON-RPC error and the loop goes on; only a failure of stdin or stdout
-//! itself ends it, as an [`McpError`].
+//! itself ends it, as an [`McpError`]. A request whose `params._meta` names a
+//! protocol revision is answered as MCP 2026-07-28; any other is answered as
+//! a request of a session that starts with `initialize`. The server keeps no
+//! state of either kind of request between requests.
 //!
 //! The server's state is a [`Context`]: the policy its limits come from. It
 //! is read once at start, from the file `--policy` names ([`start`]), and no
@@ -26,11 +29,16 @@
 
 mod args;
 mod context;
+mod discover;
+mod envelope;
+mod era;
 mod error;
 mod handshake;
 mod methods;
+mod resources;
 mod rpc;
 mod server;
+mod skills;
 mod tools;
 
 pub use args::{StartError, start};

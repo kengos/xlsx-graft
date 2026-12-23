@@ -5,7 +5,7 @@ use crate::rpc::{
     Frame, INVALID_REQUEST, PARSE_ERROR, RpcError, error_response, read_frame, result_response,
     write_frame,
 };
-use crate::{Context, McpError, methods};
+use crate::{Context, McpError, envelope, era, methods};
 use serde_json::Value;
 use std::io::{BufRead, Write};
 
@@ -80,9 +80,12 @@ fn handle_line(line: &str, context: &Context) -> Option<Value> {
     })
 }
 
-/// Routes a request to its method.
+/// Routes a request to its method and adds the keys a `Legacy` or a `Modern`
+/// request (`era::of`) gets (`envelope::wrap`).
 fn dispatch(method: &str, params: &Value, context: &Context) -> Result<Value, RpcError> {
-    methods::answer(method, params, context)
+    let era = era::of(params)?;
+    let answer = methods::answer(method, params, &era, context)?;
+    Ok(envelope::wrap(&era, answer))
 }
 
 #[cfg(test)]
