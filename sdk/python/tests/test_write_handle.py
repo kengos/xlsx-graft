@@ -9,7 +9,7 @@ import pytest
 from xlsx_graft import ClosedError
 from xlsx_graft.capi import HANDLE
 from xlsx_graft.write_call import WriteCall
-from xlsx_graft.write_handle import WriteHandle
+from xlsx_graft.write_handle import WriteHandle, line_bytes_within
 
 CREATE = b'{"op":"create"}'
 OPTIONS = b'{"policy":null}'
@@ -144,6 +144,45 @@ class TestNumberAt:
         call.send.return_value = 12
         assert stopped(handle) is True
         assert [handle.number_at(line) for line in range(4)] == [None, None, 0, None]
+
+
+class TestFirstItemAt:
+    def test_gives_the_first_item_of_each_line_of_the_chunk_the_engine_stopped_at(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        handle.line(b'{"op":"a"}', 0, 0)
+        assert stopped(handle) is False
+        handle.line(b'{"op":"b"}', 1, 5)
+        handle.line(b'{"op":"c"}', 2)
+        handle.line(b'{"op":"d"}', 3, 9)
+        call.send.return_value = 12
+        assert stopped(handle) is True
+        assert [handle.first_item_at(line) for line in range(7)] == [
+            None,
+            None,
+            None,
+            5,
+            None,
+            9,
+            None,
+        ]
+
+    def test_is_none_for_every_line_while_the_session_runs(self, handle: WriteHandle) -> None:
+        handle.line(b'{"op":"rows"}', 0, 0)
+        assert [handle.first_item_at(line) for line in range(4)] == [None, None, None, None]
+
+
+class TestLineBytes:
+    @pytest.mark.parametrize(
+        ("maximum", "limit"),
+        [(None, 65_536), (1000, 1000), (65_535, 65_535), (65_537, 65_536), (1_000_000, 65_536)],
+    )
+    def test_is_64_kib_or_the_smaller_maximum(self, maximum: int | None, limit: int) -> None:
+        assert line_bytes_within(maximum) == limit
+
+    def test_is_64_kib_unless_line_bytes_is_given(self, call: Any) -> None:
+        assert WriteHandle(call, CREATE).line_bytes == 65_536
+        assert WriteHandle(call, CREATE, line_bytes=1000).line_bytes == 1000
 
 
 class TestNextNumber:

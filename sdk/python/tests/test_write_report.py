@@ -77,6 +77,7 @@ def output(**attrs: Any) -> WriteOutput:
 def handle() -> Any:
     made = create_autospec(WriteHandle, instance=True)
     made.number_at.return_value = None
+    made.first_item_at.return_value = None
     return made
 
 
@@ -298,3 +299,52 @@ def test_fails_with_diagnostics_unreadable_and_no_value_for_json_it_cannot_read(
             message=f"the engine's result could not be read: {reason}",
         ),
     )
+
+
+def stop_of(handle: Any, location: str, first_item: int | None) -> WriteOutputStop | None:
+    """The stop for an error on line 7, written by call 4, at ``location``."""
+    handle.number_at.return_value = 4
+    handle.first_item_at.return_value = first_item
+    error = (
+        '{"code":"op_invalid","severity":"error","message":"m","args":{},'
+        f'"location":{location},"decidedBy":null,"fix":null}}'
+    )
+    data = report_json(ok=False, records=(error,))
+    result = write_report.call(0, data, None, handle)
+    assert result.value is not None
+    handle.first_item_at.assert_called_with(7)
+    return result.value.stop
+
+
+@pytest.mark.parametrize(
+    ("pointer", "first_item", "item"),
+    [("/rows/3/cells/0", 100, 103), ("/rows/3", 100, 103), ("/rows/12", 0, 12)],
+)
+def test_gives_the_item_as_the_first_item_of_the_line_plus_the_number_in_the_pointer(
+    handle: Any, pointer: str, first_item: int, item: int
+) -> None:
+    location = f'{{"line":7,"pointer":"{pointer}"}}'
+    assert stop_of(handle, location, first_item) == WriteOutputStop(call=4, item=item)
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        '{"line":7,"pointer":"/rows/3x"}',
+        '{"line":7,"pointer":"/rows"}',
+        '{"line":7,"pointer":"/rows/"}',
+        '{"line":7,"pointer":"/rowsX/1"}',
+        '{"line":7,"pointer":"/rows/\\u0663"}',
+        '{"line":7,"pointer":"/columns/0"}',
+        '{"line":7,"pointer":""}',
+        '{"line":7,"pointer":null}',
+        '{"line":7}',
+    ],
+)
+def test_has_no_item_for_a_pointer_that_is_not_in_a_row(handle: Any, location: str) -> None:
+    assert stop_of(handle, location, 100) == WriteOutputStop(call=4, item=None)
+
+
+def test_has_no_item_for_a_line_that_holds_no_rows(handle: Any) -> None:
+    location = '{"line":7,"pointer":"/rows/3/cells/0"}'
+    assert stop_of(handle, location, None) == WriteOutputStop(call=4, item=None)

@@ -54,16 +54,36 @@ class ContentOps:
 
         ``rows`` is an iterable of rows, each a ``list`` or ``tuple`` of cells
         or a mapping (``{"row": 2, "height": 30, "cells": [...]}``); a cell is
-        a value the table of Cell values in docs/sdk.md lists. All the rows are
-        read and sent in one op. A ``str`` or a value that is not iterable is
-        sent as the value of ``rows`` unchanged, and the engine refuses it;
-        ``bytes`` and ``bytearray`` raise ``TypeError``. ``columns`` is the type
-        and style of each column
-        (``[{"type": "date", "style": "Day"}]``).
+        a value the table of Cell values in docs/sdk.md lists. ``columns`` is
+        the type and style of each column
+        (``[{"type": "date", "style": "Day"}]``), sent with each line.
+
+        The rows are read one at a time and sent as the lines of one or more
+        ``rows`` ops on the same sheet, each line at most a size the package
+        chooses, or at most the policy's ``maxOpsLineBytes`` when the policy's
+        value is smaller, so the memory used does not grow with the number of
+        rows. A row that leaves out ``row`` is numbered after the row before
+        it, also when that row is in the op line before. A row that alone makes
+        a line longer than this limit is sent alone in one line, and the engine
+        decides whether it is too large (``too_large``). A ``str`` or a value
+        that is not iterable is sent as the value of ``rows`` unchanged, and
+        the engine refuses it; ``bytes`` and ``bytearray`` raise ``TypeError``
+        (when the session has not stopped). Empty rows send one op with no
+        rows.
+
+        The method first sends the ops the package holds, and reads no rows
+        when the session has stopped. It sends each op line once the line is
+        complete, and when the engine stops the session at that line it reads
+        no more rows (the row that closed the line has been read and is not
+        sent). When a cell raises in the middle of the rows (or iterating over
+        ``rows`` does), the op lines completed before that row have been sent:
+        a ``build`` that catches the exception and goes on saves those rows,
+        and the rows read after the last completed line are not sent; when the
+        exception leaves ``build``, nothing is saved.
 
         Also raises ``TypeError`` for a cell of a type the table does not list.
         """
-        op_line.send(self._handle, lambda: rows_op.line("rows", sheet, rows, columns))
+        rows_op.send(self._handle, "rows", sheet, rows, columns)
 
     def append_rows(
         self,
@@ -72,11 +92,16 @@ class ContentOps:
         *,
         columns: Sequence[Mapping[str, Any]] | None = None,
     ) -> None:
-        """Writes rows after the last row of a sheet the workbook had.
-        ``rows`` and ``columns`` are as for :meth:`rows`. Raises what
-        :meth:`rows` raises.
+        """Writes rows after the last row of a sheet the workbook had, and
+        after the rows the ops before this call wrote to the sheet. ``rows`` and
+        ``columns`` are read and sent as for :meth:`rows`. When the first row of
+        the call leaves out ``row``, it is numbered after the last row the sheet
+        had or the last row the ops before this call wrote to the sheet,
+        whichever is later; a later row that leaves out ``row`` is numbered
+        after the row before it, also when that row is in the op line before.
+        Raises what :meth:`rows` raises.
         """
-        op_line.send(self._handle, lambda: rows_op.line("appendRows", sheet, rows, columns))
+        rows_op.send(self._handle, "appendRows", sheet, rows, columns)
 
     def replace_rows(
         self,
@@ -86,10 +111,15 @@ class ContentOps:
         columns: Sequence[Mapping[str, Any]] | None = None,
     ) -> None:
         """Writes rows in place of the rows of a sheet the workbook had.
-        ``rows`` and ``columns`` are as for :meth:`rows`. Raises what
+        ``rows`` and ``columns`` are read and sent as for :meth:`rows`; a row
+        that leaves out ``row`` is numbered after the row before it, also when
+        that row is in the op line before. The first ``replaceRows`` op of the
+        session on the sheet replaces its rows (empty rows then remove all of
+        them); a later call on the same sheet writes after the last row the
+        ``replaceRows`` op before it on the same sheet wrote. Raises what
         :meth:`rows` raises.
         """
-        op_line.send(self._handle, lambda: rows_op.line("replaceRows", sheet, rows, columns))
+        rows_op.send(self._handle, "replaceRows", sheet, rows, columns)
 
     @overload
     def cell(

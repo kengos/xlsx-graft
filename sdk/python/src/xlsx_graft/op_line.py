@@ -23,8 +23,9 @@ _HINT = (
 def json_line(value: object) -> bytes:
     """``value`` as one line, as :func:`xlsx_graft.op_json.line` writes it.
 
-    Raises what :func:`xlsx_graft.op_json.line` raises, the ``TypeError`` with
-    a hint about values inside a mapping.
+    Raises what :func:`xlsx_graft.op_json.line` raises, but re-raises its
+    ``TypeError`` as a ``TypeError`` whose message ends with a hint about
+    values inside a mapping.
     """
     try:
         return op_json.line(value)
