@@ -1,26 +1,13 @@
-//! The dispatch loop: the initialize handshake, method routing, and which
-//! JSON-RPC error each bad request gets.
+//! The dispatch loop: reading each request, and which JSON-RPC error each bad
+//! request gets.
 
 use crate::rpc::{
-    Frame, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, RpcError, clip, error_response,
-    read_frame, result_response, write_frame,
+    Frame, INVALID_REQUEST, PARSE_ERROR, RpcError, error_response, read_frame, result_response,
+    write_frame,
 };
-use crate::tools;
-use crate::{Context, McpError};
-use serde_json::{Value, json};
+use crate::{Context, McpError, envelope, era, methods};
+use serde_json::Value;
 use std::io::{BufRead, Write};
-
-/// The MCP revision this server speaks, and answers with when the client
-/// asks for one it does not know.
-const PROTOCOL_VERSION: &str = "2025-06-18";
-
-/// Every revision this server accepts. A revision is added only after its
-/// changelog has been read against this loop: 2025-03-26, for one, requires
-/// a server to accept JSON-RPC batches, which this loop answers with
-/// INVALID_REQUEST (batching was removed in 2025-06-18), and has no
-/// `structuredContent`, which every tool that declares an `outputSchema`
-/// answers with.
-const SUPPORTED_PROTOCOL_VERSIONS: &[&str] = &[PROTOCOL_VERSION];
 
 /// Answers newline-delimited JSON-RPC requests from `reader` on `writer`
 /// until `reader` ends, running every tool under `context`.
@@ -93,39 +80,12 @@ fn handle_line(line: &str, context: &Context) -> Option<Value> {
     })
 }
 
-/// Routes a request to its method.
+/// Routes a request to its method and adds the keys a `Legacy` or a `Modern`
+/// request (`era::of`) gets (`envelope::wrap`).
 fn dispatch(method: &str, params: &Value, context: &Context) -> Result<Value, RpcError> {
-    match method {
-        "initialize" => Ok(initialize_result(params)),
-        "ping" => Ok(json!({})),
-        "tools/list" => Ok(tools::list()),
-        "tools/call" => tools::call(params, context),
-        _ => Err(RpcError::new(
-            METHOD_NOT_FOUND,
-            format!("unknown method: {}", clip(method)),
-        )),
-    }
-}
-
-/// The `initialize` result: the agreed revision, the capabilities (tools
-/// only) and this build's identity.
-fn initialize_result(params: &Value) -> Value {
-    let requested = params.get("protocolVersion").and_then(Value::as_str);
-    json!({
-        "protocolVersion": negotiate_version(requested),
-        "capabilities": { "tools": {} },
-        "serverInfo": { "name": "xlsx-graft-mcp", "version": xlsx_graft_core::version() },
-    })
-}
-
-/// Echoes a requested revision this server accepts; anything else, or none,
-/// gets [`PROTOCOL_VERSION`], and the client decides whether to go on.
-fn negotiate_version(requested: Option<&str>) -> &'static str {
-    SUPPORTED_PROTOCOL_VERSIONS
-        .iter()
-        .copied()
-        .find(|v| Some(*v) == requested)
-        .unwrap_or(PROTOCOL_VERSION)
+    let era = era::of(params)?;
+    let answer = methods::answer(method, params, &era, context)?;
+    Ok(envelope::wrap(&era, answer))
 }
 
 #[cfg(test)]
