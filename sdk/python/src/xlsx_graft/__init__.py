@@ -80,6 +80,12 @@ from xlsx_graft.sheet import Sheet
 from xlsx_graft.tree import Tree, TreePart, TreeRelationship, TreeTarget
 from xlsx_graft.verifier import Verifier
 from xlsx_graft.viewer import Viewer
+from xlsx_graft.write_output import (
+    WriteOutput,
+    WriteOutputSheet,
+    WriteOutputStop,
+    WriteOutputStylesPart,
+)
 from xlsx_graft.write_session import WriteSession
 from xlsx_graft.writer import Writer
 from xlsx_graft.xlsx_reader import XlsxReader
@@ -108,6 +114,10 @@ __all__ = [
     "TreeTarget",
     "Verifier",
     "Viewer",
+    "WriteOutput",
+    "WriteOutputSheet",
+    "WriteOutputStop",
+    "WriteOutputStylesPart",
     "WriteSession",
     "Writer",
     "XlsxReader",

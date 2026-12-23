@@ -31,7 +31,6 @@ class WriteSession:
 
     def __init__(self, handle: WriteHandle) -> None:
         self._handle = handle
-        self._calls = 0
 
     def raw_op(self, op: Mapping[str, Any]) -> None:
         """Writes one op, a mapping by the engine's names, as one line; the
@@ -49,8 +48,7 @@ class WriteSession:
         Python's recursion limit, and :class:`~xlsx_graft.ClosedError` once
         ``build`` has returned.
         """
-        number = self._calls
-        self._calls += 1
+        number = self._handle.next_number()
         written = dict(op) if isinstance(op, Mapping) and not isinstance(op, dict) else op
         self._handle.line(op_json.line(written), number)
 

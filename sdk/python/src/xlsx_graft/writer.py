@@ -9,13 +9,15 @@ import inspect
 import os
 from typing import TYPE_CHECKING, Any, cast
 
-from xlsx_graft import session_lines, status_diagnostic, write_report
+from xlsx_graft import report_errors, session_lines, status_diagnostic, write_report
+from xlsx_graft.errors import Error
 from xlsx_graft.library import Library
 from xlsx_graft.policy import checked, rules
 from xlsx_graft.result import Result
 from xlsx_graft.verify_call import VerifyCall
 from xlsx_graft.write_call import WriteCall
 from xlsx_graft.write_handle import WriteHandle
+from xlsx_graft.write_output import WriteOutput
 from xlsx_graft.write_session import WriteSession
 
 if TYPE_CHECKING:
@@ -86,7 +88,7 @@ class Writer:
         allow_functions: Sequence[str] | None = None,
         allow_parts: Sequence[str] | None = None,
         fail_on: str | None = None,
-    ) -> Result[bytes]:
+    ) -> Result[WriteOutput]:
         """Creates a workbook from the engine's built-in blank one, calls
         ``build(session)`` to write the ops, and saves it to the file at
         ``output``, replaced whole or not at all.
@@ -116,8 +118,12 @@ class Writer:
         session's handle could not be made (``io``, and ``build`` is not
         called) or the host or the engine failed, and without when an op was
         not valid or the workbook did not verify: then no file is written and
-        the diagnostics say why. Its value is ``None`` for a session that
-        wrote a file.
+        the diagnostics say why. Its value is a :class:`WriteOutput
+        <xlsx_graft.WriteOutput>`, also for a failure, whose ``workbook`` is
+        ``None`` for a session that wrote a file; the value is ``None`` only
+        when the handle could not be made, the finish of the session returned
+        a status other than ``XLSX_GRAFT_OK``, or the package could not read
+        the engine's result.
 
         Raises ``TypeError`` for a ``build`` that is not callable or returns
         pending work, for a date that is neither a ``datetime`` nor a ``str``,
@@ -149,9 +155,9 @@ class Writer:
         allow_functions: Sequence[str] | None = None,
         allow_parts: Sequence[str] | None = None,
         fail_on: str | None = None,
-    ) -> Result[bytes]:
+    ) -> Result[WriteOutput]:
         """As :meth:`create`, the workbook being returned in memory: the
-        value of the result is its bytes.
+        ``workbook`` of the value of the result is its bytes.
         """
         _callable(build)
         given = rules(targets, best_effort, allow_functions, allow_parts, fail_on)
@@ -172,7 +178,7 @@ class Writer:
         allow_functions: Sequence[str] | None = None,
         allow_parts: Sequence[str] | None = None,
         fail_on: str | None = None,
-    ) -> Result[bytes]:
+    ) -> Result[WriteOutput]:
         """Opens the workbook at ``path``, calls ``build(session)`` to write
         the ops and saves it to the file at ``output``, as :meth:`create`
         does. The workbook keeps its created date; ``modified`` sets its
@@ -204,7 +210,7 @@ class Writer:
         allow_functions: Sequence[str] | None = None,
         allow_parts: Sequence[str] | None = None,
         fail_on: str | None = None,
-    ) -> Result[bytes]:
+    ) -> Result[WriteOutput]:
         """As :meth:`open`, the workbook being the bytes of ``data``, copied
         now (changing ``data`` during the call changes nothing), and the
         workbook written being returned in memory, as :meth:`create_bytes`
@@ -232,7 +238,7 @@ class Writer:
         first: bytes,
         save: bytes,
         build: Callable[[WriteSession], None],
-    ) -> Result[bytes]:
+    ) -> Result[WriteOutput]:
         handle = WriteHandle(self._call, first)
         try:
             status = handle.start(how, source, output, self._options)
@@ -242,18 +248,18 @@ class Writer:
             # typed to return None, and the return value of build is read.
             returned = cast("Callable[[WriteSession], object]", build)(WriteSession(handle))
             _not_pending(returned)
-            return write_report.call(*handle.finish(save))
+            return write_report.call(*handle.finish(save), handle)
         finally:
             handle.close()
 
     # The engine did not make the handle. Read the host's reason at once:
     # error_message is kept per thread, and the next failing call on the same
     # thread replaces it.
-    def _refused(self, status: int) -> Result[bytes]:
-        if status == status_diagnostic.IO:
-            message = self._call.error_message()
-            return Result.failure((), status_diagnostic.call(status, message))
-        return write_report.call(status, b"", None)
+    def _refused(self, status: int) -> Result[WriteOutput]:
+        if status == status_diagnostic.INVALID_ARG:
+            raise Error(report_errors.bug(status))
+        message = self._call.error_message() if status == status_diagnostic.IO else None
+        return Result.failure((), status_diagnostic.call(status, message))
 
 
 def _callable(build: object) -> None:

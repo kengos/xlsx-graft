@@ -1564,15 +1564,16 @@ are sent in chunks.
   be read is an `io` `error` of the result: the session reads the input
   itself, so the block is called.
 
-  `result.value.stop` (Ruby `WriteOutputStop(call, item)`) says which call
-  of the block the engine stopped the session at: `call` counts the op
-  methods the block called, from 0 (`raw_op` included); `item` says which
-  element of the rows given to a row method the engine stopped at, from 0
-  (an Integer): when the diagnostic's `location.line` is a line of a row
-  method's ops and its `location.pointer` is `/rows/N` or a pointer under it
-  (`/rows/N/cells/0`), `item` is the number of the element the line starts
-  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
-  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
+  `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`) says
+  which call of the block the engine stopped the session at: `call`
+  counts the op methods the block called, from 0 (`raw_op` included);
+  `item` says which element of the rows given to a row method the engine
+  stopped at, from 0 (Ruby: an Integer; Python: an `int`): when the
+  diagnostic's `location.line` is a line of a row method's ops and its
+  `location.pointer` is `/rows/N` or a pointer under it
+  (`/rows/N/cells/0`), `item` is the number of the element the line
+  starts at plus N. It is nil when the pointer is neither `/rows/N` nor a
+  pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
   call that is not a row method. It is set only when the engine stopped the
   session at the send of an op a call of the block wrote. It is nil
   when the session stopped at the `create`, `open` or `save` line, at a
@@ -1589,18 +1590,22 @@ are sent in chunks.
   did not verify, fails with the engine's diagnostics and no `error`.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
-  only when the SDK got no result JSON from the engine that it could read:
-  a status other than OK, JSON it cannot read, or a session that could not
-  start. It holds `workbook` (the bytes of a session in memory that is
-  ok), `sheets`, `styles_part` and `carried_diagnostics`, which are the
-  keys of the engine's result ([Writing (`write`)](#writing-write)), and
-  `stop`. When the result is not ok, `workbook` is nil, `sheets` is empty
-  and `styles_part` is nil. `carried_diagnostics` is empty when the
-  workbook written was not verified.
+  (Python `None`) only when the SDK got no result JSON from the engine
+  that it could read: a status other than OK, JSON it cannot read, or a
+  session that could not start. It holds `workbook` (the bytes of a
+  session in memory that is ok), `sheets`, `styles_part` and
+  `carried_diagnostics`, which are the keys of the engine's result
+  ([Writing (`write`)](#writing-write)), and `stop`. When the result is
+  not ok, `workbook` is nil, `sheets` is empty and `styles_part` is nil.
+  `carried_diagnostics` is empty when the workbook written was not
+  verified. The Python classes are frozen dataclasses whose `sheets` and
+  `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
+  `workbook` as its length only.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
   | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
+  | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
 - **What raises** is a mistake of the caller's: a policy the engine does
   not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
   that is not UTF-8 (the engine takes no other, and unlike a verification

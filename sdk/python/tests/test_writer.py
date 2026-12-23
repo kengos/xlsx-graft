@@ -22,6 +22,12 @@ from xlsx_graft import (
     XlsxReader,
 )
 from xlsx_graft.write_call import WriteCall
+from xlsx_graft.write_output import (
+    WriteOutput,
+    WriteOutputSheet,
+    WriteOutputStop,
+    WriteOutputStylesPart,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -86,6 +92,21 @@ def output(tmp_path: Path) -> Path:
     return tmp_path / "out.xlsx"
 
 
+def written(**attrs: Any) -> WriteOutput:
+    """A WriteOutput whose workbook, styles_part and stop are None and whose
+    sheets and carried_diagnostics are empty, but for the attributes given.
+    """
+    empty: dict[str, Any] = {
+        "workbook": None,
+        "sheets": (),
+        "styles_part": None,
+        "carried_diagnostics": (),
+        "stop": None,
+    }
+    empty.update(attrs)
+    return WriteOutput(**empty)
+
+
 def nothing(book: WriteSession) -> None:
     pass
 
@@ -109,7 +130,19 @@ class TestCreate:
         self, writer: Writer, spy: Spy, output: Path
     ) -> None:
         result = writer.create(output, add_sheet_and_row, created=DEC_15)
-        assert result == Result(success=True, value=None, diagnostics=(), error=None)
+        assert result == Result(
+            success=True,
+            value=written(
+                sheets=(
+                    WriteOutputSheet(
+                        name="Sheet1", added=True, first_row=1, last_row=1, rows_op=None
+                    ),
+                ),
+                styles_part=WriteOutputStylesPart(cell_formats=1, cell_formats_added=0),
+            ),
+            diagnostics=(),
+            error=None,
+        )
         assert spy.chunks == [
             b'{"op":"create"}\n'
             b'{"op":"addSheet","name":"Sheet1"}\n'
@@ -148,7 +181,7 @@ class TestCreate:
         assert spy.chunks == [b'{"op":"create"}\n', b'{"op":"addSheet"}\n']
         assert result == Result(
             success=False,
-            value=None,
+            value=written(stop=WriteOutputStop(call=0, item=None)),
             diagnostics=(
                 Diagnostic(
                     code="op_invalid",
@@ -163,6 +196,75 @@ class TestCreate:
             error=None,
         )
         assert not output.exists()
+
+    def test_names_the_call_whose_op_the_engine_stopped_at_counting_every_call(
+        self, writer: Writer
+    ) -> None:
+        def build(book: WriteSession) -> None:
+            book.raw_op({"op": "addSheet", "name": "Sheet1"})
+            book.raw_op({"op": "addSheet"})
+            book.raw_op({"op": "addSheet", "name": "Sheet2"})
+
+        assert writer.create_bytes(build) == Result(
+            success=False,
+            value=written(stop=WriteOutputStop(call=1, item=None)),
+            diagnostics=(
+                Diagnostic(
+                    code="op_invalid",
+                    severity="error",
+                    message="the op has no `name`",
+                    args={"hint": "name", "op": "addSheet", "reason": "required"},
+                    location={"line": 3, "pointer": ""},
+                    decided_by=None,
+                    fix=None,
+                ),
+            ),
+            error=None,
+        )
+
+    def test_has_no_stop_for_a_fault_the_engine_finds_when_the_session_ends(
+        self, writer: Writer
+    ) -> None:
+        def build(book: WriteSession) -> None:
+            book.raw_op({"op": "addSheet", "name": "Sheet1"})
+            book.raw_op({"op": "merge", "sheet": "Sheet1", "range": "A1:B2"})
+            book.raw_op({"op": "merge", "sheet": "Sheet1", "range": "B2:C3"})
+
+        assert writer.create_bytes(build) == Result(
+            success=False,
+            value=written(),
+            diagnostics=(
+                Diagnostic(
+                    code="op_refused",
+                    severity="error",
+                    message="the range overlaps the range `A1:B2`, which is merged before it",
+                    args={"reason": "merge_overlap", "op": "merge", "hint": "A1:B2"},
+                    location={"line": 4, "pointer": "/range"},
+                    decided_by=None,
+                    fix=None,
+                ),
+            ),
+            error=None,
+        )
+
+    def test_has_no_stop_when_the_engine_stopped_at_the_save_line(self, writer: Writer) -> None:
+        result = writer.create_bytes(add_sheet_and_row, created="not a date")
+        assert result == Result(
+            success=False,
+            value=written(),
+            diagnostics=(
+                Diagnostic(
+                    code="op_invalid",
+                    severity="error",
+                    message="the op has a date that is not written as YYYY-MM-DDThh:mm:ssZ",
+                    args={"reason": "not_date", "op": "save", "hint": "YYYY-MM-DDThh:mm:ssZ"},
+                    location={"line": 4, "pointer": "/properties/created"},
+                    decided_by=None,
+                    fix=None,
+                ),
+            ),
+            error=None,
+        )
 
     def test_puts_the_rules_and_the_default_in_the_create_line(
         self, writer: Writer, spy: Spy
@@ -197,10 +299,25 @@ class TestCreate:
 class TestCreateBytes:
     def test_returns_the_workbook_as_bytes_in_the_value(self, writer: Writer, spy: Spy) -> None:
         result = writer.create_bytes(add_sheet_and_row, created=DEC_15)
-        assert isinstance(result.value, bytes)
-        assert result.value[:2] == b"PK"
-        assert result == Result(success=True, value=result.value, diagnostics=(), error=None)
-        assert rows_of(result.value, "Sheet1") == [("a", 1.0)]
+        assert result.value is not None
+        workbook = result.value.workbook
+        assert workbook is not None
+        assert workbook[:2] == b"PK"
+        assert result == Result(
+            success=True,
+            value=written(
+                workbook=workbook,
+                sheets=(
+                    WriteOutputSheet(
+                        name="Sheet1", added=True, first_row=1, last_row=1, rows_op=None
+                    ),
+                ),
+                styles_part=WriteOutputStylesPart(cell_formats=1, cell_formats_added=0),
+            ),
+            diagnostics=(),
+            error=None,
+        )
+        assert rows_of(workbook, "Sheet1") == [("a", 1.0)]
         assert spy.made == ["bytes"]
 
 
@@ -209,7 +326,19 @@ class TestOpen:
         self, writer: Writer, spy: Spy, output: Path
     ) -> None:
         result = writer.open(TABLE, output, nothing, modified=DEC_15)
-        assert result == Result(success=True, value=None, diagnostics=(), error=None)
+        assert result == Result(
+            success=True,
+            value=written(
+                sheets=(
+                    WriteOutputSheet(
+                        name="Data", added=False, first_row=None, last_row=None, rows_op=None
+                    ),
+                ),
+                styles_part=WriteOutputStylesPart(cell_formats=1, cell_formats_added=0),
+            ),
+            diagnostics=(),
+            error=None,
+        )
         assert spy.chunks == [
             b'{"op":"open"}\n{"op":"save","properties":{"modified":"2026-12-15T00:00:00Z"}}\n'
         ]
@@ -217,9 +346,24 @@ class TestOpen:
 
     def test_edits_a_workbook_from_bytes_into_bytes(self, writer: Writer, spy: Spy) -> None:
         result = writer.open_bytes(bytearray(TABLE.read_bytes()), nothing)
-        assert isinstance(result.value, bytes)
-        assert result.value[:2] == b"PK"
-        assert result == Result(success=True, value=result.value, diagnostics=(), error=None)
+        assert result.value is not None
+        workbook = result.value.workbook
+        assert workbook is not None
+        assert workbook[:2] == b"PK"
+        assert result == Result(
+            success=True,
+            value=written(
+                workbook=workbook,
+                sheets=(
+                    WriteOutputSheet(
+                        name="Data", added=False, first_row=None, last_row=None, rows_op=None
+                    ),
+                ),
+                styles_part=WriteOutputStylesPart(cell_formats=1, cell_formats_added=0),
+            ),
+            diagnostics=(),
+            error=None,
+        )
         assert spy.chunks == [b'{"op":"open"}\n{"op":"save"}\n']
 
     def test_puts_the_rules_in_the_open_line(self, writer: Writer, spy: Spy) -> None:
@@ -246,7 +390,7 @@ class TestOpen:
         assert called == [True]
         assert result == Result(
             success=False,
-            value=None,
+            value=written(),
             diagnostics=(),
             error=Diagnostic(
                 code="io",
@@ -435,9 +579,24 @@ class TestArguments:
             data[:4] = b"XXXX"
 
         result = writer.open_bytes(data, build)
-        assert isinstance(result.value, bytes)
-        assert result == Result(success=True, value=result.value, diagnostics=(), error=None)
-        assert result.value[:2] == b"PK"
+        assert result.value is not None
+        workbook = result.value.workbook
+        assert workbook is not None
+        assert workbook[:2] == b"PK"
+        assert result == Result(
+            success=True,
+            value=written(
+                workbook=workbook,
+                sheets=(
+                    WriteOutputSheet(
+                        name="Data", added=False, first_row=None, last_row=None, rows_op=None
+                    ),
+                ),
+                styles_part=WriteOutputStylesPart(cell_formats=1, cell_formats_added=0),
+            ),
+            diagnostics=(),
+            error=None,
+        )
 
 
 class TestDates:
@@ -513,6 +672,7 @@ class TestEngineRefusals:
         self, writer: Writer, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         monkeypatch.setattr(WriteCall, "make", lambda *_: 2)
+        monkeypatch.setattr(WriteCall, "error_message", lambda *_: "no thread")
         result = writer.create_bytes(nothing)
         assert result == Result(
             success=False,
@@ -546,14 +706,14 @@ class TestPolicy:
         with pytest.raises(PolicyInvalidError, match="policy is not valid"):
             Writer({"max_ops_line_bytes": 0}, library=engine_library)
 
-    def test_applies_a_policy_that_limits_the_bytes_of_a_line_to_its_sessions(
+    def test_applies_the_max_ops_line_bytes_of_the_policy_and_has_no_stop_at_the_create_line(
         self, engine_library: str
     ) -> None:
         limited = Writer({"max_ops_line_bytes": 10}, library=engine_library)
         result = limited.create_bytes(add_sheet_and_row)
         assert result == Result(
             success=False,
-            value=None,
+            value=written(),
             diagnostics=(
                 Diagnostic(
                     code="op_invalid",
@@ -618,7 +778,7 @@ class TestRawOp:
         assert spy.lines()[1] == '[["op","addSheet"]]'
         assert result == Result(
             success=False,
-            value=None,
+            value=written(stop=WriteOutputStop(call=0, item=None)),
             diagnostics=(
                 Diagnostic(
                     code="op_invalid",
@@ -644,3 +804,18 @@ class TestRawOp:
 def test_the_package_exports_writer_and_write_session() -> None:
     assert (xlsx_graft.Writer, xlsx_graft.WriteSession) == (Writer, WriteSession)
     assert {"Writer", "WriteSession"} <= set(xlsx_graft.__all__)
+
+
+def test_the_package_exports_the_classes_of_the_value_of_a_write_result() -> None:
+    assert (
+        xlsx_graft.WriteOutput,
+        xlsx_graft.WriteOutputSheet,
+        xlsx_graft.WriteOutputStylesPart,
+        xlsx_graft.WriteOutputStop,
+    ) == (WriteOutput, WriteOutputSheet, WriteOutputStylesPart, WriteOutputStop)
+    assert {
+        "WriteOutput",
+        "WriteOutputSheet",
+        "WriteOutputStylesPart",
+        "WriteOutputStop",
+    } <= set(xlsx_graft.__all__)

@@ -56,6 +56,7 @@ class WriteHandle:
         self._ended_numbers: list[int | None] = []
         self._stopped = False
         self._closed = False
+        self._calls = 0
         self._hold(first, None)
 
     def start(self, how: str, source: bytes, output: bytes, options: bytes) -> int:
@@ -97,6 +98,19 @@ class WriteHandle:
             self._check_open()
             self._flush()
             return self._stopped
+
+    def next_number(self) -> int:
+        """The number of the next call of the ``build`` function's op methods,
+        counted from 0, and counts it. Every call takes a number, one that
+        raises included. Does not raise :class:`~xlsx_graft.ClosedError` after
+        the handle is closed (once ``build`` has returned);
+        :meth:`line`, which the op method calls next with the line it wrote,
+        raises :class:`~xlsx_graft.ClosedError`.
+        """
+        with self._lock:
+            number = self._calls
+            self._calls += 1
+            return number
 
     def number_at(self, line: int) -> int | None:
         """The number of the call that wrote ``line``, a line number the
