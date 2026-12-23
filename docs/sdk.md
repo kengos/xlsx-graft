@@ -1430,6 +1430,7 @@ are sent in chunks.
   | SDK | Constructor | Sessions |
   | --- | --- | --- |
   | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
+  | Python | `Writer(policy=None, *, library=None)` | `create(output, build, /, ...)`, `create_bytes(build, /, ...)`, `open(path, output, build, /, ...)`, `open_bytes(data, build, /, ...)`, each taking the function `build`; the same keywords, all keyword-only (`created` and `modified` are an aware `datetime` or a `str`; `open` takes `modified` only: `created` raises `TypeError`) |
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1449,10 +1450,22 @@ are sent in chunks.
      session's thread): the block is not called and the result fails with an
      `io` `error`, and its value is nil.
 
+  Python takes a function `build(session)` in place of a block, and its four
+  cases are: (1) `build` returns, also with a `return` from the middle of
+  it: the SDK saves as above; (2) `build` raises (any `BaseException`):
+  nothing is saved, the handle is closed and the exception is the caller's;
+  (3) has no counterpart in Python: leaving the function without saving
+  takes an exception, which is (2); (4) as above, `build` is not called.
+  A `build` that returns a coroutine, a generator, an async generator or
+  another awaitable is refused with `TypeError`, and nothing is saved:
+  `build` is called as a plain function, so the body of the coroutine or
+  generator it returns is not executed.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` is asked, or when a row method is called and each time it
-  completes an op line, or when the block ends, so an op the block writes
-  may reach the engine only then. `raw_op(op)` (Ruby) writes an op Hash as
+  `stopped?` (Ruby) or the `stopped` property (Python) is asked, or when a
+  row method is called and each time it completes an op line, or when the
+  block ends, so an op the block writes may reach the engine only then.
+  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) writes the op as
   one line with the engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
@@ -1542,7 +1555,8 @@ are sent in chunks.
   value out to write the style alone, keeping the cell's value.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
-  (Ruby), which first sends the ops written so far. Once it is true, an
+  (Ruby) or the `stopped` property (Python), which first sends the ops
+  written so far. Once it is true, an
   op the block writes sends nothing, and the result of the session says
   why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never
@@ -1600,3 +1614,11 @@ are sent in chunks.
   `ClosedError`). A setup
   with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
   which only a call the SDK built wrongly gets, raises `Error`.
+
+  Python raises `PolicyInvalidError` (the constructor), `TypeError` (a
+  `build` that is not callable or that returns a coroutine, a generator, an
+  async generator or another awaitable; a value JSON cannot write; a date
+  that is neither a `datetime` nor a `str`), `ValueError` (an input or output
+  path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
+  surrogate in an op) and `ClosedError` (a session used after `build`
+  returned), each as the Ruby ones above.

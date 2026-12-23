@@ -9,9 +9,8 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from xlsx_graft import path_input, verify_report
-from xlsx_graft.errors import PolicyInvalidError
 from xlsx_graft.library import Library
-from xlsx_graft.policy import policy_json, rules_json
+from xlsx_graft.policy import checked, rules, rules_json
 from xlsx_graft.result import Result
 from xlsx_graft.verify_call import VerifyCall
 
@@ -61,7 +60,7 @@ class Verifier:
         nested past Python's recursion limit.
         """
         self._call = VerifyCall(Library.open(path=library))
-        self._policy = "null" if policy is None else self._checked(policy_json(policy))
+        self._policy = checked(self._call, policy)
 
     def verify(
         self,
@@ -123,15 +122,6 @@ class Verifier:
         copy = memoryview(data).tobytes()
         return verify_report.call(*self._call.verify_bytes(copy, options))
 
-    # Returns the policy's JSON when the engine accepts it; raises
-    # PolicyInvalidError otherwise.
-    def _checked(self, policy: str) -> str:
-        result = verify_report.call(*self._call.check_policy(policy.encode()))
-        if result.failed:
-            error = () if result.error is None else (result.error,)
-            raise PolicyInvalidError((*error, *result.diagnostics))
-        return policy
-
     # The options JSON as UTF-8: the policy and the rules the caller gave, by
     # the engine's names.
     def _options(
@@ -142,14 +132,7 @@ class Verifier:
         allow_parts: Sequence[str] | None,
         fail_on: str | None,
     ) -> bytes:
-        rules: dict[str, Any] = {
-            "targets": targets,
-            "bestEffort": best_effort,
-            "functions": None if allow_functions is None else {"allow": allow_functions},
-            "parts": None if allow_parts is None else {"allow": allow_parts},
-            "failOn": fail_on,
-        }
-        given = {key: value for key, value in rules.items() if value is not None}
+        given = rules(targets, best_effort, allow_functions, allow_parts, fail_on)
         options = f'{{"policy":{self._policy},"rules":{rules_json(given)}}}'.encode()
         if len(options) > MAX_OPTIONS_BYTES:
             message = (

@@ -1,13 +1,19 @@
-"""Writes a policy, or the rules of a call, as the JSON the engine takes:
-keys in camelCase.
+"""Checks a policy with the engine, and writes a policy, or the rules of a
+call, as the JSON the engine takes: keys in camelCase.
 """
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
+
+from xlsx_graft import verify_report
+from xlsx_graft.errors import PolicyInvalidError
+
+if TYPE_CHECKING:
+    from xlsx_graft.verify_call import VerifyCall
 
 
 def policy_json(policy: object) -> str:
@@ -24,7 +30,44 @@ def policy_json(policy: object) -> str:
     if not isinstance(policy, Mapping):
         message = f"policy: is a mapping or None, not {type(policy).__name__}"
         raise TypeError(message)
-    return rules_json(_camelized(policy))
+    return rules_json(camelized(policy))
+
+
+def checked(call: VerifyCall, policy: Mapping[str, Any] | None) -> str:
+    """The policy's JSON once the engine accepts it: ``"null"`` for ``None``
+    (the engine's defaults), otherwise :func:`policy_json` of ``policy``.
+
+    Raises :class:`~xlsx_graft.PolicyInvalidError` when the engine does not
+    take the policy, and what :func:`policy_json` raises.
+    """
+    if policy is None:
+        return "null"
+    text = policy_json(policy)
+    result = verify_report.call(*call.check_policy(text.encode()))
+    if result.failed:
+        error = () if result.error is None else (result.error,)
+        raise PolicyInvalidError((*error, *result.diagnostics))
+    return text
+
+
+def rules(
+    targets: Sequence[str] | None,
+    best_effort: Sequence[str] | None,
+    allow_functions: Sequence[str] | None,
+    allow_parts: Sequence[str] | None,
+    fail_on: str | None,
+) -> dict[str, Any]:
+    """The rules of a call by the engine's names, with those that are
+    ``None`` left out.
+    """
+    given: dict[str, Any] = {
+        "targets": targets,
+        "bestEffort": best_effort,
+        "functions": None if allow_functions is None else {"allow": allow_functions},
+        "parts": None if allow_parts is None else {"allow": allow_parts},
+        "failOn": fail_on,
+    }
+    return {key: value for key, value in given.items() if value is not None}
 
 
 def rules_json(value: Any) -> str:
@@ -51,11 +94,11 @@ def rules_json(value: Any) -> str:
 
 # Recurses as deep as the caller's dicts and lists nest, with no limit of its
 # own: a nesting past Python's recursion limit raises RecursionError.
-def _camelized(value: Any) -> Any:
+def camelized(value: Any) -> Any:
     if isinstance(value, Mapping):
-        return {_camel(str(key)): _camelized(item) for key, item in value.items()}
+        return {_camel(str(key)): camelized(item) for key, item in value.items()}
     if isinstance(value, list):
-        return [_camelized(item) for item in value]
+        return [camelized(item) for item in value]
     return value
 
 
