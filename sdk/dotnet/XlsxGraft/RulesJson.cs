@@ -1,7 +1,8 @@
 // Writes the keys of the caller's rules as the engine names them (targets,
 // bestEffort, functions.allow, parts.allow, failOn). A rule the caller did
-// not give (null) is not written. A value is not checked here: a wrong one is
-// a diagnostic of the engine's (rules_invalid, target_invalid).
+// not give (null) is not written. RulesJson does not check a value: a value the
+// engine does not take is a diagnostic of the engine's (rules_invalid,
+// target_invalid).
 
 using System.Text.Json;
 
@@ -12,7 +13,7 @@ internal static class RulesJson
     /// <summary>Writes the rules' keys into the object <paramref name="writer"/> has open.</summary>
     /// <param name="writer">The writer, whose current object is the rules.</param>
     /// <param name="targets">The versions the workbook must run in.</param>
-    /// <param name="bestEffort">The versions it should run in.</param>
+    /// <param name="bestEffort">The versions the workbook should run in.</param>
     /// <param name="allowFunctions">Functions refused by default to let through.</param>
     /// <param name="allowParts">Kinds of part refused by default to let through.</param>
     /// <param name="failOn"><c>"warn"</c> to fail on a warning too.</param>
