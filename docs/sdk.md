@@ -1545,14 +1545,29 @@ are sent in chunks.
   | Ruby | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
   | Ruby | `CellError` | `{"error":"#N/A"}` |
   | Ruby | Hash | a tagged cell of the reference page `rows-json`, its keys snake_case or camelCase |
+  | Python | `None` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Python | `str`, `int`, `float`, `bool` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | Python | `datetime.datetime` (sent as a `datetime`, not as a `date`, although a `datetime` is a `date`) | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the `tzinfo` is left out, not converted to UTC), truncated to milliseconds |
+  | Python | `datetime.date` | `{"date":"YYYY-MM-DD"}` |
+  | Python | `datetime.time` | `{"time":"hh:mm:ss.sss"}`, the `tzinfo` left out, truncated to milliseconds |
+  | Python | `datetime.timedelta` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation to milliseconds is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | Python | `CellError` | `{"error":"#N/A"}` |
+  | Python | `Mapping` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the mappings inside it (in a list too, not in a tuple), snake_case or camelCase; its other values are not converted (a `date` inside it stays a `date`) |
+
+  In Python, a value of a subclass of a type of the table is sent as that type.
 
   The functions of `Cell` build a tagged cell: `Cell.string`,
   `Cell.number`, `Cell.bool`, `Cell.date`, `Cell.time`,
   `Cell.datetime`, `Cell.duration`, `Cell.error` and `Cell.value`, each
   `(value, style: nil)`, and `Cell.formula(text, result: nil, array: nil,
-  style: nil)`. Each returns a frozen Hash with the same keys as a tagged cell
-  written by hand. `cell(sheet, at, value, style:)` may leave the
-  value out to write the style alone, keeping the cell's value.
+  style: nil)`. In Ruby, each returns a frozen Hash with the same keys as a
+  tagged cell written by hand, and `cell(sheet, at, value, style:)` may leave
+  the value out to write the style alone, keeping the cell's value.
+
+  Python's `Cell` has the same functions, with `style` keyword-only (and
+  `result`, `array` of `Cell.formula` too). Each call returns a new `dict`.
+  `Cell.duration` also takes a `timedelta`, which it writes as the row `datetime.timedelta` of the table does.
+  The other functions convert nothing.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
   (Ruby) or the `stopped` property (Python), which first sends the ops
@@ -1626,4 +1641,6 @@ are sent in chunks.
   that is neither a `datetime` nor a `str`), `ValueError` (an input or output
   path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
   surrogate in an op) and `ClosedError` (a session used after `build`
-  returned), each as the Ruby ones above.
+  returned), each as the Ruby ones above. A cell value of a type the table
+  of Cell values does not list, and a cell `Mapping` with the key `style`
+  (even when its value is `None`) while `style=` is given, raise `TypeError`.

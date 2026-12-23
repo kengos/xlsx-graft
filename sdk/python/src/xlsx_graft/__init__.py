@@ -69,6 +69,7 @@ from __future__ import annotations
 from xlsx_graft import version_call
 from xlsx_graft._version import __version__
 from xlsx_graft.book import Book
+from xlsx_graft.cell import Cell
 from xlsx_graft.cell_values import CellError, CellValue
 from xlsx_graft.diagnostic import Diagnostic
 from xlsx_graft.errors import ClosedError, Error, LibraryNotFoundError, PolicyInvalidError
@@ -92,6 +93,7 @@ from xlsx_graft.xlsx_reader import XlsxReader
 
 __all__ = [
     "Book",
+    "Cell",
     "CellError",
     "CellValue",
     "ClosedError",
