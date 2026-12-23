@@ -10,6 +10,14 @@ pub(crate) const INVALID_REQUEST: i64 = -32600;
 pub(crate) const METHOD_NOT_FOUND: i64 = -32601;
 pub(crate) const INVALID_PARAMS: i64 = -32602;
 
+// The JSON-RPC error codes that MCP defines.
+/// The error code for a resource that does not exist, which MCP revisions up
+/// to 2025-11-25 use; MCP 2026-07-28 forbids it.
+pub(crate) const RESOURCE_NOT_FOUND: i64 = -32002;
+/// The error code for a request whose revision the server does not implement
+/// (MCP 2026-07-28).
+pub(crate) const UNSUPPORTED_PROTOCOL_VERSION: i64 = -32022;
+
 /// Longest accepted request line, in bytes, without its `\n` (a `\r` before
 /// it counts). A request names its inputs rather than carrying them, so real
 /// ones stay far below; the cap bounds what a hostile client can make the
@@ -24,6 +32,8 @@ const MAX_ECHO: usize = 200;
 pub(crate) struct RpcError {
     pub(crate) code: i64,
     pub(crate) message: String,
+    /// The `error.data` member; the response has none when this is `None`.
+    pub(crate) data: Option<Value>,
 }
 
 impl RpcError {
@@ -31,6 +41,15 @@ impl RpcError {
         Self {
             code,
             message: message.into(),
+            data: None,
+        }
+    }
+
+    /// An error whose response carries `data` as `error.data`.
+    pub(crate) fn with_data(code: i64, message: impl Into<String>, data: Value) -> Self {
+        Self {
+            data: Some(data),
+            ..Self::new(code, message)
         }
     }
 }
@@ -95,11 +114,11 @@ pub(crate) fn result_response(id: Value, result: Value) -> Value {
 
 /// An error response.
 pub(crate) fn error_response(id: Value, error: &RpcError) -> Value {
-    json!({
-        "jsonrpc": "2.0",
-        "id": id,
-        "error": { "code": error.code, "message": error.message },
-    })
+    let member = match &error.data {
+        Some(data) => json!({ "code": error.code, "message": error.message, "data": data }),
+        None => json!({ "code": error.code, "message": error.message }),
+    };
+    json!({ "jsonrpc": "2.0", "id": id, "error": member })
 }
 
 /// Bounds the echo of a client's string: control characters dropped, then

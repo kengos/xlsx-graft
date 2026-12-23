@@ -45,7 +45,7 @@ pub(crate) fn answer(method: &str, params: &Value, context: &Context) -> Result<
         "resources/templates/list" => Ok(cacheable(resources::templates())),
         "resources/read" => resources::read(params).map(cacheable),
         "skills/list" => Ok(cacheable(skills::list())),
-        "skills/get" => Ok(skills::get(params).map(cacheable)?),
+        "skills/get" => skills::get(params).map(cacheable).map_err(Refusal::from),
         _ => Err(Refusal::Error(RpcError::new(
             METHOD_NOT_FOUND,
             format!("unknown method: {}", clip(method)),

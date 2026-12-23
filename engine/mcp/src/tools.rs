@@ -49,10 +49,11 @@ pub(crate) struct Tool {
     /// none), under the server's `context`, and returns the `tools/call`
     /// result.
     ///
-    /// Returns `Err` only for a protocol error, such as `arguments` that do
-    /// not match `input_schema`; the server sends it as a JSON-RPC error
-    /// response. A failure while the tool runs is an `Ok` result with
-    /// `isError: true`, as MCP 2025-06-18 separates the two.
+    /// Returns `Err` only for `arguments` that do not match `input_schema`.
+    /// `envelope::wrap` sends the `Err` as a JSON-RPC error response for a
+    /// request without a revision in `params._meta`, and as a result with
+    /// `isError: true` for an MCP 2026-07-28 request. A failure while the
+    /// tool runs is an `Ok` result with `isError: true`.
     pub(crate) run: fn(&Value, &Context) -> Result<Value, RpcError>,
     /// The name of the reference page that documents the tool:
     /// `engine/reference/pages/<page>.md`, whose front matter names the
@@ -101,6 +102,7 @@ fn descriptor(tool: &Tool) -> Value {
 ///
 /// A tool that does not exist, or a call without a name, is a protocol error
 /// (`INVALID_PARAMS`), as MCP 2025-06-18 says for an unknown tool.
+/// `arguments` that the tool refuses are a [`Refusal::ToolArguments`].
 pub(crate) fn call(params: &Value, context: &Context) -> Result<Value, Refusal> {
     let Some(name) = params.get("name").and_then(Value::as_str) else {
         return Err(Refusal::Error(RpcError::new(

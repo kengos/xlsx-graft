@@ -95,6 +95,19 @@ fn the_builders_shape_a_result_and_an_error() {
 }
 
 #[test]
+fn an_error_with_data_is_written_with_the_data() {
+    let error = RpcError::with_data(-32022, "bad", json!({ "supported": ["a"] }));
+    assert_eq!(
+        error_response(json!(1), &error),
+        json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": { "code": -32022, "message": "bad", "data": { "supported": ["a"] } },
+        })
+    );
+}
+
+#[test]
 fn a_frame_is_one_line_and_a_refused_write_is_an_error() {
     let mut out = Vec::new();
     write_frame(&mut out, &json!({ "x": "a\nb" })).unwrap();

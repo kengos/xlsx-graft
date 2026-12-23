@@ -80,8 +80,8 @@ fn handle_line(line: &str, context: &Context) -> Option<Value> {
     })
 }
 
-/// Routes a request to its method and adds the keys a `Legacy` or a `Modern`
-/// request (`era::of`) gets (`envelope::wrap`).
+/// Routes a request to its method, and makes the result or the error that a
+/// request of its revision (`era::of`) gets (`envelope::wrap`).
 fn dispatch(method: &str, params: &Value, context: &Context) -> Result<Value, RpcError> {
     let era = era::of(method, params)?;
     envelope::wrap(&era, methods::answer(method, params, context))

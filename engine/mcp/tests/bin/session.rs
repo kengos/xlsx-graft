@@ -30,6 +30,7 @@ fn a_session_lists_and_calls_version() {
             "protocolVersion": "2025-06-18",
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "xlsx-graft-mcp", "version": "0.0.0" },
+            "instructions": "Task procedures are the guide-* reference pages: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. Read a page with get_reference.",
         })
     );
 
