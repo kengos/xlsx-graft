@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from xlsx_graft import engine_diagnostics, status_diagnostic
+from xlsx_graft import engine_diagnostics, report_errors, status_diagnostic
 from xlsx_graft.errors import Error
 from xlsx_graft.result import Result
 
@@ -26,10 +26,7 @@ def call(status: int, data: bytes) -> Result[None]:
     if status == status_diagnostic.OK:
         return _parsed(data)
     if status == status_diagnostic.INVALID_ARG:
-        message = (
-            f"the engine refused a call this package built (status {status}): a bug of the package"
-        )
-        raise Error(message)
+        raise Error(report_errors.bug(status))
     return Result.failure((), status_diagnostic.call(status))
 
 
@@ -46,5 +43,4 @@ def _parsed(data: bytes) -> Result[None]:
             return Result(success=True, value=None, diagnostics=diagnostics)
         return Result.failure(diagnostics, engine_diagnostics.failure(report["error"]))
     except engine_diagnostics.UNREADABLE as error:
-        message = f"the engine's result could not be read: {error}"
-        return Result.failure((), status_diagnostic.of("diagnostics_unreadable", message))
+        return report_errors.unreadable(error)
