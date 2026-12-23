@@ -22,8 +22,8 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   through `make` (Docker). **A correctness claim names the make target that
   said so and its PASS line** — never a hand-built `docker run … cargo …`
   equivalent. A PASS line names the command that ran, variables included
-  (not `V=` / `JOBS=` / `CARGO_VOLUME=`, which change how a gate runs, not
-  what it checks): one carrying `LATEST=1`, `RUBY_VER=`, `PYTHON_VER=`,
+  (not `V=` / `JOBS=` / `CARGO_VOLUME=` / `JVM_GRADLE_SEED=`, which change
+  how a gate runs, not what it checks): one carrying `LATEST=1`, `RUBY_VER=`, `PYTHON_VER=`,
   `DOTNET_VER=`, `JVM_VER=`, `JS_VER=`, `PHP_VER=`, `GO_VER=`, `RELEASE_PLATFORMS=`,
   `P=` or `F=` is a narrowed run, and the bar is the bare name. If the command you need is
   missing, add a target rather than typing a one-off.

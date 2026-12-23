@@ -21,6 +21,11 @@
 # is rebuilt.
 ARG JVM_PATCH
 
+# Gradle's dependency cache to start the warm step from: empty here, and
+# `--build-context gradle-seed=<dir>` replaces it with a directory that holds
+# caches/modules-2, which CI keeps in the GitHub Actions cache
+# (mk/sdk/jvm.mk, JVM_GRADLE_SEED).
+FROM scratch AS gradle-seed
 FROM gradle:9.8.2-jdk25-noble AS gradle
 FROM eclipse-temurin:${JVM_PATCH}-jdk-noble AS line
 
@@ -81,6 +86,18 @@ FROM tools
 # only the rest. A Gradle run that fails for another reason (a build file the
 # lockfiles no longer satisfy, a failing test) is also run three times, so the
 # image build then fails only after 80 to 118 s of waiting.
+#
+# The retries do not lower how much the six builds ask of Maven Central. Once
+# every one of the three Gradle runs of a build, over two minutes, got 429
+# from Maven Central (#281), and Sonatype advises caching rather than
+# retrying harder. So in CI the warm step starts from the dependency cache an
+# earlier CI build of this image copied out (the gradle-seed stage above):
+# with the same build files and lockfiles, Gradle then downloads nothing. CI
+# keys that cache by the hash in this image's tag (this file, the build files
+# and the lockfiles), and a pull request restores only an entry saved on main
+# or by an earlier run of the same pull request. Whatever the lockfiles ask
+# for and the cache lacks, Gradle downloads.
+COPY --from=gradle-seed / /opt/gradle-home/
 WORKDIR /warm
 COPY settings.gradle.kts build.gradle.kts gradle.properties gradle.lockfile buildscript-gradle.lockfile ./
 RUN <<'WARM'

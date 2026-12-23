@@ -3,7 +3,7 @@
 
 .PHONY: _sdk-image-jvm _sdk-lint-jvm _sdk-lint-jvm-line _sdk-test-jvm \
         _sdk-test-jvm-line _sdk-verify-jvm _sdk-verify-jvm-line sdk\:format\:jvm \
-        sdk\:lint\:jvm sdk\:lock\:jvm sdk\:test\:jvm sdk\:verify\:jvm
+        sdk\:lint\:jvm sdk\:lock\:jvm sdk\:test\:jvm sdk\:verify\:jvm ci\:jvm-image-hash
 
 # The floor first and the latest stable line last: LATEST=1 takes the last and
 # sdk:lock:jvm the first. Only LTS lines: a non-LTS line lives six months, so
@@ -55,10 +55,49 @@ sdk\:format\:jvm: _sdk-image-jvm ## Apply Spotless (google-java-format) to sdk/j
 # docker build's output goes to the gate's log; with V=1, and in the targets
 # that are not gates (sdk:format:jvm, release:assemble), to the terminal (in
 # CI, the job's log).
+#
+# JVM_GRADLE_SEED=<dir>, which CI sets in .github/actions/engine-cache, makes
+# the warm step start from Gradle's dependency cache in <dir>/caches/modules-2
+# rather than from an empty one (sdk/jvm/Dockerfile, the gradle-seed stage).
+# After an image build, while no file <dir>.copied exists, the image's
+# dependency cache is copied into <dir> and <dir>.copied is written, by which
+# CI knows the copy is whole (CI's <dir> is new on each runner). The image's
+# dependency cache holds every file <dir> held, since the build started from
+# it. Without JVM_GRADLE_SEED the image builds as it always has. The variable
+# changes how the image is built, not what a gate checks, so it is a harness
+# variable (the Makefile's HARNESS_VARS), and a failed copy prints a warning
+# and does not fail the gate. The lock files and gc.properties are deleted
+# from the copy, as Gradle's guide to sharing the dependency cache says, so
+# the Gradle of the next image build finds no lock or cleanup state that
+# another Gradle process wrote.
+JVM_GRADLE_SEED ?=
+
 _sdk-image-jvm:
 	@echo "== sdk jvm image (Temurin $(JVM_PATCH)) =="
+	@$(if $(JVM_GRADLE_SEED),mkdir -p '$(JVM_GRADLE_SEED)/caches')
 	@docker build --progress=plain --build-arg JVM_PATCH=$(JVM_PATCH) --build-arg JVM_LINE=$(JVM_VER) \
-		-t $(JVM_IMAGE) sdk/jvm
+		$(if $(JVM_GRADLE_SEED),--build-context gradle-seed='$(JVM_GRADLE_SEED)') -t $(JVM_IMAGE) sdk/jvm
+	@$(if $(JVM_GRADLE_SEED),[ -e '$(JVM_GRADLE_SEED).copied' ] || { $(JVM_GRADLE_SEED_COPY); } \
+		|| echo "warning: the Gradle cache was not copied to $(JVM_GRADLE_SEED); CI saves none" >&2)
+
+# The copy is made once for each <dir>: release:dry-run builds the image three
+# times (JVM 8, then JVM 25 twice), and a copy after the first JVM 25 build
+# would change <dir>, so the second JVM 25 build would run the warm step
+# again. docker cp writes the files as the user make runs as, so CI saves
+# them without a chown. The container is removed whether the copy failed or
+# not.
+JVM_GRADLE_SEED_COPY = cid=$$(docker create --label "xlsx-graft.tree=$(CURDIR)" $(JVM_IMAGE)) \
+	&& { docker cp "$$cid:/opt/gradle-home/caches/modules-2" '$(JVM_GRADLE_SEED)/caches/'; code=$$?; \
+		docker rm "$$cid" >/dev/null; [ $$code -eq 0 ]; } \
+	&& find '$(JVM_GRADLE_SEED)/caches' \( -name '*.lock' -o -name gc.properties \) -type f -delete \
+	&& touch '$(JVM_GRADLE_SEED).copied' \
+	&& echo "== sdk jvm Gradle cache copied to $(JVM_GRADLE_SEED) ($$(du -sh '$(JVM_GRADLE_SEED)' | cut -f1)) =="
+
+# Not a gate: it checks nothing and prints the hash in the Java SDK image's
+# tag, of the files JVM_IMAGE_INPUTS names (they decide the dependencies).
+# CI's key for Gradle's dependency cache holds it.
+ci\:jvm-image-hash: ## Print the hash of the files that decide the Java SDK image's dependencies (CI's key for Gradle's cache)
+	@echo '$(JVM_IMAGE_HASH)'
 
 # Lint, the tests at 100% line coverage, then the jar as a user gets it:
 # published from a copy of the checkout into a Maven repository of its own,
