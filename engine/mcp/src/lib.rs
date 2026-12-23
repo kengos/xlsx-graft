@@ -27,6 +27,8 @@
 mod args;
 mod context;
 mod error;
+mod handshake;
+mod methods;
 mod rpc;
 mod server;
 mod tools;
