@@ -20,6 +20,18 @@ _HINT = (
 )
 
 
+def json_line(value: object) -> bytes:
+    """``value`` as one line, as :func:`xlsx_graft.op_json.line` writes it.
+
+    Raises what :func:`xlsx_graft.op_json.line` raises, the ``TypeError`` with
+    a hint about values inside a mapping.
+    """
+    try:
+        return op_json.line(value)
+    except TypeError as error:
+        raise TypeError(f"{error}{_HINT}") from error
+
+
 def send(handle: WriteHandle, make: Callable[[], dict[str, Any]]) -> None:
     """Writes the ``dict`` that ``make`` returns as one line.
 
@@ -27,17 +39,11 @@ def send(handle: WriteHandle, make: Callable[[], dict[str, Any]]) -> None:
     ``make`` raises is counted too. Sends nothing once the engine has ended
     the session.
 
-    Raises what ``make`` and :func:`xlsx_graft.op_json.line` raise (the
-    ``TypeError`` of the latter with a hint about values inside a mapping) and
+    Raises what ``make`` and :func:`json_line` raise and
     :class:`~xlsx_graft.ClosedError` once ``build`` has returned.
     """
     number = handle.next_number()
-    op = make()
-    try:
-        json = op_json.line(op)
-    except TypeError as error:
-        raise TypeError(f"{error}{_HINT}") from error
-    handle.line(json, number)
+    handle.line(json_line(make()), number)
 
 
 def fields(name: str, required: Mapping[str, Any], **optional: Any) -> dict[str, Any]:
