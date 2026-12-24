@@ -11,8 +11,13 @@ about the tools named in that page's `tools` in the `list_reference`
 result: how to call each one, with an example call, and what the call
 returns.
 
-A page whose `tools` is empty is one of three kinds:
+Before you start a task, read its guide page: `guide-reading` to read a
+workbook, `guide-verifying` to verify one, `guide-writing` to write one.
 
+A page whose `tools` is empty is one of four kinds:
+
+- A guide page (`guide-*`) gives the steps of one task and names the pages to
+  read for it.
 - A diagnostics page (`diagnostics-*`) explains diagnostic codes instead of
   tools: it has one `## <code>` section per code, and its `summary` says which
   codes it holds (a name ending in `*` stands for every code that starts with it).

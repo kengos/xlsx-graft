@@ -7,6 +7,9 @@
 mod digest;
 mod files;
 
+#[cfg(test)]
+pub(crate) use files::GUIDES;
+
 use crate::ReferenceError;
 use files::{FileSource, SkillSource};
 use std::sync::OnceLock;

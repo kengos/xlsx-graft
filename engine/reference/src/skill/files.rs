@@ -26,7 +26,7 @@ pub(super) const SKILL_MD: &str = include_str!("../../skills/xlsx-graft/SKILL.md
 
 /// The names of the pages that are the skill's `references/` files, in the
 /// order the skill lists them.
-pub(super) const GUIDES: &[&str] = &["guide-reading", "guide-verifying", "guide-writing"];
+pub(crate) const GUIDES: &[&str] = &["guide-reading", "guide-verifying", "guide-writing"];
 
 /// One file of the skill before its digest is computed.
 #[derive(Debug, PartialEq, Eq)]

@@ -16,7 +16,7 @@ fn server_discover_names_the_revisions_capabilities_and_server() {
                 "resources": {},
                 "extensions": { "io.modelcontextprotocol/skills": {} },
             },
-            "instructions": "Task procedures are the guide-* reference pages: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. Read a page with get_reference.",
+            "instructions": "Before you work on a workbook, read the guide for the task with get_reference: xlsx-graft://reference/guide-reading to read one, xlsx-graft://reference/guide-verifying to verify one, xlsx-graft://reference/guide-writing to write one. This server has no tool that writes; guide-writing says how to write with the xlsx-graft CLI.",
         })))
     );
 }
