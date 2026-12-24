@@ -85,7 +85,9 @@ public static class Cell
     /// Null, a string, a bool, an integer from sbyte to ulong, a double, a
     /// float or a <see cref="JsonNode"/>, of which a copy is held. Whether each
     /// <see cref="JsonValue"/> inside a node holds a JSON value is checked when
-    /// the op method writes the cell (<see cref="ArgumentException"/>).
+    /// the op method writes the cell (<see cref="ArgumentException"/>). The
+    /// engine refuses a <see cref="JsonArray"/> or a <see cref="JsonObject"/>
+    /// as the value (<c>wrong_type</c>).
     /// </param>
     /// <param name="style">The name of the cell's style; <see langword="null"/> writes no <c>style</c> key.</param>
     /// <returns>A new tagged cell.</returns>
@@ -99,7 +101,9 @@ public static class Cell
     /// The formula's result, of a type <see cref="Value"/> takes;
     /// <see langword="null"/> writes no <c>result</c> key. Whether each
     /// <see cref="JsonValue"/> inside a node holds a JSON value is checked when
-    /// the op method writes the cell (<see cref="ArgumentException"/>).
+    /// the op method writes the cell (<see cref="ArgumentException"/>). The
+    /// engine refuses a <see cref="JsonArray"/> or a <see cref="JsonObject"/>
+    /// as the result (<c>wrong_type</c>).
     /// </param>
     /// <param name="array">The range of an array formula; <see langword="null"/> writes no <c>array</c> key.</param>
     /// <param name="style">The name of the cell's style; <see langword="null"/> writes no <c>style</c> key.</param>
