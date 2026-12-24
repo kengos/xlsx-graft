@@ -60,10 +60,14 @@ template is reported, not rewritten (below).
   parts and their relationships) and `describe-sheet` (the MCP tool is
   `describe_sheet`: the cached values and types of the cells of one sheet,
   no formulas and no displayed values), in the CLI, the MCP server, the C ABI
-  library, the Node.js addon and the SDKs (`Viewer`). A string quoted from
-  the workbook is tidied for display; the exact values come from the CLI's
-  `read` and `sheets` commands and the SDKs' readers (the MCP server has no
-  tool for them).
+  library, the Node.js addon and the SDKs (`Viewer`). A string that these
+  two views quote from the workbook is tidied for display; the exact cell
+  values come from the CLI's `read` command and the SDKs' readers (the MCP
+  server has no tool that returns them). The sheets of a workbook are listed
+  by the CLI's `sheets` command and the SDKs, with their exact names, and by
+  the MCP tool `sheets`, which tidies a name that holds a control character
+  or a bidirectional formatting character, or is longer than 200 characters,
+  and marks it (`nameTidied`).
 - **Verifying** reports every problem, up to `maxDiagnostics`, each with
   what decided it (`decidedBy`) when anything citable did:
   - `standard`: a clause of any specification in the table above,

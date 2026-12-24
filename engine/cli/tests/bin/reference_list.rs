@@ -7,8 +7,20 @@ use serde_json::{Value, json};
 
 const HOW_TO_READ: &str = r#"Before you start a task, read its guide page: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the pages to read for it. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook` and `write-ops-content` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
 
-/// Every page: name, title, summary, tools and mimeType, as the reference pages declare them.
+/// Every page, ordered by name: name, title, summary, tools and mimeType, as
+/// the reference pages declare them.
 fn expected_pages() -> Value {
+    let mut pages = pages_up_to_guide_writing();
+    let rest = pages_from_reference();
+    let (Some(pages_array), Some(rest)) = (pages.as_array_mut(), rest.as_array()) else {
+        panic!("both lists are arrays");
+    };
+    pages_array.extend(rest.iter().cloned());
+    pages
+}
+
+/// The pages from `describe-function` to `guide-writing`.
+fn pages_up_to_guide_writing() -> Value {
     json!([
         {
             "uri": "xlsx-graft://reference/describe-function",
@@ -76,7 +88,7 @@ fn expected_pages() -> Value {
         {
             "uri": "xlsx-graft://reference/guide-reading",
             "title": r#"Reading a workbook"#,
-            "summary": r#"The steps to see what a workbook holds with tree, describe_sheet and describe_function, and what their results leave out."#,
+            "summary": r#"The steps to see what a workbook holds with tree, sheets, describe_sheet and describe_function, and what their results leave out."#,
             "tools": [],
             "mimeType": "text/markdown"
         },
@@ -94,6 +106,12 @@ fn expected_pages() -> Value {
             "tools": [],
             "mimeType": "text/markdown"
         },
+    ])
+}
+
+/// The pages from `reference` on.
+fn pages_from_reference() -> Value {
+    json!([
         {
             "uri": "xlsx-graft://reference/reference",
             "title": r#"Reading the reference"#,
@@ -106,6 +124,13 @@ fn expected_pages() -> Value {
             "title": r#"Rows and cells as JSON"#,
             "summary": r#"How the cells of a rows, appendRows, replaceRows or cell op are written - the columns, the types of plain values, tagged cells, formulas and cell formats."#,
             "tools": [],
+            "mimeType": "text/markdown"
+        },
+        {
+            "uri": "xlsx-graft://reference/sheets",
+            "title": r#"sheets"#,
+            "summary": r#"List the sheets of a workbook, to get the name, index, kind and state of each one."#,
+            "tools": ["sheets"],
             "mimeType": "text/markdown"
         },
         {
@@ -179,7 +204,7 @@ diagnostics-write     Diagnostics: writing a package and the ops of a write sess
 diagnostics-zip       Diagnostics: the zip container
     The diagnostic codes `not_a_zip`, `ole_compound_file`, `zip_*` and `entry_name_*`, for the zip container of the file, one section per code.
 guide-reading         Reading a workbook
-    The steps to see what a workbook holds with tree, describe_sheet and describe_function, and what their results leave out.
+    The steps to see what a workbook holds with tree, sheets, describe_sheet and describe_function, and what their results leave out.
 guide-verifying       Verifying a workbook
     The steps to check a workbook with verify, read each diagnostic by its code and find the page that explains the code.
 guide-writing         Writing a workbook
@@ -188,6 +213,8 @@ reference             Reading the reference
     How to list the reference pages and fetch one by its URI.
 rows-json             Rows and cells as JSON
     How the cells of a rows, appendRows, replaceRows or cell op are written - the columns, the types of plain values, tagged cells, formulas and cell formats.
+sheets                sheets
+    List the sheets of a workbook, to get the name, index, kind and state of each one.
 tree                  tree
     List the parts of a workbook and the relationships between them, to see what the workbook holds and what refers to what.
 verify                verify

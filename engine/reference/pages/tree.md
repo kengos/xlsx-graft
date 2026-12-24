@@ -60,7 +60,7 @@ A part's name, a relationship's `id`, `type` and target, and a content type are 
 
 ## Limits from the policy
 
-The limits of the read are the server's policy, a JSON file that the operator names when the server starts with `--policy`; the caller cannot change them with an argument. The keys of the policy and their hard maxes are in the Policy section of the `verify` page (`xlsx-graft://reference/verify`) and in the documentation of the `xlsx-graft-host` crate (`LIMITS`). A limit that a workbook passes is a diagnostic with `decidedBy.source` saying whether the value is the default or the policy's, and the tree then holds what was read before it. The four limits that only the views of cells read (`maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and `maxRowBytes`) do not apply to `tree`. Neither do `maxOpsLineBytes` and `partSpillBytes`, which only a write session reads.
+The limits of the read are the server's policy, a JSON file that the operator names when the server starts with `--policy`; the caller cannot change them with an argument. The keys of the policy and their hard maxes are in the Policy section of the `verify` page (`xlsx-graft://reference/verify`) and in the documentation of the `xlsx-graft-host` crate (`LIMITS`). A limit that a workbook passes is a diagnostic with `decidedBy.source` saying whether the value is the default or the policy's, and the tree then holds what was read before it. Four limits do not apply to `tree`: `maxSharedStrings`, `maxSharedStringsBytes` and `sharedStringsSpillBytes`, which only `sheets` and `describe_sheet` read, and `maxRowBytes`, which only `describe_sheet` reads. Neither do `maxOpsLineBytes` and `partSpillBytes`, which only a write session reads.
 
 ## Which files the tool reads
 

@@ -7,6 +7,7 @@ mod describe_function;
 mod describe_sheet;
 mod pages;
 mod reference;
+mod sheets;
 mod tree;
 mod verify;
 

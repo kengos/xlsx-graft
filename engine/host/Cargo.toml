@@ -23,12 +23,12 @@ xlsx-graft-package = { workspace = true }
 # The `CellValue` of a cell read from JSON, with the ISO 8601 and elapsed time
 # text and the error value text it is read from.
 xlsx-graft-cell = { workspace = true }
-# The limits a workbook's cells are read under, which `read_limits` makes, and
-# the sheet's rows `describe_sheet` reads.
+# The limits a workbook is opened and its cells are read under, which
+# `read_limits` makes, and the sheet's rows `describe_sheet` reads.
 xlsx-graft-read = { workspace = true }
 # The temporary files the shared strings table moves to when it is large: the
-# spool factory `describe_sheet` passes to `Book::open`, and the spool factory
-# `save_verified_bytes` holds a large output in while it is verified.
+# spool factory `sheets` and `describe_sheet` pass to `Book::open`, and the
+# spool factory `save_verified_bytes` holds a large output in while it is verified.
 xlsx-graft-spool = { workspace = true }
 # The check itself, and the limits and rules it runs under, and the `Baseline`
 # a save is verified against.

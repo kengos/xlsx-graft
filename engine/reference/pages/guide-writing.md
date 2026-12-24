@@ -13,7 +13,7 @@ The MCP server has no tool that writes a workbook. Write a workbook with the com
 1. Check that you have a shell and the `xlsx-graft` command. When the shell or the `xlsx-graft` command is missing, do not write the workbook: tell the user. Do not write the workbook with another library without telling the user.
 2. Run `xlsx-graft --version` and call the MCP tool `version`. When the two versions differ, read the op pages of step 3 with `xlsx-graft reference <page>`, because the CLI and the MCP server each hold the pages of their own version.
 3. Read the pages of the ops: `write-ops`, `write-ops-workbook`, `write-ops-content` and `rows-json`. The page `write-ops-schema` is for a program that validates ops.
-4. Run `xlsx-graft sheets FILE` for the names of the sheets.
+4. Call `sheets` (CLI: `xlsx-graft sheets FILE`) for the names of the sheets. A sheet with `nameTidied` in the result of the tool has a `name` that is not the workbook's own: do not write that `name` in an op. Take the exact name of the same `index` from the CLI, without retyping it: `xlsx-graft sheets FILE --format json | jq -ac '.sheets[N].name'`, with N the `index`.
 5. Check which rows and cells the ops write. When a sheet may have a row of totals, ask the user before you write.
    - `describe_sheet` (CLI: `xlsx-graft describe-sheet`) returns no formulas.
    - `appendRows` writes after the last row of the sheet, also when that row is a row of totals or holds no value.
@@ -58,4 +58,5 @@ Show the user the new path, the result of `verify` and the rows you changed. Ask
 - `xlsx-graft://reference/rows-json`
 - `xlsx-graft://reference/diagnostics-write`
 - `xlsx-graft://reference/verify`
+- `xlsx-graft://reference/sheets`
 - `xlsx-graft://reference/describe-sheet`
