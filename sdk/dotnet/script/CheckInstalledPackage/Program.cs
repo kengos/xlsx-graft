@@ -11,6 +11,7 @@
 
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
@@ -59,6 +60,27 @@ var verified = new XlsxGraft.Verifier().VerifyBytes([]);
 Check(
     verified.Failed && verified.Error is null && verified.Diagnostics.Count > 0,
     $"Verifier.VerifyBytes gave success {verified.Success}, error {verified.Error}, {verified.Diagnostics.Count} diagnostics");
+
+// In a Release build too, Writer.CreateBytes throws ArgumentException for an
+// async lambda held as an Action<WriteSession>, and a synchronous build writes
+// a workbook.
+var writer = new XlsxGraft.Writer();
+Action<XlsxGraft.WriteSession> asynchronous = async _ => await Task.Yield();
+var refused = false;
+try
+{
+    writer.CreateBytes(asynchronous);
+}
+catch (ArgumentException)
+{
+    refused = true;
+}
+
+Check(refused, "Writer.CreateBytes took an async build");
+var written = writer.CreateBytes(session => session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" }));
+Check(
+    written.Success && written.Value?.Workbook is [(byte)'P', (byte)'K', ..],
+    $"Writer.CreateBytes gave success {written.Success}, error {written.Error}, {written.Diagnostics.Count} diagnostics");
 
 Console.WriteLine($"installed XlsxGraft 0.0.0 from {installed} loads engine {result.Value}");
 

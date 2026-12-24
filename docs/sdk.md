@@ -1431,6 +1431,7 @@ are sent in chunks.
   | --- | --- | --- |
   | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
   | Python | `Writer(policy=None, *, library=None)` | `create(output, build, /, ...)`, `create_bytes(build, /, ...)`, `open(path, output, build, /, ...)`, `open_bytes(data, build, /, ...)`, each taking the function `build`; the same keywords, all keyword-only (`created` and `modified` are an aware `datetime` or a `str`; `open` takes `modified` only: `created` raises `TypeError`) |
+  | .NET | `new Writer(JsonObject? policy = null, string? library = null)` | `Create(output, build, ...)`, `CreateBytes(build, ...)`, `Open(input, output, build, ...)`, `OpenBytes(data, build, ...)`, `build` being an `Action<WriteSession>`; the optional arguments `@default`, `created` and `modified` (each a `WriteDate`: a `DateTime` of `Kind` `Utc` or `Local`, or a `DateTimeOffset`), `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn` (`Open` and `OpenBytes` take `modified` only: no `@default` and no `created`) |
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1461,12 +1462,31 @@ are sent in chunks.
   `build` is called as a plain function, so the body of the coroutine or
   generator it returns is not executed.
 
+  .NET takes an `Action<WriteSession>` `build`, and its four cases are: (1)
+  `build` returns, also with a `return` from the middle of it: the SDK saves
+  as above; (2) `build` throws: nothing is saved, the handle is closed and
+  the call rethrows the same exception instance, not wrapped; (3) has no
+  counterpart in .NET: leaving `build` without saving takes an exception,
+  which is (2); (4) as above, `build` is not called. A lambda or a
+  method that returns a `Task` does not compile as `build` (CS0619), and for
+  an async one held as an `Action<WriteSession>` (an `async void`) the call
+  (`Create` and the others) throws `ArgumentException` before the session
+  starts. A synchronous lambda that never reaches its end (`s => throw ...`)
+  is CS0619 too and needs a cast to `Action<WriteSession>`. A synchronous
+  lambda that calls an async function and returns without awaiting it
+  (`s => FillAsync(s).ConfigureAwait(false)`, `s => { _ = FillAsync(s); }`, a
+  lambda whose body is a call that returns a `ValueTask`) is not detected: the
+  workbook is saved when the lambda returns, and a later call on the session
+  throws `ObjectDisposedException`.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` (Ruby) or the `stopped` property (Python) is asked, or when a
+  `stopped?` (Ruby), the `stopped` property (Python) or the `Stopped()`
+  method (.NET) is asked, or when a
   row method is called and each time it completes an op line, or when the
   block ends, so an op the block writes may reach the engine only then.
-  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) writes the op as
-  one line with the engine's names; its keys are not renamed.
+  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) and
+  `RawOp(JsonObject op)` (.NET) write the op as one line with the engine's
+  names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1587,8 +1607,8 @@ are sent in chunks.
   The other functions convert nothing.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
-  (Ruby) or the `stopped` property (Python), which first sends the ops
-  written so far. Once it is true, an
+  (Ruby), the `stopped` property (Python) or the `Stopped()` method (.NET),
+  which first sends the ops written so far. Once it is true, an
   op the block writes sends nothing, and the result of the session says
   why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never
@@ -1667,3 +1687,13 @@ are sent in chunks.
   `Decimal`, or a `date` inside a `Mapping`) raises `TypeError`, whose message
   ends with a hint: give a date or a time as the value of the cell itself, or
   as text in `Cell.date(...)` and the like.
+
+  .NET throws `PolicyInvalidException` (the constructor),
+  `ArgumentNullException` (a null `build`, `output` or `input`),
+  `ArgumentException` (an async `build`, a date that is a `DateTime` of
+  `Kind` `Unspecified` or `default(WriteDate)`, an input or output path that is
+  not Unicode (it holds a lone surrogate), a value JSON cannot write, an
+  overload that takes a `Task`-returning `build` called by reflection) and `ObjectDisposedException` (a session used after
+  `build` returned). A setup with no engine library throws
+  `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws
+  `XlsxGraftException`.
