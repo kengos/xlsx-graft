@@ -1,4 +1,6 @@
+using System.Buffers;
 using System.Text;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace XlsxGraft.Tests;
@@ -75,6 +77,32 @@ public sealed class OpJsonTests
             Assert.Null(error.ParamName);
             Assert.StartsWith("the value cannot be written as JSON: ", error.Message, StringComparison.Ordinal);
         });
+    }
+
+    [Fact]
+    public void Members_writes_the_members_into_the_object_the_writer_started()
+    {
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer, OpJson.Options))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("op", "cell");
+            OpJson.Members(writer, new JsonObject { ["row_height"] = new JsonObject { ["a_b"] = 1 }, ["v"] = null }, camel: true);
+            writer.WriteEndObject();
+        }
+
+        Assert.Equal("{\"op\":\"cell\",\"rowHeight\":{\"aB\":1},\"v\":null}", Encoding.UTF8.GetString(buffer.WrittenSpan));
+    }
+
+    [Fact]
+    public void Members_throws_ArgumentException_for_what_JSON_cannot_write()
+    {
+        using var writer = new Utf8JsonWriter(new ArrayBufferWriter<byte>(), OpJson.Options);
+        writer.WriteStartObject();
+
+        var error = Assert.Throws<ArgumentException>(() => OpJson.Members(writer, new JsonObject { ["a\uD800"] = 1 }, camel: false));
+
+        Assert.Equal("the value cannot be written as JSON: a string holds a lone surrogate, which UTF-8 cannot encode", error.Message);
     }
 
     private static string Text(byte[] line) => Encoding.UTF8.GetString(line);

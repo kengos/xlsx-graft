@@ -47,11 +47,40 @@ internal static class OpJson
         {
             Node(writer, value, camel);
         }
-        catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException)
+        catch (Exception error) when (Unwritable(error))
         {
-            throw new ArgumentException($"the value cannot be written as JSON: {error.Message}", error);
+            throw Refused(error);
         }
     }
+
+    /// <summary>Writes the members of <paramref name="members"/> into the object <paramref name="writer"/> has started.</summary>
+    /// <param name="writer">The writer, inside an object.</param>
+    /// <param name="members">The object whose members are written.</param>
+    /// <param name="camel">As for <see cref="Line"/>.</param>
+    /// <exception cref="ArgumentException">As for <see cref="Line"/>.</exception>
+    internal static void Members(Utf8JsonWriter writer, JsonObject members, bool camel)
+    {
+        try
+        {
+            EachMember(writer, members, camel);
+        }
+        catch (Exception error) when (Unwritable(error))
+        {
+            throw Refused(error);
+        }
+    }
+
+    /// <summary><paramref name="text"/>, checked to be a string UTF-8 can encode.</summary>
+    /// <param name="text">The string.</param>
+    /// <exception cref="ArgumentException">The string holds a lone surrogate.</exception>
+    internal static string Unicode(string text) =>
+        Capi.Utf8(text) is null ? throw new ArgumentException("a string holds a lone surrogate, which UTF-8 cannot encode") : text;
+
+    private static bool Unwritable(Exception error) =>
+        error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException;
+
+    private static ArgumentException Refused(Exception error) =>
+        new($"the value cannot be written as JSON: {error.Message}", error);
 
     // Utf8JsonWriter throws InvalidOperationException for nesting deeper than
     // 1000, so Node calls itself at most 1000 deep.
@@ -64,12 +93,7 @@ internal static class OpJson
                 break;
             case JsonObject members:
                 writer.WriteStartObject();
-                foreach (var (key, member) in members)
-                {
-                    writer.WritePropertyName(Unicode(camel ? CamelCase(key) : key));
-                    Node(writer, member, camel);
-                }
-
+                EachMember(writer, members, camel);
                 writer.WriteEndObject();
                 break;
             case JsonArray items:
@@ -92,8 +116,14 @@ internal static class OpJson
         }
     }
 
-    private static string Unicode(string text) =>
-        Capi.Utf8(text) is null ? throw new ArgumentException("a string holds a lone surrogate, which UTF-8 cannot encode") : text;
+    private static void EachMember(Utf8JsonWriter writer, JsonObject members, bool camel)
+    {
+        foreach (var (key, member) in members)
+        {
+            writer.WritePropertyName(Unicode(camel ? CamelCase(key) : key));
+            Node(writer, member, camel);
+        }
+    }
 
     // Each `_` before a lowercase ASCII letter or an ASCII digit is left out,
     // and that character is written in uppercase.
