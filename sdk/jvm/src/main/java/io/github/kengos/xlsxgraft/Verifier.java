@@ -1,8 +1,6 @@
 package io.github.kengos.xlsxgraft;
 
 import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -91,7 +89,7 @@ public final class Verifier {
   // The verify functions given, for a test that answers in place of the engine.
   Verifier(Map<String, ?> policy, VerifyCall call) {
     this.call = call;
-    this.policy = policy == null ? "null" : checked(JsonWriter.write(policy));
+    this.policy = PolicyJson.checked(call, policy);
   }
 
   /**
@@ -158,26 +156,13 @@ public final class Verifier {
     return report(call.bytes(data, options(rules)));
   }
 
-  // The policy's JSON, when the engine takes it.
-  private String checked(String json) {
-    Result<Void> result = report(call.policy(utf8(json)));
-    if (result.failed()) {
-      List<Diagnostic> faults = new ArrayList<>();
-      if (result.error() != null) {
-        faults.add(result.error());
-      }
-      faults.addAll(result.diagnostics());
-      throw new PolicyInvalidException(faults);
-    }
-    return json;
-  }
-
   // The options JSON as UTF-8: the policy and the rules the caller gave, by
   // the engine's names.
   private byte[] options(VerifyRules rules) {
     Objects.requireNonNull(rules, "rules");
     byte[] options =
-        utf8("{\"policy\":" + policy + ",\"rules\":" + JsonWriter.write(rules.json()) + "}");
+        PolicyJson.utf8(
+            "{\"policy\":" + policy + ",\"rules\":" + JsonWriter.write(rules.json()) + "}");
     if (options.length > MAX_OPTIONS_BYTES) {
       throw new IllegalArgumentException(
           "the policy and the rules are "
@@ -186,15 +171,6 @@ public final class Verifier {
               + MAX_OPTIONS_BYTES);
     }
     return options;
-  }
-
-  private static byte[] utf8(String json) {
-    byte[] bytes = Capi.utf8(json);
-    if (bytes == null) {
-      throw new IllegalArgumentException(
-          "the policy or a rule holds text that cannot be encoded as UTF-8 (an unpaired surrogate)");
-    }
-    return bytes;
   }
 
   private static Result<Void> report(Capi.Lent lent) {
