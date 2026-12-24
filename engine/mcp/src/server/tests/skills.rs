@@ -10,22 +10,32 @@ use std::fmt::Write as _;
 
 const URI: &str = "skill://xlsx-graft/SKILL.md";
 
-/// The entry of the skill. The digest and size are computed from the text
-/// `resources/read` returns for the same `uri`.
-fn entry() -> Value {
-    let read = answer("resources/read", &json!({ "uri": URI }));
+/// The file `uri` of the skill, with the digest and size computed from the
+/// text `resources/read` returns for the same `uri`.
+fn file(uri: &str) -> Value {
+    let read = answer("resources/read", &json!({ "uri": uri }));
     let text = read["result"]["contents"][0]["text"].as_str().unwrap();
     let mut digest = String::from("sha256:");
     for byte in Sha256::digest(text.as_bytes()) {
         write!(digest, "{byte:02x}").unwrap();
     }
+    json!({ "uri": uri, "digest": digest, "size": text.len() })
+}
+
+/// The entry of the skill.
+fn entry() -> Value {
     json!({
         "uri": URI,
         "frontmatter": {
             "name": "xlsx-graft",
-            "description": "Read, view and verify .xlsx and .xlsm workbooks with the xlsx-graft MCP tools. Use it when a task reads, checks or writes an Excel workbook; writing goes through the xlsx-graft CLI.",
+            "description": "Read, inspect and verify Excel workbooks (.xlsx, .xlsm) with the xlsx-graft MCP server, and write them with the xlsx-graft command line. Use it when a task looks inside a workbook, lists its sheets or cells, checks it for problems or for the Excel versions it must open in, or adds or changes rows and cells. The MCP server has no tool that writes; the skill says how to write with the CLI, or when to stop and tell the user.",
         },
-        "resources": [{ "uri": URI, "digest": digest, "size": text.len() }],
+        "resources": [
+            file(URI),
+            file("skill://xlsx-graft/references/guide-reading.md"),
+            file("skill://xlsx-graft/references/guide-verifying.md"),
+            file("skill://xlsx-graft/references/guide-writing.md"),
+        ],
     })
 }
 
@@ -56,8 +66,7 @@ fn skills_get_answers_the_entry_of_the_skill() {
 fn a_uri_that_is_not_the_skill_md_of_a_skill_is_skill_not_found() {
     let long = format!("skill://{}/SKILL.md", "a".repeat(10_000));
     for uri in [
-        // An unknown URI until the guide pages are embedded; once the guide pages are
-        // embedded, a skill file that is not `SKILL.md`.
+        // A file of the skill that is not `SKILL.md`.
         "skill://xlsx-graft/references/guide-reading.md",
         "skill://nope/SKILL.md",
         "SKILL://xlsx-graft/SKILL.md",

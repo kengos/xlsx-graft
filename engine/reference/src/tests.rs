@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 mod diagnostics;
+mod guides;
 mod write_ops;
 
 /// The crate's `pages/` directory.

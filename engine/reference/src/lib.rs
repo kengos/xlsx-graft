@@ -26,6 +26,12 @@
 //! page, the table of `write-ops` and the sections are the same and that each
 //! op's keys in the Schema are those of its section's table.
 //!
+//! The pages named `guide-*` have no tools. Each gives the steps of one task
+//! (reading, verifying or writing a workbook) and names the pages to read for
+//! the task. The body of each guide page is also a file of the skill, and the
+//! tests (`src/tests/guides.rs`) check the names that the guide pages and
+//! `SKILL.md` quote.
+//!
 //! The pages named `diagnostics-*` have no tools. Each explains the
 //! diagnostic codes of one area, one `## <code>` section per code, and the
 //! tests (`src/tests/diagnostics.rs`) check that every code has exactly one
@@ -76,11 +82,13 @@ pub const MAX_PAGE_BYTES: usize = 64 * 1024;
 /// returns beside the page list. It names the MCP tool `get_reference`.
 /// `pages/reference.md` says the same in other words; the two are kept in
 /// step by hand.
-pub const HOW_TO_READ: &str = "A page whose `tools` is not empty is markdown about the tools named in that page's \
+pub const HOW_TO_READ: &str = "Before you start a task, read its guide page: guide-reading to read a workbook, \
+     guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's \
      `tools` in this list: how to call each one, with an example call, and what the call \
      returns. Read the page of a tool before calling it. Fetch a page with get_reference, \
      passing its `uri`. Each tool's description in tools/list ends with the `uri` of its \
-     page. A page whose `tools` is empty is one of three kinds. A diagnostics page \
+     page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the \
+     pages to read for it. A diagnostics page \
      (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and \
      its `summary` says which codes it holds (a name ending in `*` stands for every code that \
      starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a \

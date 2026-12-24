@@ -17,8 +17,9 @@ pub(super) const LIST: Tool = Tool {
     name: "list_reference",
     title: "List reference pages",
     description: "Lists the reference pages compiled into the server: each page's uri, title, \
-                  summary, the tools it documents and its mimeType. Read a tool's page with \
-                  get_reference before calling the tool.",
+                  summary, the tools it documents and its mimeType. Before you start a task, read its \
+                  guide page (guide-reading, guide-verifying or guide-writing) with \
+                  get_reference, and read a tool's page before calling the tool.",
     input_schema: no_arguments,
     output_schema: Some(list_output_schema),
     run: list,
