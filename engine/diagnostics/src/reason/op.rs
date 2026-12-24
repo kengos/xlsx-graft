@@ -118,6 +118,39 @@ reasons! {
         /// The formula of a cell is longer than Excel allows; `hint` is
         /// empty and `max` is the most UTF-16 code units, 8192.
         FormulaTooLong => "formula_too_long",
+        /// A formula of a data validation or conditional format rule refers
+        /// to another workbook, or is a DDE link.
+        FormulaOtherWorkbook => "formula_other_workbook",
+        /// A formula of a rule refers to a range of sheets
+        /// (`Sheet1:Sheet3!A1`).
+        FormulaThreeDReference => "formula_3d_reference",
+        /// A formula of a rule holds a structured reference (`Table1[a]`).
+        FormulaStructuredReference => "formula_structured_reference",
+        /// A formula of a rule holds an array constant (`{1,2}`).
+        FormulaArrayConstant => "formula_array_constant",
+        /// A formula of a rule holds a `,` outside the arguments of a
+        /// function, the union operator.
+        FormulaUnionOperator => "formula_union_operator",
+        /// A formula of a rule holds whitespace between two values, the
+        /// intersection operator.
+        FormulaIntersectionOperator => "formula_intersection_operator",
+        /// A data validation formula that names a sheet, the rule's own sheet
+        /// included, names a LET or LAMBDA parameter.
+        FormulaLambdaParameter => "formula_lambda_parameter",
+        /// In a formula of a rule that names a sheet, the rule's own sheet
+        /// included, columns or rows are written with whitespace around their
+        /// `:`, or a `:` outside the arguments of a function does not join,
+        /// with no whitespace around it, the two cells of one range or two
+        /// columns or rows.
+        FormulaRangeOperator => "formula_range_operator",
+        /// The formula of a list names a sheet, the rule's own sheet
+        /// included, uses cells and is not one reference alone; `hint` is
+        /// `a defined name`, to give the formula.
+        FormulaListNotReference => "formula_list_not_reference",
+        /// The formula of a rule is a range of a named sheet alone, the
+        /// rule's own sheet included; `hint` is `a defined name`, to give the
+        /// range.
+        FormulaOtherSheetRange => "formula_other_sheet_range",
         /// The `array` of a formula cell is a range whose top-left cell is not
         /// the cell the formula is written in; `hint` is that cell.
         ArrayNotAtCell => "array_not_at_cell",

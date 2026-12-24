@@ -198,6 +198,10 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
         said(FormulaSheetMissing, "Gone"),
         "the formula names the sheet `Gone`, which the workbook does not have"
     );
+    assert_eq!(
+        said(FormulaThresholdOtherSheet, ""),
+        "a point of a color scale, data bar or icon set has a formula that names a sheet, the rule's own sheet included; the engine does not write such a point: refer to a cell without naming its sheet"
+    );
 }
 
 #[test]
@@ -270,6 +274,53 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     assert_eq!(
         said(ArrayNotAtCell, "A3"),
         "the range of an array formula must start at the cell the formula is written in, `A3`"
+    );
+}
+
+#[test]
+fn the_op_reasons_of_the_formulas_of_rules_have_a_sentence() {
+    use OpReason::*;
+    let said =
+        |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint), none());
+    assert_eq!(
+        said(FormulaOtherWorkbook, ""),
+        "a formula of a data validation or conditional format rule refers to another workbook or is a DDE link, which a rule cannot hold"
+    );
+    assert_eq!(
+        said(FormulaThreeDReference, ""),
+        "a formula of a rule holds a reference to a range of sheets (`Sheet1:Sheet3!A1`), which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaStructuredReference, ""),
+        "a formula of a rule holds a structured reference (`Table1[a]`), which a rule cannot: write the range"
+    );
+    assert_eq!(
+        said(FormulaArrayConstant, ""),
+        "a formula of a rule holds an array constant (`{1,2}`), which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaUnionOperator, ""),
+        "a formula of a rule holds the union operator ',' outside the arguments of a function, which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaIntersectionOperator, ""),
+        "a formula of a rule holds whitespace between two values, the intersection operator, which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaLambdaParameter, ""),
+        "a formula of a data validation rule that names a sheet, the rule's own sheet included, names a LET or LAMBDA parameter, which such a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaRangeOperator, ""),
+        "in a formula of a rule that names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows"
+    );
+    assert_eq!(
+        said(FormulaListNotReference, "a defined name"),
+        "the formula of a list that names a sheet, the rule's own sheet included, uses cells, so it must be one reference alone, such as `Lists!$A$1:$A$20`; give any other formula a defined name and write that name"
+    );
+    assert_eq!(
+        said(FormulaOtherSheetRange, "a defined name"),
+        "the formula of the rule names a sheet, the rule's own sheet included, and is a range alone, which a rule that names a sheet cannot be: use one cell or a function of the range, or give the range a defined name and write that name"
     );
 }
 

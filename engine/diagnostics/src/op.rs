@@ -116,6 +116,36 @@ pub(crate) fn invalid_message(
         OpReason::FormulaTooLong => {
             format!("the formula is longer than the {max} UTF-16 code units Excel allows")
         }
+        OpReason::FormulaOtherWorkbook => String::from(
+            "a formula of a data validation or conditional format rule refers to another workbook or is a DDE link, which a rule cannot hold",
+        ),
+        OpReason::FormulaThreeDReference => String::from(
+            "a formula of a rule holds a reference to a range of sheets (`Sheet1:Sheet3!A1`), which a rule cannot",
+        ),
+        OpReason::FormulaStructuredReference => String::from(
+            "a formula of a rule holds a structured reference (`Table1[a]`), which a rule cannot: write the range",
+        ),
+        OpReason::FormulaArrayConstant => String::from(
+            "a formula of a rule holds an array constant (`{1,2}`), which a rule cannot",
+        ),
+        OpReason::FormulaUnionOperator => String::from(
+            "a formula of a rule holds the union operator ',' outside the arguments of a function, which a rule cannot",
+        ),
+        OpReason::FormulaIntersectionOperator => String::from(
+            "a formula of a rule holds whitespace between two values, the intersection operator, which a rule cannot",
+        ),
+        OpReason::FormulaLambdaParameter => String::from(
+            "a formula of a data validation rule that names a sheet, the rule's own sheet included, names a LET or LAMBDA parameter, which such a rule cannot",
+        ),
+        OpReason::FormulaRangeOperator => String::from(
+            "in a formula of a rule that names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows",
+        ),
+        OpReason::FormulaListNotReference => format!(
+            "the formula of a list that names a sheet, the rule's own sheet included, uses cells, so it must be one reference alone, such as `Lists!$A$1:$A$20`; give any other formula {hint} and write that name"
+        ),
+        OpReason::FormulaOtherSheetRange => format!(
+            "the formula of the rule names a sheet, the rule's own sheet included, and is a range alone, which a rule that names a sheet cannot be: use one cell or a function of the range, or give the range {hint} and write that name"
+        ),
         OpReason::ArrayNotAtCell => format!(
             "the range of an array formula must start at the cell the formula is written in, `{hint}`"
         ),

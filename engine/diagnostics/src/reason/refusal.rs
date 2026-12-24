@@ -57,6 +57,10 @@ reasons! {
         /// A formula names a sheet of this workbook that the workbook does
         /// not have; `hint` is the sheet's name as the formula writes it.
         FormulaSheetMissing => "formula_sheet_missing",
+        /// A point of a color scale, data bar or icon set has a formula that
+        /// names a sheet, the rule's own sheet included; the engine does not
+        /// write such a point.
+        FormulaThresholdOtherSheet => "formula_threshold_other_sheet",
         /// A `rows` op names a sheet that is in the workbook, and `rows`
         /// writes only the rows of a sheet the session added.
         RowsOnExistingSheet => "rows_on_existing_sheet",

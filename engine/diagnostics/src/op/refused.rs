@@ -155,7 +155,8 @@ pub(crate) fn refused_message(
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),
-        OpRefusal::StyleNotDifferential
+        OpRefusal::FormulaThresholdOtherSheet
+        | OpRefusal::StyleNotDifferential
         | OpRefusal::DataValidationsTooMany
         | OpRefusal::ConditionalFormatsTooMany
         | OpRefusal::RulePartlyInRange
@@ -167,10 +168,13 @@ pub(crate) fn refused_message(
 }
 
 /// The message of the refusals of the data validation and conditional format
-/// ops; empty for another reason (`refused_message` calls it with these eight
+/// ops; empty for another reason (`refused_message` calls it with these nine
 /// reasons only).
 pub(super) fn rule_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
     match reason {
+        OpRefusal::FormulaThresholdOtherSheet => String::from(
+            "a point of a color scale, data bar or icon set has a formula that names a sheet, the rule's own sheet included; the engine does not write such a point: refer to a cell without naming its sheet",
+        ),
         OpRefusal::StyleNotDifferential => {
             format!("the style has `{hint}`, which a conditional format cannot hold")
         }
