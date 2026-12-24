@@ -1,6 +1,7 @@
-//! [`unescape`] and [`escape`]: the `_xHHHH_` escapes of ST_Xstring
-//! (ECMA-376-1:2016 §22.9.2.19) undone, on a value that arrives in pieces
-//! ([`unescape`]), and made for writing ([`escape`]).
+//! [`unescape`], [`escape`] and [`escape_attribute`]: the `_xHHHH_` escapes
+//! of ST_Xstring (ECMA-376-1:2016 §22.9.2.19) undone, on a value that arrives
+//! in pieces ([`unescape`]), and made for writing ([`escape`], and
+//! [`escape_attribute`] for an attribute value).
 //!
 //! An escape is `_x`, four hexadecimal digits in either case, and `_`, and
 //! stands for the UTF-16 code unit the digits give: `_x005F_` is `_`
@@ -165,15 +166,39 @@ fn unit(text: &str) -> Option<u16> {
 /// ([`xml_text`](crate::xml_text) or
 /// [`xml_attribute`](crate::xml_attribute)) to what it gives: the
 /// ST_Xstring value is made first, and the XML is written from it.
-pub fn escape<E>(text: &str, mut out: impl FnMut(&str) -> Result<(), E>) -> Result<(), E> {
+pub fn escape<E>(text: &str, out: impl FnMut(&str) -> Result<(), E>) -> Result<(), E> {
+    escape_where(text, out, is_not_xml_char)
+}
+
+/// As [`escape`], for an ST_Xstring value written in an XML attribute: a
+/// tab, line feed or carriage return is also written as `_xHHHH_`, and an `_`
+/// followed by `x`, four hexadecimal digits and one of those characters is
+/// written `_x005F_`. [MS-OI29500] §2.1.1747 b asks this of a tab and a line
+/// feed in an attribute, and of a carriage return wherever it is.
+///
+/// Apply [`xml_attribute`](crate::xml_attribute) to what it gives, as for
+/// [`escape`].
+pub fn escape_attribute<E>(text: &str, out: impl FnMut(&str) -> Result<(), E>) -> Result<(), E> {
+    escape_where(text, out, |c| {
+        matches!(c, '\t' | '\n' | '\r') || is_not_xml_char(c)
+    })
+}
+
+/// [`escape`], with `as_escape` saying which characters are written as
+/// `_xHHHH_`.
+fn escape_where<E>(
+    text: &str,
+    mut out: impl FnMut(&str) -> Result<(), E>,
+    as_escape: fn(char) -> bool,
+) -> Result<(), E> {
     let mut start = 0;
     for (at, c) in text.char_indices() {
         let after = at.saturating_add(c.len_utf8());
         let hex;
-        let escaped: &str = if is_not_xml_char(c) {
+        let escaped: &str = if as_escape(c) {
             hex = format!("_x{:04X}_", u32::from(c));
             &hex
-        } else if c == '_' && starts_escape(text.get(after..).unwrap_or_default()) {
+        } else if c == '_' && starts_escape(text.get(after..).unwrap_or_default(), as_escape) {
             "_x005F_"
         } else {
             continue;
@@ -194,12 +219,12 @@ fn is_not_xml_char(c: char) -> bool {
 
 /// Whether an `_` followed by `rest` would be read as an escape by
 /// [`unescape`] once what follows is written: `x`, four hexadecimal digits,
-/// then an `_` or a character [`escape`] writes as an escape.
-fn starts_escape(rest: &str) -> bool {
+/// then an `_` or a character that `as_escape` says is written as an escape.
+fn starts_escape(rest: &str, as_escape: fn(char) -> bool) -> bool {
     let mut chars = rest.chars();
     chars.next() == Some('x')
         && (&mut chars).take(4).filter(char::is_ascii_hexdigit).count() == 4
-        && chars.next().is_some_and(|c| c == '_' || is_not_xml_char(c))
+        && chars.next().is_some_and(|c| c == '_' || as_escape(c))
 }
 
 #[cfg(test)]

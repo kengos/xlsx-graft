@@ -67,10 +67,10 @@
 //!
 //! # Formulas of rules
 //!
-//! [`prepare_rule`] takes the formula of a data validation or conditional
-//! format rule. It runs [`prepare`] and then says where the rule writes the
-//! formula, in the elements of SpreadsheetML itself or in the x14 extension,
-//! or the error it is refused with.
+//! [`prepare_rule`] takes the formulas of one data validation or conditional
+//! format rule. It runs [`prepare`] on each and then says where the rule
+//! writes them, all in the elements of SpreadsheetML itself or all in the x14
+//! extension, or which formula is refused and with what error.
 //!
 //! # Sources
 //!
@@ -83,7 +83,7 @@ mod error;
 mod rule;
 
 pub use error::FormulaError;
-pub use rule::{RuleFormula, RuleFormulaError, RuleUse, prepare_rule};
+pub use rule::{RuleFormulaError, RuleFormulaRefused, RuleFormulas, RuleUse, prepare_rule};
 
 use crate::xstring::escaped;
 use std::collections::HashSet;

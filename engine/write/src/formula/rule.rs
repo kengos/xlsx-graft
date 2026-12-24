@@ -1,49 +1,51 @@
-//! [`prepare_rule`]: the formula of a data validation or conditional format
-//! rule, made into the text a workbook stores and the place it goes, or
-//! refused.
+//! [`prepare_rule`]: the formulas of one data validation or conditional
+//! format rule, made into the texts a workbook stores and the place they go,
+//! or refused.
 //!
 //! A rule formula goes either into an element of SpreadsheetML itself
 //! (`formula1`, `formula2`, `formula`, `cfvo@val`), whose formulas name no
 //! sheet, or into the x14 extension (`xm:f`), whose cell references all name
-//! one.
+//! one. The formulas of one rule go to the same place.
 //!
 //! # The checks
 //!
-//! They run in this order and the first one that refuses gives the error.
+//! First each formula in turn is checked:
 //!
-//! In every formula:
-//!
-//! 1. what [`prepare`] refuses ([`RuleFormulaError::Formula`]);
-//! 2. another workbook or a DDE link;
-//! 3. a range of sheets (`Sheet1:Sheet3!A1`);
-//! 4. a structured reference;
-//! 5. an array constant;
-//! 6. the union operator, a `,` outside the arguments of a function;
-//! 7. the intersection operator, whitespace between two values;
-//! 8. a `!` that ends no sheet name, has whitespace directly before it, or
+//! 1. an empty formula, or whitespace alone ([`RuleFormulaError::Empty`]);
+//! 2. what [`prepare`] refuses ([`RuleFormulaError::Formula`]);
+//! 3. another workbook or a DDE link;
+//! 4. a range of sheets (`Sheet1:Sheet3!A1`);
+//! 5. a structured reference;
+//! 6. an array constant;
+//! 7. the union operator, a `,` outside the arguments of a function;
+//! 8. the intersection operator, whitespace between two values;
+//! 9. a `!` that ends no sheet name, has whitespace directly before it, or
 //!    is not followed directly by a reference, a name or `#REF!` (`!A1`,
-//!    `Sheet1 !A1`, `Sheet1! A1`, `Sheet1!(A1)`).
+//!    `Sheet1 !A1`, `Sheet1! A1`, `Sheet1!(A1)`);
+//! 10. a sheet name in a threshold ([`RuleUse::FormatThreshold`]).
 //!
-//! A formula that names no sheet is then [`RuleFormula::Plain`]. In one that
-//! names a sheet, the rule's own sheet included:
+//! When no formula of the rule names a sheet, the answer is
+//! [`RuleFormulas::Plain`]. When one names a sheet, the rule's own sheet
+//! included, each formula in turn, one that names no sheet too, is checked
+//! further:
 //!
-//! 9. a threshold ([`RuleUse::FormatThreshold`]) is refused;
-//! 10. a data validation formula that names a LET or LAMBDA parameter;
-//! 11. columns or rows written with whitespace around the `:` (`A :C`,
+//! 11. a data validation formula that names a LET or LAMBDA parameter;
+//! 12. columns or rows written with whitespace around the `:` (`A :C`,
 //!     `1 : 3`), and a `:`, outside the arguments of a function, other than
 //!     the one of columns (`A:C`), of rows (`1:3`) or between the two cells
 //!     of a range (`A1:B2`), with no whitespace (the second `:` of
 //!     `A1:B2:C3` is refused);
-//! 12. a list formula that uses cells and is not one reference with a sheet
-//!     name alone (`Lists!Items+A1`);
-//! 13. another data validation formula, or a conditional format formula,
+//! 13. a list formula that uses cells and is not one reference with a sheet
+//!     name alone (`Lists!Items+A1`), judged with the rule's sheet named;
+//! 14. another data validation formula, or a conditional format formula,
 //!     that is, parentheses around it aside, a range of cells, columns or
-//!     rows with a sheet name in front and nothing else;
-//! 14. the length, past [`MAX_FORMULA_UNITS`](super::MAX_FORMULA_UNITS)
+//!     rows with a sheet name in front and nothing else, the rule's sheet
+//!     named where the formula names none;
+//! 15. the length, past [`MAX_FORMULA_UNITS`](super::MAX_FORMULA_UNITS)
 //!     UTF-16 code units once the rule's sheet is named
 //!     ([`FormulaError::TooLong`](super::FormulaError::TooLong)).
 //!
-//! The formula is then [`RuleFormula::Extension`]: the rule's sheet is put in
+//! The answer is then [`RuleFormulas::Extension`]: the rule's sheet is put in
 //! front of each reference to cells, columns or rows that has no sheet name,
 //! once for a range of two cells (`A1:B2`), and a list formula is written
 //! without the whitespace before and after it.
@@ -64,7 +66,8 @@ pub use error::RuleFormulaError;
 
 use super::prepare;
 use crate::xstring::escaped;
-use xlsx_graft_formula::{A1References, Formula, a1_references, analyze};
+use thiserror::Error;
+use xlsx_graft_formula::{A1References, Formula, TokenKind, a1_references, analyze};
 
 /// Where the formula of a rule is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -80,39 +83,62 @@ pub enum RuleUse {
     FormatThreshold,
 }
 
-/// A rule formula that can be written, and where.
+/// The formulas of one rule that can be written, and where: all of them in
+/// the same place.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum RuleFormula {
+pub enum RuleFormulas {
     /// For the elements of SpreadsheetML itself: `formula1` and `formula2`
     /// of `<dataValidation>`, `formula` of `<cfRule>` and `val` of `<cfvo>`.
-    Plain(String),
-    /// For `xm:f` in the x14 extension.
-    Extension(String),
+    /// No formula names a sheet. The texts are in the order given.
+    Plain(Vec<String>),
+    /// For `xm:f` in the x14 extension: at least one formula names a sheet,
+    /// and every cell reference of every formula names one. The texts are in
+    /// the order given.
+    Extension(Vec<String>),
 }
 
-/// Prepares `formula`, written as [`prepare`] takes it, for a rule of the
-/// sheet `sheet` that uses it as `used`. The text returned has its `_xHHHH_`
-/// escapes undone: the writer makes them. `sheet` is not checked, and no
-/// sheet the formula names is looked for in a workbook.
+/// The first formula of a rule that [`prepare_rule`] refuses, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("the formula at index {index} of the rule is refused: {error}")]
+#[non_exhaustive]
+pub struct RuleFormulaRefused {
+    /// The position of the formula among those given, from 0.
+    pub index: usize,
+    /// Why it is refused.
+    pub error: RuleFormulaError,
+}
+
+/// Prepares `formulas`, each written as [`prepare`] takes it, for one rule of
+/// the sheet `sheet` that uses them as `used`. The texts returned have their
+/// `_xHHHH_` escapes undone: the writer makes them. `sheet` is not checked,
+/// and no sheet a formula names is looked for in a workbook.
 ///
 /// # Errors
 ///
-/// A [`RuleFormulaError`], from the first check of the module's list that
-/// refuses `formula`.
+/// A [`RuleFormulaRefused`]: checks 1 to 10 of the module's list are made on
+/// each formula in turn, then, when a formula names a sheet, checks 11 to 15
+/// on each formula in turn, and the first refusal is returned.
 pub fn prepare_rule(
-    formula: &str,
+    formulas: &[&str],
     sheet: &str,
     used: RuleUse,
-) -> Result<RuleFormula, RuleFormulaError> {
-    let checked = check(formula)?;
-    if checked.read.facts.sheet_prefixes.is_empty() {
-        return Ok(RuleFormula::Plain(checked.text));
+) -> Result<RuleFormulas, RuleFormulaRefused> {
+    let at = |index: usize| move |error| RuleFormulaRefused { index, error };
+    let checked = (formulas.iter().enumerate())
+        .map(|(index, formula)| check(formula, used).map_err(at(index)))
+        .collect::<Result<Vec<_>, _>>()?;
+    if checked.iter().all(|one| !one.names_sheet()) {
+        let texts = checked.into_iter().map(|one| one.text);
+        return Ok(RuleFormulas::Plain(texts.collect()));
     }
-    checked.extend(sheet, used).map(RuleFormula::Extension)
+    (checked.iter().enumerate())
+        .map(|(index, one)| one.extend(sheet, used).map_err(at(index)))
+        .collect::<Result<_, _>>()
+        .map(RuleFormulas::Extension)
 }
 
-/// One formula that passed the checks made in every formula.
+/// One formula that passed checks 1 to 10 of the module's list.
 struct Checked {
     /// The text [`prepare`] returns.
     text: String,
@@ -122,21 +148,34 @@ struct Checked {
     refs: A1References,
 }
 
-/// Reads `formula` and makes checks 1 to 8 of the module's list.
-fn check(formula: &str) -> Result<Checked, RuleFormulaError> {
+/// Reads `formula` and makes checks 1 to 10 of the module's list.
+fn check(formula: &str, used: RuleUse) -> Result<Checked, RuleFormulaError> {
+    let mut tokens = analyze(&escaped(formula)).tokens.into_iter();
+    if tokens.all(|token| token.kind == TokenKind::Whitespace) {
+        return Err(RuleFormulaError::Empty);
+    }
     let prepared = prepare(formula).map_err(RuleFormulaError::Formula)?;
     let read = analyze(&escaped(&prepared.text));
     let refs = a1_references(&read);
     forms::refuse_forms(&read, &refs)?;
-    Ok(Checked {
+    let checked = Checked {
         text: prepared.text,
         read,
         refs,
-    })
+    };
+    if used == RuleUse::FormatThreshold && checked.names_sheet() {
+        return Err(RuleFormulaError::ThresholdOtherSheet);
+    }
+    Ok(checked)
 }
 
 impl Checked {
-    /// Makes checks 9 to 14 of the module's list and returns the text written
+    /// Whether the formula holds a sheet name.
+    fn names_sheet(&self) -> bool {
+        !self.read.facts.sheet_prefixes.is_empty()
+    }
+
+    /// Makes checks 11 to 15 of the module's list and returns the text written
     /// in the x14 extension.
     fn extend(&self, sheet: &str, used: RuleUse) -> Result<String, RuleFormulaError> {
         extension::refuse_extension(&self.read, &self.refs, used)?;

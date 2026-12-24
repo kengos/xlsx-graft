@@ -43,8 +43,16 @@
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
-//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells` and
-//!   `SheetProtection`, each at the place [`ChildPlacer`] gives it.
+//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`,
+//!   `SheetProtection` and [`DataValidations`], each at the place
+//!   [`ChildPlacer`] gives it, the x14 data validations in an `extLst`.
+//!
+//! - **Data validations** (`validation.rs`, `comparison.rs`, `sqref.rs`,
+//!   `element_spool.rs`): [`DataValidation::new`] checks a
+//!   [`ValidationRule`] (its [`Sqref`], its [`Bound`]s and [`Comparison`],
+//!   its formulas and texts) and says whether it goes into SpreadsheetML
+//!   itself or the x14 extension, and a [`DataValidationsWriter`] holds the
+//!   rules of a sheet as XML, in memory or a spool.
 //!
 //! # Examples
 //!
@@ -95,8 +103,10 @@ mod base64;
 mod cached;
 mod child;
 mod columns;
+mod comparison;
 mod dimension;
 mod edit;
+mod element_spool;
 mod error;
 mod format;
 mod merges;
@@ -107,6 +117,8 @@ mod placer;
 mod protection;
 mod range;
 mod rows;
+mod sqref;
+mod validation;
 
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
@@ -114,6 +126,7 @@ use xlsx_graft_cell::xml_attribute;
 pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
+pub use comparison::{Bound, Comparison};
 pub use edit::{MergeAllError, SheetEdit, TableHeader};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
@@ -125,6 +138,11 @@ pub use placer::{ChildPlacer, Due, Placement, RootChild, Slot};
 pub use protection::SheetProtection;
 pub use range::CellRange;
 pub use rows::RowHeight;
+pub use sqref::Sqref;
+pub use validation::{
+    Alert, AlertStyle, DataValidation, DataValidationError, DataValidations, DataValidationsWriter,
+    ListSource, Prompt, ValidationKind, ValidationRule, ValidationText,
+};
 
 /// Writes the attributes, each as ` name="value"` with the value written as
 /// an XML attribute.

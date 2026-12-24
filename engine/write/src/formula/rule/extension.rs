@@ -1,6 +1,6 @@
-//! A formula that names a sheet: the forms only it is refused for, the
-//! rule's sheet put in front of its references that name none, and the
-//! length of the result.
+//! A formula of a rule where a formula names a sheet: the forms only such a
+//! rule is refused for, the rule's sheet put in front of the references that
+//! name none, and the length of the result.
 
 mod whole;
 
@@ -12,11 +12,11 @@ use whole::alone;
 use xlsx_graft_formula::{A1Kind, A1References, Formula, Span, Splice, TokenKind};
 
 /// The error of the first of these checks that `read`, whose references are
-/// `refs`, fails when it is used as `used`: it is not a threshold, a data
-/// validation names no LET or LAMBDA parameter, columns or rows have no
-/// whitespace around their `:`, each `:` outside the arguments of a function
-/// is inside one reference, a list that uses cells is one reference alone,
-/// and another formula is not a range alone.
+/// `refs`, fails when it is used as `used`: a data validation names no LET or
+/// LAMBDA parameter, columns or rows have no whitespace around their `:`,
+/// each `:` outside the arguments of a function is inside one reference, a
+/// list that uses cells is one reference alone, and another formula is not a
+/// range alone.
 pub(super) fn refuse_extension(
     read: &Formula,
     refs: &A1References,
@@ -27,10 +27,6 @@ pub(super) fn refuse_extension(
     let tokens = but_space(&read.tokens);
     let range = alone(read, refs, inside_parentheses(&tokens));
     let found = [
-        (
-            used == RuleUse::FormatThreshold,
-            RuleFormulaError::ThresholdOtherSheet,
-        ),
         (
             validation && !read.facts.params.is_empty(),
             RuleFormulaError::LambdaParameter,

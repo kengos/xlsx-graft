@@ -1,6 +1,6 @@
 //! Properties of `escape`: `unescape` of what it writes is the text.
 
-use super::{escape, unescape};
+use super::{attribute, escape, unescape, whole};
 use proptest::prelude::*;
 use std::convert::Infallible;
 
@@ -68,6 +68,13 @@ proptest! {
     #[test]
     fn what_escape_writes_of_pieces_of_escapes_unescape_reads_back(text in pieces()) {
         prop_assert_eq!(round_trip(&text).1, text);
+    }
+
+    #[test]
+    fn what_escape_attribute_writes_unescape_reads_back(text in text()) {
+        let written = attribute(&text);
+        prop_assert_eq!(whole(&written), text);
+        prop_assert!(!written.contains(['\t', '\n', '\r']));
     }
 
     #[test]

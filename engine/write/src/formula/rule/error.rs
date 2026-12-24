@@ -16,6 +16,9 @@ pub enum RuleFormulaError {
     /// [`MAX_FORMULA_UNITS`](crate::formula::MAX_FORMULA_UNITS).
     #[error(transparent)]
     Formula(FormulaError),
+    /// The formula is empty, or whitespace alone.
+    #[error("the formula of a rule is empty, or whitespace alone")]
+    Empty,
     /// The formula refers to another workbook, or is a DDE link.
     #[error("the formula of a rule cannot refer to another workbook or hold a DDE link")]
     OtherWorkbook,
@@ -51,30 +54,32 @@ pub enum RuleFormulaError {
         "a threshold of a color scale, data bar or icon set has a formula that names a sheet, the rule's own sheet included; the engine does not write such a threshold"
     )]
     ThresholdOtherSheet,
-    /// A data validation formula that names a sheet, the rule's own sheet
-    /// included, names a LET or LAMBDA parameter.
+    /// A data validation formula names a LET or LAMBDA parameter, and a
+    /// formula of its rule names a sheet, the rule's own sheet included.
     #[error(
-        "a data validation formula that names a sheet, the rule's own sheet included, cannot name a LET or LAMBDA parameter"
+        "when a formula of a rule names a sheet, the rule's own sheet included, a data validation formula cannot name a LET or LAMBDA parameter"
     )]
     LambdaParameter,
-    /// In a formula that names a sheet, the rule's own sheet included,
-    /// columns or rows are written with whitespace around their `:`, or a `:`
-    /// outside the arguments of a function does not join, with no whitespace
-    /// around it, the two cells of one range or two columns or rows.
+    /// In a formula of a rule where a formula names a sheet, the rule's own
+    /// sheet included, columns or rows are written with whitespace around
+    /// their `:`, or a `:` outside the arguments of a function does not join,
+    /// with no whitespace around it, the two cells of one range or two columns
+    /// or rows.
     #[error(
-        "in a rule formula that names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows"
+        "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows"
     )]
     RangeOperator,
-    /// The formula of a list names a sheet, the rule's own sheet included,
-    /// uses cells and is not one reference alone.
+    /// The formula of a list uses cells and is not one reference alone, and a
+    /// formula of its rule names a sheet, the rule's own sheet included.
     #[error(
-        "a list formula that names a sheet, the rule's own sheet included, and uses cells must be one reference alone"
+        "when a formula of a rule names a sheet, the rule's own sheet included, a list formula that uses cells must be one reference alone"
     )]
     ListNotReference,
     /// The formula is a range of two cells (`A1:A1` included), of columns or
-    /// of rows of a sheet it names, and nothing else.
+    /// of rows and nothing else, and a formula of its rule names a sheet, the
+    /// rule's own sheet included.
     #[error(
-        "the formula of a rule that names a sheet, the rule's own sheet included, cannot be a range alone"
+        "when a formula of a rule names a sheet, the rule's own sheet included, a formula of the rule cannot be a range alone"
     )]
     OtherSheetRange,
 }
