@@ -1484,6 +1484,12 @@ are sent in chunks.
   method (.NET) is asked, or when a
   row method is called and each time it completes an op line, or when the
   block ends, so an op the block writes may reach the engine only then.
+  The session has a lock of its own, since a write handle takes one call at a
+  time, and ends when the SDK starts to save: an op line another thread writes
+  either is sent before the `save` op or raises the SDK's closed error (a row
+  method that raises it between two lines has sent the lines before, whose
+  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler cannot take: an op
+  written in one raises `ThreadError`.
   `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) and
   `RawOp(JsonObject op)` (.NET) write the op as one line with the engine's
   names; its keys are not renamed.

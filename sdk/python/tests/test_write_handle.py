@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import threading
-from typing import Any
+from typing import Any, cast
 from unittest.mock import create_autospec
 
 import pytest
@@ -272,6 +272,80 @@ class TestFinish:
         handle.close()
         with pytest.raises(ClosedError, match="the write session has ended"):
             handle.finish(b"{}")
+
+
+class TestAfterFinishHasStarted:
+    @staticmethod
+    def assert_ended(handle: WriteHandle) -> None:
+        with pytest.raises(ClosedError, match="the write session has ended"):
+            handle.line(b"x" * 70_000)
+        with pytest.raises(ClosedError, match="the write session has ended"):
+            _ = handle.stopped
+        with pytest.raises(ClosedError, match="the write session has ended"):
+            handle.finish(b"{}")
+
+    def test_line_stopped_and_finish_raise_closed_error_and_send_nothing_more(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        handle.finish(b'{"op":"save"}')
+        self.assert_ended(handle)
+        assert sent(call) == [(ADDRESS, CREATE + b'\n{"op":"save"}\n')]
+        call.finish.assert_called_once()
+
+    def test_line_stopped_and_finish_raise_closed_error_when_the_finish_of_the_library_raised(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.finish.side_effect = RuntimeError
+        with pytest.raises(RuntimeError):
+            handle.finish(b"{}")
+        self.assert_ended(handle)
+        handle.close()
+        assert [args.args[0].value for args in call.close.call_args_list] == [ADDRESS]
+
+    def test_line_stopped_and_finish_raise_closed_error_when_the_send_of_the_save_line_raised(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.send.side_effect = RuntimeError
+        with pytest.raises(RuntimeError):
+            handle.finish(b"{}")
+        self.assert_ended(handle)
+        call.send.assert_called_once()
+        call.finish.assert_not_called()
+
+    def test_number_at_and_first_item_at_return_the_numbers_of_a_line_the_engine_stopped_at(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.send.return_value = 12
+        handle.line(b'{"op":"rows"}', 3, 40)
+        handle.finish(b'{"op":"save"}')
+        assert (handle.number_at(2), handle.first_item_at(2)) == (3, 40)
+
+    @pytest.mark.parametrize(
+        "late", [lambda handle: handle.line(b'{"op":"late"}'), lambda handle: handle.stopped]
+    )
+    def test_line_and_stopped_raise_closed_error_when_finish_ran_while_they_waited_for_the_lock(
+        self, call: Any, handle: WriteHandle, late: Any
+    ) -> None:
+        lock = handle._lock
+
+        class FinishFirst:
+            """A lock that another call, a finish, takes and releases first.
+            Python cannot tell whether a thread waits for a lock, so this lock
+            makes the order in which a finish ends during the wait.
+            """
+
+            def __enter__(self) -> None:
+                handle._lock = lock
+                handle.finish(b'{"op":"save"}')
+                lock.acquire()
+
+            def __exit__(self, *_: object) -> None:
+                lock.release()
+
+        cast("Any", handle)._lock = FinishFirst()
+        with pytest.raises(ClosedError, match="the write session has ended"):
+            late(handle)
+        assert sent(call) == [(ADDRESS, CREATE + b'\n{"op":"save"}\n')]
 
 
 class TestClose:

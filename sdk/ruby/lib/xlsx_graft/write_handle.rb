@@ -12,6 +12,13 @@ module XlsxGraft
   # Only the {Writer} closes it; the {WriteSession} the caller gets can only
   # give it lines.
   #
+  # The library takes one call at a time on a handle, and Fiddle lets other
+  # threads run during a call, so {#line}, {#stopped?}, {#finish} and {#close}
+  # run under the handle's own lock. {#number_at} and {#first_item_at} only
+  # read what the handle kept when the engine ended the session, and are called
+  # after {#finish}. Ruby refuses a Mutex in a signal trap handler, so the four
+  # methods raise ThreadError there.
+  #
   # @api private
   class WriteHandle
     CHUNK_BYTES = 64 << 10
@@ -41,13 +48,13 @@ module XlsxGraft
     def initialize(call, handle, first, line_bytes: CHUNK_BYTES)
       @call = call
       @handle = handle
+      @lock = Mutex.new
       @line_bytes = line_bytes
       empty_held
       @sent = 0
       @ended_numbers = []
       @ended_first_items = []
-      @stopped = false
-      @closed = false
+      @stopped = @finished = @closed = false
       hold(first, nil, nil)
     end
 
@@ -59,25 +66,28 @@ module XlsxGraft
     # @param first_item [Integer, nil] for a line of an op that holds rows, the
     #   number (from 0) of the element of the call's rows that is the line's
     #   first row
-    # @raise [ClosedError] once closed
+    # @raise [ClosedError] once {#finish} was called or the handle is closed
     def line(json, number: nil, first_item: nil)
-      raise ClosedError, "the write session has ended" if @closed
-      return if @stopped
+      @lock.synchronize do
+        check_open
+        next if @stopped
 
-      hold(json, number, first_item)
-      flush if @buffer.bytesize >= CHUNK_BYTES
+        hold(json, number, first_item)
+        flush if @buffer.bytesize >= CHUNK_BYTES
+      end
     end
 
     # Sends the lines held, and tells whether the engine has ended the
     # session.
     #
     # @return [Boolean]
-    # @raise [ClosedError] once closed
+    # @raise [ClosedError] once {#finish} was called or the handle is closed
     def stopped?
-      raise ClosedError, "the write session has ended" if @closed
-
-      flush
-      @stopped
+      @lock.synchronize do
+        check_open
+        flush
+        @stopped
+      end
     end
 
     # @param line [Integer] a line number the engine's diagnostic gives (from
@@ -98,15 +108,47 @@ module XlsxGraft
     end
 
     # Sends the `save` line and what is held, and ends the session's lines.
+    # Once this method has started, {#line} and {#stopped?} raise
+    # {ClosedError}; a call of them on another thread waits until this method
+    # returns, then raises. A session the engine ended before gets no `save`
+    # line.
     #
     # @param save [String] the `save` line
     # @return [Array(Integer, String, String)] the status, the result's JSON
     #   and the workbook's bytes (nil for a session that wrote a file), or the
     #   status of the first call that was not OK and two nils
-    # @raise [ClosedError] once closed
+    # @raise [ClosedError] when {#finish} was already called or the handle is
+    #   closed
     def finish(save)
-      line(save)
-      flush
+      @lock.synchronize do
+        check_open
+        @finished = true
+        hold(save, nil, nil) unless @stopped
+        flush
+        library_result
+      end
+    end
+
+    # Closes the handle; one closed before {#finish} saves nothing. Does
+    # nothing when already closed.
+    def close
+      @lock.synchronize do
+        next if @closed
+
+        @closed = true
+        @call.close(@handle)
+      end
+    end
+
+    private
+
+    def check_open
+      raise ClosedError, "the write session has ended" if @closed || @finished
+    end
+
+    # Ends the session in the library, and copies out the result and the
+    # workbook: what {#finish} returns.
+    def library_result
       status = @call.finish(@handle)
       return [status, nil, nil] unless status == StatusDiagnostic::OK
 
@@ -116,17 +158,6 @@ module XlsxGraft
       status, workbook = @call.workbook(@handle)
       status == StatusDiagnostic::OK ? [status, json, workbook] : [status, nil, nil]
     end
-
-    # Closes the handle; one closed before {#finish} saves nothing. Does
-    # nothing when already closed.
-    def close
-      return if @closed
-
-      @closed = true
-      @call.close(@handle)
-    end
-
-    private
 
     def hold(json, number, first_item)
       @buffer << json << "\n"

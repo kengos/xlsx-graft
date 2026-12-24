@@ -6,10 +6,10 @@ RSpec.describe XlsxGraft::WriteHandle do
                                           workbook: [0, nil], close: 0)
   end
   let(:handle) { described_class.new(call, 77, %({"op":"create"})) }
-  let(:big) { "x" * 65_000 }
 
   describe "#line" do
     it "keeps lines until 64 KiB are held, then sends them in one chunk" do
+      big = "x" * 65_000
       handle.line(%({"a":"#{big}"}))
       expect(call).not_to have_received(:chunk)
       handle.line(%({"b":"#{big}"}))
@@ -159,6 +159,154 @@ RSpec.describe XlsxGraft::WriteHandle do
     it "returns the status alone when the workbook is not OK" do
       allow(call).to receive(:workbook).and_return([2, nil])
       expect(handle.finish("{}")).to eq([2, nil, nil])
+    end
+  end
+
+  describe "after #finish has started" do
+    let(:late_calls) do
+      [-> { handle.line("x" * 70_000) }, -> { handle.stopped? }, -> { handle.finish("{}") }]
+    end
+
+    it "raises ClosedError for #line, #stopped? and #finish, and sends nothing more" do
+      handle.finish(%({"op":"save"}))
+      expect(late_calls).to all(raise_error(XlsxGraft::ClosedError, "the write session has ended"))
+      expect(call).to have_received(:chunk).with(77, %({"op":"create"}\n{"op":"save"}\n)).once
+      expect(call).to have_received(:finish).once
+    end
+
+    it "raises ClosedError for #line, #stopped? and #finish when the library's finish raised" do
+      allow(call).to receive(:finish).and_raise(IOError)
+      expect { handle.finish("{}") }.to raise_error(IOError)
+      expect(late_calls).to all(raise_error(XlsxGraft::ClosedError))
+      handle.close
+      expect(call).to have_received(:close).with(77).once
+    end
+
+    it "raises ClosedError for #line, #stopped? and #finish when the send of the save raised" do
+      allow(call).to receive(:chunk).and_raise(IOError)
+      expect { handle.finish("{}") }.to raise_error(IOError)
+      expect(late_calls).to all(raise_error(XlsxGraft::ClosedError))
+      expect(call).to have_received(:chunk).once
+      expect(call).not_to have_received(:finish)
+    end
+
+    it "lets #number_at and #first_item_at return the numbers of a line the engine stopped at" do
+      allow(call).to receive(:chunk).and_return(12)
+      handle.line(%({"op":"rows"}), number: 3, first_item: 40)
+      handle.finish(%({"op":"save"}))
+      expect([handle.number_at(2), handle.first_item_at(2)]).to eq([3, 40])
+    end
+  end
+
+  describe "calls from two threads" do
+    let(:calls) { [] }
+    let(:queues) { { started: Queue.new, release: Queue.new } }
+
+    # A send is recorded when it starts and when it returns, a finish and a
+    # close once; the first send returns only once `queues[:release]` has an
+    # element.
+    before do
+      allow(call).to receive(:chunk) do |_, bytes|
+        first = calls.empty?
+        calls << [:chunk, bytes.scan(/"op":"(\w+)"/).flatten]
+        if first
+          queues[:started] << true
+          queues[:release].pop
+        end
+        calls << :returned
+        0
+      end
+      %i[finish close].each do |name|
+        allow(call).to receive(name) do
+          calls << name
+          0
+        end
+      end
+    end
+
+    # Runs the block on a second thread while a send that #line made has not
+    # returned, and lets that send return once the second thread waits or has
+    # ended.
+    def during_a_send(&)
+      sender = Thread.new { handle.line(%({"op":"big","v":"#{"x" * 70_000}"})) }
+      queues[:started].pop
+      second = Thread.new(&)
+      Thread.pass until second.stop?
+      queues[:release] << true
+      [sender, second].each(&:join)
+    end
+
+    it "sends no line twice when #finish is called during a send that #line made" do
+      during_a_send { handle.finish(%({"op":"save"})) }
+      expect(calls).to eq([[:chunk, %w[create big]], :returned, [:chunk, %w[save]], :returned,
+                           :finish])
+    end
+
+    it "sends no line twice when #stopped? is called during a send that #line made" do
+      during_a_send { handle.stopped? }
+      expect(calls).to eq([[:chunk, %w[create big]], :returned])
+    end
+
+    it "closes the handle only after the send that #line made has returned" do
+      during_a_send { handle.close }
+      expect(calls).to eq([[:chunk, %w[create big]], :returned, :close])
+    end
+
+    it "keeps a line given while another thread's send runs, and sends it in the next chunk" do
+      during_a_send { handle.line(%({"op":"small"})) }
+      handle.stopped?
+      expect(calls).to eq([[:chunk, %w[create big]], :returned, [:chunk, %w[small]], :returned])
+    end
+
+    it "raises ClosedError for #line and #stopped? that waited while #finish ran" do
+      late = []
+      during_a_send do
+        finish = Thread.new { handle.finish(%({"op":"save"})) }
+        Thread.pass until finish.stop?
+        late << Thread.new { handle.line(%({"op":"late"})) } << Thread.new { handle.stopped? }
+        late.each { |thread| thread.report_on_exception = false }
+        Thread.pass until late.all?(&:stop?)
+        finish.join
+      end
+      expect(late.map { |thread| -> { thread.join } }).to all(raise_error(XlsxGraft::ClosedError))
+    end
+
+    it "closes the handle only after the library's finish has returned" do
+      closer = nil
+      allow(call).to receive(:finish) do
+        closer = Thread.new { handle.close }
+        Thread.pass until closer.stop?
+        calls << :finished
+        0
+      end
+      queues[:release] << true
+      handle.finish(%({"op":"save"}))
+      closer.join
+      expect(calls.last(2)).to eq(%i[finished close])
+    end
+  end
+
+  describe "in a signal trap handler" do
+    # Runs the block in a trap handler, and returns the class of the error it
+    # raised, or of its value when it raised none.
+    def error_in_trap
+      raised = Queue.new
+      before = trap("USR2") do
+        raised << yield.class
+      rescue StandardError => e
+        raised << e.class
+      end
+      Process.kill("USR2", Process.pid)
+      raised.pop
+    ensure
+      trap("USR2", before)
+    end
+
+    it "raises ThreadError for #line, #stopped?, #finish and #close" do
+      handle
+      errors = [error_in_trap { handle.line("{}") }, error_in_trap { handle.stopped? },
+                error_in_trap { handle.finish("{}") }, error_in_trap { handle.close }]
+      expect(errors).to eq([ThreadError] * 4)
     end
   end
 
