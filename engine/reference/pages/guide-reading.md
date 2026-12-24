@@ -1,6 +1,6 @@
 ---
 title: Reading a workbook
-summary: The steps to see what a workbook holds with tree, describe_sheet and describe_function, and what their results leave out.
+summary: The steps to see what a workbook holds with tree, sheets, describe_sheet and describe_function, and what their results leave out.
 tools: []
 ---
 
@@ -13,7 +13,7 @@ The MCP tools that the steps of the page `guide-reading` call do not change the 
 1. Call `tree` (CLI: `xlsx-graft tree`) with the workbook's `path`. The result lists the parts of the workbook's package and the relationships between the parts, so it shows what the workbook holds. The list shows, for example, the parts of a chart, a pivot table, an external link or a VBA project (macros) when the workbook has one.
 2. Call `describe_sheet` (CLI: `xlsx-graft describe-sheet`) to see the cells of one sheet. Without `sheet` and `sheetIndex`, the tool shows the first sheet of the workbook, whatever its kind. Without `maxRows` and `maxColumns`, it shows at most 100 rows and 30 columns.
 3. Read `used`, `truncated` and `complete` in the result. `used` is the range of the cells that hold a value. `truncated` says whether rows, columns or merged ranges were left out. `complete` is `false` when the sheet was not read to its end. To see other cells, call `describe_sheet` again with `range`, `maxRows` or `maxColumns`.
-4. To list the sheets of a workbook, run `xlsx-graft sheets FILE` in a shell. The MCP server has no tool that lists the sheets.
+4. To list the sheets of a workbook, call `sheets` (CLI: `xlsx-graft sheets FILE`). A sheet with `nameTidied` in the result of the tool has a `name` that is not the workbook's own: do not pass it as `describe_sheet`'s `sheet`; pass its `index` as `sheetIndex`.
 5. For a question about a worksheet function, call `describe_function` (CLI: `xlsx-graft describe-function`).
 
 ## What the results leave out
@@ -31,6 +31,7 @@ A sheet name, the text of a cell, a part name and the values of a diagnostic can
 ## Pages
 
 - `xlsx-graft://reference/tree`
+- `xlsx-graft://reference/sheets`
 - `xlsx-graft://reference/describe-sheet`
 - `xlsx-graft://reference/describe-function`
 - The `diagnostics-*` pages explain the codes in `diagnostics`. The page `guide-verifying` says which page holds which code.

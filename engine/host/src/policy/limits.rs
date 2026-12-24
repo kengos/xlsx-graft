@@ -47,9 +47,9 @@
 //! | `partSpillBytes` | 8 MiB | 1 GiB | a threshold that costs memory, not a limit: the deflated bytes of the part being written stay in memory up to this much and move to a temporary file past it, in a session that creates a workbook and in one that opens one |
 //! | `maxDiagnostics` | 1,000 | 10,000 | each diagnostic kept is held, and written into the result: about 2 KiB, and 10 KiB at the most (an echo is up to 800 bytes, and a diagnostic holds several), so the diagnostics stay under 100 MB (in a verify report that is the whole result; a view that shows cells has them on top of that) |
 //!
-//! `maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and
-//! `maxRowBytes` are used only by the views that read cells
-//! (`describe_sheet`); verify does not use them.
+//! `maxSharedStrings`, `maxSharedStringsBytes` and `sharedStringsSpillBytes`
+//! are used only by the sheet list and `describe_sheet`, and `maxRowBytes`
+//! only by `describe_sheet`; verify does not use the four.
 //!
 //! `maxOpsLineBytes` and `partSpillBytes` are used only by a write session;
 //! verify and the views do not use them. The XML a write session reads is
@@ -71,14 +71,15 @@ use xlsx_graft_write::WriteLimits as EditLimits;
 const MAX_SAFE: u64 = (1 << 53) - 1;
 
 /// What [`Policy`](crate::Policy) sets: the limits verify holds a workbook
-/// to, the limits only a view that reads cells uses, and how many
+/// to, the limits only a view that opens a workbook uses, and how many
 /// diagnostics the result lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostLimits {
     /// The limits [`verify`](xlsx_graft_verify::verify) holds a workbook to.
     pub verify: Limits,
-    /// The limits only a view that reads cells (`describe_sheet`) uses;
-    /// verify does not read them.
+    /// The limits only a view that opens a workbook uses (the sheet list and
+    /// `describe_sheet`; only the latter uses `max_row_bytes`); verify does
+    /// not read them.
     pub read: ReadOnlyLimits,
     /// The limits only a write session uses; verify and the views do not
     /// read them.
@@ -98,8 +99,8 @@ impl Default for HostLimits {
     }
 }
 
-/// The limits of reading a workbook's cells that verify does not read: the
-/// shared strings table's, and a row's.
+/// The limits of opening a workbook and reading its cells that verify does
+/// not read: the shared strings table's, and a row's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReadOnlyLimits {
     /// The most strings the shared strings table may hold. Policy name
@@ -153,8 +154,8 @@ impl Default for WriteOnlyLimits {
 }
 
 impl HostLimits {
-    /// The limits a workbook's cells are read under: the XML limits,
-    /// `maxMergedCells`, `maxCellFormats` and `maxNumberFormats` of
+    /// The limits a workbook is opened and its cells are read under: the XML
+    /// limits, `maxMergedCells`, `maxCellFormats` and `maxNumberFormats` of
     /// `verify`, and the four of `read`.
     #[must_use]
     pub fn read_limits(&self) -> ReadLimits {

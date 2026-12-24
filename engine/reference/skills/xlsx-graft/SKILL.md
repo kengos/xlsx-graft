@@ -11,7 +11,7 @@ xlsx-graft reads and verifies Excel workbooks with the tools of its MCP server, 
 
 | Task | Guide | First call |
 | --- | --- | --- |
-| Read what a workbook holds | `references/guide-reading.md` | `tree`, then `describe_sheet` |
+| Read what a workbook holds | `references/guide-reading.md` | `tree`, then `describe_sheet`, and `sheets` for the list of sheets |
 | Check a workbook | `references/guide-verifying.md` | `verify` |
 | Write or change a workbook | `references/guide-writing.md` | `xlsx-graft --version` in a shell, and the MCP tool `version` |
 

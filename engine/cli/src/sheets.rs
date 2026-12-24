@@ -17,8 +17,8 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
-use xlsx_graft_host::{Escape, write_escaped};
-use xlsx_graft_read::{Refusal, Sheet, SheetKind, SheetState};
+use xlsx_graft_host::{Escape, ListedSheet, SheetList, write_escaped};
+use xlsx_graft_read::Refusal;
 
 /// The arguments of `sheets`.
 #[derive(Debug, Args)]
@@ -33,47 +33,11 @@ struct Listing {
     /// No `error`, and no diagnostic an error.
     ok: bool,
     /// The sheets, hidden ones and every kind included.
-    sheets: Vec<Listed>,
+    sheets: Vec<ListedSheet>,
     /// Why there is no list, when there is none.
     error: Option<Refused>,
     /// Every problem found in opening the workbook.
     diagnostics: Vec<Record>,
-}
-
-/// One sheet.
-#[derive(Debug, Serialize)]
-struct Listed {
-    /// Its index, as `read --sheet-index` takes it.
-    index: usize,
-    /// Its name.
-    name: String,
-    /// What kind of sheet it is; `unknown` when its part is not known.
-    kind: &'static str,
-    /// Whether it shows.
-    state: &'static str,
-}
-
-impl Listed {
-    fn of(index: usize, sheet: &Sheet) -> Self {
-        let kind = match sheet.part().map(|part| part.kind()) {
-            Some(SheetKind::Worksheet) => "worksheet",
-            Some(SheetKind::Chartsheet) => "chartsheet",
-            Some(SheetKind::Dialogsheet) => "dialogsheet",
-            Some(SheetKind::Macrosheet) => "macrosheet",
-            None => "unknown",
-        };
-        let state = match sheet.state() {
-            SheetState::Visible => "visible",
-            SheetState::Hidden => "hidden",
-            SheetState::VeryHidden => "veryHidden",
-        };
-        Self {
-            index,
-            name: sheet.name().to_owned(),
-            kind,
-            state,
-        }
-    }
 }
 
 /// Lists the sheets of the workbook `args` names, printing in `format` the
@@ -92,9 +56,7 @@ pub(crate) fn run(
     let sheets = book.as_ref().map_or(&[][..], |book| book.sheets());
     let listing = Listing {
         ok: error.is_none() && !diagnostics.has_errors(),
-        sheets: (sheets.iter().enumerate())
-            .map(|(index, sheet)| Listed::of(index, sheet))
-            .collect(),
+        sheets: SheetList::of(sheets).sheets,
         error,
         diagnostics: diagnostics.finish(),
     };

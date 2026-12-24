@@ -90,6 +90,7 @@ pub(crate) const PAGES: &[PageSource] = &[
     page!("guide-writing"),
     page!("reference"),
     page!("rows-json"),
+    page!("sheets"),
     page!("tree"),
     page!("verify"),
     page!("version"),

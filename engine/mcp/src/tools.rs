@@ -14,6 +14,7 @@ mod describe_function;
 mod describe_sheet;
 mod reference;
 mod schema;
+mod sheets;
 mod tree;
 mod verify;
 mod version;
@@ -71,6 +72,7 @@ pub(crate) const TOOLS: &[Tool] = &[
     reference::GET,
     verify::TOOL,
     tree::TOOL,
+    sheets::TOOL,
     describe_sheet::TOOL,
     describe_function::TOOL,
 ];
@@ -158,7 +160,7 @@ fn structured_with_text(value: &Value, text: &str, is_error: IsError) -> Value {
     })
 }
 
-/// The result of a view (`tree`, `describe_sheet`): `view` as
+/// The result of a view (`tree`, `sheets`, `describe_sheet`): `view` as
 /// `structuredContent`, and as the one text part `notice`, a blank line and
 /// `text`.
 ///

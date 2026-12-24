@@ -213,9 +213,9 @@ fn a_path_that_cannot_be_opened_is_an_error_with_the_io_code() {
 }
 
 #[test]
-fn the_server_policy_decides_a_limit_that_only_the_views_of_cells_read() {
-    // `maxSharedStrings` is read by the views of cells; `verify` and `tree`
-    // do not use it.
+fn the_server_policy_decides_a_limit_that_only_the_views_that_open_a_workbook_read() {
+    // `maxSharedStrings` is read by `sheets` and `describe_sheet`; `verify`
+    // and `tree` do not use it.
     let policy = Policy::read(Input::Bytes(br#"{"maxSharedStrings": 1}"#)).unwrap();
     let arguments = json!({ "path": format!("{FIXTURES}merged.xlsx") });
     let result = describe_with(arguments, &Context::new(policy)).unwrap();

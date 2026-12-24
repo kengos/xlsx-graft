@@ -681,7 +681,9 @@ not (Go). It is never a result.
 `xlsx-graft sheets <path> --format json` prints one JSON object, the
 workbook's sheets in the order it lists them; the CLI's `sheets --help`
 gives the whole contract. An SDK lists a book's sheets with it, as an SDK
-over the C ABI calls `xlsx_graft_book_sheets`.
+over the C ABI calls `xlsx_graft_book_sheets`. The MCP tool `sheets`
+returns an object with the same four keys; only in the tool's result, a sheet
+whose name the tool tidied has `"nameTidied": true`.
 
 - **The object** is `{"ok": BOOL, "sheets": [SHEET, ...], "error":
   {"code": "workbook_unreadable", "message": TEXT} | null,
