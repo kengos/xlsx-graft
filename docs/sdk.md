@@ -1619,7 +1619,8 @@ are sent in chunks.
   | .NET | `TimeSpan` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | .NET | `CellError` | `{"error":"#N/A"}` |
   | .NET | `JsonObject` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, snake_case or camelCase |
-  | .NET | `JsonValue`, `JsonArray` | the JSON it holds, the keys of the objects inside it sent as camelCase; `cell` sends it as `{"value":...}` |
+  | .NET | `JsonValue` | the JSON value it holds, read by the column's type; `cell` sends it as `{"value":...}` |
+  | .NET | `JsonArray` | the JSON it holds, the keys of the objects inside it sent as camelCase; `cell` sends it as `{"value":[...]}`. The engine refuses an array as a cell, in a row and in `cell` (`wrong_type`) |
 
   In Python, a value of a subclass of a type of the table is sent as that type.
 
@@ -1648,7 +1649,9 @@ are sent in chunks.
   table does. `Cell.Value` and the `result` of `Cell.Formula` take `null`,
   a `string`, a `bool`, an integer from `sbyte` to `ulong`, a `double`, a
   `float` or a `JsonNode` (a copy of it is held), and throw
-  `ArgumentException` for another type. The other functions convert nothing.
+  `ArgumentException` for another type. The engine refuses a `JsonArray` or
+  a `JsonObject` as the value or the result (`wrong_type`). The other
+  functions convert nothing.
   A row with a number or a height is a `WriteRow(Cells, Number, Height)`,
   the last two optional.
 - **Stopping.** The engine ends a session at its first op that is not

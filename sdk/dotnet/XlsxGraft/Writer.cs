@@ -47,7 +47,8 @@ namespace XlsxGraft;
 /// var writer = new XlsxGraft.Writer();
 /// var result = writer.Create("out.xlsx", session =>
 /// {
-///     session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" });
+///     session.AddSheet("Sheet1");
+///     session.Rows("Sheet1", [new object?[] { "a", 1 }]);
 /// });
 /// foreach (var d in result.Diagnostics)
 /// {
