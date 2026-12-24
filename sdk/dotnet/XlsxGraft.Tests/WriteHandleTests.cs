@@ -98,6 +98,46 @@ public sealed class WriteHandleTests
         Assert.Null(handle.NumberAt(2));
     }
 
+    [Theory]
+    [InlineData(null, 65_536)]
+    [InlineData(0L, 0)]
+    [InlineData(1000L, 1000)]
+    [InlineData(65_535L, 65_535)]
+    [InlineData(65_536L, 65_536)]
+    [InlineData(65_537L, 65_536)]
+    [InlineData(1_099_511_627_776L, 65_536)]
+    public void LineBytesWithin_is_the_smaller_of_64_KiB_and_the_maximum(long? maximum, int expected)
+    {
+        Assert.Equal(expected, WriteHandle.LineBytesWithin(maximum));
+    }
+
+    [Fact]
+    public void LineBytes_is_64_KiB_when_not_given_and_the_value_given()
+    {
+        using var handle = Started();
+        using var given = new WriteHandle(call, [], 1000);
+
+        Assert.Equal((65_536, 1000), (handle.LineBytes, given.LineBytes));
+    }
+
+    [Fact]
+    public void FirstItemAt_gives_the_first_elements_of_the_row_lines_of_the_chunk_the_engine_stopped_at()
+    {
+        using var handle = Started();
+        handle.Line("{}"u8.ToArray(), 0, 7);
+        Assert.False(handle.Stopped());
+        handle.Line("{}"u8.ToArray(), 1);
+        handle.Line("{}"u8.ToArray(), 2, 0);
+        handle.Line("{}"u8.ToArray(), 2, 3916);
+        Assert.Null(handle.FirstItemAt(4));
+
+        call.SendStatus = 12;
+        Assert.True(handle.Stopped());
+
+        // Line 1 is the create line and line 2 was sent before the engine stopped.
+        Assert.Equal([null, null, null, null, 0, 3916, null], Enumerable.Range(0, 7).Select(handle.FirstItemAt));
+    }
+
     [Fact]
     public void NextNumber_counts_from_zero()
     {

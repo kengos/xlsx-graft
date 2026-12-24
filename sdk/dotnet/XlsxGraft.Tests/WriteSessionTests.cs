@@ -155,7 +155,7 @@ public sealed class WriteSessionTests
     }
 
     [Fact]
-    public void ReplaceRows_sends_all_the_rows_in_one_replaceRows_op()
+    public void ReplaceRows_sends_one_row_as_one_replaceRows_op()
     {
         var result = writer.OpenBytes(File.ReadAllBytes(Merged), session => session.ReplaceRows("Sheet1", [new object?[] { "z" }]));
 
@@ -211,7 +211,7 @@ public sealed class WriteSessionTests
         });
 
         Assert.Equal(
-            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"rows\":null}", "{\"op\":\"save\"}"],
+            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"rows\":null}"],
             spy.Lines);
         AssertRefused(
             "op_invalid",
@@ -232,7 +232,7 @@ public sealed class WriteSessionTests
         });
 
         Assert.Equal(
-            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"columns\":[null],\"rows\":[]}", "{\"op\":\"save\"}"],
+            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"columns\":[null],\"rows\":[]}"],
             spy.Lines);
         AssertRefused(
             "op_invalid",
@@ -291,7 +291,7 @@ public sealed class WriteSessionTests
         });
 
         Assert.Equal(
-            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"columns\":[{\"aB\":1}],\"rows\":[]}", "{\"op\":\"save\"}"],
+            ["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"S\"}", "{\"op\":\"rows\",\"sheet\":\"S\",\"columns\":[{\"aB\":1}],\"rows\":[]}"],
             spy.Lines);
         AssertRefused(
             "op_invalid",
@@ -329,7 +329,7 @@ public sealed class WriteSessionTests
     }
 
     [Fact]
-    public void Rows_longer_than_64_KiB_are_sent_in_one_line()
+    public void Rows_longer_than_64_KiB_are_sent_in_more_than_one_line()
     {
         var text = new string('a', 30);
         var result = writer.CreateBytes(session =>
@@ -338,16 +338,19 @@ public sealed class WriteSessionTests
             session.Rows("S", Enumerable.Range(0, 3000).Select(_ => new object?[] { text }));
         });
 
+        const string Head = "{\"op\":\"rows\",\"sheet\":\"S\",\"rows\":[";
         var row = "{\"cells\":[\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"]}";
         Assert.Equal(
             [
                 "{\"op\":\"create\"}",
                 "{\"op\":\"addSheet\",\"name\":\"S\"}",
-                "{\"op\":\"rows\",\"sheet\":\"S\",\"rows\":[" + string.Join(",", Enumerable.Repeat(row, 3000)) + "]}",
+                Head + string.Join(",", Enumerable.Repeat(row, 1455)) + "]}",
+                Head + string.Join(",", Enumerable.Repeat(row, 1455)) + "]}",
+                Head + string.Join(",", Enumerable.Repeat(row, 90)) + "]}",
                 "{\"op\":\"save\"}",
             ],
             spy.Lines);
-        Assert.Equal(2, spy.Chunks.Count);
+        Assert.Equal(5, spy.Chunks.Count);
         AssertOk(new WriteOutput(null, [new WriteOutputSheet("S", true, 1, 3000, null)], new WriteOutputStylesPart(1, 0), [], null), result);
     }
 

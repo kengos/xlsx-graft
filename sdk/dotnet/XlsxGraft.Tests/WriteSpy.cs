@@ -2,6 +2,7 @@
 // records what the session sent to the engine and then makes the real call.
 
 using System.Text;
+using System.Text.Json.Nodes;
 
 namespace XlsxGraft.Tests;
 
@@ -68,6 +69,9 @@ internal sealed class SpyCall : WriteCall
 internal static class Writers
 {
     /// <summary>A writer with no policy whose write sessions call the engine through <paramref name="call"/>.</summary>
-    internal static Writer With(WriteCall call) =>
-        new(null, new VerifyCall(Library.Open(Repo.EngineLibrary, _ => null)), call);
+    internal static Writer With(WriteCall call) => With(call, null);
+
+    /// <summary>A writer under <paramref name="policy"/> whose write sessions call the engine through <paramref name="call"/>.</summary>
+    internal static Writer With(WriteCall call, JsonObject? policy) =>
+        new(policy, new VerifyCall(Library.Open(Repo.EngineLibrary, _ => null)), call);
 }
