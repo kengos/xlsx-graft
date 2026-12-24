@@ -194,6 +194,24 @@ public sealed class WriterTests : IDisposable
     }
 
     [Fact]
+    public void RawOp_throws_ArgumentException_for_a_JsonValue_holding_a_decimal()
+    {
+        var called = false;
+
+        writer.CreateBytes(session =>
+        {
+            called = true;
+            var error = Assert.Throws<ArgumentException>(() => session.RawOp(new JsonObject { ["v"] = 1.5m }));
+
+            Assert.Equal(
+                "the value cannot be written as JSON: a JsonValue holds a System.Decimal; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON; convert a decimal with (double)",
+                error.Message);
+        });
+
+        Assert.True(called);
+    }
+
+    [Fact]
     public void Stop_is_null_when_the_engine_stopped_at_the_create_line()
     {
         var limited = new Writer(new JsonObject { ["maxOpsLineBytes"] = 10 }, Repo.EngineLibrary);
@@ -675,6 +693,25 @@ public sealed class WriterTests : IDisposable
     }
 
     [Fact]
+    public void A_default_with_a_JsonValue_holding_a_decimal_throws_ArgumentException_and_makes_no_handle()
+    {
+        var value = new JsonObject { ["row_height"] = 15.5m };
+        var built = 0;
+        void Build(WriteSession session) => built++;
+        Action[] calls =
+        [
+            () => writer.Create(Output, Build, @default: value),
+            () => writer.CreateBytes(Build, @default: value),
+        ];
+
+        Assert.All(calls, call => Assert.Equal(
+            "the value cannot be written as JSON: a JsonValue holds a System.Decimal; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON; convert a decimal with (double)",
+            Assert.Throws<ArgumentException>(call).Message));
+        Assert.Empty(spy.Made);
+        Assert.Equal(0, built);
+    }
+
+    [Fact]
     public void The_constructor_throws_ArgumentException_for_a_policy_that_JSON_cannot_write()
     {
         JsonObject[] policies =
@@ -747,8 +784,9 @@ public sealed class WriterTests : IDisposable
         ["font"] = new JsonObject { ["name"] = "游ゴシック", ["east_asia"] = new JsonObject { ["font_name"] = "游明朝" } },
     };
 
-    // The values Writer's XML docs name as ones JSON cannot write, and an
-    // object nested 1001 deep.
+    // Objects holding a value JSON cannot write (NaN, an infinity, a lone
+    // surrogate, a JsonValue holding a Type, the same key twice in a parsed
+    // object), and an object nested 1001 deep.
     private static JsonObject[] ObjectsJsonCannotWrite() =>
     [
         new() { ["v"] = double.NaN },
