@@ -41,13 +41,16 @@ public class Result
 
 /// <summary>
 /// What every call into the engine that produces something returns: whether
-/// it worked, the value it produced when it did (a <see cref="Viewer"/>'s
-/// result has one also when it did not), and the diagnostics either way.
+/// it worked, the value it produced when it did (the result of a
+/// <see cref="Viewer"/> or a <see cref="Writer"/> has one also when it did
+/// not), and the diagnostics either way.
 /// </summary>
 /// <remarks>
-/// A failure has no value, except one of a <see cref="Viewer"/>: its value is
-/// the <see cref="Tree"/> or the <see cref="Grid"/> that could be read, also
-/// when the engine's <c>ok</c> is false.
+/// A failure has no value, except one of a <see cref="Viewer"/> or a
+/// <see cref="Writer"/>. The value of a <see cref="Viewer"/>'s failure is the
+/// <see cref="Tree"/> or the <see cref="Grid"/> that could be read, also when
+/// the engine's <c>ok</c> is false; the value of a <see cref="Writer"/>'s
+/// failure is a <see cref="WriteOutput"/>.
 /// </remarks>
 /// <typeparam name="T">What the call produces.</typeparam>
 public sealed class Result<T> : Result
@@ -67,7 +70,11 @@ public sealed class Result<T> : Result
     /// or a <see cref="Grid"/>); it is <see langword="null"/> only when this
     /// package failed to get one (<c>panic</c>, <c>null_arg</c>,
     /// <c>unknown_status</c>, <c>diagnostics_unreadable</c>, or <c>io</c> for
-    /// a path that is not Unicode whose file cannot be read).
+    /// a path that is not Unicode whose file cannot be read). A
+    /// <see cref="Writer"/>'s failure has a value too (a
+    /// <see cref="WriteOutput"/>); it is <see langword="null"/> only when the
+    /// engine gave no result JSON that can be read, or the session could not
+    /// start.
     /// </remarks>
     public T? Value { get; }
 

@@ -1,6 +1,5 @@
 // What the tests of a write session through Writer share: a WriteCall that
-// records what the session sent to the engine and then makes the real call,
-// and the check of the value of a result.
+// records what the session sent to the engine and then makes the real call.
 
 using System.Text;
 
@@ -63,15 +62,4 @@ internal sealed class SpyCall : WriteCall
     }
 
     internal override string ErrorMessage() => MakeStatus is null ? base.ErrorMessage() : "no thread";
-}
-
-internal static class Written
-{
-    /// <summary>
-    /// Checks every member of <paramref name="value"/>: the workbook is
-    /// <paramref name="workbook"/>, and the value holds no sheet, styles part,
-    /// carried diagnostic or stop.
-    /// </summary>
-    internal static void Check(WriteOutput? value, byte[]? workbook = null) =>
-        Assert.Equivalent(new WriteOutput(workbook, [], null, [], null), value, strict: true);
 }

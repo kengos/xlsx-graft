@@ -125,11 +125,21 @@ public sealed partial class Writer
     /// A success when the engine's <c>ok</c> is true. A failure has no
     /// <see cref="Result.Error"/> when an op was not valid or the workbook did
     /// not verify: then no file is written and the diagnostics say why. The
-    /// value is <see langword="null"/> only when the handle could not be made,
-    /// the result's JSON could not be read, or <c>xlsx_graft_write_finish</c>,
-    /// <c>_result</c> or <c>_workbook</c> returned a status that is not OK (a
-    /// panic of the session). <paramref name="build"/> is not called when the
-    /// session could not start (an <c>io</c> or <c>panic</c> error).
+    /// value is a <see cref="WriteOutput"/>, on a failure too. On a success its
+    /// <see cref="WriteOutput.Sheets"/>, <see cref="WriteOutput.StylesPart"/>
+    /// and <see cref="WriteOutput.CarriedDiagnostics"/> describe the workbook
+    /// written. On a failure its <see cref="WriteOutput.Sheets"/> is empty, its
+    /// <see cref="WriteOutput.StylesPart"/> is <see langword="null"/>, and its
+    /// <see cref="WriteOutput.CarriedDiagnostics"/> is empty when the workbook
+    /// written was not verified. Its <see cref="WriteOutput.Stop"/> is set only
+    /// when the engine stopped the session at the send of an op a call of
+    /// <paramref name="build"/> wrote, and says which call. The value is
+    /// <see langword="null"/> only when the engine gave no result JSON that can
+    /// be read (<c>xlsx_graft_write_finish</c>, <c>_result</c> or
+    /// <c>_workbook</c> returned a status that is not OK, as on a panic of the
+    /// session, or the JSON could not be read) or the session could not start.
+    /// <paramref name="build"/> is not called when the session could not start
+    /// (an <c>io</c> or <c>panic</c> error).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="output"/> or <paramref name="build"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
@@ -312,7 +322,7 @@ public sealed partial class Writer
         // is read. A call on the session from another thread after Finish was called
         // throws ObjectDisposedException.
         handle.Dispose();
-        return WriteReport.Call(finished);
+        return WriteReport.Call(finished, handle.NumberAt);
     }
 
     // The engine did not make the handle. The message of

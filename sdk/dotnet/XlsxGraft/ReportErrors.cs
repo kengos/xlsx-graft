@@ -1,5 +1,5 @@
-// The errors that the reports (VerifyReport, ViewReport) and Writer make from
-// what the engine returned.
+// The errors that the reports (VerifyReport, ViewReport, WriteReport) and
+// Writer make from what the engine returned.
 
 using System.Text.Json;
 
@@ -8,7 +8,7 @@ namespace XlsxGraft;
 internal static class ReportErrors
 {
     /// <summary>The exception for a call of this package that the engine refused as <c>XLSX_GRAFT_ERR_INVALID_ARG</c>.</summary>
-    /// <param name="status">The status.</param>
+    /// <param name="status">The status the C ABI call returned (<c>XLSX_GRAFT_ERR_INVALID_ARG</c>).</param>
     internal static XlsxGraftException Bug(int status) =>
         new($"the engine refused a call this package built (status {status}): a bug of the package");
 
