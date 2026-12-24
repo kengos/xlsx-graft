@@ -110,6 +110,7 @@ pub mod rows;
 mod rules;
 mod save;
 mod sheet;
+mod sheets;
 mod skip;
 #[cfg(test)]
 mod support;
@@ -135,6 +136,7 @@ pub use sheet::{
     Grid, GridCell, GridRow, GridSheet, GridText, SheetArgumentsError, SheetRequest,
     SheetRequestError, Truncated, describe_sheet, describe_sheet_bytes, describe_sheet_path,
 };
+pub use sheets::{ListedSheet, SheetList};
 pub use text::{DiagnosticsText, ReportText};
 pub use tree::{
     Tree, TreePart, TreeRelationship, TreeTarget, TreeText, tree, tree_bytes, tree_path,
