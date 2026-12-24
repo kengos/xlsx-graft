@@ -12,7 +12,22 @@ namespace XlsxGraft;
 /// <c>build</c> only: used after <c>build</c> returned, it throws
 /// <see cref="ObjectDisposedException"/>.
 /// </summary>
-public sealed class WriteSession
+/// <remarks>
+/// <para>
+/// There is one method for each op but <c>create</c>, <c>open</c> and
+/// <c>save</c>, which the writer sends itself. The <c>cell</c> op has two:
+/// <see cref="Cell"/> and <see cref="StyleCell"/>. These methods return
+/// nothing, and send nothing once the session has stopped. An optional argument
+/// that is <see langword="null"/> is not sent; a required argument that is
+/// <see langword="null"/> is sent as <c>null</c>. The keys of a
+/// <see cref="JsonObject"/> argument are sent in camelCase, except those of
+/// <see cref="RawOp"/>, which are sent unchanged. The SDK does not check the
+/// content of a value: the engine ends the session at a value it does not
+/// take. A call that throws <see cref="ArgumentException"/> also counts in the
+/// call numbers that <see cref="WriteOutputStop.Call"/> reports.
+/// </para>
+/// </remarks>
+public sealed partial class WriteSession
 {
     private readonly WriteHandle handle;
 

@@ -1491,21 +1491,33 @@ are sent in chunks.
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and
-    Python: snake_case, `set_sheet_state` for `setSheetState`).
+    Python: snake_case, `set_sheet_state` for `setSheetState`; .NET:
+    PascalCase, `SetSheetState`).
   - The op's required keys are positional arguments, in the order of the
     op's table in the engine's reference pages `write-ops-workbook` and
     `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
     when the op has one. Its optional keys are keyword (named) arguments
-    (Python: keyword-only arguments).
+    (Python: keyword-only arguments; .NET: optional arguments whose default
+    is `null`, which can be given by name).
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
     `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B",
-    None)`) removes the width of column B.
+    None)`; .NET: `ColumnWidth(sheet, "B", null)`) removes the width of
+    column B. In .NET, giving an argument by position or by name makes no
+    difference: `null` for an optional parameter is not sent, and `null` for a
+    required one is sent as `null`.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out)
-    to write the style alone, keeping the cell's value.
+    to write the style alone, keeping the cell's value. .NET's `Cell`
+    always takes a value; `StyleCell(sheet, at, style, replaceFormat)`
+    writes the style alone (the op is `cell`).
+  - In .NET, the cell `JsonObject` given to `Cell` must not have the keys
+    `op`, `sheet` or `at`, which the method sets (`ArgumentException`). Its
+    `replaceFormat` key and the `replaceFormat` argument are both sent, and
+    the argument wins, as in Ruby and Python.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
     (`font:`, `allow:`, and the Hashes inside) may be snake_case or
-    camelCase, and are sent as camelCase.
+    camelCase, and are sent as camelCase (.NET: the keys of a `JsonObject`
+    argument).
   - The SDK does not check the content of a value: a value the engine
     does not take ends the session with an `op_invalid` or `op_refused`
     diagnostic.
@@ -1518,6 +1530,7 @@ are sent in chunks.
   | --- | --- |
   | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
   | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
+  | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an
   Enumerable. A row is an Array of cells, or a Hash
@@ -1528,7 +1541,15 @@ are sent in chunks.
   not iterable given as the rows is sent as the value of `rows` unchanged,
   and the engine refuses it; `bytes` and `bytearray` raise `TypeError`
   (when the session has not stopped). A row that is not a `list`, a `tuple`
-  or a `Mapping` is sent unchanged.
+  or a `Mapping` is sent unchanged. In .NET the rows are an
+  `IEnumerable<object?>`, and a row is a sequence of cells (an `IEnumerable`,
+  such as an array or a `JsonArray`, but not a `string`, a `JsonObject` or a
+  dictionary), a `JsonObject` (`{row, height, cells}`, its keys sent in
+  camelCase and its values as JSON) or a `WriteRow`. For any other element (a
+  dictionary, a `string`, `null`, a number, the `Row` a reader gives) the
+  method throws `ArgumentException`. `null` given as the rows is sent as
+  `"rows":null`, which the engine refuses (`wrong_type`). `columns` is an
+  `IEnumerable<JsonObject>`.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable) and sends them as the lines of one or more ops of the same
@@ -1641,7 +1662,8 @@ are sent in chunks.
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`) says which call of the block the engine
   stopped the session at: `call` counts the op methods the block called,
-  from 0 (`raw_op` included; .NET `RawOp`); `item` says which element of
+  from 0 (`raw_op` included; .NET `RawOp`, and `StyleCell` counts as one
+  call); `item` says which element of
   the rows given to a row method the engine stopped at, from 0 (Ruby: an
   Integer; Python: an `int`; .NET: an `int?`): when the diagnostic's
   `location.line` is a line of a row method's ops and its
@@ -1656,8 +1678,8 @@ are sent in chunks.
   sent (not at a send; the `location.line` of its diagnostic is the line
   of the op, which may be in any chunk), and when it did not stop. The SDK
   adds it to the value, not to the diagnostics: the `location.line` of a
-  diagnostic is the line of the NDJSON the SDK sent. .NET has no row
-  method yet, so its `Item` is always null.
+  diagnostic is the line of the NDJSON the SDK sent. .NET's row methods do
+  not set `Item` yet, so it is always null.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for
@@ -1730,8 +1752,11 @@ are sent in chunks.
   infinity, for example), a cell value of a type the table of Cell values
   does not list, a value that `Cell.Value` or the `result` of `Cell.Formula`
   does not take, a cell `JsonObject` that has the key `style` (even when its
-  value is null) while the `style` argument is given too, an overload that
-  takes a `Task`-returning `build` called by reflection) and
+  value is null) while the `style` argument is given too, a cell `JsonObject`
+  that has the key `op`, `sheet` or `at`, an element of the rows of a row
+  method that is not a row, a column width or a row height that is NaN or an
+  infinity, an overload that takes a `Task`-returning `build` called by
+  reflection) and
   `ObjectDisposedException` (a session used after
   `build` returned). A setup with no engine library throws
   `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws

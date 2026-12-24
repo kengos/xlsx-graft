@@ -63,3 +63,11 @@ internal sealed class SpyCall : WriteCall
 
     internal override string ErrorMessage() => MakeStatus is null ? base.ErrorMessage() : "no thread";
 }
+
+/// <summary>Makes the <see cref="Writer"/> of a test.</summary>
+internal static class Writers
+{
+    /// <summary>A writer with no policy whose write sessions call the engine through <paramref name="call"/>.</summary>
+    internal static Writer With(WriteCall call) =>
+        new(null, new VerifyCall(Library.Open(Repo.EngineLibrary, _ => null)), call);
+}

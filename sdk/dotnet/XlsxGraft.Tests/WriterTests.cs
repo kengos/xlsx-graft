@@ -30,7 +30,7 @@ public sealed class WriterTests : IDisposable
 
     public WriterTests()
     {
-        writer = WriterWith(spy);
+        writer = Writers.With(spy);
     }
 
     private delegate Result<WriteOutput> OpenBytesWithTask(
@@ -499,7 +499,7 @@ public sealed class WriterTests : IDisposable
         var failing = new SpyCall { MakeStatus = status };
         var built = 0;
 
-        var result = WriterWith(failing).Create(Output, _ => built++);
+        var result = Writers.With(failing).Create(Output, _ => built++);
 
         Assert.False(result.Success);
         Assert.Equal(new Diagnostic(code, "error", message), result.Error);
@@ -514,7 +514,7 @@ public sealed class WriterTests : IDisposable
     {
         var failing = new SpyCall { FinishStatus = 2 };
 
-        var result = WriterWith(failing).Create(Output, Nothing);
+        var result = Writers.With(failing).Create(Output, Nothing);
 
         Assert.False(result.Success);
         Assert.Equal(new Diagnostic("panic", "error", "the engine panicked; the call did not complete"), result.Error);
@@ -528,7 +528,7 @@ public sealed class WriterTests : IDisposable
     public void An_invalid_arg_making_the_handle_throws_XlsxGraftException()
     {
         var failing = new SpyCall { MakeStatus = 4 };
-        var target = WriterWith(failing);
+        var target = Writers.With(failing);
         var built = 0;
         void Build(WriteSession session) => built++;
 
@@ -772,9 +772,6 @@ public sealed class WriterTests : IDisposable
         Assert.StartsWith("/elsewhere.so could not be loaded (", missing.Message, StringComparison.Ordinal);
         Assert.StartsWith("libc.so.6 exports no `xlsx_graft_", lacking.Message, StringComparison.Ordinal);
     }
-
-    private static Writer WriterWith(WriteCall call) =>
-        new(null, new VerifyCall(Library.Open(Repo.EngineLibrary, _ => null)), call);
 
     // east_asia.font_name and others are not keys of the engine's; the tests
     // compare only the line sent.

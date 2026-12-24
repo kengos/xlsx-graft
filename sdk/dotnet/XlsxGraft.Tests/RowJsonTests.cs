@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace XlsxGraft.Tests;
 
 public sealed class RowJsonTests
@@ -56,6 +58,28 @@ public sealed class RowJsonTests
             error.Message);
         Assert.Equal(["start", "end"], events);
     }
+
+    [Fact]
+    public void Item_writes_a_WriteRow_a_JsonObject_and_a_sequence()
+    {
+        Assert.Equal("{\"row\":2,\"cells\":[1]}", Item(new WriteRow([1], 2)));
+        Assert.Equal("{\"rowHeight\":1,\"cells\":{\"aB\":2}}", Item(new JsonObject { ["row_height"] = 1, ["cells"] = new JsonObject { ["a_b"] = 2 } }));
+        Assert.Equal("{\"cells\":[1,null]}", Item(new JsonArray(1, null)));
+        Assert.Equal("{\"cells\":[1,\"a\"]}", Item(new object?[] { 1, "a" }));
+    }
+
+    [Fact]
+    public void Item_refuses_a_dictionary_and_a_string_although_they_implement_IEnumerable()
+    {
+        Assert.Equal(
+            "a row is a dictionary; give a row with a number or a height as a WriteRow, or as a JsonObject",
+            Assert.Throws<ArgumentException>(() => Item(new Dictionary<int, int>())).Message);
+        Assert.Equal(
+            "a row is a System.String; a row is a sequence of cells, a JsonObject or a WriteRow",
+            Assert.Throws<ArgumentException>(() => Item("a")).Message);
+    }
+
+    private static string Item(object? row) => JsonLine.Of(writer => RowJson.Item(writer, row));
 
     private static string Written(WriteRow row) => JsonLine.Of(writer => RowJson.Write(writer, row));
 
