@@ -1,5 +1,5 @@
-// Writes JSON (RFC 8259) from Java values, for the verify options: Java 8 has
-// no writer of its own and the package depends on JNA alone.
+// Writes JSON (RFC 8259) from Java values, for the verify options and the ops of a write session:
+// Java 8 has no writer of its own and the package depends on JNA alone.
 //
 //     Java                                       JSON
 //     Map<String, ?>                             object, in its order

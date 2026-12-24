@@ -10,6 +10,8 @@
 import io.github.kengos.xlsxgraft.Engine;
 import io.github.kengos.xlsxgraft.Result;
 import io.github.kengos.xlsxgraft.Verifier;
+import io.github.kengos.xlsxgraft.WriteOutput;
+import io.github.kengos.xlsxgraft.Writer;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -19,7 +21,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -103,6 +107,15 @@ public final class CheckInstalledJar {
     check(
         verified.failed() && verified.error() == null && !verified.diagnostics().isEmpty(),
         "Verifier.verifyBytes gave " + verified.diagnostics() + ", error " + verified.error());
+
+    // The shipped engine has the write functions too.
+    Map<String, Object> addSheet = new LinkedHashMap<>();
+    addSheet.put("op", "addSheet");
+    addSheet.put("name", "Sheet1");
+    Result<WriteOutput> written = new Writer().createBytes(session -> session.rawOp(addSheet));
+    check(
+        written.success() && new String(written.value().workbook(), 0, 2, "US-ASCII").equals("PK"),
+        "Writer.createBytes gave " + written.diagnostics() + ", error " + written.error());
 
     System.out.println(
         "installed io.github.kengos:xlsx-graft:"

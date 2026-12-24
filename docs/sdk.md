@@ -1432,6 +1432,7 @@ are sent in chunks.
   | Ruby | `Writer.new(policy:, library:)` | `create(output, ...)`, `create_bytes(...)`, `open(input, output, ...)`, `open_bytes(data, ...)`, each with a block; the keywords `targets`, `best_effort`, `allow_functions`, `allow_parts`, `fail_on` (the rules of the first op), `created` and `modified` (the dates `save` writes; `open` takes `modified` only) and, for `create`, `default` (the `default` of the `create` op) |
   | Python | `Writer(policy=None, *, library=None)` | `create(output, build, /, ...)`, `create_bytes(build, /, ...)`, `open(path, output, build, /, ...)`, `open_bytes(data, build, /, ...)`, each taking the function `build`; the same keywords, all keyword-only (`created` and `modified` are an aware `datetime` or a `str`; `open` takes `modified` only: `created` raises `TypeError`) |
   | .NET | `new Writer(JsonObject? policy = null, string? library = null)` | `Create(output, build, ...)`, `CreateBytes(build, ...)`, `Open(input, output, build, ...)`, `OpenBytes(data, build, ...)`, `build` being an `Action<WriteSession>`; the optional arguments `@default`, `created` and `modified` (each a `WriteDate`: a `DateTime` of `Kind` `Utc` or `Local`, or a `DateTimeOffset`), `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn` (`Open` and `OpenBytes` take `modified` only: no `@default` and no `created`) |
+  | Java | `new Writer()`, `new Writer(Map<String, ?> policy)`, `new Writer(Map<String, ?> policy, String library)` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, each also with an options argument before `build`: a `WriteCreateOptions` (`defaultFont(name, size)`, `defaultRowHeight(height)`, `created(at)`, `modified(at)`, `rules(VerifyRules)`; the dates are an `Instant`) or, for `open` and `openBytes`, a `WriteOpenOptions` (`modified(at)` and `rules(VerifyRules)`: no font, no row height and no `created`). `build` is a `WriteBuild<E>` |
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1479,14 +1480,35 @@ are sent in chunks.
   workbook is saved when the lambda returns, and a later call on the session
   throws `ObjectDisposedException`.
 
+  Java takes a `WriteBuild<E>` `build`, a function `void write(WriteSession
+  session) throws E`, so a `build` that throws a checked exception needs no
+  wrapping and the method throws `E`. Its four cases are: (1) `build` returns,
+  also with a `return` from the middle of it: the SDK saves as above, so a
+  `build` that catches an exception and returns saves the ops written before
+  it; (2) `build` throws (a checked exception too): nothing is saved, the
+  handle is closed and the method throws the same exception instance, not
+  wrapped, with an exception of the close, if any, suppressed in it; (3) has
+  no counterpart in Java: leaving `build` without saving takes an exception,
+  which is (2); (4) as above, `build` is not called. A `build` that returns
+  without waiting for asynchronous work it started (`session ->
+  fillAsync(session)`, `thenAccept`) is not detected, by a type or at run
+  time: the workbook is saved when `build` returns, the ops that work writes
+  afterwards are not saved, the `IllegalStateException` that `rawOp` throws
+  to that work is not thrown to the caller of the `Writer`'s method, and the
+  result is a success. Asynchronous work that only gets data is best finished
+  before the `Writer`'s method is called. Asynchronous work that uses the
+  session must be waited for inside `build`, before it returns (`session ->
+  fillAsync(session).join()`). A test in which that work ends before `build`
+  returns passes even when `build` does not wait for it.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` (Ruby), the `stopped` property (Python) or the `Stopped()`
-  method (.NET) is asked, or when a
+  `stopped?` (Ruby), the `stopped` property (Python), the `Stopped()`
+  method (.NET) or `stopped()` (Java) is asked, or when a
   row method is called and each time it completes an op line, or when the
   block ends, so an op the block writes may reach the engine only then.
-  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`) and
-  `RawOp(JsonObject op)` (.NET) write the op as one line with the engine's
-  names; its keys are not renamed.
+  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`),
+  `RawOp(JsonObject op)` (.NET) and `rawOp(Map<String, ?> op)` (Java) write
+  the op as one line with the engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1525,6 +1547,9 @@ are sent in chunks.
     sends nothing.
 
   An op that has no method is written with `raw_op`.
+
+  In this version, Java's session object has `rawOp` and `stopped()` only, so
+  these rules and the table below do not cover Java.
 
   | SDK | Methods |
   | --- | --- |
@@ -1656,8 +1681,8 @@ are sent in chunks.
   the last two optional.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
-  (Ruby), the `stopped` property (Python) or the `Stopped()` method (.NET),
-  which first sends the ops written so far. Once it is true, an
+  (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
+  `stopped()` (Java), which first sends the ops written so far. Once it is true, an
   op the block writes sends nothing, and the result of the session says
   why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never
@@ -1709,6 +1734,10 @@ are sent in chunks.
   bytes and their lists the same elements, and their styles parts and
   stops are equal), and its `ToString` shows `Workbook` as its length
   only.
+
+  In this version, Java's `WriteOutput` holds `workbook()` only: `sheets()`
+  and `carriedDiagnostics()` are always empty, and `stylesPart()` and
+  `stop()` are always null.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
@@ -1766,3 +1795,19 @@ are sent in chunks.
   `build` returned). A setup with no engine library throws
   `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws
   `XlsxGraftException`.
+
+  Java throws `PolicyInvalidException` (the constructor),
+  `NullPointerException` (a null `output`, `input`, `data`, `build` or
+  options argument, or a null name or size of `defaultFont`),
+  `IllegalArgumentException` (an input or output path that cannot be encoded
+  as UTF-8 (it holds an unpaired surrogate), a rule or a font name that
+  cannot be encoded as UTF-8, a date whose year cannot be
+  written with four digits, a number of `defaultFont` or `defaultRowHeight`
+  that is NaN, infinite or not a `Byte`, `Short`, `Integer`, `Long`, `Float`
+  or `Double`, and a policy or an op that JSON cannot write) and
+  `IllegalStateException` (a session used after `build` returned). Large
+  rules are not refused by the SDK: a `create` or `open` line longer than the
+  policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A
+  setup with no engine library throws `LibraryNotFoundException`, and the C
+  ABI's INVALID_ARG throws `XlsxGraftException`. An exception of `build` is
+  thrown as the same instance, not wrapped (above).

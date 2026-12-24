@@ -1,4 +1,4 @@
-// The host's policy as the JSON the engine checked, for Verifier.
+// The host's policy as the JSON the engine checked, for Verifier and Writer.
 
 package io.github.kengos.xlsxgraft;
 
