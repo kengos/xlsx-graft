@@ -16,13 +16,17 @@
 #     make version:check        the crates' path dependencies and the SDK
 #                               manifests carry the workspace's version (no
 #                               Docker)
-#     make bench:memory         the CLI's read and verify on the generated
-#                               shared-100000.xlsx and shared-1000000.xlsx, in
-#                               Docker: the peak memory on 1,000,000 rows is at
-#                               most 64 MiB and at most the peak on 100,000
-#                               rows plus 32 MiB; and a write session of the
-#                               worst ops (lines of nearly 1 MiB), whose peak
-#                               is at most 32 MiB (docs/benchmarks.md)
+#     make bench:memory         the CLI's read, verify and write (a new
+#                               workbook and an edit of the shared one) on the
+#                               generated shared-100000.xlsx and
+#                               shared-1000000.xlsx, in Docker: the peak memory
+#                               on 1,000,000 rows is at most 64 MiB (read,
+#                               verify), 32 MiB (writing a new workbook) or
+#                               32 MiB (editing) and at most the peak on
+#                               100,000 rows plus 32 MiB; and
+#                               the CLI's write session of the worst ops (lines
+#                               of nearly 1 MiB), whose peak is at most 32 MiB
+#                               (docs/benchmarks.md)
 #     make release:dry-run      version:check and each registry's dry run (the
 #                               registry's own package checks and the license
 #                               files in each package); nothing is published;
@@ -108,9 +112,11 @@
 #                               mk/engine/mutants.mk). Surviving mutants:
 #                               engine/target/mutants/mutants.out/missed.txt
 #
-#   Build for the SDKs (capi-lib proves only what its symbol check says,
+#   Build for the SDKs, and build the MCP server that a person registers with
+#   an MCP client by hand (capi-lib proves only what its symbol check says,
 #   napi only that the addon builds, cli-bin only that the CLI prints the
-#   workspace version)
+#   workspace version, mcp-bin only that the server answers `initialize`
+#   with its name and the workspace version)
 #     make engine:capi-lib      the release C ABI library, for the Docker host's
 #                               arch, into dist/capi/local/ (gitignored)
 #     make engine:napi          the release Node.js addon (the C ABI linked in),
@@ -118,6 +124,10 @@
 #                               dist/napi/local/xlsx_graft.node (gitignored)
 #     make engine:cli-bin       the release CLI, for the Docker host's arch,
 #                               into dist/cli/local/xlsx-graft (gitignored)
+#     make engine:mcp-bin       the release MCP server, for the Docker host's
+#                               arch, into dist/mcp/local/xlsx-graft-mcp
+#                               (gitignored; a Linux executable, which a
+#                               macOS host runs with docker run)
 #
 #   Release packages (not in verify: the engine of five platforms is built on
 #   five runners; nothing here publishes; .github/workflows/release-artifacts.yml
@@ -163,8 +173,9 @@
 #     make sdk:lock:go          re-resolve sdk/go's go.mod files and
 #                               tools/go.sum after a go.mod edit (then: git
 #                               add sdk/go)
-#     make bench:lock           re-resolve bench/ruby/Gemfile.lock after a
-#                               Gemfile edit (then: git add it)
+#     make bench:lock           re-resolve bench/ruby/Gemfile.lock and
+#                               bench/python/requirements.txt after a Gemfile
+#                               or requirements.in edit (then: git add them)
 #
 #   Open in Excel for Mac (on the host, not in Docker; not a gate, not in
 #   verify, never in CI)
@@ -376,14 +387,30 @@
 #   Benchmarks (in Docker; not a gate, not in verify: the result changes with
 #   the machine and the day; the one exception is bench:memory, a gate in
 #   verify, under "Is it correct?" and in mk/bench/memory.mk)
-#     make bench:compare        the four workbooks fixtures:generate writes,
+#     make bench:compare [BENCH_READERS=a,b]
+#                               the four workbooks fixtures:generate writes,
 #                               read by rubyXL, Roo, Creek, Xsv, simple_xlsx_reader,
 #                               the Ruby SDK and the CLI (and verified by the
-#                               last two), three runs each in a container of 8
+#                               last two), and the two shared ones written by
+#                               rubyXL, caxlsx, fast_excel, openpyxl and the CLI,
+#                               and edited by rubyXL, openpyxl and the
+#                               CLI, three runs each in a container of 8
 #                               GiB: peak memory and time, written to
-#                               dist/bench/compare.json and .md (bench/ruby)
-#     make bench:cli            the same for the CLI alone, into
+#                               dist/bench/compare.json and .md (bench/ruby);
+#                               BENCH_READERS (reader names of
+#                               bench/ruby/plan.rb) keeps only those readers
+#     make bench:cli [BENCH_READERS=a,b]
+#                               the same for the CLI alone, into
 #                               dist/bench/cli.json and .md
+#     make bench:try [BENCH_TRY_ROWS=10]
+#                               every writer (rubyXL, caxlsx, fast_excel,
+#                               openpyxl, the CLI) and editor (rubyXL,
+#                               openpyxl, the CLI), run as compare.rb runs it,
+#                               once on a small workbook, every value of each
+#                               result read back with the CLI: a line PASS
+#                               or FAIL for each, one for the loading of each
+#                               library alone, and one for whether openpyxl
+#                               has lxml (bench/ruby/try.rb)
 #
 #   Housekeeping (removes things, proves nothing)
 #     make clean:all            this tree's engine/target, lcov.info, dist/,
@@ -628,7 +655,7 @@ help: ## Show this help
 # does not decide whether a variable narrowed the gate: a PASS line that
 # carries one is a run with that variable, and the bar is the bare name. A
 # value must not hold a `'`.
-HARNESS_VARS := T NAME V _IN_QUIET JOBS CARGO_VOLUME
+HARNESS_VARS := T NAME V _IN_QUIET JOBS CARGO_VOLUME JVM_GRADLE_SEED
 RUN_ARGS = $(strip $(filter-out $(addsuffix =%,$(HARNESS_VARS)),$(MAKEOVERRIDES)))
 RUN_NAME = $(strip $(or $(NAME),$(T)) $(RUN_ARGS))
 

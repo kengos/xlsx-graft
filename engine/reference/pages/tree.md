@@ -16,7 +16,7 @@ The result lists the parts flat, in the order of their zip entries. Each part ca
 | --- | --- | --- |
 | `path` | string, required | The workbook to list. A relative path is read from the server's working directory. |
 
-A key other than `path` is a JSON-RPC error (`-32602`, invalid params). A call with no string `path` is also a JSON-RPC error.
+A key other than `path`, or a call with no string `path`, is a JSON-RPC error (`-32602`, invalid params) for a request of MCP 2025-06-18 or 2025-11-25, and a result with `isError: true` for a request of MCP 2026-07-28.
 
 ## Result
 

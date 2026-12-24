@@ -22,14 +22,14 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   through `make` (Docker). **A correctness claim names the make target that
   said so and its PASS line** — never a hand-built `docker run … cargo …`
   equivalent. A PASS line names the command that ran, variables included
-  (not `V=` / `JOBS=` / `CARGO_VOLUME=`, which change how a gate runs, not
-  what it checks): one carrying `LATEST=1`, `RUBY_VER=`, `PYTHON_VER=`,
+  (not `V=` / `JOBS=` / `CARGO_VOLUME=` / `JVM_GRADLE_SEED=`, which change
+  how a gate runs, not what it checks): one carrying `LATEST=1`, `RUBY_VER=`, `PYTHON_VER=`,
   `DOTNET_VER=`, `JVM_VER=`, `JS_VER=`, `PHP_VER=`, `GO_VER=`, `RELEASE_PLATFORMS=`,
   `P=` or `F=` is a narrowed run, and the bar is the bare name. If the command you need is
   missing, add a target rather than typing a one-off.
 - Each gate target (`verify`, `engine:verify` / `lint` / `budget` /
   `fmt` / `clippy` / `test` / `coverage` / `capi-abi` / `capi-lib` / `napi` /
-  `cli-bin` / `deny` / `licenses` / `advisories` / `mutants`, `release:dry-run` / `release:dry-run:<registry>` and `version:check`, `bench:memory`, and `sdk:verify` / `test` /
+  `cli-bin` / `mcp-bin` / `deny` / `licenses` / `advisories` / `mutants`, `release:dry-run` / `release:dry-run:<registry>` and `version:check`, `bench:memory`, and `sdk:verify` / `test` /
   `lint`, each also `:ruby`, `:python`, `:dotnet`, `:jvm`, `:js`, `:php` and `:go`) prints ONE PASS/FAIL line, exits
   0 on PASS and non-zero on FAIL (the gate's own code is in the FAIL line and
   the `# exit` header of `last-error.log`), and keeps the full log in
@@ -44,10 +44,31 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `make verify` (the result changes with the machine and the day): they read
   the four workbooks `make fixtures:generate` writes with the Ruby xlsx gems
   (`bench:compare` only) and the CLI, write the rows of the two shared
-  workbooks with the engine (fixtures-gen's `write-shared`, and
-  `write-shared-verified`, which also verifies the file it wrote) (bench/ruby,
-  in Docker, 8 GiB), and write the peak memory and time to
-  `dist/bench/compare.{json,md}` / `dist/bench/cli.{json,md}`.
+  workbooks with rubyXL, caxlsx, fast_excel, openpyxl and the CLI's `write`, and edit
+  the two shared workbooks with rubyXL, openpyxl and the CLI's `write` (bench/ruby/plan/writes.rb:
+  the CLI's write and edit read the NDJSON that fixtures-gen's `shared-ops` writes into
+  `fixtures/generated/shared-ops/`) (bench/ruby, in Docker, 8 GiB), and write
+  the peak memory and time to `dist/bench/compare.{json,md}` /
+  `dist/bench/cli.{json,md}` (three tables of the runs ("Reading and verifying",
+  "Writing" and "Editing") and one of the loading alone; `bench:cli` has only the CLI's readers).
+  `BENCH_READERS=<reader>,<reader>` (names in bench/ruby/plan.rb) narrows
+  either to those readers; `bench:memory` measures the CLI's readers
+  (`--only cli`, mk/bench/memory.mk).
+- `make bench:try` is not a gate and not a member of `make verify` either: it
+  runs every writer (rubyXL, caxlsx, fast_excel with bench/ruby/write.rb,
+  openpyxl with bench/python/write.py, and the CLI's `write` with the NDJSON
+  that fixtures-gen's `shared-ops` writes) and every editor (rubyXL, openpyxl
+  and the CLI) once on a workbook of `BENCH_TRY_ROWS` rows (10), in the bench
+  image (Docker), with the command, input and check that bench/ruby/plan.rb
+  gives compare.rb, and compares every value of every row of each workbook
+  written, read back with the CLI's `read --format json`, with the expected
+  one. It prints a line `PASS <reader>` or
+  `FAIL <reader>: <why>` for each run (the reader's name in plan.rb, such as
+  `rubyxl_write`), for the loading alone of each of the six library readers
+  (its script with `--require-only`) a line `PASS startup <reader>` or
+  `FAIL startup <reader>: <why>`, and one line `PASS openpyxl has lxml` or
+  `FAIL openpyxl has lxml: <why>` (openpyxl is meant to run with lxml), not one
+  PASS/FAIL line, and exits non-zero when one fails.
 - `make fixtures:repack` is not a gate and not a member of `make verify`: it
   writes each workbook of `fixtures/` again with the engine's writer
   (engine/fixtures-gen, in Docker) into `fixtures/generated/repacked/`, as it
@@ -203,26 +224,25 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   to open on a Mac (`pivot.xlsx` and `table.xlsx` have their first sheet
   `Pivot` and `Data`, so name that sheet in `CELLS`).
 - `make bench:memory` is the one bench target that is a gate and a member of
-  `make verify`: it runs the CLI's `read` and `verify` on
-  `shared-100000.xlsx` and `shared-1000000.xlsx`, and the engine's write of
-  the same rows twice (fixtures-gen's `write-shared`, and its
-  `write-shared-verified`, which also verifies the file it wrote with the
-  host's `save_verified_path` before it replaces the file at the path; in
-  place of the CLI until it writes rows) (bench/ruby/compare.rb, then
-  bench/ruby/memory.rb), and fails when the peak RSS on 1,000,000 rows passes
-  `BENCH_MEMORY_PEAK_MIB` (64; `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for each of
-  the two writes) or the one on 100,000
+  `make verify`: it runs the CLI's `read`, `verify` and `write` on
+  `shared-100000.xlsx` and `shared-1000000.xlsx`; `write` runs twice, writing a
+  new workbook (`cli_write`) and editing the shared workbook (`cli_edit`), and
+  reads the NDJSON that fixtures-gen's `shared-ops` writes
+  (bench/ruby/compare.rb, then bench/ruby/memory.rb), and fails when the peak
+  RSS on 1,000,000 rows passes `BENCH_MEMORY_PEAK_MIB` (64;
+  `BENCH_MEMORY_WRITE_PEAK_MIB`, 32, for `cli_write`;
+  `BENCH_MEMORY_EDIT_PEAK_MIB`, 32, for `cli_edit`) or the one on 100,000
   rows plus `BENCH_MEMORY_GROWTH_MIB` (32). It also runs a write session of
   the worst ops: fixtures-gen's `ops-worst` writes the NDJSON (`create`, 8
   sheets and, on each, `rows` lines of nearly 1 MiB of rows with no cell, of
   rows of 16,384 tagged cells, of rows of 16,384 cells that are the string
   `"a"` written as an escape, and of cells of strings of 32,767 characters
   written as `\uXXXX` escapes, the declaration of 16,384 columns, a `style`
-  and a `setDefinedName` of nearly 1 MiB, `save`) and its `write-ops` runs it
-  with `write_path` under a policy that is the default but for
-  `maxFormulaBytes`, raised to 1 MiB, and the default limits, verifying the
-  workbook it writes; its peak RSS (17 MiB
-  measured) must stay under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It checks no
+  and a `setDefinedName` of nearly 1 MiB, `save`; it also writes
+  `ops-worst-policy.json`, the default policy but for `maxFormulaBytes`, raised
+  to 1 MiB) and the CLI's `write --policy` runs it from its standard input with
+  the default limits, verifying the workbook it writes; its peak RSS must stay
+  under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It checks no
   time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.

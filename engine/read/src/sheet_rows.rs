@@ -74,7 +74,10 @@ use xlsx_graft_xml::XmlStreamReader;
 ///   attributes not read are not checked. Markup compatibility is taken as
 ///   for the workbook part, and a `mc:AlternateContent` right inside
 ///   `worksheet`, where Excel writes form controls, is skipped unread; one
-///   in `sheetData` is refused.
+///   in `sheetData` is refused. An `xml:space` on the root `worksheet`,
+///   which `sml.xsd` does not declare there but XML 1.0 (Fifth Edition)
+///   §2.10 defines for any element, is taken and not read: the text of a
+///   `t` keeps its white space whatever `xml:space` says.
 ///
 /// Reading stops at the first problem, with its one diagnostic, against
 /// the sheet's part: the rows before it have come, and none comes after.

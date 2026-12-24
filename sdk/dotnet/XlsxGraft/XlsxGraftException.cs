@@ -48,7 +48,8 @@ public class LibraryNotFoundException : XlsxGraftException
 }
 
 /// <summary>
-/// The policy given to a <see cref="Verifier"/> is not one the engine takes.
+/// The policy given to a <see cref="Verifier"/> or a <see cref="Writer"/> is
+/// not one the engine takes.
 /// </summary>
 /// <remarks>
 /// A mistake of the caller's, not a failed call, so it is thrown by the

@@ -11,8 +11,13 @@ about the tools named in that page's `tools` in the `list_reference`
 result: how to call each one, with an example call, and what the call
 returns.
 
-A page whose `tools` is empty is one of three kinds:
+Before you start a task, read its guide page: `guide-reading` to read a
+workbook, `guide-verifying` to verify one, `guide-writing` to write one.
 
+A page whose `tools` is empty is one of four kinds:
+
+- A guide page (`guide-*`) gives the steps of one task and names the pages to
+  read for it.
 - A diagnostics page (`diagnostics-*`) explains diagnostic codes instead of
   tools: it has one `## <code>` section per code, and its `summary` says which
   codes it holds (a name ending in `*` stands for every code that starts with it).
@@ -67,4 +72,5 @@ result does not say which; the page's `mimeType` in `list_reference` does.
 A `uri` that names no page is a tool error: the result has
 `isError: true` and says why in its text, so the client can list the
 pages and try again. A call without a string `uri` is a JSON-RPC error
-(`-32602`, invalid params).
+(`-32602`, invalid params) for a request of MCP 2025-06-18 or 2025-11-25, and a
+result with `isError: true` for a request of MCP 2026-07-28.

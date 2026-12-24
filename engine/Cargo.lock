@@ -953,6 +953,7 @@ version = "0.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "xlsx-graft-core",
@@ -1002,6 +1003,7 @@ name = "xlsx-graft-reference"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+ "sha2",
  "thiserror",
  "xlsx-graft-diagnostics",
 ]

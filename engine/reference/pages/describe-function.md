@@ -16,7 +16,7 @@ The sources of the table are returned as URLs in `sources`. The tool returns no 
 | --- | --- | --- |
 | `name` | string, required | The function's name as a formula writes it, such as `SUM` or `_xlfn.SEQUENCE`. A leading `_xlfn.` and `_xlws.` and the letter case are ignored. |
 
-A key other than `name` is a JSON-RPC error (`-32602`, invalid params). A call with no string `name` is also a JSON-RPC error.
+A key other than `name`, or a call with no string `name`, is a JSON-RPC error (`-32602`, invalid params) for a request of MCP 2025-06-18 or 2025-11-25, and a result with `isError: true` for a request of MCP 2026-07-28.
 
 ## Result
 

@@ -9,6 +9,7 @@ require "xlsx_graft"
 require "fileutils"
 require "tmpdir"
 require_relative "support/workbook"
+require_relative "support/write_spy"
 
 # The engine library `make engine:capi-lib` built; the gate points
 # XLSX_GRAFT_LIBRARY at it.

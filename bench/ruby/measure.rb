@@ -35,19 +35,21 @@ module Bench
     module_function
 
     # Runs `command` for at most `timeout` seconds. `check` is a lambda over the
-    # command's last output line, or nil. Returns a Hash: :status, :exit,
-    # :rss_kib and :seconds (the two last nil when GNU time wrote no report: a
-    # run stopped by timeout), and :report (only on a run that exited 0 without
-    # a complete report), and :stderr (only on a failed run: the last lines of
-    # the command's standard error, omitted when it wrote none).
-    def run(command, timeout:, check: nil)
+    # command's last output line, or nil. `input` is the path of the file the
+    # command reads from its standard input, or nil for an empty one. Returns a
+    # Hash: :status, :exit, :rss_kib and :seconds (the two last nil when GNU
+    # time wrote no report: a run stopped by timeout), and :report (only on a
+    # run that exited 0 without a complete report), and :stderr (only on a
+    # failed run: the last lines of the command's standard error, omitted when
+    # it wrote none).
+    def run(command, timeout:, check: nil, input: nil)
       Dir.mktmpdir("bench") do |dir|
         out = File.join(dir, "out")
         err = File.join(dir, "err")
         report = File.join(dir, "time")
         started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
         pid = Process.spawn("timeout", "-s", "KILL", timeout.to_s, TIME, "-v", "-o", report,
-                            *command, in: File::NULL, out: out, err: err)
+                            *command, in: input || File::NULL, out: out, err: err)
         _, status = Process.wait2(pid)
         wall = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
         parsed = parse_report(report)

@@ -30,6 +30,7 @@ fn a_session_lists_and_calls_version() {
             "protocolVersion": "2025-06-18",
             "capabilities": { "tools": {} },
             "serverInfo": { "name": "xlsx-graft-mcp", "version": "0.0.0" },
+            "instructions": "Before you work on a workbook, read the guide for the task with get_reference: xlsx-graft://reference/guide-reading to read one, xlsx-graft://reference/guide-verifying to verify one, xlsx-graft://reference/guide-writing to write one. This server has no tool that writes; guide-writing says how to write with the xlsx-graft CLI.",
         })
     );
 

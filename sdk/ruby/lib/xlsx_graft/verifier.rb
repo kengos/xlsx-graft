@@ -31,7 +31,7 @@ module XlsxGraft
     # @raise [LibraryNotFound] when no engine library is found
     def initialize(policy: nil, library: nil)
       @call = VerifyCall.new(Library.open(path: library))
-      @policy = policy.nil? ? "null" : checked(Policy.call(policy))
+      @policy = Policy.checked(@call, policy)
       freeze
     end
 
@@ -76,21 +76,10 @@ module XlsxGraft
 
     private
 
-    # The policy JSON, when the engine takes it.
-    def checked(json)
-      result = VerifyReport.call(*@call.policy(json))
-      raise PolicyInvalid, [*result.error, *result.diagnostics] if result.failure?
-
-      json.freeze
-    end
-
     # The options JSON: the policy and the rules the caller gave, by the
     # engine's names.
     def options(targets:, best_effort:, allow_functions:, allow_parts:, fail_on:)
-      rules = { "targets" => targets, "bestEffort" => best_effort,
-                "functions" => allow_functions && { "allow" => allow_functions },
-                "parts" => allow_parts && { "allow" => allow_parts },
-                "failOn" => fail_on }.compact
+      rules = Policy.rules(targets:, best_effort:, allow_functions:, allow_parts:, fail_on:)
       sized(%({"policy":#{@policy},"rules":#{Policy.json(rules)}}))
     end
 

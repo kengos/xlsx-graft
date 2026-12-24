@@ -5,11 +5,11 @@
 use crate::{printed, run, stderr, stdout};
 use serde_json::{Value, json};
 
-const HOW_TO_READ: &str = r#"A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of three kinds. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook`, `write-ops-content` and `write-ops-cell-rules` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
+const HOW_TO_READ: &str = r#"Before you start a task, read its guide page: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the pages to read for it. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook`, `write-ops-content` and `write-ops-cell-rules` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
 
 /// Every page: name, title, summary, tools and mimeType, as the reference pages declare them.
 fn expected_pages() -> Value {
-    json!([
+    let Value::Array(mut pages) = json!([
         {
             "uri": "xlsx-graft://reference/describe-function",
             "title": r#"describe_function"#,
@@ -74,6 +74,27 @@ fn expected_pages() -> Value {
             "mimeType": "text/markdown"
         },
         {
+            "uri": "xlsx-graft://reference/guide-reading",
+            "title": r#"Reading a workbook"#,
+            "summary": r#"The steps to see what a workbook holds with tree, describe_sheet and describe_function, and what their results leave out."#,
+            "tools": [],
+            "mimeType": "text/markdown"
+        },
+        {
+            "uri": "xlsx-graft://reference/guide-verifying",
+            "title": r#"Verifying a workbook"#,
+            "summary": r#"The steps to check a workbook with verify, read each diagnostic by its code and find the page that explains the code."#,
+            "tools": [],
+            "mimeType": "text/markdown"
+        },
+        {
+            "uri": "xlsx-graft://reference/guide-writing",
+            "title": r#"Writing a workbook"#,
+            "summary": r#"The steps to write or change a workbook with the xlsx-graft CLI, which the MCP server has no tool for, and the checks before and after."#,
+            "tools": [],
+            "mimeType": "text/markdown"
+        },
+        {
             "uri": "xlsx-graft://reference/reference",
             "title": r#"Reading the reference"#,
             "summary": r#"How to list the reference pages and fetch one by its URI."#,
@@ -108,6 +129,16 @@ fn expected_pages() -> Value {
             "tools": ["version"],
             "mimeType": "text/markdown"
         },
+    ]) else {
+        unreachable!("the pages are an array")
+    };
+    pages.extend(expected_write_ops_pages());
+    Value::Array(pages)
+}
+
+/// The pages of the write ops, the last of [`expected_pages`].
+fn expected_write_ops_pages() -> Vec<Value> {
+    let Value::Array(pages) = json!([
         {
             "uri": "xlsx-graft://reference/write-ops",
             "title": r#"The ops of a write session"#,
@@ -143,7 +174,10 @@ fn expected_pages() -> Value {
             "tools": [],
             "mimeType": "text/markdown"
         },
-    ])
+    ]) else {
+        unreachable!("the pages are an array")
+    };
+    pages
 }
 
 const LIST_TEXT: &str = r#"describe-function     describe_function
@@ -164,6 +198,12 @@ diagnostics-write     Diagnostics: writing a package and the ops of a write sess
     The diagnostic codes `write_entry_unreadable`, for a workbook that is edited and cannot be written because a zip entry of it cannot be read, `op_invalid`, for an op of a write session that is not valid, `op_refused`, for an op the workbook refuses, and `cell_truncated`, for a string of a cell that was cut, one section per code.
 diagnostics-zip       Diagnostics: the zip container
     The diagnostic codes `not_a_zip`, `ole_compound_file`, `zip_*` and `entry_name_*`, for the zip container of the file, one section per code.
+guide-reading         Reading a workbook
+    The steps to see what a workbook holds with tree, describe_sheet and describe_function, and what their results leave out.
+guide-verifying       Verifying a workbook
+    The steps to check a workbook with verify, read each diagnostic by its code and find the page that explains the code.
+guide-writing         Writing a workbook
+    The steps to write or change a workbook with the xlsx-graft CLI, which the MCP server has no tool for, and the checks before and after.
 reference             Reading the reference
     How to list the reference pages and fetch one by its URI.
 rows-json             Rows and cells as JSON
@@ -205,7 +245,7 @@ fn json_keeps_the_order_of_the_keys() {
     let line = stdout(&output);
     assert!(line.starts_with(r#"{"pages":[{"uri":"xlsx-graft://reference/describe-function","title":"describe_function","summary":"#));
     assert!(line.contains(r#""tools":["describe_function"],"mimeType":"text/markdown"},"#));
-    assert!(line.contains(r#","howToRead":"A page whose `tools`"#));
+    assert!(line.contains(r#","howToRead":"Before you start a task, read"#));
 }
 
 #[test]

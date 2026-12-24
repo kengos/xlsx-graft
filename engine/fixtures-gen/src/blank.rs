@@ -190,8 +190,7 @@ fn create(
 /// built-in sheet's name, letter case aside (`check_sheet_name` returns
 /// `SheetNameTaken`), the built-in sheet is renamed `Sheet2` before `first`
 /// is added. The built-in sheet is deleted after `first` is added. The
-/// `rows` and `write-shared` commands (`crate::rows`,
-/// `crate::write_shared`) also call this function.
+/// `rows` command (`crate::rows`) also calls this function.
 pub(crate) fn procedure(
     structure: &mut StructureEdit<'_>,
     (first, content): (&str, NewWorksheet),

@@ -9,7 +9,7 @@ import json
 from collections.abc import Callable
 from typing import Any, TypeVar
 
-from xlsx_graft import engine_diagnostics, status_diagnostic
+from xlsx_graft import engine_diagnostics, report_errors, status_diagnostic
 from xlsx_graft.errors import Error
 from xlsx_graft.result import Result
 
@@ -38,10 +38,7 @@ def call(status: int, data: bytes, content: Callable[[dict[str, Any]], T]) -> Re
     if status == status_diagnostic.REQUEST_INVALID:
         raise ValueError(_refusal(data))
     if status == status_diagnostic.INVALID_ARG:
-        message = (
-            f"the engine refused a call this package built (status {status}): a bug of the package"
-        )
-        raise Error(message)
+        raise Error(report_errors.bug(status))
     return Result.failure((), status_diagnostic.call(status))
 
 
@@ -64,5 +61,4 @@ def _parsed(data: bytes, content: Callable[[dict[str, Any]], T]) -> Result[T]:
             return Result.ok(value, diagnostics)
         return Result.failure(diagnostics, engine_diagnostics.failure(view["error"]), value)
     except (*engine_diagnostics.UNREADABLE, AttributeError) as error:
-        message = f"the engine's result could not be read: {error}"
-        return Result.failure((), status_diagnostic.of("diagnostics_unreadable", message))
+        return report_errors.unreadable(error)
