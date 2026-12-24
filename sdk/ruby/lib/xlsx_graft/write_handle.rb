@@ -107,14 +107,7 @@ module XlsxGraft
     def finish(save)
       line(save)
       flush
-      status = @call.finish(@handle)
-      return [status, nil, nil] unless status == StatusDiagnostic::OK
-
-      status, json = @call.result(@handle)
-      return [status, nil, nil] unless status == StatusDiagnostic::OK
-
-      status, workbook = @call.workbook(@handle)
-      status == StatusDiagnostic::OK ? [status, json, workbook] : [status, nil, nil]
+      library_result
     end
 
     # Closes the handle; one closed before {#finish} saves nothing. Does
@@ -127,6 +120,19 @@ module XlsxGraft
     end
 
     private
+
+    # Ends the session in the library, and copies out the result and the
+    # workbook: what {#finish} returns.
+    def library_result
+      status = @call.finish(@handle)
+      return [status, nil, nil] unless status == StatusDiagnostic::OK
+
+      status, json = @call.result(@handle)
+      return [status, nil, nil] unless status == StatusDiagnostic::OK
+
+      status, workbook = @call.workbook(@handle)
+      status == StatusDiagnostic::OK ? [status, json, workbook] : [status, nil, nil]
+    end
 
     def hold(json, number, first_item)
       @buffer << json << "\n"
