@@ -70,6 +70,7 @@ class WriteHandle:
         self._ended_numbers: list[int | None] = []
         self._ended_first_items: list[int | None] = []
         self._stopped = False
+        self._finished = False
         self._closed = False
         self._calls = 0
         self._hold(first, None)
@@ -102,7 +103,8 @@ class WriteHandle:
         rows, the number (from 0) of the element of the call's rows that is the
         line's first row.
 
-        Raises :class:`~xlsx_graft.ClosedError` once closed.
+        Raises :class:`~xlsx_graft.ClosedError` once :meth:`finish` was called
+        or the handle is closed.
         """
         with self._lock:
             self._check_open()
@@ -117,7 +119,8 @@ class WriteHandle:
         """Whether the engine has ended the session. Sends the lines held
         first.
 
-        Raises :class:`~xlsx_graft.ClosedError` once closed.
+        Raises :class:`~xlsx_graft.ClosedError` once :meth:`finish` was called
+        or the handle is closed.
         """
         with self._lock:
             self._check_open()
@@ -128,9 +131,9 @@ class WriteHandle:
         """The number of the next call of the ``build`` function's op methods,
         counted from 0, and counts it. Every call takes a number, one that
         raises included. Does not raise :class:`~xlsx_graft.ClosedError` after
-        the handle is closed (once ``build`` has returned);
-        :meth:`line`, which the op method calls next with the line it wrote,
-        raises :class:`~xlsx_graft.ClosedError`.
+        :meth:`finish` was called or the handle is closed (once ``build`` has
+        returned); :meth:`line`, which the op method calls next with the line
+        it wrote, raises :class:`~xlsx_graft.ClosedError`.
         """
         with self._lock:
             number = self._calls
@@ -155,17 +158,21 @@ class WriteHandle:
 
     def finish(self, save: bytes) -> tuple[int, bytes, bytes | None]:
         """Sends the ``save`` line and what is held, and ends the session's
-        lines.
+        lines. Once this method has started, :meth:`line` and :attr:`stopped`
+        raise :class:`~xlsx_graft.ClosedError`; a call of them on another
+        thread waits until this method returns, then raises.
 
         Returns the status, the result's JSON and the workbook's bytes
         (``None`` for a session that wrote a file), or the status of the
         first call that was not OK, an empty ``bytes`` and ``None``. A session
         the engine ended before gets no ``save`` line.
 
-        Raises :class:`~xlsx_graft.ClosedError` once closed.
+        Raises :class:`~xlsx_graft.ClosedError` when :meth:`finish` was
+        already called or the handle is closed.
         """
         with self._lock:
             self._check_open()
+            self._finished = True
             if not self._stopped:
                 self._hold(save, None)
             self._flush()
@@ -197,7 +204,7 @@ class WriteHandle:
                 self._call.close(HANDLE(address))
 
     def _check_open(self) -> None:
-        if self._closed:
+        if self._closed or self._finished:
             raise ClosedError(_CLOSED)
 
     def _hold(self, json: bytes, number: int | None, first_item: int | None = None) -> None:
