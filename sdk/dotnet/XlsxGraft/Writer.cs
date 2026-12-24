@@ -1,9 +1,9 @@
 // Writes workbooks through the C ABI: a session that creates a workbook or
 // opens one, takes the ops the caller writes in a build function, and saves
 // it, under the host's policy and the rules of the caller. A Writer holds only
-// the WriteCall and the options JSON, whose policy the engine checked in the
-// constructor; neither changes after the constructor, so a Writer needs no
-// lock.
+// the WriteCall, the options JSON, whose policy the engine checked in the
+// constructor, and the most bytes of a line of a row method's op; none of them
+// changes after the constructor, so a Writer needs no lock.
 // Writer.Refused.cs holds the overloads that make a build function returning a
 // Task a compile error (CS0619).
 
@@ -62,6 +62,9 @@ public sealed partial class Writer
     // {"policy": <the policy the engine took, or null>} as UTF-8.
     private readonly byte[] options;
 
+    // The most bytes of a line of a row method's op (WriteHandle.LineBytes).
+    private readonly int lineBytes;
+
     /// <summary>Makes a writer for <paramref name="policy"/>, which the engine checks in this constructor.</summary>
     /// <param name="policy">
     /// The host's policy, as for <see cref="Verifier(JsonObject?, string?)"/>.
@@ -93,7 +96,9 @@ public sealed partial class Writer
     internal Writer(JsonObject? policy, VerifyCall verify, WriteCall call)
     {
         this.call = call;
-        options = Encoding.UTF8.GetBytes($"{{\"policy\":{PolicyJson.Checked(verify, policy)}}}");
+        var policyJson = PolicyJson.Checked(verify, policy);
+        options = Encoding.UTF8.GetBytes($"{{\"policy\":{policyJson}}}");
+        lineBytes = WriteHandle.LineBytesWithin(PolicyJson.MaxOpsLineBytes(policyJson));
     }
 
     /// <summary>
@@ -309,7 +314,7 @@ public sealed partial class Writer
     // close before the finish saves nothing.
     private Result<WriteOutput> Session(How how, ReadOnlySpan<byte> source, byte[] output, byte[] first, byte[] save, Action<WriteSession> build)
     {
-        using var handle = new WriteHandle(call, first);
+        using var handle = new WriteHandle(call, first, lineBytes);
         var status = handle.Start(how, source, output, options);
         if (status != StatusDiagnostic.Ok)
         {
@@ -323,7 +328,7 @@ public sealed partial class Writer
         // is read. A call on the session from another thread after Finish was called
         // throws ObjectDisposedException.
         handle.Dispose();
-        return WriteReport.Call(finished, handle.NumberAt);
+        return WriteReport.Call(finished, handle.NumberAt, handle.FirstItemAt);
     }
 
     // The engine did not make the handle. The message of

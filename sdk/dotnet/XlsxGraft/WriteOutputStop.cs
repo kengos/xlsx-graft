@@ -13,8 +13,13 @@ namespace XlsxGraft;
 /// (<see cref="WriteSession.RawOp"/> included, and a call that threw too).
 /// </param>
 /// <param name="Item">
-/// Which element of the rows given to a row method the engine stopped the
-/// session at. It is always <see langword="null"/>: no method of
-/// <see cref="WriteSession"/> takes rows yet.
+/// Which element of the rows given to a row method
+/// (<see cref="WriteSession.Rows"/>, <see cref="WriteSession.AppendRows"/> or
+/// <see cref="WriteSession.ReplaceRows"/>) the engine stopped the session at,
+/// counted from 0. It is set when the <c>pointer</c> in the
+/// <see cref="Diagnostic.Location"/> of the diagnostic is <c>/rows/N</c> or a
+/// pointer under it: the element the op line starts at, plus N. It is
+/// <see langword="null"/> for any other pointer, for a diagnostic with no
+/// pointer, and for a call that is not a row method.
 /// </param>
 public sealed record WriteOutputStop(int Call, int? Item);

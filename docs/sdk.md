@@ -1552,9 +1552,10 @@ are sent in chunks.
   `IEnumerable<JsonObject>`.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
-  the iterable) and sends them as the lines of one or more ops of the same
-  name on the same sheet, each with the `op`, `sheet`, `columns` (when
-  given) and `rows` keys, and each at most a size the SDK chooses, or at
+  the iterable; .NET: with `foreach`, which disposes of the enumerator when
+  the SDK stops reading the rows) and sends them as the lines of one or more
+  ops of the same name on the same sheet, each with the `op`, `sheet`, `columns`
+  (when given) and `rows` keys, and each at most a size the SDK chooses, or at
   most the policy's `maxOpsLineBytes` when the policy's value is smaller
   (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB when the
   policy sets none). A line is closed before the row that would make it
@@ -1573,19 +1574,21 @@ are sent in chunks.
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
   when the engine stops the session at that line it reads no more rows (the
-  row that closed the line has been read and is not sent).
+  row that closed the line has been read and is not sent). .NET does not
+  call `GetEnumerator` when the session has stopped.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not
-  iterable, such as `None`) is sent as the value of `rows`, and the engine
-  refuses it (`wrong_type`). Python's `bytes` and `bytearray` raise
-  `TypeError` instead (when the session has not stopped). A cell the SDK
-  refuses in the middle of the rows raises as for any value, and so does an
-  exception raised by the caller's own `each` (Python: iterator): the op
-  lines completed before that row have been sent; a block that rescues the
-  exception (Python: a `build` that catches it) and goes on saves those
-  rows, and the rows read after the last completed line are not sent; when
-  the exception leaves the block (Python: `build`), nothing is saved. Where
+  iterable, such as `None`; .NET: `null`) is sent as the value of `rows`
+  (.NET: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
+  `bytes` and `bytearray` raise `TypeError` instead (when the session has not
+  stopped). A cell the SDK refuses in the middle of the rows raises as for any
+  value, and so does an exception raised by the caller's own `each` (Python:
+  iterator; .NET: enumerator): the op lines completed before that row have
+  been sent; a block that rescues the exception (Python and .NET: a `build`
+  that catches it) and goes on saves those rows, and the rows read after the
+  last completed line are not sent; when the exception leaves the block
+  (Python and .NET: `build`), nothing is saved. Where
   the engine stopped, counted in the elements of the rows the caller gave,
   is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
@@ -1678,8 +1681,7 @@ are sent in chunks.
   sent (not at a send; the `location.line` of its diagnostic is the line
   of the op, which may be in any chunk), and when it did not stop. The SDK
   adds it to the value, not to the diagnostics: the `location.line` of a
-  diagnostic is the line of the NDJSON the SDK sent. .NET's row methods do
-  not set `Item` yet, so it is always null.
+  diagnostic is the line of the NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for

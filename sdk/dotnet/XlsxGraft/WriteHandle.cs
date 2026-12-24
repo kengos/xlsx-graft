@@ -3,7 +3,9 @@
 // the engine has ended the session. The handle keeps the number of the call
 // that wrote each line it holds; after the engine ended the session, the handle
 // keeps only the call numbers of the lines of the chunk in which the engine
-// ended it. So the memory the handle uses does not grow with the number of
+// ended it. For a line of an op that holds rows, the handle keeps in the same
+// way the number (from 0) of the element of the call's rows that is the line's
+// first row. So the memory the handle uses does not grow with the number of
 // lines sent.
 //
 // Every method that calls the library or changes what the handle holds runs
@@ -34,16 +36,22 @@ internal sealed class WriteHandle : IDisposable
     // The slot the library writes the handle into.
     private IntPtr handle;
 
-    // The lines not sent yet, and the number of the call that wrote each.
+    // The lines not sent yet, the number of the call that wrote each, and for
+    // each line of an op that holds rows, the number (from 0) of the element of
+    // the call's rows that is the line's first row.
     private ArrayBufferWriter<byte> held = new();
     private List<int?> numbers = [];
+    private List<int?> firstItems = [];
 
     // How many lines the engine took, the create or open line included.
     private int sent;
 
-    // The call numbers of the lines of the chunk the engine ended the session
-    // in, and the line number (from 1) of the chunk's first line.
+    // For each line of the chunk the engine ended the session in: the call
+    // number, and the number (from 0) of the element of the call's rows that is
+    // the line's first row. endedFrom is the line number (from 1) of the
+    // chunk's first line.
     private List<int?> endedNumbers = [];
+    private List<int?> endedFirstItems = [];
     private int endedFrom;
 
     private bool stopped;
@@ -52,11 +60,33 @@ internal sealed class WriteHandle : IDisposable
     private int calls;
 
     /// <summary>Holds <paramref name="first"/>, the <c>create</c> or <c>open</c> line, which no call of build wrote.</summary>
-    internal WriteHandle(WriteCall call, byte[] first)
+    /// <param name="call">The C ABI functions of a write session.</param>
+    /// <param name="first">The line, without a line break.</param>
+    /// <param name="lineBytes">The most bytes a line of an op that holds rows may have (<see cref="LineBytes"/>).</param>
+    internal WriteHandle(WriteCall call, byte[] first, int lineBytes = ChunkBytes)
     {
         this.call = call;
+        LineBytes = lineBytes;
         Hold(first, null);
     }
+
+    /// <summary>
+    /// The most bytes a line of an op that holds rows may have;
+    /// <see cref="WriteSession"/>'s row methods split the rows into lines of at
+    /// most this many bytes, except that a row which alone makes a longer line
+    /// is a line of its own.
+    /// </summary>
+    internal int LineBytes { get; }
+
+    /// <summary>
+    /// The most bytes the package puts in a line of a row method's op: 64 KiB,
+    /// or <paramref name="maximum"/>, the policy's <c>maxOpsLineBytes</c>, when
+    /// it is smaller (<see langword="null"/> when the policy sets none). This is
+    /// not the engine's limit, which is the policy's value or 1 MiB.
+    /// </summary>
+    /// <param name="maximum">The policy's <c>maxOpsLineBytes</c>.</param>
+    internal static int LineBytesWithin(long? maximum) =>
+        maximum is { } bytes && bytes < ChunkBytes ? (int)bytes : ChunkBytes;
 
     /// <summary>
     /// Makes the library's handle and returns the status. The handle is kept
@@ -100,8 +130,9 @@ internal sealed class WriteHandle : IDisposable
     /// </summary>
     /// <param name="json">The line, without a line break.</param>
     /// <param name="number">The number of the call that wrote it.</param>
+    /// <param name="firstItem">For a line of an op that holds rows, the number (from 0) of the element of the call's rows that is the line's first row.</param>
     /// <exception cref="ObjectDisposedException">The handle is closed, or <see cref="Finish"/> was called.</exception>
-    internal void Line(byte[] json, int? number)
+    internal void Line(byte[] json, int? number, int? firstItem = null)
     {
         lock (gate)
         {
@@ -111,7 +142,7 @@ internal sealed class WriteHandle : IDisposable
                 return;
             }
 
-            Hold(json, number);
+            Hold(json, number, firstItem);
             if (held.WrittenCount >= ChunkBytes)
             {
                 Flush();
@@ -137,13 +168,15 @@ internal sealed class WriteHandle : IDisposable
     /// the engine ended the session in and a call wrote it; else
     /// <see langword="null"/>.
     /// </summary>
-    internal int? NumberAt(int line)
-    {
-        // endedNumbers and endedFrom are read without the lock: only the thread
-        // that called Finish reads them, after Finish returned.
-        var index = line - endedFrom;
-        return index >= 0 && index < endedNumbers.Count ? endedNumbers[index] : null;
-    }
+    internal int? NumberAt(int line) => EndedAt(endedNumbers, line);
+
+    /// <summary>
+    /// For <paramref name="line"/> (as for <see cref="NumberAt"/>) of an op that
+    /// holds rows in the chunk the engine ended the session in, the number (from
+    /// 0) of the element of the call's rows that is the line's first row; else
+    /// <see langword="null"/>.
+    /// </summary>
+    internal int? FirstItemAt(int line) => EndedAt(endedFirstItems, line);
 
     /// <summary>
     /// Sends the <c>save</c> line and what is held, then calls
@@ -222,11 +255,20 @@ internal sealed class WriteHandle : IDisposable
         }
     }
 
-    private void Hold(byte[] json, int? number)
+    // The lists of the ended chunk and endedFrom are read without the lock: only
+    // the thread that called Finish reads them, after Finish returned.
+    private int? EndedAt(List<int?> ended, int line)
+    {
+        var index = line - endedFrom;
+        return index >= 0 && index < ended.Count ? ended[index] : null;
+    }
+
+    private void Hold(byte[] json, int? number, int? firstItem = null)
     {
         held.Write(json);
         held.Write("\n"u8);
         numbers.Add(number);
+        firstItems.Add(firstItem);
     }
 
     // Sends the lines held, if any. A status that is not OK (WRITE_ENDED, PANIC
@@ -246,12 +288,15 @@ internal sealed class WriteHandle : IDisposable
         {
             stopped = true;
             endedNumbers = numbers;
+            endedFirstItems = firstItems;
             endedFrom = sent + 1;
         }
 
-        // A new buffer of held lines and a new list of their call numbers are
-        // made, so that the memory of a long line is not kept.
+        // A new buffer of held lines and new lists (of their call numbers, and
+        // of the numbers of the elements that are their first rows) are made,
+        // so that the memory of a long line is not kept.
         held = new();
         numbers = [];
+        firstItems = [];
     }
 }

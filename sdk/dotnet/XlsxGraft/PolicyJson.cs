@@ -30,6 +30,24 @@ internal static class PolicyJson
             : throw new PolicyInvalidException(result.Error is null ? result.Diagnostics : [result.Error, .. result.Diagnostics]);
     }
 
+    /// <summary>
+    /// The <c>maxOpsLineBytes</c> of the policy's JSON text that
+    /// <see cref="Checked"/> returned, which is the text the engine takes;
+    /// <see langword="null"/> for no policy and for a policy that sets none.
+    /// </summary>
+    /// <param name="json">What <see cref="Checked"/> returned.</param>
+    internal static long? MaxOpsLineBytes(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var policy = document.RootElement;
+        return policy.ValueKind == JsonValueKind.Object
+            && policy.TryGetProperty("maxOpsLineBytes", out var value)
+            && value.ValueKind == JsonValueKind.Number
+            && value.TryGetInt64(out var bytes)
+                ? bytes
+                : null;
+    }
+
     private static string Json(JsonObject policy)
     {
         try

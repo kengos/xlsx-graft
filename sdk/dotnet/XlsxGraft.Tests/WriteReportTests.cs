@@ -155,6 +155,50 @@ public sealed class WriteReportTests
         Assert.Equal("the engine refused a call this package built (status 4): a bug of the package", error.Message);
     }
 
+    [Theory]
+    [InlineData("/rows/3/cells/0", 100, 103)]
+    [InlineData("/rows/3", 100, 103)]
+    [InlineData("/rows/0", 0, 0)]
+    [InlineData("/rows/2147483647", 0, 2147483647)]
+    [InlineData("/rows/2147483647", 1, null)]
+    [InlineData("/rows/2147483648", 0, null)]
+    [InlineData("/rows", 100, null)]
+    [InlineData("/rows/", 100, null)]
+    [InlineData("/rowsX/1", 100, null)]
+    [InlineData("/rows/\u0663", 100, null)]
+    [InlineData("/rows/3x", 100, null)]
+    [InlineData("/rows/3\u0000", 100, null)]
+    [InlineData("/rows/-1", 100, null)]
+    [InlineData("/rows/ 1", 100, null)]
+    [InlineData("/columns/0", 100, null)]
+    [InlineData("/rows/3", null, null)]
+    public void The_item_of_stop_is_the_first_element_of_the_line_plus_the_number_of_a_rows_pointer(string at, int? firstItem, int? item)
+    {
+        var location = $$"""{"line":3,"pointer":{{JsonSerializer.Serialize(at)}}}""";
+
+        var result = Call(0, Stopped(location), null, number: 1, firstItem: firstItem);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Error);
+        Assert.Equal([Reported("op_invalid", "error", "m", location)], result.Diagnostics);
+        Assert.Equal(new WriteOutput(null, [], null, [], new WriteOutputStop(1, item)), result.Value);
+    }
+
+    [Fact]
+    public void The_item_of_stop_is_null_for_a_diagnostic_with_no_pointer()
+    {
+        var result = Call(0, Stopped("""{"line":3}"""), null, number: 1, firstItem: 100);
+
+        Assert.Equal(new WriteOutput(null, [], null, [], new WriteOutputStop(1, null)), result.Value);
+    }
+
+    // A result's JSON whose one diagnostic is an error at `location`.
+    private static string Stopped(string location) =>
+        Json(
+            ok: false,
+            error: "null",
+            diagnostics: $$"""{"code":"op_invalid","severity":"error","message":"m","args":{},"location":{{location}},"decidedBy":null,"fix":null}""");
+
     // A result's JSON with no sheet, styles part or carried diagnostic.
     private static string Json(bool ok, string error, string diagnostics) =>
         $$"""
@@ -165,13 +209,14 @@ public sealed class WriteReportTests
     private static Diagnostic Reported(string code, string severity, string message, string location) =>
         new(code, severity, message) { Location = JsonElement.Parse(location) };
 
-    // `number` is what numberAt returns.
-    private Result<WriteOutput> Call(int status, string? json, byte[]? workbook, int? number = 0) =>
+    // `number` is what numberAt returns, and `firstItem` what firstItemAt returns.
+    private Result<WriteOutput> Call(int status, string? json, byte[]? workbook, int? number = 0, int? firstItem = null) =>
         WriteReport.Call(
             (status, json is null ? null : Encoding.UTF8.GetBytes(json), workbook),
             line =>
             {
                 asked.Add(line);
                 return number;
-            });
+            },
+            _ => firstItem);
 }
