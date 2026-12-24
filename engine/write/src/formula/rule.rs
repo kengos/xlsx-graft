@@ -64,7 +64,7 @@ pub use error::RuleFormulaError;
 
 use super::prepare;
 use crate::xstring::escaped;
-use xlsx_graft_formula::{a1_references, analyze};
+use xlsx_graft_formula::{A1References, Formula, a1_references, analyze};
 
 /// Where the formula of a rule is used.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,17 +105,45 @@ pub fn prepare_rule(
     sheet: &str,
     used: RuleUse,
 ) -> Result<RuleFormula, RuleFormulaError> {
+    let checked = check(formula)?;
+    if checked.read.facts.sheet_prefixes.is_empty() {
+        return Ok(RuleFormula::Plain(checked.text));
+    }
+    checked.extend(sheet, used).map(RuleFormula::Extension)
+}
+
+/// One formula that passed the checks made in every formula.
+struct Checked {
+    /// The text [`prepare`] returns.
+    text: String,
+    /// The reading of `text` with its `_xHHHH_` escapes made.
+    read: Formula,
+    /// The references of `read`.
+    refs: A1References,
+}
+
+/// Reads `formula` and makes checks 1 to 8 of the module's list.
+fn check(formula: &str) -> Result<Checked, RuleFormulaError> {
     let prepared = prepare(formula).map_err(RuleFormulaError::Formula)?;
     let read = analyze(&escaped(&prepared.text));
     let refs = a1_references(&read);
     forms::refuse_forms(&read, &refs)?;
-    if read.facts.sheet_prefixes.is_empty() {
-        return Ok(RuleFormula::Plain(prepared.text));
+    Ok(Checked {
+        text: prepared.text,
+        read,
+        refs,
+    })
+}
+
+impl Checked {
+    /// Makes checks 9 to 14 of the module's list and returns the text written
+    /// in the x14 extension.
+    fn extend(&self, sheet: &str, used: RuleUse) -> Result<String, RuleFormulaError> {
+        extension::refuse_extension(&self.read, &self.refs, used)?;
+        let text = extension::with_sheet(&self.read, &self.refs, sheet, used);
+        extension::refuse_length(&text)?;
+        Ok(text)
     }
-    extension::refuse_extension(&read, &refs, used)?;
-    let text = extension::with_sheet(&read, &refs, sheet, used);
-    extension::refuse_length(&text)?;
-    Ok(RuleFormula::Extension(text))
 }
 
 #[cfg(test)]
