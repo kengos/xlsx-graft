@@ -1,8 +1,9 @@
 //! Unit tests for `serve`: the shared conversation driver, the request and
 //! response lines the suites build, and the transport failures here; the
 //! handshake, the protocol errors, the reference pages' example calls, the
-//! requests of MCP 2026-07-28, the choice of revision for a request and the
-//! errors that differ by revision in the submodules.
+//! requests of MCP 2026-07-28, the choice of revision for a request, the
+//! errors that differ by revision, the resource methods and the skill methods
+//! in the submodules.
 
 mod eras;
 mod examples;
@@ -10,6 +11,8 @@ mod handshake;
 mod modern;
 mod protocol;
 mod refusals;
+mod resources;
+mod skills;
 
 use super::serve;
 use crate::{Context, McpError};

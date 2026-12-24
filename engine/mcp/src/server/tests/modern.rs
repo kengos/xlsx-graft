@@ -22,24 +22,6 @@ fn server_discover_names_the_revisions_capabilities_and_server() {
 }
 
 #[test]
-fn the_list_methods_answer_empty_lists_that_may_be_cached() {
-    for (method, result) in [
-        ("skills/list", json!({ "skills": [] })),
-        ("resources/list", json!({ "resources": [] })),
-        (
-            "resources/templates/list",
-            json!({ "resourceTemplates": [] }),
-        ),
-    ] {
-        assert_eq!(
-            answer(method, &json!({ "_meta": meta() })),
-            success(&cached(result)),
-            "{method}"
-        );
-    }
-}
-
-#[test]
 fn tools_list_adds_the_result_type_the_server_and_the_cache_keys() {
     let legacy = answer("tools/list", &json!({}));
     assert_eq!(
@@ -56,12 +38,9 @@ fn tools_call_adds_the_result_type_and_the_server_and_no_cache_keys() {
     );
 }
 
-// `resources/read` and `skills/get` are not in this test's list of methods: each
-// answers every request with an error (resources.rs, skills.rs), and an error
-// response has no `result`. `refusals.rs` compares each of these responses as
-// the whole line; this list keeps in one place which methods get the cache
-// keys. `initialize` and `ping` are not in the list either: neither gets a
-// result of MCP 2026-07-28 (`eras.rs`).
+// The list of methods in `each_method_adds_or_omits_the_cache_keys` keeps in
+// one place which methods get the cache keys. `initialize` and `ping` are not in
+// that list: neither gets a result of MCP 2026-07-28 (`eras.rs`).
 #[test]
 fn each_method_adds_or_omits_the_cache_keys() {
     let server = json!({
@@ -77,6 +56,16 @@ fn each_method_adds_or_omits_the_cache_keys() {
         ("resources/list", json!({}), true),
         ("resources/templates/list", json!({}), true),
         ("skills/list", json!({}), true),
+        (
+            "skills/get",
+            json!({ "uri": "skill://xlsx-graft/SKILL.md" }),
+            true,
+        ),
+        (
+            "resources/read",
+            json!({ "uri": "skill://xlsx-graft/SKILL.md" }),
+            true,
+        ),
     ] {
         params["_meta"] = meta();
         let response = answer(method, &params);
@@ -102,7 +91,8 @@ fn each_method_adds_or_omits_the_cache_keys() {
 #[test]
 fn requests_of_both_kinds_in_one_session_are_each_answered_in_their_own_form() {
     let request = |id: u32, params: Value| {
-        json!({ "jsonrpc": "2.0", "id": id, "method": "skills/list", "params": params }).to_string()
+        json!({ "jsonrpc": "2.0", "id": id, "method": "resources/list", "params": params })
+            .to_string()
     };
     let input = [
         request(1, json!({ "_meta": meta() })),
@@ -112,8 +102,8 @@ fn requests_of_both_kinds_in_one_session_are_each_answered_in_their_own_form() {
     assert_eq!(
         talk(&input),
         [
-            success(&cached(json!({ "skills": [] }))),
-            json!({ "jsonrpc": "2.0", "id": 2, "result": { "skills": [] } }),
+            success(&cached(json!({ "resources": [] }))),
+            json!({ "jsonrpc": "2.0", "id": 2, "result": { "resources": [] } }),
         ]
     );
 }

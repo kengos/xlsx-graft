@@ -2,9 +2,9 @@
 //! [`xlsx_graft_reference`], listed, and fetched by URI.
 //!
 //! `get_reference` finds a page with [`xlsx_graft_reference::page`], the
-//! crate's one lookup by URI. A `resources/read` method added to the server
-//! later must call the same function, so that the tool and the method
-//! answer the same text for the same URI.
+//! crate's one lookup by URI. `resources/read` (resources.rs) calls the same
+//! `page` function, so that the tool and the method answer the same text for
+//! the same URI.
 
 use super::{IsError, Tool, no_arguments, structured, text_result};
 use crate::Context;
