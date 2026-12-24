@@ -148,8 +148,9 @@ public sealed partial class Writer
     /// <see cref="DateTimeKind.Unspecified"/> or <c>default(WriteDate)</c>, or
     /// <paramref name="default"/>
     /// holds what JSON cannot write (NaN or an infinity, a string holding a
-    /// lone surrogate, a <see cref="Type"/>, the same key twice in a parsed
-    /// object) or makes the <c>create</c> line nest more than 1000 deep
+    /// lone surrogate, a <see cref="JsonValue"/> holding a value of a type that
+    /// is not a JSON value, such as a <see cref="decimal"/>, the same key twice
+    /// in a parsed object) or makes the <c>create</c> line nest more than 1000 deep
     /// (<paramref name="default"/> is written one level inside the line).
     /// </exception>
     /// <exception cref="XlsxGraftException">The engine refused a call this package built: a bug of the package.</exception>

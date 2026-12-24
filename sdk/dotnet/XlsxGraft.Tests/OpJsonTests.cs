@@ -105,5 +105,47 @@ public sealed class OpJsonTests
         Assert.Equal("the value cannot be written as JSON: a string holds a lone surrogate, which UTF-8 cannot encode", error.Message);
     }
 
+    [Fact]
+    public void Line_writes_a_JsonValue_holding_a_JSON_value_or_parsed_JSON()
+    {
+        var values = new JsonArray(
+            JsonValue.Create("a"),
+            JsonValue.Create(true),
+            JsonValue.Create((sbyte)-1),
+            JsonValue.Create((byte)2),
+            JsonValue.Create((short)-3),
+            JsonValue.Create((ushort)4),
+            JsonValue.Create(-5),
+            JsonValue.Create(6U),
+            JsonValue.Create(-7L),
+            JsonValue.Create(8UL),
+            JsonValue.Create(1.5),
+            JsonValue.Create(2.5f),
+            JsonNode.Parse("1.50"),
+            JsonValue.Create(JsonElement.Parse("\"x\"")));
+
+        Assert.Equal("[\"a\",true,-1,2,-3,4,-5,6,-7,8,1.5,2.5,1.50,\"x\"]", Text(OpJson.Line(values, camel: false)));
+    }
+
+    [Fact]
+    public void Line_throws_ArgumentException_for_a_JsonValue_holding_a_value_of_a_type_that_is_not_a_JSON_value()
+    {
+        (JsonNode Node, string Held)[] cases =
+        [
+            (JsonValue.Create(1.5m), "System.Decimal; " + Only + "; convert a decimal with (double)"),
+            (JsonValue.Create(new DateTime(2026, 12, 15)), "System.DateTime; " + Only),
+            (JsonValue.Create(DateTimeOffset.UnixEpoch), "System.DateTimeOffset; " + Only),
+            (JsonValue.Create(Guid.Empty), "System.Guid; " + Only),
+            (JsonValue.Create('c'), "System.Char; " + Only),
+            (JsonValue.Create(typeof(int))!, "System.RuntimeType; " + Only),
+        ];
+
+        Assert.All(cases, one => Assert.Equal(
+            "the value cannot be written as JSON: a JsonValue holds a " + one.Held,
+            Assert.Throws<ArgumentException>(() => OpJson.Line(new JsonObject { ["v"] = one.Node }, camel: false)).Message));
+    }
+
+    private const string Only = "a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON";
+
     private static string Text(byte[] line) => Encoding.UTF8.GetString(line);
 }

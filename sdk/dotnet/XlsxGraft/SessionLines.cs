@@ -20,7 +20,7 @@ internal static class SessionLines
     /// <param name="allowFunctions">The rule <c>functions.allow</c>.</param>
     /// <param name="allowParts">The rule <c>parts.allow</c>.</param>
     /// <param name="failOn">The rule <c>failOn</c>.</param>
-    /// <exception cref="ArgumentException"><paramref name="default"/> holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="Type"/>, the same key twice in a parsed object), or makes the <c>create</c> line nest more than 1000 deep.</exception>
+    /// <exception cref="ArgumentException"><paramref name="default"/> holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="JsonValue"/> holding a value of a type that is not a JSON value, such as a <see cref="decimal"/>, the same key twice in a parsed object), or makes the <c>create</c> line nest more than 1000 deep.</exception>
     internal static byte[] Create(
         JsonObject? @default,
         IEnumerable<string>? targets,

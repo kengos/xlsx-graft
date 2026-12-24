@@ -30,7 +30,7 @@ public sealed class WriteSession
     /// <see cref="WriteOutputStop.Call"/> reports.
     /// </summary>
     /// <param name="op">The op, such as <c>{"op":"addSheet","name":"Sheet1"}</c>.</param>
-    /// <exception cref="ArgumentException">The op holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="Type"/>, the same key twice in a parsed object), or nests more than 1000 deep.</exception>
+    /// <exception cref="ArgumentException">The op holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="JsonValue"/> holding a value of a type that is not a JSON value, such as a <see cref="decimal"/>, the same key twice in a parsed object), or nests more than 1000 deep.</exception>
     /// <exception cref="ObjectDisposedException"><c>build</c> has returned.</exception>
     public void RawOp(JsonObject op)
     {

@@ -1587,6 +1587,15 @@ are sent in chunks.
   | Python | `datetime.timedelta` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation to milliseconds is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Python | `CellError` | `{"error":"#N/A"}` |
   | Python | `Mapping` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the mappings inside it (in a list too, not in a tuple), snake_case or camelCase; its other values are not converted (a `date` inside it stays a `date`) |
+  | .NET | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | .NET | `string`, `bool`, an integer from `sbyte` to `ulong`, `double`, `float` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | .NET | `DateOnly` | `{"date":"YYYY-MM-DD"}` |
+  | .NET | `DateTime`, `DateTimeOffset` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the `Kind` or the offset is left out, not converted to UTC), truncated to milliseconds |
+  | .NET | `TimeOnly` | `{"time":"hh:mm:ss.sss"}`, truncated to milliseconds |
+  | .NET | `TimeSpan` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | .NET | `CellError` | `{"error":"#N/A"}` |
+  | .NET | `JsonObject` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, snake_case or camelCase |
+  | .NET | `JsonValue`, `JsonArray` | the JSON it holds, the keys of the objects inside it sent as camelCase; `cell` sends it as `{"value":...}` |
 
   In Python, a value of a subclass of a type of the table is sent as that type.
 
@@ -1605,6 +1614,19 @@ are sent in chunks.
   `result`, `array` of `Cell.formula` too). Each call returns a new `dict`.
   `Cell.duration` also takes a `timedelta`, which it writes as the row `datetime.timedelta` of the table does.
   The other functions convert nothing.
+
+  .NET's `Cell` has the same functions in its own names (`Cell.String`,
+  `Cell.Number`, `Cell.Bool`, `Cell.Date`, `Cell.Time`, `Cell.DateTime`,
+  `Cell.Duration`, `Cell.Error`, `Cell.Value`, each `(value, style)`, and
+  `Cell.Formula(text, result, array, style)`), with `style`, `result` and
+  `array` optional. Each call returns a new `JsonObject`. `Cell.Duration`
+  also takes a `TimeSpan`, which it writes as the row `TimeSpan` of the
+  table does. `Cell.Value` and the `result` of `Cell.Formula` take `null`,
+  a `string`, a `bool`, an integer from `sbyte` to `ulong`, a `double`, a
+  `float` or a `JsonNode` (a copy of it is held), and throw
+  `ArgumentException` for another type. The other functions convert nothing.
+  A row with a number or a height is a `WriteRow(Cells, Number, Height)`,
+  the last two optional.
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
   (Ruby), the `stopped` property (Python) or the `Stopped()` method (.NET),
@@ -1700,8 +1722,17 @@ are sent in chunks.
   `ArgumentNullException` (a null `build`, `output` or `input`),
   `ArgumentException` (an async `build`, a date that is a `DateTime` of
   `Kind` `Unspecified` or `default(WriteDate)`, an input or output path that is
-  not Unicode (it holds a lone surrogate), a value JSON cannot write, an
-  overload that takes a `Task`-returning `build` called by reflection) and `ObjectDisposedException` (a session used after
+  not Unicode (it holds a lone surrogate), a value JSON cannot write in an
+  op, a cell or `default` (a NaN, an infinity, a string holding a lone
+  surrogate, a `JsonValue` holding what is not a JSON value, such as a
+  `decimal` or a `DateTime`, the same key twice in a parsed object, or
+  nesting more than 1000 deep), a policy JSON cannot write (a NaN or an
+  infinity, for example), a cell value of a type the table of Cell values
+  does not list, a value that `Cell.Value` or the `result` of `Cell.Formula`
+  does not take, a cell `JsonObject` that has the key `style` (even when its
+  value is null) while the `style` argument is given too, an overload that
+  takes a `Task`-returning `build` called by reflection) and
+  `ObjectDisposedException` (a session used after
   `build` returned). A setup with no engine library throws
   `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws
   `XlsxGraftException`.

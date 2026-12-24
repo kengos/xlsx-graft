@@ -7,6 +7,12 @@
 // Utf8JsonWriter writes U+FFFD for a lone surrogate without an error, so each
 // key and string is checked by OpJson.Unicode, which throws ArgumentException
 // for a lone surrogate.
+//
+// A JsonValue can hold any .NET object, so what each holds is checked: parsed
+// JSON, a string, a bool, an integer from sbyte to ulong, a double or a float.
+// A JsonValue holding a value of another type, such as a decimal, a Guid or a
+// DateTime, is refused. A DateTime is refused although CellJson writes a
+// DateTime given as the cell value itself as a tagged cell.
 
 using System.Buffers;
 using System.Text;
@@ -24,7 +30,7 @@ internal static class OpJson
     /// <summary><paramref name="value"/> as one line of JSON.</summary>
     /// <param name="value">The value; <see langword="null"/> is written as <c>null</c>.</param>
     /// <param name="camel">Whether to write each key of each object in camelCase (<c>row_height</c> as <c>rowHeight</c>).</param>
-    /// <exception cref="ArgumentException">The value holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="Type"/>, the same key twice in a parsed object), or nests more than 1000 deep.</exception>
+    /// <exception cref="ArgumentException">The value holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="JsonValue"/> holding a value of a type that is not a JSON value, such as a <see cref="decimal"/>, the same key twice in a parsed object), or nests more than 1000 deep.</exception>
     internal static byte[] Line(JsonNode? value, bool camel)
     {
         var buffer = new ArrayBufferWriter<byte>();
@@ -106,13 +112,29 @@ internal static class OpJson
                 writer.WriteEndArray();
                 break;
             default:
-                if (node.AsValue().TryGetValue<string>(out var text))
-                {
-                    _ = Unicode(text);
-                }
-
+                Held(node.AsValue());
                 node.WriteTo(writer);
                 break;
+        }
+    }
+
+    // TryGetValue<JsonElement> is true for a JsonValue holding a JsonElement
+    // (parsed JSON, or JsonValue.Create(JsonElement)). For any other JsonValue,
+    // GetValue<object> returns the object the JsonValue was made from.
+    private static void Held(JsonValue value)
+    {
+        if (value.TryGetValue<string>(out var text))
+        {
+            _ = Unicode(text);
+        }
+        else if (!value.TryGetValue<JsonElement>(out _))
+        {
+            var held = value.GetValue<object>();
+            if (held is not (bool or sbyte or byte or short or ushort or int or uint or long or ulong or double or float))
+            {
+                var hint = held is decimal ? "; convert a decimal with (double)" : "";
+                throw new ArgumentException($"a JsonValue holds a {held.GetType()}; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON{hint}");
+            }
         }
     }
 
