@@ -29,7 +29,7 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   missing, add a target rather than typing a one-off.
 - Each gate target (`verify`, `engine:verify` / `lint` / `budget` /
   `fmt` / `clippy` / `test` / `coverage` / `capi-abi` / `capi-lib` / `napi` /
-  `cli-bin` / `deny` / `licenses` / `advisories` / `mutants`, `release:dry-run` / `release:dry-run:<registry>` and `version:check`, `bench:memory`, and `sdk:verify` / `test` /
+  `cli-bin` / `mcp-bin` / `deny` / `licenses` / `advisories` / `mutants`, `release:dry-run` / `release:dry-run:<registry>` and `version:check`, `bench:memory`, and `sdk:verify` / `test` /
   `lint`, each also `:ruby`, `:python`, `:dotnet`, `:jvm`, `:js`, `:php` and `:go`) prints ONE PASS/FAIL line, exits
   0 on PASS and non-zero on FAIL (the gate's own code is in the FAIL line and
   the `# exit` header of `last-error.log`), and keeps the full log in
