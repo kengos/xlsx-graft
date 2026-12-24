@@ -21,7 +21,7 @@ The sheet is the one `sheet` names or `sheetIndex` counts to, and the first shee
 | `maxRows` | integer from 1 to 10000 | The most rows to show. The default is 100. |
 | `maxColumns` | integer from 1 to 1000 | The most columns to show. The default is 30. |
 
-These are all JSON-RPC errors (`-32602`, invalid params): a key other than these six, a call with no string `path`, a value of the wrong type (a `null` is a wrong type, not a missing key), `sheet` and `sheetIndex` together, a `range` that is not an A1 range of cells, and a `maxRows` or `maxColumns` outside its bounds. A number written with a decimal point, such as `5.0`, is not accepted as an integer: it is invalid params. The message names the argument.
+These are all JSON-RPC errors (`-32602`, invalid params) for a request of MCP 2025-06-18 or 2025-11-25, and results with `isError: true` for a request of MCP 2026-07-28: a key other than these six, a call with no string `path`, a value of the wrong type (a `null` is a wrong type, not a missing key), `sheet` and `sheetIndex` together, a `range` that is not an A1 range of cells, and a `maxRows` or `maxColumns` outside its bounds. A number written with a decimal point, such as `5.0`, is not accepted as an integer: it is answered the same way. The message names the argument.
 
 ## Result
 

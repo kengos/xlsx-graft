@@ -4,10 +4,11 @@
 # (private, carrying the recipe).
 
 .PHONY: _engine-budget _engine-capi-abi _engine-capi-lib _engine-cli-bin _engine-clippy _engine-coverage \
-        _engine-doctest _engine-fixtures-gen-bin _engine-fmt _engine-lint _engine-napi _engine-test _engine-toolchain _engine-verify \
+        _engine-doctest _engine-fixtures-gen-bin _engine-fmt _engine-lint _engine-mcp-bin _engine-napi _engine-test _engine-toolchain \
+        _engine-verify \
         engine\:budget engine\:capi-abi engine\:capi-lib engine\:cli-bin engine\:clippy \
         engine\:coverage engine\:coverage-why engine\:fmt engine\:format engine\:lint \
-        engine\:lock engine\:napi engine\:test engine\:update engine\:verify
+        engine\:lock engine\:mcp-bin engine\:napi engine\:test engine\:update engine\:verify
 
 ## ---- lockfile ----------------------------------------------------------
 #
@@ -212,6 +213,50 @@ _engine-cli-bin:
 		[ "$$have" = "$$want" ] \
 			|| { echo "cli-bin: --version --format json printed $$json, but engine/Cargo.toml says $$want" >&2; exit 1; }; \
 		echo "cli binary: $(CLI_LOCAL)/xlsx-graft"'
+
+## ---- mcp (the MCP server, to register with an MCP client by hand) ------
+
+# Builds xlsx-graft-mcp (the crate of the same name) in release for the Docker
+# host's arch into the gitignored MCP_LOCAL. As in engine:capi-lib, the
+# directory is emptied first so a binary left by an earlier run never stands
+# in for this one. The build runs in the Linux toolchain container, so the
+# binary is a Linux executable with no extension. The binary in MCP_LOCAL is
+# then run once in the same container with one `initialize` request
+# (protocol revision 2025-06-18) as the only line of its standard input. The
+# server exits with code 0 when its standard input reaches end of file, so
+# the pipeline ends after the server writes the answer to the one request.
+# The `serverInfo` of the answer must hold `name` xlsx-graft-mcp and
+# `version` the workspace version in engine/Cargo.toml. Other keys of
+# `serverInfo` do not matter. engine:mcp-bin fails when the binary exits with
+# a non-zero code, writes no response line that holds `serverInfo`, or
+# answers another name or version. Not part of engine:verify, which builds
+# and tests the same crate in debug; neither CI nor `make verify` runs
+# engine:mcp-bin. A person runs engine:mcp-bin to build the binary that they
+# register with an MCP client by hand. On a host that is not Linux, such as
+# macOS, the MCP client cannot run the binary itself: the command the person
+# registers runs the binary in a container of the toolchain image (RUST_IMAGE)
+# with `docker run -i --rm`, with MCP_LOCAL and the folder of the workbooks
+# mounted, and the tools are given the workbooks' paths in the container.
+MCP_LOCAL := dist/mcp/local
+
+engine\:mcp-bin: ## Build the release MCP server for the Docker host's arch into dist/mcp/local (to register with an MCP client by hand)
+	@$(call gate,_engine-mcp-bin,engine:mcp-bin)
+
+_engine-mcp-bin:
+	@echo "== mcp binary (release, Docker host arch) =="
+	$(CARGO_IN_DOCKER) 'out=/repo/$(MCP_LOCAL); rm -rf "$$out"; mkdir -p "$$out"; \
+		cargo build -p xlsx-graft-mcp --bin xlsx-graft-mcp --release --locked $(CARGO_JOBS); \
+		cp target/release/xlsx-graft-mcp "$$out/"; \
+		want=$$(sed -n "/^\[workspace.package\]/,/^\[/s/^version = \"\(.*\)\"$$/\1/p" Cargo.toml); \
+		[ -n "$$want" ] || { echo "mcp-bin: no [workspace.package] version in engine/Cargo.toml" >&2; exit 1; }; \
+		json=$$(printf "%s\n" "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"mcp-bin\",\"version\":\"0\"}}}" \
+			| "$$out/xlsx-graft-mcp"); \
+		info=$$(printf "%s\n" "$$json" | sed -n "s/.*\"serverInfo\":\({[^}]*}\).*/\1/p"); \
+		name=$$(printf "%s\n" "$$info" | sed -n "s/.*\"name\":\"\([^\"]*\)\".*/\1/p"); \
+		have=$$(printf "%s\n" "$$info" | sed -n "s/.*\"version\":\"\([^\"]*\)\".*/\1/p"); \
+		[ "$$name" = "xlsx-graft-mcp" ] && [ "$$have" = "$$want" ] \
+			|| { echo "mcp-bin: initialize answered $${info:-$${json:-no response line}}, but the name must be xlsx-graft-mcp and engine/Cargo.toml says $$want" >&2; exit 1; }; \
+		echo "mcp binary: $(MCP_LOCAL)/xlsx-graft-mcp"'
 
 # The fixtures-gen binary in release mode, for compare.rb to write the NDJSON
 # the CLI's `write` reads (`shared-ops`, `ops-worst`) and, with `ops-worst`,

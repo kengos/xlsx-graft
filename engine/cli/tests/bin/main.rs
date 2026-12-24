@@ -14,6 +14,7 @@
 mod describe_function;
 mod describe_sheet;
 mod describe_sheet_failures;
+mod guide_writing;
 mod output;
 mod read;
 mod read_failures;

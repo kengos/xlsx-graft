@@ -252,10 +252,12 @@ fn a_diagnostics_page_documents_no_tool() {
     }
 }
 
-/// The three kinds of page whose `tools` is empty, which `HOW_TO_READ` and
+/// The four kinds of page whose `tools` is empty, which `HOW_TO_READ` and
 /// `pages/reference.md` name.
 #[derive(Debug, PartialEq, Eq)]
 enum EmptyToolsKind {
+    /// `guide-*`: the steps of one task.
+    Guide,
     /// `diagnostics-*`: one `## <code>` section per diagnostic code.
     Diagnostics,
     /// `write-ops*` (the ops of a write session) and `rows-json`.
@@ -266,10 +268,12 @@ enum EmptyToolsKind {
 }
 
 /// The kind of the page whose `tools` is empty and whose name is `name`, or
-/// `None` when it is none of the three.
+/// `None` when it is none of the four.
 fn empty_tools_kind(name: &str, mime_type: &str) -> Option<EmptyToolsKind> {
     if name.ends_with("-schema") && mime_type == "application/schema+json" {
         Some(EmptyToolsKind::Schema)
+    } else if name.starts_with("guide-") {
+        Some(EmptyToolsKind::Guide)
     } else if is_diagnostics_page(name) {
         Some(EmptyToolsKind::Diagnostics)
     } else if name.starts_with("write-ops") || name == "rows-json" {
@@ -280,20 +284,21 @@ fn empty_tools_kind(name: &str, mime_type: &str) -> Option<EmptyToolsKind> {
 }
 
 #[test]
-fn a_page_whose_tools_is_empty_is_a_diagnostics_page_a_write_ops_page_or_a_schema() {
+fn a_page_whose_tools_is_empty_is_a_guide_a_diagnostics_page_a_write_ops_page_or_a_schema() {
     let mut kinds = Vec::new();
     for page in crate::pages().iter().filter(|p| p.tools().is_empty()) {
         let kind = empty_tools_kind(page.name(), page.mime_type());
         assert!(
             kind.is_some(),
-            "pages/{} has `tools: []` but is none of the three kinds HOW_TO_READ and pages/reference.md \
-             name: a name that starts with \"diagnostics-\", a name that starts with \"write-ops\" or is \
+            "pages/{} has `tools: []` but is none of the four kinds HOW_TO_READ and pages/reference.md \
+             name: a name that starts with \"guide-\", a name that starts with \"diagnostics-\", a name that starts with \"write-ops\" or is \
              \"rows-json\", or a name that ends with \"-schema\" and has the mimeType application/schema+json",
             page.name()
         );
         kinds.extend(kind);
     }
     for expected in [
+        EmptyToolsKind::Guide,
         EmptyToolsKind::Diagnostics,
         EmptyToolsKind::WriteOps,
         EmptyToolsKind::Schema,

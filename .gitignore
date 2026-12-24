@@ -13,7 +13,9 @@
 /.make-logs/
 
 # The C ABI library `make engine:capi-lib`, the Node.js addon
-# `make engine:napi` and the CLI `make engine:cli-bin` build for the SDKs
+# `make engine:napi` and the CLI `make engine:cli-bin` build for the SDKs,
+# and the MCP server that `make engine:mcp-bin` builds, for a person to
+# register with an MCP client by hand
 /dist/
 
 # Coverage report written by `make sdk:test:ruby` / `sdk:verify:ruby`

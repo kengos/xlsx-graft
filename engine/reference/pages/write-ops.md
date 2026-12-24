@@ -6,6 +6,8 @@ tools: []
 
 # The ops of a write session
 
+Read the page `guide-writing` (`xlsx-graft reference guide-writing`) before you write a workbook: it gives the steps and the checks before and after a write session.
+
 A write session makes a workbook, or opens one and edits it, and writes the result. Its input is NDJSON: one JSON object on each line, each with an `op` that names it. The ops are applied in order. `xlsx-graft write` reads them from the standard input, and the C ABI and the Node.js addon run the same session.
 
 The first op is `create` or `open`, the last is `save`, and none follows `save`. The first op that is not valid or that the workbook refuses ends the session, and no workbook is written. Each fault is an `op_invalid` or `op_refused` diagnostic with the `line` of the op and the `pointer` of the place in it; every reason is explained by `xlsx-graft reference diagnostics-write`.

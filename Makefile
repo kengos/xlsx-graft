@@ -112,9 +112,11 @@
 #                               mk/engine/mutants.mk). Surviving mutants:
 #                               engine/target/mutants/mutants.out/missed.txt
 #
-#   Build for the SDKs (capi-lib proves only what its symbol check says,
+#   Build for the SDKs, and build the MCP server that a person registers with
+#   an MCP client by hand (capi-lib proves only what its symbol check says,
 #   napi only that the addon builds, cli-bin only that the CLI prints the
-#   workspace version)
+#   workspace version, mcp-bin only that the server answers `initialize`
+#   with its name and the workspace version)
 #     make engine:capi-lib      the release C ABI library, for the Docker host's
 #                               arch, into dist/capi/local/ (gitignored)
 #     make engine:napi          the release Node.js addon (the C ABI linked in),
@@ -122,6 +124,10 @@
 #                               dist/napi/local/xlsx_graft.node (gitignored)
 #     make engine:cli-bin       the release CLI, for the Docker host's arch,
 #                               into dist/cli/local/xlsx-graft (gitignored)
+#     make engine:mcp-bin       the release MCP server, for the Docker host's
+#                               arch, into dist/mcp/local/xlsx-graft-mcp
+#                               (gitignored; a Linux executable, which a
+#                               macOS host runs with docker run)
 #
 #   Release packages (not in verify: the engine of five platforms is built on
 #   five runners; nothing here publishes; .github/workflows/release-artifacts.yml

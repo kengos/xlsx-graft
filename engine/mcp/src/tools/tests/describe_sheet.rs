@@ -3,9 +3,10 @@
 //! read, that each argument is passed to the host's `SheetRequest`, and the server's
 //! policy.
 
+use super::call_with;
 use crate::Context;
 use crate::rpc::{INVALID_PARAMS, RpcError};
-use crate::tools::{TOOLS, call as call_with};
+use crate::tools::TOOLS;
 use serde_json::{Value, json};
 use xlsx_graft_host::{Input, Policy, SheetRequest};
 

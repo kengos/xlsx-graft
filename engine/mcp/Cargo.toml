@@ -28,6 +28,8 @@ xlsx-graft-reference = { workspace = true }
 [dev-dependencies]
 # A directory of its own for the policy files a test writes.
 tempfile = { workspace = true }
+# The SHA-256 a test computes to check the digests of `skills/list`.
+sha2 = { workspace = true }
 
 [lints]
 workspace = true
