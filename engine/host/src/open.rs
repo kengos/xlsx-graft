@@ -61,12 +61,15 @@ pub(crate) fn open_book<R: Read + Seek>(
     );
     match opened {
         Ok(Some(book)) => Ok(book),
-        Ok(None) => {
-            let refusal = Refusal::WorkbookUnreadable;
-            Err(Failure::new(refusal.code(), refusal.to_string()))
-        }
+        Ok(None) => Err(unreadable()),
         Err(error) => Err(failed(error)),
     }
+}
+
+/// The `workbook_unreadable` failure of a workbook that cannot be read.
+pub(crate) fn unreadable() -> Failure {
+    let refusal = Refusal::WorkbookUnreadable;
+    Failure::new(refusal.code(), refusal.to_string())
 }
 
 /// The `io` failure of the host that `error` is.
