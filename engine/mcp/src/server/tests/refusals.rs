@@ -36,7 +36,7 @@ fn refused_arguments() -> [(&'static str, Value, &'static str); 5] {
 
 #[test]
 fn a_resource_that_does_not_exist_is_resource_not_found_without_a_revision() {
-    let params = json!({ "uri": "xlsx-graft://reference/reference" });
+    let params = json!({ "uri": "xlsx-graft://reference/no-such-page" });
     assert_eq!(
         answer("resources/read", &params),
         failure(-32002, "resource not found")
@@ -45,7 +45,7 @@ fn a_resource_that_does_not_exist_is_resource_not_found_without_a_revision() {
 
 #[test]
 fn a_resource_that_does_not_exist_is_invalid_params_for_a_2026_07_28_request() {
-    let params = json!({ "_meta": meta(), "uri": "xlsx-graft://reference/reference" });
+    let params = json!({ "_meta": meta(), "uri": "xlsx-graft://reference/no-such-page" });
     assert_eq!(
         answer("resources/read", &params),
         failure(-32602, "resource not found")
@@ -90,7 +90,7 @@ fn an_error_that_names_no_tool_or_skill_is_the_same_with_and_without_a_revision(
         ("tools/call", json!({}), "tools/call needs a string `name`"),
         (
             "skills/get",
-            json!({ "uri": "skill://xlsx-graft/SKILL.md" }),
+            json!({ "uri": "skill://nope/SKILL.md" }),
             "skill not found",
         ),
     ] {

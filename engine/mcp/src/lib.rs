@@ -15,6 +15,13 @@
 //! a JSON-RPC error and the loop goes on; only a failure of stdin or stdout
 //! itself ends it, as an [`McpError`].
 //!
+//! `resources/read` answers with the text of a reference page or of a file of
+//! the skill, both embedded by `xlsx-graft-reference`. The `resources/list` and
+//! `resources/templates/list` results are empty lists. For each skill that
+//! `xlsx-graft-reference` embeds, `skills/list` and `skills/get` answer with
+//! the URI of the skill's `SKILL.md`, the front matter of the `SKILL.md` and,
+//! for each file of the skill, the URI, digest and size.
+//!
 //! The method and the revision that `params._meta` names decide how a request
 //! is answered. `initialize` is answered as a request of a session that
 //! starts with `initialize` (MCP 2025-11-25 and 2025-06-18) whatever

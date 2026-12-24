@@ -64,8 +64,8 @@ fn a_request_without_the_revision_key_gets_a_result_without_added_keys() {
     }
     assert_eq!(answer("ping", &Value::Null), success(&json!({})));
     assert_eq!(
-        answer("skills/list", &json!({})),
-        success(&json!({ "skills": [] }))
+        answer("resources/list", &json!({})),
+        success(&json!({ "resources": [] }))
     );
 }
 
