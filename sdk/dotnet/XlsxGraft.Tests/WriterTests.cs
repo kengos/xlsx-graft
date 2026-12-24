@@ -55,7 +55,9 @@ public sealed class WriterTests : IDisposable
         Assert.True(result.Success);
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [new WriteOutputSheet("Sheet1", true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
         Assert.Equal(
             ["{\"op\":\"create\"}\n"
                 + "{\"op\":\"addSheet\",\"name\":\"Sheet1\"}\n"
@@ -88,7 +90,9 @@ public sealed class WriterTests : IDisposable
         Assert.Equal(
             [OpInvalid("the op has no `name`", "{\"hint\":\"name\",\"op\":\"addSheet\",\"reason\":\"required\"}", "{\"line\":2,\"pointer\":\"\"}")],
             result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [], null, [], new WriteOutputStop(0, null)),
+            result.Value);
         Assert.False(File.Exists(Output));
     }
 
@@ -101,7 +105,9 @@ public sealed class WriterTests : IDisposable
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
         var workbook = result.Value!.Workbook!;
-        Written.Check(result.Value, workbook);
+        Assert.Equal(
+            new WriteOutput(workbook, [new WriteOutputSheet("Sheet1", true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
         Assert.Equal("PK"u8.ToArray(), workbook[..2]);
         Assert.Equal(["a", 1.0], Assert.Single(RowsOf(XlsxReader.OpenBytes(workbook))));
         Assert.Equal(["bytes"], spy.Made);
@@ -115,7 +121,9 @@ public sealed class WriterTests : IDisposable
         Assert.True(result.Success);
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [new WriteOutputSheet("Data", false, null, null, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
         Assert.Equal(["{\"op\":\"open\"}\n{\"op\":\"save\",\"properties\":{\"modified\":\"2026-12-15T00:00:00Z\"}}\n"], spy.Chunks);
         Assert.Equal("PK"u8.ToArray(), File.ReadAllBytes(Output)[..2]);
     }
@@ -129,7 +137,9 @@ public sealed class WriterTests : IDisposable
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
         var workbook = result.Value!.Workbook!;
-        Written.Check(result.Value, workbook);
+        Assert.Equal(
+            new WriteOutput(workbook, [new WriteOutputSheet("Data", false, null, null, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
         Assert.Equal("PK"u8.ToArray(), workbook[..2]);
         Assert.Equal(["{\"op\":\"open\"}\n{\"op\":\"save\"}\n"], spy.Chunks);
     }
@@ -147,8 +157,129 @@ public sealed class WriterTests : IDisposable
             new Diagnostic("io", "error", "/nowhere/in.xlsx could not be opened: No such file or directory (os error 2)"),
             result.Error);
         Assert.Empty(result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [], null, [], null),
+            result.Value);
         Assert.False(File.Exists(Output));
+    }
+
+    [Fact]
+    public void Stop_names_the_call_whose_op_the_engine_stopped_at_counting_from_0()
+    {
+        var result = writer.CreateBytes(session =>
+        {
+            session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" });
+            session.RawOp(new JsonObject { ["op"] = "addSheet" });
+            session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet2" });
+        });
+
+        Assert.False(result.Success);
+        Assert.Null(result.Error);
+        Assert.Equal(
+            [OpInvalid("the op has no `name`", "{\"hint\":\"name\",\"op\":\"addSheet\",\"reason\":\"required\"}", "{\"line\":3,\"pointer\":\"\"}")],
+            result.Diagnostics);
+        Assert.Equal(new WriteOutput(null, [], null, [], new WriteOutputStop(1, null)), result.Value);
+    }
+
+    [Fact]
+    public void Stop_counts_a_call_of_RawOp_that_threw()
+    {
+        var result = writer.CreateBytes(session =>
+        {
+            Assert.Throws<ArgumentException>(() => session.RawOp(new JsonObject { ["v"] = double.NaN }));
+            session.RawOp(new JsonObject { ["op"] = "addSheet" });
+        });
+
+        Assert.Equal(new WriteOutput(null, [], null, [], new WriteOutputStop(1, null)), result.Value);
+    }
+
+    [Fact]
+    public void Stop_is_null_when_the_engine_stopped_at_the_create_line()
+    {
+        var limited = new Writer(new JsonObject { ["maxOpsLineBytes"] = 10 }, Repo.EngineLibrary);
+
+        var result = limited.CreateBytes(AddSheetAndRow);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Error);
+        Assert.Equal(
+            [OpInvalid("the line is longer than the 10 bytes an op may take", "{\"hint\":\"10\",\"op\":\"\",\"reason\":\"too_large\"}", "{\"line\":1}")],
+            result.Diagnostics);
+        Assert.Equal(new WriteOutput(null, [], null, [], null), result.Value);
+    }
+
+    [Fact]
+    public void Stop_is_null_for_a_fault_the_engine_finds_when_the_session_ends()
+    {
+        var result = writer.CreateBytes(session =>
+        {
+            session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" });
+            session.RawOp(new JsonObject { ["op"] = "merge", ["sheet"] = "Sheet1", ["range"] = "A1:B2" });
+            session.RawOp(new JsonObject { ["op"] = "merge", ["sheet"] = "Sheet1", ["range"] = "B2:C3" });
+        });
+
+        Assert.False(result.Success);
+        Assert.Null(result.Error);
+        Assert.Equal(
+            [new Diagnostic("op_refused", "error", "the range overlaps the range `A1:B2`, which is merged before it")
+            {
+                Args = JsonElement.Parse("{\"reason\":\"merge_overlap\",\"op\":\"merge\",\"hint\":\"A1:B2\"}"),
+                Location = JsonElement.Parse("{\"line\":4,\"pointer\":\"/range\"}"),
+            }],
+            result.Diagnostics);
+        Assert.Equal(new WriteOutput(null, [], null, [], null), result.Value);
+    }
+
+    [Fact]
+    public void Stop_is_null_when_the_session_is_not_stopped_and_the_workbook_written_fails_verification()
+    {
+        var stopped = new List<bool>();
+
+        var result = writer.CreateBytes(
+            session =>
+            {
+                session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" });
+                session.RawOp(new JsonObject { ["op"] = "cell", ["sheet"] = "Sheet1", ["at"] = "A1", ["formula"] = "SEQUENCE(3)" });
+                stopped.Add(session.Stopped());
+            },
+            targets: ["excel 2016"]);
+
+        Assert.Equal([false], stopped);
+        Assert.False(result.Success);
+        Assert.Null(result.Error);
+        Assert.Equal(
+            [
+                new Diagnostic(
+                    "target_function_unsupported",
+                    "error",
+                    "a formula calls SEQUENCE; targets lists excel versions that lack it (2016); "
+                        + "where it is missing, if it is, the formula evaluates to #NAME?; 1 time(s), the first here")
+                {
+                    Args = JsonElement.Parse(
+                        "{\"name\":\"SEQUENCE\",\"app\":\"excel\",\"unsupported\":\"2016\",\"unverified\":\"\","
+                        + "\"requires\":\"\",\"fallback\":\"name_error\",\"count\":1}"),
+                    Location = JsonElement.Parse("{\"part\":\"/xl/worksheets/sheet2.xml\",\"place\":\"A1\"}"),
+                    DecidedBy = JsonElement.Parse("{\"kind\":\"template\"}"),
+                    Fix = JsonElement.Parse(
+                        "{\"in\":\"workbook\",\"text\":\"call a function other than SEQUENCE so the workbook works in excel\"}"),
+                },
+                new Diagnostic(
+                    "target_feature_unsupported",
+                    "error",
+                    "the workbook uses dynamic_array; targets lists excel versions that lack it (2016); "
+                        + "where it is missing, if it is, it is a legacy array formula of a fixed size; in 1 part(s), the first here")
+                {
+                    Args = JsonElement.Parse(
+                        "{\"name\":\"dynamic_array\",\"app\":\"excel\",\"unsupported\":\"2016\",\"unverified\":\"\","
+                        + "\"requires\":\"\",\"fallback\":\"legacy_array\",\"count\":1}"),
+                    Location = JsonElement.Parse("{\"part\":\"/xl/metadata.xml\"}"),
+                    DecidedBy = JsonElement.Parse("{\"kind\":\"template\"}"),
+                    Fix = JsonElement.Parse(
+                        "{\"in\":\"workbook\",\"text\":\"leave dynamic_array out of the workbook so it works in excel\"}"),
+                },
+            ],
+            result.Diagnostics);
+        Assert.Equal(new WriteOutput(null, [], null, [], null), result.Value);
     }
 
     [Fact]
@@ -182,7 +313,9 @@ public sealed class WriterTests : IDisposable
         Assert.True(result.Success);
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [new WriteOutputSheet("Sheet1", true, null, null, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
         Assert.Equal(["{\"op\":\"create\"}", "{\"op\":\"addSheet\",\"name\":\"Sheet1\"}", "{\"op\":\"save\"}"], spy.Lines);
         Assert.Equal(["finish", "close"], spy.Events);
         Assert.True(File.Exists(Output));
@@ -500,7 +633,9 @@ public sealed class WriterTests : IDisposable
         Assert.Equal(
             [OpInvalid("the op is not a JSON object", "{\"reason\":\"not_object\",\"op\":\"\",\"hint\":\"\"}", "{\"line\":2,\"pointer\":\"\"}")],
             result.Diagnostics);
-        Written.Check(result.Value);
+        Assert.Equal(
+            new WriteOutput(null, [], null, [], new WriteOutputStop(0, null)),
+            result.Value);
     }
 
     [Fact]
@@ -584,7 +719,10 @@ public sealed class WriterTests : IDisposable
         Assert.True(result.Success);
         Assert.Null(result.Error);
         Assert.Empty(result.Diagnostics);
-        Written.Check(result.Value, result.Value!.Workbook!);
+        Assert.Equal("PK"u8.ToArray(), result.Value!.Workbook![..2]);
+        Assert.Equal(
+            new WriteOutput(result.Value!.Workbook, [new WriteOutputSheet("Sheet1", true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null),
+            result.Value);
     }
 
     [Fact]

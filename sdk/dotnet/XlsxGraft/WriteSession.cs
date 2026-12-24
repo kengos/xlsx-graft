@@ -27,8 +27,7 @@ public sealed class WriteSession
     /// 64 KiB of lines are held, when <see cref="Stopped"/> is called, or when
     /// <c>build</c> returns. A call that throws
     /// <see cref="ArgumentException"/> also counts in the call numbers that
-    /// <see cref="WriteOutputStop.Call"/> reports (reported from a later
-    /// version).
+    /// <see cref="WriteOutputStop.Call"/> reports.
     /// </summary>
     /// <param name="op">The op, such as <c>{"op":"addSheet","name":"Sheet1"}</c>.</param>
     /// <exception cref="ArgumentException">The op holds what JSON cannot write (NaN or an infinity, a string holding a lone surrogate, a <see cref="Type"/>, the same key twice in a parsed object), or nests more than 1000 deep.</exception>

@@ -1616,24 +1616,26 @@ are sent in chunks.
   be read is an `io` `error` of the result: the session reads the input
   itself, so the block is called.
 
-  `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`) says
-  which call of the block the engine stopped the session at: `call`
-  counts the op methods the block called, from 0 (`raw_op` included);
-  `item` says which element of the rows given to a row method the engine
-  stopped at, from 0 (Ruby: an Integer; Python: an `int`): when the
-  diagnostic's `location.line` is a line of a row method's ops and its
+  `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
+  `WriteOutputStop(Call, Item)`) says which call of the block the engine
+  stopped the session at: `call` counts the op methods the block called,
+  from 0 (`raw_op` included; .NET `RawOp`); `item` says which element of
+  the rows given to a row method the engine stopped at, from 0 (Ruby: an
+  Integer; Python: an `int`; .NET: an `int?`): when the diagnostic's
+  `location.line` is a line of a row method's ops and its
   `location.pointer` is `/rows/N` or a pointer under it
-  (`/rows/N/cells/0`), `item` is the number of the element the line
-  starts at plus N. It is nil when the pointer is neither `/rows/N` nor a
-  pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
-  call that is not a row method. It is set only when the engine stopped the
-  session at the send of an op a call of the block wrote. It is nil
+  (`/rows/N/cells/0`), `item` is the number of the element the line starts
+  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
+  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
+  call that is not a row method. It is set only when the engine stopped
+  the session at the send of an op a call of the block wrote. It is nil
   when the session stopped at the `create`, `open` or `save` line, at a
   fault the engine finds when the session ends after the last chunk is
-  sent (not at a send; the `location.line` of its diagnostic is the line of
-  the op, which may be in any chunk), and when it did not stop. The SDK adds
-  it to the value, not to the diagnostics: the `location.line` of a
-  diagnostic is the line of the NDJSON the SDK sent.
+  sent (not at a send; the `location.line` of its diagnostic is the line
+  of the op, which may be in any chunk), and when it did not stop. The SDK
+  adds it to the value, not to the diagnostics: the `location.line` of a
+  diagnostic is the line of the NDJSON the SDK sent. .NET has no row
+  method yet, so its `Item` is always null.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for
@@ -1642,22 +1644,28 @@ are sent in chunks.
   did not verify, fails with the engine's diagnostics and no `error`.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
-  (Python `None`) only when the SDK got no result JSON from the engine
-  that it could read: a status other than OK, JSON it cannot read, or a
-  session that could not start. It holds `workbook` (the bytes of a
-  session in memory that is ok), `sheets`, `styles_part` and
+  (Python `None`, .NET `null`) only when the SDK got no result JSON from
+  the engine that it could read: a status other than OK, JSON it cannot
+  read, or a session that could not start. It holds `workbook` (the bytes
+  of a session in memory that is ok), `sheets`, `styles_part` and
   `carried_diagnostics`, which are the keys of the engine's result
   ([Writing (`write`)](#writing-write)), and `stop`. When the result is
   not ok, `workbook` is nil, `sheets` is empty and `styles_part` is nil.
   `carried_diagnostics` is empty when the workbook written was not
   verified. The Python classes are frozen dataclasses whose `sheets` and
   `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
-  `workbook` as its length only.
+  `workbook` as its length only. The .NET classes are sealed records whose
+  `Sheets` and `CarriedDiagnostics` are `IReadOnlyList`s; `WriteOutput`
+  overrides equality (two are equal when their workbooks hold the same
+  bytes and their lists the same elements, and their styles parts and
+  stops are equal), and its `ToString` shows `Workbook` as its length
+  only.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
   | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
   | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
+  | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
 - **What raises** is a mistake of the caller's: a policy the engine does
   not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
   that is not UTF-8 (the engine takes no other, and unlike a verification
