@@ -322,7 +322,7 @@ public sealed partial class Writer
     {
         if (status == StatusDiagnostic.InvalidArg)
         {
-            throw new XlsxGraftException($"the engine refused a call this package built (status {status}): a bug of the package");
+            throw ReportErrors.Bug(status);
         }
 
         var message = status == StatusDiagnostic.IO ? call.ErrorMessage() : null;

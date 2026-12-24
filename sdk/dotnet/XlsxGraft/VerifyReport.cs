@@ -28,12 +28,9 @@ internal static class VerifyReport
         }
 
         return status == StatusDiagnostic.InvalidArg
-            ? throw new XlsxGraftException($"the engine refused a call this package built (status {status}): a bug of the package")
+            ? throw ReportErrors.Bug(status)
             : Result.Failure([], StatusDiagnostic.For(status));
     }
-
-    private static Diagnostic? ErrorOf(JsonElement error) =>
-        error.ValueKind == JsonValueKind.Null ? null : EngineDiagnostics.Failure(error);
 
     private static Result Parsed(byte[] json)
     {
@@ -45,11 +42,11 @@ internal static class VerifyReport
             var diagnostics = report.GetProperty("diagnostics").EnumerateArray().Select(EngineDiagnostics.Of).ToList();
             return report.GetProperty("ok").GetBoolean()
                 ? Result.Ok(diagnostics)
-                : Result.Failure(diagnostics, ErrorOf(report.GetProperty("error")));
+                : Result.Failure(diagnostics, ReportErrors.Error(report.GetProperty("error")));
         }
         catch (Exception error) when (EngineDiagnostics.Unreadable(error))
         {
-            return Result.Failure([], StatusDiagnostic.Of("diagnostics_unreadable", $"the engine's result could not be read: {error.Message}"));
+            return Result.Failure([], ReportErrors.Unreadable(error));
         }
     }
 }
