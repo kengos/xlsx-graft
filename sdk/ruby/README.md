@@ -274,6 +274,10 @@ end
   `sheet`, `at`) raise `ArgumentError`.
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
+- Do not write in a signal `trap` handler: the book takes a Mutex, which Ruby
+  refuses there, so its methods raise `ThreadError`, and a session made in the
+  handler is not closed. Write from a thread the handler starts and does not
+  join, or set a flag the block reads.
 
 ## The engine's version
 
