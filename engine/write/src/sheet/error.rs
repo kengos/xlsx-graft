@@ -57,6 +57,17 @@ pub enum SheetError {
         /// The columns as the caller gave them.
         columns: u16,
     },
+    /// An [`Sqref`](crate::sheet::Sqref) with no cell range.
+    #[error("no cell range is given")]
+    SqrefEmpty,
+    /// More cell ranges than one [`Sqref`](crate::sheet::Sqref) takes.
+    #[error("{count} cell ranges are more than the {limit} one element takes")]
+    SqrefTooMany {
+        /// How many ranges the caller gave.
+        count: usize,
+        /// The most one takes.
+        limit: usize,
+    },
     /// A merged range of one cell.
     #[error("the range {range} is one cell, which cannot be merged")]
     MergeSingleCell {

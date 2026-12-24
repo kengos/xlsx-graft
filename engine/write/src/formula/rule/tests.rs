@@ -1,13 +1,43 @@
 //! Tests for `prepare_rule`, each calling it: this file holds what every
 //! case uses, what `prepare` refuses, the formulas that name no sheet and the
-//! sentence of each error, `forms` holds the forms no rule formula takes, and
-//! `extension` holds the formulas that name a sheet.
+//! sentence of each error, `forms` holds the forms no rule formula takes,
+//! `extension` holds the formulas that name a sheet, and `several` holds the
+//! rules of no, one or two formulas.
 
 mod extension;
 mod forms;
+mod several;
 
-use super::{RuleFormula, RuleFormulaError, RuleUse, prepare_rule};
+use super::{RuleFormulaError, RuleFormulas, RuleUse};
 use crate::formula::FormulaError;
+
+/// Where the one formula of a rule is written, and its text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum RuleFormula {
+    Plain(String),
+    Extension(String),
+}
+
+/// What [`super::prepare_rule`] answers for a rule of the one formula
+/// `formula`.
+fn prepare_rule(
+    formula: &str,
+    sheet: &str,
+    used: RuleUse,
+) -> Result<RuleFormula, RuleFormulaError> {
+    let only = |texts: Vec<String>| {
+        assert_eq!(texts.len(), 1, "{texts:?}");
+        texts.concat()
+    };
+    match super::prepare_rule(&[formula], sheet, used) {
+        Ok(RuleFormulas::Plain(texts)) => Ok(RuleFormula::Plain(only(texts))),
+        Ok(RuleFormulas::Extension(texts)) => Ok(RuleFormula::Extension(only(texts))),
+        Err(refused) => {
+            assert_eq!(refused.index, 0);
+            Err(refused.error)
+        }
+    }
+}
 
 /// Every place a rule formula is used.
 const EVERY_USE: [RuleUse; 4] = [
@@ -69,6 +99,11 @@ fn what_prepare_refuses_is_refused_with_its_error() {
 fn each_error_says_why_the_formula_is_refused() {
     for (formula, used, said) in [
         (
+            " ",
+            RuleUse::FormatFormula,
+            "the formula of a rule is empty, or whitespace alone",
+        ),
+        (
             "=A1",
             RuleUse::FormatFormula,
             "the formula starts with '=', which a workbook does not store: write it without the '='",
@@ -116,22 +151,22 @@ fn each_error_says_why_the_formula_is_refused() {
         (
             "LET(x,Orders!A1,x)",
             RuleUse::ValidationFormula,
-            "a data validation formula that names a sheet, the rule's own sheet included, cannot name a LET or LAMBDA parameter",
+            "when a formula of a rule names a sheet, the rule's own sheet included, a data validation formula cannot name a LET or LAMBDA parameter",
         ),
         (
             "Orders!A1:Orders!B2",
             RuleUse::FormatFormula,
-            "in a rule formula that names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows",
+            "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows",
         ),
         (
             "Orders!A1+1",
             RuleUse::ListSource,
-            "a list formula that names a sheet, the rule's own sheet included, and uses cells must be one reference alone",
+            "when a formula of a rule names a sheet, the rule's own sheet included, a list formula that uses cells must be one reference alone",
         ),
         (
             "Orders!A1:B2",
             RuleUse::FormatFormula,
-            "the formula of a rule that names a sheet, the rule's own sheet included, cannot be a range alone",
+            "when a formula of a rule names a sheet, the rule's own sheet included, a formula of the rule cannot be a range alone",
         ),
     ] {
         let answer = prepare_rule(formula, "Orders", used).map_err(|error| error.to_string());
