@@ -1,7 +1,8 @@
 // Run by `make sdk:verify:dotnet` with the XlsxGraft package the gate packed
 // installed into this project's own package cache: checks the assembly it
-// loaded is that package's, what the package holds, and that it reaches the
-// engine.
+// loaded is that package's, what the package holds, that it reaches the
+// engine, and that the examples of the README's § Writing a workbook
+// (ReadmeWriting.cs) succeed with it.
 //
 //     dotnet run -- <package cache> <engine/Cargo.toml> [release]
 //
@@ -11,8 +12,10 @@
 
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using CheckInstalledPackage;
 
 var packageCache = args[0];
 var release = args.Length > 2 && args[2] == "release";
@@ -60,9 +63,48 @@ Check(
     verified.Failed && verified.Error is null && verified.Diagnostics.Count > 0,
     $"Verifier.VerifyBytes gave success {verified.Success}, error {verified.Error}, {verified.Diagnostics.Count} diagnostics");
 
+// In a Release build too, Writer.CreateBytes throws ArgumentException for an
+// async lambda held as an Action<WriteSession>, and a synchronous build writes
+// a workbook.
+var writer = new XlsxGraft.Writer();
+Action<XlsxGraft.WriteSession> asynchronous = async _ => await Task.Yield();
+var refused = false;
+try
+{
+    writer.CreateBytes(asynchronous);
+}
+catch (ArgumentException)
+{
+    refused = true;
+}
+
+Check(refused, "Writer.CreateBytes took an async build");
+var written = writer.CreateBytes(session => session.RawOp(new JsonObject { ["op"] = "addSheet", ["name"] = "Sheet1" }));
+Check(
+    written.Success && written.Value?.Workbook is [(byte)'P', (byte)'K', ..],
+    $"Writer.CreateBytes gave success {written.Success}, error {written.Error}, {written.Diagnostics.Count} diagnostics");
+
+// The README's examples write to paths relative to the current directory.
+var previous = Directory.GetCurrentDirectory();
+var temp = Directory.CreateTempSubdirectory();
+Directory.SetCurrentDirectory(temp.FullName);
+var (created, readmeWriter) = ReadmeWriting.Create();
+CheckSaved(created, "Writer.Create of the README's first example", "out.xlsx");
+CheckSaved(ReadmeWriting.Open(readmeWriter), "Writer.Open of the README's second example", "edited.xlsx");
+Directory.SetCurrentDirectory(previous);
+temp.Delete(recursive: true);
+
 Console.WriteLine($"installed XlsxGraft 0.0.0 from {installed} loads engine {result.Value}");
 
 static string Hash(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+
+static void CheckSaved(XlsxGraft.Result<XlsxGraft.WriteOutput> saved, string call, string output)
+{
+    Check(
+        saved.Success && saved.Error is null && saved.Diagnostics.Count == 0,
+        $"{call} gave success {saved.Success}, error {saved.Error}, diagnostics {string.Join(", ", saved.Diagnostics)}");
+    Check(File.Exists(output), $"{call} wrote no {output}");
+}
 
 static void Check(bool condition, string failure)
 {

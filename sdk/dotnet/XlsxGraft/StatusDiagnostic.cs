@@ -17,6 +17,9 @@ internal static class StatusDiagnostic
     internal const int InvalidArg = 4;
     internal const int RequestInvalid = 11;
 
+    // Not a failure: a write session has stopped, and its result says why.
+    internal const int WriteEnded = 12;
+
     private static readonly Dictionary<int, (string Code, string Message)> Codes = new()
     {
         [1] = ("null_arg", "the engine was passed a null pointer"),

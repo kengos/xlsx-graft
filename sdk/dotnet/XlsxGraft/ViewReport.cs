@@ -40,13 +40,10 @@ internal static class ViewReport
         return status switch
         {
             StatusDiagnostic.RequestInvalid => throw new ArgumentException(string.IsNullOrEmpty(message) ? NoReason : message),
-            StatusDiagnostic.InvalidArg => throw new XlsxGraftException($"the engine refused a call this package built (status {status}): a bug of the package"),
+            StatusDiagnostic.InvalidArg => throw ReportErrors.Bug(status),
             _ => Result<T>.Failure([], StatusDiagnostic.For(status), default),
         };
     }
-
-    private static Diagnostic? ErrorOf(JsonElement error) =>
-        error.ValueKind == JsonValueKind.Null ? null : EngineDiagnostics.Failure(error);
 
     private static Result<T> Parsed<T>(byte[] json, Func<JsonElement, T> content)
         where T : notnull
@@ -60,11 +57,11 @@ internal static class ViewReport
             var diagnostics = view.GetProperty("diagnostics").EnumerateArray().Select(EngineDiagnostics.Of).ToList();
             return view.GetProperty("ok").GetBoolean()
                 ? Result<T>.Ok(value, diagnostics)
-                : Result<T>.Failure(diagnostics, ErrorOf(view.GetProperty("error")), value);
+                : Result<T>.Failure(diagnostics, ReportErrors.Error(view.GetProperty("error")), value);
         }
         catch (Exception error) when (EngineDiagnostics.Unreadable(error) || error is FormatException)
         {
-            return Result<T>.Failure([], StatusDiagnostic.Of("diagnostics_unreadable", $"the engine's result could not be read: {error.Message}"), default);
+            return Result<T>.Failure([], ReportErrors.Unreadable(error), default);
         }
     }
 }

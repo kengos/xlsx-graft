@@ -79,7 +79,9 @@ DOTNET_LINT := dotnet format XlsxGraft/XlsxGraft.csproj --verify-no-changes; \
 	dotnet format XlsxGraft.Tests/XlsxGraft.Tests.csproj --verify-no-changes; \
 	dotnet format whitespace script/CheckInstalledPackage --folder --verify-no-changes; \
 	dotnet build XlsxGraft.Tests/XlsxGraft.Tests.csproj -c Release
-DOTNET_TEST := dotnet test XlsxGraft.Tests/XlsxGraft.Tests.csproj
+# TZ: in the image's own time zone, UTC, a Local DateTime equals its UTC value,
+# so the tests could not check that it is converted.
+DOTNET_TEST := TZ=Asia/Tokyo dotnet test XlsxGraft.Tests/XlsxGraft.Tests.csproj
 
 # No engine library needed, so no capi-lib: lint runs without a Rust build.
 sdk\:lint\:dotnet: ## sdk/dotnet dotnet format and the analyzers (warnings as errors; script/ whitespace only), on every supported line (LATEST=1, DOTNET_VER=<line>)

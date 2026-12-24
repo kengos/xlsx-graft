@@ -186,6 +186,212 @@ if (result.Error is { } error)
 - A viewer does not change once it is made: share one between threads, and
   call it from them at once.
 
+## Writing a workbook
+
+```csharp
+using System.Text.Json.Nodes;
+using XlsxGraft;
+
+var writer = new Writer();
+var result = writer.Create(
+    "out.xlsx",
+    session =>
+    {
+        session.Style("Head", font: new JsonObject { ["bold"] = true });
+        session.AddSheet("Report");
+        session.Rows(
+            "Report",
+            [
+                new object?[] { Cell.String("Item", style: "Head"), Cell.String("Total", style: "Head") },
+                new object?[] { "a", 1 },
+                new object?[] { "b", 2 },
+            ],
+            columns: [new JsonObject { ["type"] = "string" }, new JsonObject { ["type"] = "number" }]);
+        session.Cell("Report", "B4", Cell.Formula("SUM(B2:B3)", result: 3), style: "Head");
+        session.FreezePanes("Report", rows: 1);
+    },
+    @default: new JsonObject { ["font"] = new JsonObject { ["name"] = "Yu Gothic", ["size"] = 11 }, ["rowHeight"] = 20 },
+    modified: DateTimeOffset.UtcNow);
+Console.WriteLine(result.Success ? "saved" : "not saved");
+foreach (var d in result.Diagnostics)
+{
+    Console.Error.WriteLine($"{d.Severity} {d.Code}: {d.Message}");
+}
+
+if (result.Error is { } error)
+{
+    Console.Error.WriteLine($"{error.Code}: {error.Message}");
+}
+```
+
+Editing a workbook that exists writes the changed workbook to another file:
+
+```csharp
+var edited = writer.Open(
+    "out.xlsx",
+    "edited.xlsx",
+    session =>
+    {
+        session.Style("Total", numberFormat: "#,##0");
+        session.Cell("Report", "B2", 4200);
+        session.StyleCell("Report", "B4", "Total");
+    },
+    modified: DateTimeOffset.UtcNow);
+```
+
+`Cell` writes the value (`null` empties a cell of a sheet the opened
+workbook had); `StyleCell` writes the style alone and keeps the cell's
+value, in this example the formula in B4.
+
+- `new Writer(policy, library)` takes the host's policy, as `Verifier`
+  does; a policy the engine does not take throws
+  `XlsxGraft.PolicyInvalidException`. There are four entry points, each
+  taking a `build` function, an `Action<WriteSession>`:
+  `Create(output, build)`, `CreateBytes(build)`, `Open(input, output, build)`
+  and `OpenBytes(data, build)`. The `Bytes` forms return the workbook in
+  memory (`result.Value.Workbook`, a `byte[]`); `OpenBytes` also takes its
+  input as bytes, which it copies, so `data` need not be kept during
+  `build`. Each takes the rules of the call as optional arguments:
+  `targets`, `bestEffort`, `allowFunctions`, `allowParts` and `failOn`; the
+  dates `save` writes as `created` and `modified`, each a `WriteDate`, which
+  a `DateTime` or a `DateTimeOffset` converts to (written in UTC to the
+  second; a `DateTime` of `Kind` `Unspecified` throws `ArgumentException`;
+  `Open` and `OpenBytes` take `modified` only); and, for `Create` and
+  `CreateBytes`, `@default` (the `default` of the `create` op: the font and
+  the row height of the new workbook). Without `created` and `modified`,
+  the engine writes no date, so the same ops make the same bytes.
+- `build` is the session. When it returns (also with a `return` from the
+  middle of it), the package sends `save` and the engine saves the
+  workbook, replacing the file at `output` whole or not at all, and
+  verifies it. When `build` throws, nothing is saved and the file is not
+  written; the call rethrows the same exception, not wrapped. `build` is
+  called as a synchronous function: a lambda or a method that returns a
+  `Task` does not compile as `build` (CS0619), and an `async` lambda held
+  as an `Action<WriteSession>` throws `ArgumentException` before the
+  session starts. A synchronous lambda that never reaches its end
+  (`s => throw ...`) is CS0619 too and needs a cast to
+  `Action<WriteSession>`. A synchronous lambda that calls an async function
+  and returns without awaiting it (`s => { _ = FillAsync(s); }`) is not
+  detected: the workbook is saved when the lambda returns, without the ops
+  the async function writes later, and a session method the async function
+  calls after that throws `ObjectDisposedException` inside the async
+  function, not from `Create`. When the session cannot be started (the engine
+  cannot start the session's thread), `build` is not called and the result
+  fails with an `io` error. An input that cannot be read is an `io` error
+  too, but `build` is called: the session reads the input itself. The
+  session has no `Save` or `Close`, and a session used after `build`
+  returned throws `ObjectDisposedException`.
+- There is one method on the session for each op except `create`, `open`
+  and `save`: `AddSheet`, `RenameSheet`, `DeleteSheet`, `MoveSheet`,
+  `SetSheetState`, `ActivateSheet`, `SetDefinedName`, `RemoveDefinedName`,
+  `Style`, `Rows`, `AppendRows`, `ReplaceRows`, `Cell`, `Merge`, `Unmerge`,
+  `ColumnWidth`, `RowHeight`, `FreezePanes`, `ProtectSheet` and
+  `UnprotectSheet`, and `StyleCell` for a `cell` op without a value. A
+  value the op needs is a required argument, in the order of the op's table
+  in the reference pages `write-ops-workbook` and `write-ops-content`
+  (`xlsx-graft reference <page>`); a key it may leave out is an optional
+  argument. An optional argument left out or `null` is not sent, and a
+  required `null` is sent as `null` (`ColumnWidth("Data", "B", null)`
+  removes the width). The keys of a `JsonObject` such as `font` or `allow`
+  may be snake_case or camelCase, and are sent in camelCase. A method
+  returns nothing. The package does not check the content of a value; the
+  engine does, and stops the session for one it does not take. An op that
+  has no method is written with `RawOp(JsonObject)`, with the engine's names
+  as they are. The package holds the ops and sends them once 64 KiB are
+  held, when `Stopped()` is called, when a row method is called, or when
+  `build` ends.
+- `Rows`, `AppendRows` and `ReplaceRows` take rows: an
+  `IEnumerable<object?>`, read one at a time with `foreach`, each row a
+  sequence of cells (an array or a `JsonArray`, for example), a `JsonObject`
+  `{"row": 2, "height": 30, "cells": [...]}` or a `WriteRow(Cells, Number,
+  Height)`, the last two optional. `columns` is an `IEnumerable<JsonObject>`
+  of `{"type": ..., "style": ...}`. The package sends the rows as the lines
+  of several ops of the same name on the same sheet, each line at most a
+  size the package chooses, or at most the policy's `maxOpsLineBytes` when
+  the policy's value is smaller, so the memory used does not grow with the
+  number of rows; a row that leaves out its number is numbered after the
+  row before it, across lines too. A row that alone makes a line longer
+  than this limit is sent alone, and the engine decides whether it is too
+  large. `null` given as the rows is sent as `"rows":null`, which the engine
+  refuses (`wrong_type`). A row method first sends the ops the package
+  holds, and does not call `GetEnumerator` on the rows when the session has
+  stopped. It sends each op line once the line is complete, and when the
+  engine stops the session at that line it reads no more rows (the row that
+  closed the line has been read and is not sent). The package disposes of
+  the enumerator it got, also when it stops reading and when an exception
+  is thrown. When a row method throws `ArgumentException` for a cell in the
+  middle of the rows (or the enumerator throws), the op lines completed
+  before that row have been sent; a `build` that catches the exception and
+  goes on saves those rows, and the rows read after the last completed line
+  are not sent; when the exception leaves `build`, nothing is saved. `Rows`
+  writes to a sheet the session added: a row must come after the last row
+  written, and a `Cell` after the last cell written, from the top down and
+  left to right (otherwise `row_out_of_order` or `cell_behind_rows`);
+  `AppendRows` and `ReplaceRows` write to a sheet the opened workbook had.
+  A style is declared with `Style` before a cell or column uses it.
+- A cell is converted as follows (a value of another type, such as a
+  `decimal`, a `char` or an enum, throws `ArgumentException`):
+
+| .NET | Cell |
+| --- | --- |
+| `null` | a row writes no cell; `Cell` empties the cell of a sheet the opened workbook had (on a sheet the session added, the engine refuses it without a `style`: `required`) |
+| `string`, `bool`, an integer from `sbyte` to `ulong`, `double`, `float` | the value, read by the column's type |
+| `DateOnly` | date |
+| `DateTime`, `DateTimeOffset` | date-time, in the value's own wall-clock time (not converted to UTC), truncated to milliseconds |
+| `TimeOnly` | time of day, truncated to milliseconds |
+| `TimeSpan` | elapsed time (`h:mm:ss.sss`), truncated toward zero to milliseconds |
+| `XlsxGraft.CellError` | error |
+| `JsonObject` | a cell with a tag (`{"formula": "SUM(B2:B3)", "result": 3}`), as JSON |
+| `JsonValue` | the JSON value it holds, read by the column's type |
+| `JsonArray` | none: the array is sent as JSON, and the engine refuses it as a cell (`wrong_type`) |
+
+- The static methods of `XlsxGraft.Cell` build the tagged `JsonObject`:
+  `Cell.String`, `Number`, `Bool`, `Date`, `Time`, `DateTime`, `Duration`,
+  `Error` and `Value`, each `(value, style)`, and
+  `Cell.Formula(text, result, array, style)`. They convert nothing but a
+  `TimeSpan` given to `Cell.Duration`: give `Cell.Date` a `string`
+  (`Cell.Date(day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture))`),
+  or give the `DateOnly` itself as the cell. A `JsonValue` inside a
+  `JsonObject` holds only JSON values: a `DateTime` or a `decimal` in one
+  throws `ArgumentException`.
+- The engine ends a session at its first op that is not valid or is
+  refused. `session.Stopped()` tells (it first sends the ops written so
+  far); once it is true, the methods send nothing. The reason is in
+  `result.Diagnostics`, with the `line` of the op, and no file is written.
+  A `build` that never asks goes on to its end and the same result comes.
+  `result.Value.Stop` is a `WriteOutputStop(Call, Item)`: `Call` is the
+  number (from 0) of the op method call, among those `build` made, that the
+  engine stopped at (`RawOp`, `StyleCell` and a call that threw are counted
+  too; `Stopped()` is not), and, when the engine stopped at a row of the
+  rows given to `Rows`, `AppendRows` or `ReplaceRows`, the `Item`, the
+  number (from 0) of the row among those rows. `Stop` is `null` when the session did not stop
+  at a call of `build`; `Item` is `null` when the stop is not at a row.
+- The result is successful when the engine's `ok` is true; a session that
+  stopped, or whose workbook did not verify, fails with `Diagnostics` and
+  no `Error`. `result.Error` is set when the host or the engine failed
+  (`io`, `panic`, `unknown_status`, `diagnostics_unreadable`).
+  `result.Value` is a `WriteOutput` (`Workbook`, `Sheets`, `StylesPart`,
+  `CarriedDiagnostics`, `Stop`), also when the result failed; it is `null`
+  only when the session could not be started or ended, or the package got
+  no result JSON it could read. Its `ToString` shows the workbook's length
+  (`<N bytes>`), not its bytes.
+- A `null` `build`, `output` or `input` throws `ArgumentNullException`. An
+  async `build`, a `DateTime` of `Kind` `Unspecified` (or
+  `default(WriteDate)`), a path that is not Unicode, a value JSON cannot
+  write in an op, a cell or `@default` (a NaN, an infinity, a lone
+  surrogate, a `JsonValue` holding what is not a JSON value, the same key
+  twice in a parsed object, or nesting more than 1000 deep), a policy JSON
+  cannot write, a cell of a type the table does not list, a value that
+  `Cell.Value` or the `result` of `Cell.Formula` does not take (only `null`,
+  `string`, `bool`, the integers, `double`, `float` and `JsonNode`), an
+  element of the rows that is not a row (a dictionary, a `string`, `null`,
+  a number), a column width or a row height that is a NaN or an infinity,
+  and a cell `JsonObject` with a key the `cell` op sets itself (`op`,
+  `sheet`, `at`), or with `style` while the `style` argument is given too,
+  throw `ArgumentException`.
+- A writer does not change once it is made: share one between threads, each
+  making sessions of its own.
+
 ## The engine's version
 
 ```csharp
@@ -204,12 +410,15 @@ else
 ```
 
 Calls return a `XlsxGraft.Result` rather than throwing. What throws is a
-missing engine library (`XlsxGraft.LibraryNotFoundException`), a verifier
-policy the engine does not take (`XlsxGraft.PolicyInvalidException`), a book used
-after it is disposed (`ObjectDisposedException`), and a call made wrongly
-(`ArgumentNullException`, `ArgumentOutOfRangeException` for an index below
-0, `InvalidOperationException` for a result read before the book is
-disposed).
+missing engine library (`XlsxGraft.LibraryNotFoundException`), a verifier or
+writer policy the engine does not take (`XlsxGraft.PolicyInvalidException`), a
+book used after it is disposed or a write session used after `build` returned
+(`ObjectDisposedException`), an exception a `build` function throws (not
+wrapped), and a call made wrongly (`ArgumentNullException`,
+`ArgumentException` for an argument the package does not take, as listed under
+[Writing a workbook](#writing-a-workbook), `ArgumentOutOfRangeException` for
+an index below 0, `InvalidOperationException` for a result read before the
+book is disposed).
 
 ## Where the engine library comes from
 
