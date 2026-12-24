@@ -71,6 +71,14 @@ fn complete(mut result: Value) -> Value {
     result
 }
 
+/// `result` as sent for a 2026-07-28 request when the result may be cached.
+fn cached(result: Value) -> Value {
+    let mut result = complete(result);
+    result["ttlMs"] = json!(3_600_000);
+    result["cacheScope"] = json!("public");
+    result
+}
+
 /// The result of the `version` tool for a request without a revision.
 fn version_result() -> Value {
     json!({

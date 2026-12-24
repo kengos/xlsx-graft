@@ -2,16 +2,8 @@
 //! `params._meta`: each response compared as the whole line, and the requests
 //! without that key, whose results get no `resultType`, `ttlMs` or `cacheScope`.
 
-use super::{answer, complete, meta, success, talk, version_result};
+use super::{answer, cached, complete, meta, success, talk, version_result};
 use serde_json::{Value, json};
-
-/// `result` as sent for a 2026-07-28 request when the result may be cached.
-fn cached(result: Value) -> Value {
-    let mut result = complete(result);
-    result["ttlMs"] = json!(3_600_000);
-    result["cacheScope"] = json!("public");
-    result
-}
 
 #[test]
 fn server_discover_names_the_revisions_capabilities_and_server() {
