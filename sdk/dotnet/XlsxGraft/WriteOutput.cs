@@ -62,7 +62,10 @@ namespace XlsxGraft;
 /// the <c>create</c>, <c>open</c> or <c>save</c> line, at a fault the engine
 /// finds when the session ends after the last chunk is sent (not at a send; the
 /// <c>line</c> in the <see cref="Diagnostic.Location"/> of its diagnostic is
-/// the line of the op, which may be in any chunk), and when it did not stop.
+/// the line of the op, which may be in any chunk), when the engine stopped the
+/// session for a fault whose diagnostic has no <c>line</c> (a part of the input
+/// workbook that cannot be read, or an <c>io</c> error), and when it did not
+/// stop.
 /// </param>
 public sealed record WriteOutput(
     byte[]? Workbook,
