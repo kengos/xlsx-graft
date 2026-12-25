@@ -13,16 +13,25 @@ module XlsxGraft
   # give it lines.
   #
   # The library takes one call at a time on a handle, and Fiddle lets other
-  # threads run during a call, so {#line}, {#stopped?}, {#finish} and {#close}
-  # run under the handle's own lock. {#number_at} and {#first_item_at} only
-  # read what the handle kept when the engine ended the session, and are called
-  # after {#finish}. Ruby refuses a Mutex in a signal trap handler, so the four
-  # methods raise ThreadError there.
+  # threads run during a call, so {#line}, {#stopped?}, {#ended?}, {#finish} and
+  # {#close} run under the handle's own lock. {#number_at} and {#first_item_at}
+  # only read what the handle kept when the engine ended the session, and are
+  # called after {#finish}. Ruby refuses a Mutex in a signal trap handler, so the
+  # five methods raise ThreadError there.
+  #
+  # An exception another thread raises (Thread#raise, which Timeout uses),
+  # Ctrl-C or an exception a trap handler does not rescue can come between a
+  # send and the emptying of the lines held, and the handle cannot tell then
+  # whether the engine took the lines. The handle never sends them again: once
+  # an exception has left {#line}, {#ended?} or {#stopped?} while it held or
+  # sent lines, {#line}, {#ended?} and {#finish} raise {SessionInterrupted}.
   #
   # @api private
   class WriteHandle
     CHUNK_BYTES = 64 << 10
-    private_constant :CHUNK_BYTES
+    INTERRUPTED = "an exception interrupted the write session while it held or sent an op, " \
+                  "so nothing is saved; run the whole write again"
+    private_constant :CHUNK_BYTES, :INTERRUPTED
 
     class << self
       # The most bytes the SDK puts in a line of a row method's op: 64 KiB, or
@@ -53,7 +62,7 @@ module XlsxGraft
       @held = HeldLines.new
       @sent = 0
       @ended = HeldLines.new
-      @stopped = @finished = @closed = false
+      @stopped = @finished = @closed = @interrupted = false
       @held.add(first, nil, nil)
     end
 
@@ -66,13 +75,17 @@ module XlsxGraft
     #   number (from 0) of the element of the call's rows that is the line's
     #   first row
     # @raise [ClosedError] once {#finish} was called or the handle is closed
+    # @raise [SessionInterrupted] once an exception has left a method while it held
+    #   or sent lines
     def line(json, number: nil, first_item: nil)
       @lock.synchronize do
-        check_open
+        check_usable
         next if @stopped
 
-        @held.add(json, number, first_item)
-        flush if @held.bytes.bytesize >= CHUNK_BYTES
+        uninterrupted do
+          @held.add(json, number, first_item)
+          flush if @held.bytes.bytesize >= CHUNK_BYTES
+        end
       end
     end
 
@@ -80,13 +93,26 @@ module XlsxGraft
     # session.
     #
     # @return [Boolean]
-    # @raise [ClosedError] once {#finish} was called or the handle is closed
-    def stopped?
+    # @raise [ClosedError] as {#line}
+    # @raise [SessionInterrupted] as {#line}
+    def ended?
       @lock.synchronize do
-        check_open
-        flush
+        check_usable
+        uninterrupted { flush }
         @stopped
       end
+    end
+
+    # As {#ended?}, but true, with nothing sent, where {#ended?} raises
+    # {SessionInterrupted}, so that a block that calls this in an `ensure` while
+    # an exception leaves the block still raises that exception.
+    #
+    # @return [Boolean]
+    # @raise [ClosedError] as {#line}
+    def stopped?
+      ended?
+    rescue SessionInterrupted
+      true
     end
 
     # @param line [Integer] a line number the engine's diagnostic gives (from
@@ -107,7 +133,7 @@ module XlsxGraft
     end
 
     # Sends the `save` line and what is held, and ends the session's lines.
-    # Once this method has started, {#line} and {#stopped?} raise
+    # Once this method has started, {#line}, {#ended?} and {#stopped?} raise
     # {ClosedError}; a call of them on another thread waits until this method
     # returns, then raises. A session the engine ended before gets no `save`
     # line.
@@ -118,9 +144,10 @@ module XlsxGraft
     #   status of the first call that was not OK and two nils
     # @raise [ClosedError] when {#finish} was already called or the handle is
     #   closed
+    # @raise [SessionInterrupted] as {#line}; nothing is saved
     def finish(save)
       @lock.synchronize do
-        check_open
+        check_usable
         @finished = true
         @held.add(save, nil, nil) unless @stopped
         flush
@@ -141,8 +168,22 @@ module XlsxGraft
 
     private
 
-    def check_open
+    def check_usable
       raise ClosedError, "the write session has ended" if @closed || @finished
+      raise SessionInterrupted, INTERRUPTED, cause: @cause if @interrupted
+    end
+
+    # Runs a block that holds or sends lines. The handle counts as interrupted
+    # from before the block until the block has run to its end, so a block left
+    # in any way (a `throw` or the end of its thread, which no rescue sees, too)
+    # leaves the handle interrupted.
+    def uninterrupted
+      @interrupted = true
+      yield
+      @interrupted = false
+    rescue Exception => e # rubocop:disable Lint/RescueException -- raised again
+      @cause = e
+      raise
     end
 
     # Ends the session in the library, and copies out the result and the

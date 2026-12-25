@@ -281,10 +281,26 @@ and keeps the cell's value, in this example the formula in B4.
   `sheet`, `at`) raise `ArgumentError`.
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
+- An exception can interrupt the book while it holds or sends an op
+  (`Timeout`'s, or Ctrl-C's), and the gem cannot tell then whether the engine
+  took the op. A block that does not rescue it ends as with any exception. When
+  the block rescues it and goes on, nothing is saved: `book.stopped?` is true,
+  an op raises `XlsxGraft::SessionInterrupted`, and so does the writer's call
+  when the block ends. Run the whole write again.
+- Do not rescue such an exception around an op and go on, even when
+  `book.stopped?` is false: the exception can also come before or after the gem
+  sends the op, or between two lines of rows, so none, some or all of the op may
+  be written. Let the exception leave the block, and run the whole write again.
+  To save what is written so far on Ctrl-C, set a flag in a `trap` handler and
+  leave the loop between two ops when it is set.
+- An exception that comes while the engine saves the workbook, after the block,
+  can leave the workbook written: look at the output before you run the write
+  again on a workbook it edits in place.
 - Do not write in a signal `trap` handler: the book takes a Mutex, which Ruby
   refuses there, so its methods raise `ThreadError`, and a session made in the
   handler is not closed. Write from a thread the handler starts and does not
-  join, or set a flag the block reads.
+  join, or set a flag the block reads. A `ThreadError` the handler does not
+  rescue can interrupt the book as any exception does.
 
 ## The engine's version
 
@@ -302,7 +318,8 @@ end
 Calls return a `XlsxGraft::Result` rather than raising. What raises is a
 missing engine library (`XlsxGraft::LibraryNotFound`), a book used after
 its block (`XlsxGraft::ClosedError`), a policy the engine does not take
-(`XlsxGraft::PolicyInvalid`), and a call made wrongly
+(`XlsxGraft::PolicyInvalid`), a write session an exception interrupted
+(`XlsxGraft::SessionInterrupted`), and a call made wrongly
 (`ArgumentError`: no block, rules too large or not JSON, a zone `Time` does not take, a sheet that is
 neither a name nor an index).
 
