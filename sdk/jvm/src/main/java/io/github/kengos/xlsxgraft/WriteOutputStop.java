@@ -19,7 +19,8 @@ public final class WriteOutputStop {
 
   /**
    * Which call of the op methods of the {@link WriteSession} wrote the op the session stopped at,
-   * counted from 0 ({@link WriteSession#rawOp} included, and a call that threw too).
+   * counted from 0 ({@link WriteSession#rawOp} and {@link WriteSession#styleCell(String, String,
+   * String) styleCell} included, and a call that threw too).
    *
    * @return the number of the call
    */
@@ -29,7 +30,7 @@ public final class WriteOutputStop {
 
   /**
    * Which element of the rows given to a row method the session stopped at, counted from 0. It is
-   * always null in this version, whose {@link WriteSession} has no row method.
+   * always null in this version, since the row methods of {@link WriteSession} do not set it yet.
    *
    * @return the number of the element; null when the call is not one of a row method, or the
    *     diagnostic points to no element of the rows

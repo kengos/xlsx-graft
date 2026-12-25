@@ -14,8 +14,10 @@ import io.github.kengos.xlsxgraft.Cell;
 import io.github.kengos.xlsxgraft.CellError;
 import io.github.kengos.xlsxgraft.Diagnostic;
 import io.github.kengos.xlsxgraft.PolicyInvalidException;
+import io.github.kengos.xlsxgraft.ProtectOptions;
 import io.github.kengos.xlsxgraft.Result;
 import io.github.kengos.xlsxgraft.Row;
+import io.github.kengos.xlsxgraft.StyleFormat;
 import io.github.kengos.xlsxgraft.VerifyRules;
 import io.github.kengos.xlsxgraft.WriteCreateOptions;
 import io.github.kengos.xlsxgraft.WriteOpenOptions;
@@ -38,6 +40,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -267,6 +270,154 @@ class WritingUsageTest {
                 // A number format that is not one of a date, a time or a duration.
                 46371.0)),
         values);
+  }
+
+  @Test
+  void aStyleAndAProtectionBuiltWithChainedCallsAreSavedAndAStyledDateIsReadBackAsADate() {
+    Path output = dir.resolve("styled.xlsx");
+    StyleFormat day =
+        StyleFormat.none()
+            .numberFormat("yyyy/mm/dd")
+            .font(Collections.singletonMap("bold", true))
+            .alignment(Collections.singletonMap("horizontal", "center"));
+    ProtectOptions protect =
+        ProtectOptions.none()
+            .password("secret")
+            .spinCount(1)
+            .allow(Collections.singletonMap("format_cells", true));
+    Map<String, Object> dayColumn = new LinkedHashMap<>();
+    dayColumn.put("type", "date");
+    dayColumn.put("style", "Day");
+
+    Result<WriteOutput> result =
+        writer.create(
+            output,
+            session -> {
+              session.style("Day", day);
+              session.addSheet("Data");
+              session.rows(
+                  "Data",
+                  Collections.singletonList(new Object[] {LocalDate.of(2026, 12, 15)}),
+                  Collections.singletonList(dayColumn));
+              session.cell("Data", "A2", LocalDate.of(2026, 12, 16), "Day");
+              session.columnWidth("Data", "A", 14);
+              session.freezePanes("Data", 1, null);
+              session.protectSheet("Data", protect);
+            });
+
+    assertTrue(result.success(), String.valueOf(result.diagnostics()));
+    assertEquals(
+        Arrays.asList(
+            Collections.<Object>singletonList(LocalDate.of(2026, 12, 15)),
+            Collections.<Object>singletonList(LocalDate.of(2026, 12, 16))),
+        values(output, "Data"));
+  }
+
+  @Test
+  void theRowsOfAStreamAreWrittenAndTheCallerClosesTheStream() {
+    Path output = dir.resolve("stream.xlsx");
+    List<Item> items = Arrays.asList(new Item("pen", 120), new Item("ink", 80));
+    List<String> events = new ArrayList<>();
+
+    Result<WriteOutput> result =
+        writer.create(
+            output,
+            session -> {
+              session.addSheet("Arrays");
+              session.addSheet("Lists");
+              session.rows(
+                  "Arrays", items.stream().map(item -> new Object[] {item.name, item.price}));
+              try (Stream<Item> source = items.stream().onClose(() -> events.add("closed"))) {
+                session.rows("Lists", source.map(item -> Arrays.asList(item.name, item.price)));
+                events.add("rows returned");
+              }
+            });
+
+    assertTrue(result.success(), String.valueOf(result.diagnostics()));
+    assertEquals(Arrays.asList("rows returned", "closed"), events);
+    List<List<Object>> expected =
+        Arrays.asList(Arrays.<Object>asList("pen", 120.0), Arrays.<Object>asList("ink", 80.0));
+    assertEquals(expected, values(output, "Arrays"));
+    assertEquals(expected, values(output, "Lists"));
+  }
+
+  @Test
+  void theMessageForABigDecimalSaysWhatToGiveInstead() {
+    Path output = dir.resolve("decimal.xlsx");
+    BigDecimal size = new BigDecimal("12");
+    BigDecimal price = new BigDecimal("1.50");
+    List<String> messages = new ArrayList<>();
+
+    Result<WriteOutput> result =
+        writer.create(
+            output,
+            session -> {
+              try {
+                StyleFormat.none().font(Collections.singletonMap("size", size));
+              } catch (IllegalArgumentException refused) {
+                messages.add(refused.getMessage());
+              }
+              session.style(
+                  "Big",
+                  StyleFormat.none().font(Collections.singletonMap("size", size.doubleValue())));
+              session.addSheet("Data");
+              try {
+                session.rows("Data", Collections.singletonList(new Object[] {"a", price}));
+              } catch (IllegalArgumentException refused) {
+                messages.add(refused.getMessage());
+              }
+              session.rows(
+                  "Data",
+                  Collections.singletonList(
+                      new Object[] {price.doubleValue(), Cell.string(price.toPlainString())}));
+              try {
+                session.cell("Data", "A2", price, "Big");
+              } catch (IllegalArgumentException refused) {
+                messages.add(refused.getMessage());
+              }
+              session.cell("Data", "A2", price.doubleValue(), "Big");
+              session.cell("Data", "B2", Cell.string(price.toPlainString()));
+            });
+
+    assertEquals(
+        Arrays.asList(
+            "`font.size` is a java.math.BigDecimal; give a Byte, Short, Integer, Long, Float or"
+                + " Double, such as font.size.doubleValue()",
+            "`rows[0][1]` (the sheet Data) is a java.math.BigDecimal; give"
+                + " rows[0][1].doubleValue(), which rounds a number of more than 15 digits, or, as"
+                + " the whole cell, Cell.string(rows[0][1].toPlainString()), which keeps every"
+                + " digit as text",
+            "`value` (cell A2 of the sheet Data) is a java.math.BigDecimal; give"
+                + " value.doubleValue(), which rounds a number of more than 15 digits, or, as the"
+                + " whole cell, Cell.string(value.toPlainString()), which keeps every digit as"
+                + " text"),
+        messages);
+    assertTrue(result.success(), String.valueOf(result.diagnostics()));
+    assertEquals(
+        Arrays.asList(Arrays.<Object>asList(1.5, "1.50"), Arrays.<Object>asList(1.5, "1.50")),
+        values(output, "Data"));
+  }
+
+  private static List<List<Object>> values(Path workbook, String sheet) {
+    List<List<Object>> values = new ArrayList<>();
+    Book book = XlsxReader.open(workbook);
+    try (Book open = book) {
+      for (Row read : open.sheet(sheet).rows()) {
+        values.add(read.values());
+      }
+    }
+    return values;
+  }
+
+  private static final class Item {
+
+    final String name;
+    final int price;
+
+    Item(String name, int price) {
+      this.name = name;
+      this.price = price;
+    }
   }
 
   private void addSheet(WriteSession session) {

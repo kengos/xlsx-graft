@@ -11,6 +11,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,11 @@ final class WriteSpy implements InvocationHandler {
    * called, so no handle is made; every other function is called and its status replaced.
    */
   final Map<String, Integer> statuses = new HashMap<>();
+
+  /** The NDJSON lines given to {@code send}, in the order sent. */
+  List<String> lines() {
+    return Arrays.asList(String.join("", chunks).split("\n"));
+  }
 
   XlsxGraftLibrary api() {
     return (XlsxGraftLibrary)

@@ -11,12 +11,12 @@ package io.github.kengos.xlsxgraft;
  * <p>{@code write} is called as a synchronous function, and the package cannot detect a {@code
  * write} that starts asynchronous work and returns without waiting for it ({@code session ->
  * fillAsync(session)}): the ops that work writes after {@code write} returned are not saved, the
- * {@link IllegalStateException} that {@link WriteSession#rawOp} throws to that work is not thrown
- * to the caller of the {@link Writer}'s method, and the result is a success. Asynchronous work that
- * only gets data is best finished before the {@code Writer}'s method is called. Asynchronous work
- * that uses the session must be waited for inside {@code write}, before it returns ({@code session
- * -> fillAsync(session).join()}). A test in which that work ends before {@code write} returns
- * passes even when {@code write} does not wait for it.
+ * {@link IllegalStateException} that a method of {@link WriteSession} throws to that work is not
+ * thrown to the caller of the {@link Writer}'s method, and the result is a success. Asynchronous
+ * work that only gets data is best finished before the {@code Writer}'s method is called.
+ * Asynchronous work that uses the session must be waited for inside {@code write}, before it
+ * returns ({@code session -> fillAsync(session).join()}). A test in which that work ends before
+ * {@code write} returns passes even when {@code write} does not wait for it.
  *
  * @param <E> the checked exception {@code write} throws, which the {@code Writer}'s method throws
  *     too; a {@code write} that throws no checked exception needs no {@code try} or {@code throws}

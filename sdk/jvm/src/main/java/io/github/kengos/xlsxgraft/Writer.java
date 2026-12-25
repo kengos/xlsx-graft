@@ -18,11 +18,13 @@ import java.util.Objects;
  *
  * <pre>{@code
  * Writer writer = new Writer();
- * Map<String, Object> addSheet = new LinkedHashMap<>();
- * addSheet.put("op", "addSheet");
- * addSheet.put("name", "Sheet1");
  * Result<WriteOutput> result =
- *     writer.create(Paths.get("out.xlsx"), session -> session.rawOp(addSheet));
+ *     writer.create(
+ *         Paths.get("out.xlsx"),
+ *         session -> {
+ *           session.addSheet("Sheet1");
+ *           session.cell("Sheet1", "A1", "Total");
+ *         });
  * for (Diagnostic d : result.diagnostics()) {
  *   System.err.println(d.severity() + " " + d.code() + ": " + d.message());
  * }
