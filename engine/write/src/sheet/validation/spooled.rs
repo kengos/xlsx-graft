@@ -6,6 +6,7 @@ use super::DataValidation;
 use crate::deflate::Spools;
 use crate::error::WriteError;
 use crate::sheet::element_spool::ElementSpool;
+use crate::sheet::x14::open_ext;
 use std::io::Write;
 use xlsx_graft_spool::SpoolFactory;
 
@@ -15,11 +16,6 @@ const LIMIT: usize = 65_534;
 
 /// The `uri` of the `ext` that holds the x14 data validations.
 const URI: &str = "{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}";
-/// The namespace of the `x14` prefix.
-const X14: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
-/// The namespace of the `xm` prefix.
-const XM: &str = "http://schemas.microsoft.com/office/excel/2006/main";
-
 /// Collects the data validation rules of one worksheet, one at a time: each is
 /// made into its XML when it is added, and held in memory until the XML of its
 /// list would pass `spill_at` bytes, then in a spool behind an 8 KiB write
@@ -150,10 +146,7 @@ impl DataValidations {
         if self.extension.count() == 0 {
             return Ok(());
         }
-        write!(
-            out,
-            r#"<ext uri="{URI}" xmlns:x14="{X14}" xmlns:xm="{XM}">"#
-        )?;
+        open_ext(out, "", URI)?;
         write_list(&mut self.extension, out, "x14:")?;
         out.write_all(b"</ext>")?;
         Ok(())

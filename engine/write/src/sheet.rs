@@ -119,6 +119,7 @@ mod range;
 mod rows;
 mod sqref;
 mod validation;
+mod x14;
 
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
