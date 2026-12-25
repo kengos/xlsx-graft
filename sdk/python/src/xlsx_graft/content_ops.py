@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 class _Omitted:
     """The ``value`` of :meth:`ContentOps.cell` when the caller leaves it out,
-    which is not the same as ``None``: ``None`` empties the cell.
+    which is not the same as ``None``: ``None`` is sent as ``null``.
     """
 
     def __repr__(self) -> str:
@@ -149,7 +149,9 @@ class ContentOps:
         """Writes one cell, at the reference ``at`` (such as ``"B3"``).
 
         ``value`` is a value the table of Cell values in docs/sdk.md lists;
-        ``None`` empties the cell. Left out, the op writes the style alone.
+        ``None`` empties the cell of a sheet the opened workbook had (on a
+        sheet the session added, the engine refuses it without a style). Left
+        out, the op writes the style alone.
         ``style`` is the name of a declared style, and ``replace_format`` true
         gives the cell the format of ``style`` alone in place of its own.
 
