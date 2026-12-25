@@ -111,6 +111,31 @@ export interface AddonCell {
   milliseconds?: number;
 }
 
+/**
+ * A write session the addon started (`Write` in engine/napi/src/shim/write.rs):
+ * `status` first, then `send` for each chunk of the ops, then `finish`.
+ */
+export interface AddonWrite {
+  readonly status: number;
+  /** Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`. */
+  readonly message?: string | null;
+  send(chunk: Buffer): number;
+  /** Ends the ops and closes the session. */
+  finish(): AddonFinished;
+  /** Closes the session; one not finished saves nothing. */
+  close(): void;
+}
+
+/** What finishing a write session returned. */
+export interface AddonFinished {
+  status: number;
+  message?: string;
+  /** The result's JSON, set only when `status` is `XLSX_GRAFT_OK`. */
+  result?: string;
+  /** The workbook of a session in memory whose result is ok. */
+  workbook?: Buffer;
+}
+
 /** The addon's exports, as this package calls them. Written by hand. */
 export interface Addon {
   version(): Outcome;
@@ -138,6 +163,18 @@ export interface Addon {
   Book: {
     openPath(path: string): AddonBook;
     openBytes(data: Buffer): AddonBook;
+  };
+  Write: {
+    /**
+     * Starts a session over the workbook at `input` (`null` creates one) that
+     * writes the file `output`; `options` is the JSON `{"policy": ...}`.
+     */
+    path(input: string | null, output: string, options: string): AddonWrite;
+    /**
+     * Starts a session over the workbook in the bytes `input` (`null` creates
+     * one), which are copied; `finish` returns the workbook written as bytes.
+     */
+    bytes(input: Buffer | null, options: string): AddonWrite;
   };
 }
 
