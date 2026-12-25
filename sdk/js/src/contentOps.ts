@@ -13,7 +13,7 @@ import type { CellValue, WriteRow } from './writeValues.js';
 
 type ColumnType = 'auto' | 'string' | 'number' | 'bool' | 'date' | 'time' | 'datetime' | 'duration';
 
-interface RowsOptions {
+export interface RowsOptions {
   columns?:
     | readonly { type?: ColumnType | undefined; style?: string | undefined }[]
     | null
@@ -57,15 +57,16 @@ export class ContentOps extends WorkbookOps {
    *
    * When reading `rows` throws, or a row or a cell in it is refused with an
    * exception, and `build` catches the exception and goes on, the rows of the
-   * ops already sent are saved. An op that the iterator of `rows` writes on the
-   * same session is written after the rows already sent and before the rows not
-   * yet sent.
+   * ops already sent are saved. {@link AsyncWriteSession} describes what differs
+   * for an async iterable. An op that the iterator of `rows` writes on the same
+   * session is written after the rows already sent and before the rows not yet
+   * sent.
    *
    * Throws a TypeError for `rows` that are not an iterable or `null` (a string
-   * and an async iterable included), for an element of `rows` that is neither an
-   * array nor a plain object, for the `cells` of a row object that are not an
-   * array or `null`, and for a value no cell takes, and what reading `rows`
-   * throws.
+   * and, on a synchronous session, an async iterable included), for an element
+   * of `rows` that is neither an array nor a plain object, for the `cells` of a
+   * row object that are not an array or `null`, and for a value no cell takes,
+   * and what reading `rows` throws.
    */
   rows(sheet: string, rows: Iterable<WriteRow>, options?: RowsOptions): void {
     this.#ops.sendRows('rows', sheet, rows, options);

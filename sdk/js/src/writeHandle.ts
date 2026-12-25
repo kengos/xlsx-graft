@@ -68,13 +68,34 @@ export class WriteHandle {
     this.#hold(first, null);
   }
 
+  /** Whether the session has ended: it was closed, or the `save` line was asked for. */
+  get ended(): boolean {
+    return this.#closed || this.#finished;
+  }
+
+  /**
+   * Throws a {@link ClosedError} once the session has ended or was interrupted.
+   */
+  check(): void {
+    if (this.ended) {
+      throw new ClosedError('the write session has ended');
+    }
+    if (this.#running) {
+      throw new ClosedError(
+        'an exception interrupted the write session while it held or sent an op, ' +
+          'so nothing is saved; run the whole write again',
+        { cause: this.#interrupt },
+      );
+    }
+  }
+
   /**
    * The number of this call of an op method, counted from 0.
    *
    * Throws a {@link ClosedError} once the session has ended or was interrupted.
    */
   nextNumber(): number {
-    this.#check();
+    this.check();
     return this.#calls++;
   }
 
@@ -105,7 +126,7 @@ export class WriteHandle {
    * Throws a {@link ClosedError} once the session has ended.
    */
   get stopped(): boolean {
-    if (this.#running && !this.#closed && !this.#finished) {
+    if (this.#running && !this.ended) {
       return true;
     }
     return this.#run(() => {
@@ -152,23 +173,10 @@ export class WriteHandle {
     } catch {}
   }
 
-  #check(): void {
-    if (this.#closed || this.#finished) {
-      throw new ClosedError('the write session has ended');
-    }
-    if (this.#running) {
-      throw new ClosedError(
-        'an exception interrupted the write session while it held or sent an op, ' +
-          'so nothing is saved; run the whole write again',
-        { cause: this.#interrupt },
-      );
-    }
-  }
-
   // Runs `body`, which changes what the handle holds or calls the engine. An
   // exception that leaves `body` leaves `#running` true, so no later body runs.
   #run<T>(body: () => T): T {
-    this.#check();
+    this.check();
     try {
       this.#running = true;
       const value = body();

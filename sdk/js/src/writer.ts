@@ -4,6 +4,7 @@
  * it, under the host's policy and the rules of the caller.
  */
 
+import type { AsyncWriteSession } from './asyncWriteSession.js';
 import type { Result } from './result.js';
 import type { AsyncBuild, WriteBuild } from './writeBuild.js';
 import type { WriteCreateOptions, WriteOpenOptions } from './writeOptions.js';
@@ -27,7 +28,10 @@ import * as writerSetup from './writerSetup.js';
  *   saved, and a TypeError is thrown.
  * - it returns anything else to a synchronous entry, or a promise that is
  *   fulfilled to an async one: the writer sends the `save` op, and the engine
- *   writes the workbook if every op was valid and the workbook verifies.
+ *   writes the workbook if every op was valid and the workbook verifies. An
+ *   async entry saves nothing and rejects its promise if a row method given an
+ *   async iterable was rejected, or has not settled when the promise of
+ *   `build` is fulfilled.
  * - it returns no promise to an async entry, or a promise that is rejected:
  *   nothing is saved, and the promise the entry returned is rejected, with a
  *   TypeError or with the reason of the promise of `build`.
@@ -116,6 +120,10 @@ export class Writer {
    * and nothing is saved when it is rejected. Nothing is thrown: every
    * exception rejects the returned promise; for one `build` threw, the reason
    * is that same exception.
+   *
+   * `await` each row method of the session that is given an async iterable: a
+   * call that is not awaited may save no workbook. See
+   * {@link AsyncWriteSession}.
    *
    * A `build` whose promise never settles makes a call that never settles:
    * there is no timeout and no way to cancel. Give each wait in `build` a

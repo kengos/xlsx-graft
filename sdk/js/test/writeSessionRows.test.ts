@@ -6,6 +6,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  type AsyncWriteSession,
   ClosedError,
   Diagnostic,
   WriteOutputSheet,
@@ -175,9 +176,6 @@ describe('the arguments of a row method', () => {
   const synchronous = (entry: string) =>
     '`rows` is an async iterable, which a synchronous `build` cannot wait for: read it in ' +
     `the async \`build\` of \`${entry}Async\``;
-  const later =
-    '`rows` is an async iterable, which this version does not take: collect its rows in an ' +
-    'array first';
   const data = () => readFileSync(MERGED);
 
   it('names the async entry in the TypeError of each synchronous entry', () => {
@@ -197,17 +195,21 @@ describe('the arguments of a row method', () => {
     );
   });
 
-  it('tells the caller of each async entry to collect the rows in an array first', async () => {
-    const errors: [string, string][] = [];
-    const build = async (book: WriteSession) => {
-      errors.push(thrown(() => book.rows('S', asynchronous() as never)));
+  it('writes the rows of an async iterable in the `build` of each async entry', async () => {
+    const build = async (book: AsyncWriteSession) => {
+      await book.appendRows('Sheet1', asynchronous());
     };
-    await writer.createAsync(output(), build);
-    await writer.createBytesAsync(build);
     await writer.openAsync(MERGED, output(), build);
     await writer.openBytesAsync(data(), build);
-    const expected = ['TypeError', later];
-    expect(errors).toEqual([expected, expected, expected, expected]);
+    const create = async (book: AsyncWriteSession) => {
+      book.addSheet('S');
+      await book.rows('S', asynchronous());
+    };
+    await writer.createAsync(output(), create);
+    await writer.createBytesAsync(create);
+    const appended = lines('open', '{"op":"appendRows","sheet":"Sheet1","rows":[{"cells":[1]}]}');
+    const made = lines('create', ADD, one('[{"cells":[1]}]'));
+    expect(spy.sent()).toBe(appended + appended + made + made);
   });
 
   it.each<[string, (book: WriteSession) => void, string]>([

@@ -3,10 +3,11 @@
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   type AsyncWriteSession,
   type WriteBuild,
+  type WriteRow,
   Writer,
   type WriteSession,
   XlsxReader,
@@ -69,6 +70,49 @@ describe('a caller of Writer', () => {
       ['tea', 3],
       ['coffee', 5],
     ]);
+  });
+
+  it('writes the rows of a cursor, and reads them back', async () => {
+    async function* cursor(): AsyncGenerator<(string | number)[]> {
+      yield ['tea', 3];
+      yield ['coffee', 5];
+    }
+    const path = scratch('orders.xlsx');
+    const result = await writer.createAsync(path, async (book) => {
+      book.addSheet('Orders');
+      await book.rows('Orders', cursor());
+    });
+    expect([result.success, result.error, result.diagnostics]).toEqual([true, null, []]);
+    const read = XlsxReader.open(path, (book) =>
+      [...book.sheet('Orders').rows()].map((row) => row.values),
+    );
+    expect(read.value).toEqual([
+      ['tea', 3],
+      ['coffee', 5],
+    ]);
+  });
+
+  it('is told by the types whether a row method returns a promise', () => {
+    // Never called: each line is here for the type check alone.
+    const types = (
+      book: AsyncWriteSession,
+      sync: WriteSession,
+      rows: AsyncIterable<WriteRow>,
+    ): void => {
+      expectTypeOf(book.rows('S', [[1]])).toEqualTypeOf<void>();
+      expectTypeOf(book.rows('S', rows)).toEqualTypeOf<Promise<void>>();
+      expectTypeOf(book.appendRows('S', [[1]])).toEqualTypeOf<void>();
+      expectTypeOf(book.appendRows('S', rows)).toEqualTypeOf<Promise<void>>();
+      expectTypeOf(book.replaceRows('S', [[1]])).toEqualTypeOf<void>();
+      expectTypeOf(book.replaceRows('S', rows)).toEqualTypeOf<Promise<void>>();
+      // @ts-expect-error: the rows of a synchronous session are no async iterable.
+      sync.rows('S', rows);
+      // @ts-expect-error: the rows a synchronous session appends are no async iterable.
+      sync.appendRows('S', rows);
+      // @ts-expect-error: the rows a synchronous session replaces others with are no async iterable.
+      sync.replaceRows('S', rows);
+    };
+    expect(typeof types).toBe('function');
   });
 
   it('reads where the engine stopped, and the names of the sheets written', () => {

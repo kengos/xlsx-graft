@@ -9,9 +9,9 @@ import type { WriteHandle } from './writeHandle.js';
 import type { Zone } from './zone.js';
 
 export class OpSender {
-  readonly #handle: WriteHandle;
+  protected readonly handle: WriteHandle;
   readonly #asyncRows: string;
-  readonly #lineBytes: number;
+  protected readonly lineBytes: number;
   /** The zone in which a `Date` of a cell is written. */
   readonly zone: Zone;
 
@@ -20,15 +20,15 @@ export class OpSender {
    * `lineBytes` is the most bytes of an op line of more than one row.
    */
   constructor(handle: WriteHandle, zone: Zone, asyncRows: string, lineBytes: number) {
-    this.#handle = handle;
+    this.handle = handle;
     this.zone = zone;
     this.#asyncRows = asyncRows;
-    this.#lineBytes = lineBytes;
+    this.lineBytes = lineBytes;
   }
 
   /** As {@link WriteHandle.stopped}: the lines held are sent first. */
   get stopped(): boolean {
-    return this.#handle.stopped;
+    return this.handle.stopped;
   }
 
   /**
@@ -38,8 +38,8 @@ export class OpSender {
    * Throws as {@link WriteHandle.nextNumber} and `make` do.
    */
   send(make: () => string): void {
-    const number = this.#handle.nextNumber();
-    this.#handle.line(make(), number);
+    const number = this.nextNumber();
+    this.handle.line(make(), number);
   }
 
   /**
@@ -53,32 +53,36 @@ export class OpSender {
    * {@link RowsOpLines.add} do, and what reading `rows` throws.
    */
   sendRows(op: string, sheet: unknown, rows: unknown, options: unknown): void {
-    const number = this.#handle.nextNumber();
+    const number = this.nextNumber();
     const head = rowsOp.head(op, sheet, options);
     rowsOp.checkRows(rows, this.#asyncRows);
-    if (this.#handle.stopped) {
+    if (this.handle.stopped) {
       return;
     }
     if (rows === null) {
-      this.#sendLine(rowsOp.nullRows(head), number);
+      this.sendLine(rowsOp.nullRows(head), number);
       return;
     }
-    const lines = new RowsOpLines(head, this.zone, this.#lineBytes);
+    const lines = new RowsOpLines(head, this.zone, this.lineBytes);
     // Leaving the loop by `return` or by an exception of its body closes the
     // iterator of the rows.
     for (const row of rows) {
       const line = lines.add(row);
-      if (line !== null && this.#sendLine(line, number)) {
+      if (line !== null && this.sendLine(line, number)) {
         return;
       }
     }
-    this.#sendLine(lines.end(), number);
+    this.sendLine(lines.end(), number);
   }
 
-  // Sends `line` of the call `number`. True when the engine has stopped the
-  // session.
-  #sendLine({ json, firstItem }: RowsLine, number: number): boolean {
-    this.#handle.line(json, number, firstItem);
-    return this.#handle.stopped;
+  /** The number of this call, as {@link WriteHandle.nextNumber} gives it. */
+  protected nextNumber(): number {
+    return this.handle.nextNumber();
+  }
+
+  /** Sends `line` of the call `number`. True when the engine has stopped the session. */
+  protected sendLine({ json, firstItem }: RowsLine, number: number): boolean {
+    this.handle.line(json, number, firstItem);
+    return this.handle.stopped;
   }
 }
