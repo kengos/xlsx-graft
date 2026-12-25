@@ -21,10 +21,10 @@
 
 use super::scan::Source;
 use crate::structure::model::{Sheet, Workbook};
-use crate::xstring::unescaped;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use std::ops::RangeInclusive;
+use xlsx_graft_cell::unescaped;
 use xlsx_graft_formula::analyze;
 use xlsx_graft_package::{Package, Part, Relationship, Target};
 

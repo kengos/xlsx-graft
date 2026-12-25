@@ -12,9 +12,9 @@
 use super::change::{Change, SheetIds};
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
-use crate::xstring::unescaped;
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use xlsx_graft_cell::unescaped;
 
 /// Where a sheet's part is.
 #[derive(Debug, Clone, PartialEq, Eq)]
