@@ -6,7 +6,8 @@
 
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
-import { XlsxGraftError } from './errors.js';
+import type { XlsxGraftError } from './errors.js';
+import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
@@ -26,9 +27,7 @@ export function call(outcome: Outcome): Result<null> {
     return parsed(outcome.value as string);
   }
   if (outcome.status === statusDiagnostic.INVALID_ARG) {
-    throw new XlsxGraftError(
-      `the engine refused a call this package built (status ${outcome.status}): a bug of the package`,
-    );
+    throw reportErrors.bug(outcome.status);
   }
   return Result.failure([], statusDiagnostic.call(outcome.status));
 }
@@ -53,12 +52,6 @@ function parsed(json: string): Result<null> {
       engineDiagnostics.failure(engineDiagnostics.field(report, 'error')),
     );
   } catch (error) {
-    return Result.failure(
-      [],
-      statusDiagnostic.of(
-        'diagnostics_unreadable',
-        `the engine's result could not be read: ${(error as Error).message}`,
-      ),
-    );
+    return Result.failure([], reportErrors.unreadable(error));
   }
 }

@@ -4,7 +4,8 @@
  */
 
 import type { AddonFinished } from './addon.js';
-import { XlsxGraftError } from './errors.js';
+import type { XlsxGraftError } from './errors.js';
+import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 import * as viewReport from './viewReport.js';
@@ -19,9 +20,7 @@ import { WriteOutput } from './writeOutput.js';
  */
 export function notStarted(status: number, message?: string | null): Result<WriteOutput> {
   if (status === statusDiagnostic.INVALID_ARG) {
-    throw new XlsxGraftError(
-      `the engine refused a call this package built (status ${status}): a bug of the package`,
-    );
+    throw reportErrors.bug(status);
   }
   return Result.failure([], statusDiagnostic.call(status, message));
 }
