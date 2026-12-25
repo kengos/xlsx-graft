@@ -1735,9 +1735,21 @@ are sent in chunks.
   | Java | `Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Java | `CellError` | `{"error":"#N/A"}` |
   | Java | `Map` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the maps inside it (in a `List` too), snake_case or camelCase; its other values are not converted (a `LocalDate` inside it is refused) |
+  | JavaScript | `null` | `null`, an empty cell |
+  | JavaScript | `undefined`, also a hole of an array | not sent: `TypeError`. An empty cell is `null` |
+  | JavaScript | `string`, `boolean`, a finite `number` | the value as it is, read by the column's type |
+  | JavaScript | `CalendarDate` | `{"date":"YYYY-MM-DD"}` |
+  | JavaScript | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
+  | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 0 to 9999, is a `RangeError` |
+  | JavaScript | `CellError` | `{"error":"#N/A"}` |
+  | JavaScript | a plain object | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, unchanged; its other values are not converted (a `Date` inside it is refused). A `style`, `result` or `array` that is `undefined` is left out |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
+
+  The JavaScript rows say how a cell value is converted, and in this version no
+  method of JavaScript takes one (see the paragraph on JavaScript's `Cell`
+  below).
 
   In Python, a value of a subclass of a type of the table is sent as that type.
 
@@ -1788,6 +1800,22 @@ are sent in chunks.
 
   Java's `rawOp` takes what `Cell` returns, but converts no cell value (a
   `LocalDate` given to `rawOp` is refused as a value JSON cannot write).
+
+  JavaScript's `Cell` has the same functions (`Cell.string`, `Cell.number`,
+  `Cell.bool`, `Cell.date`, `Cell.time`, `Cell.datetime`, `Cell.duration`,
+  `Cell.error` and `Cell.value`, each `(value, { style })`, and
+  `Cell.formula(text, { result, array, style })`). Each returns a new frozen
+  object; an option that is `null` or `undefined` adds no key. These functions
+  convert nothing and take `null`, a string, a number or a boolean, except
+  `Cell.duration`, which takes a text such as `'36:15:00'` or
+  `{ milliseconds: v }`, written as `"h:mm:ss.sss"` truncated toward zero to
+  milliseconds (one that is still negative after the truncation is sent with
+  `-`, which the engine refuses). A number alone is refused by
+  `Cell.duration`, as it does not say its unit. The keys of a tagged cell are
+  sent unchanged. In this version, no method of JavaScript takes a cell value:
+  `rawOp` takes what `Cell` returns, but converts no cell value (a `Date`
+  given to `rawOp` is refused), and a row given to `rawOp` is an object with
+  `cells`, as `rows-json` describes it.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
@@ -2022,3 +2050,10 @@ are sent in chunks.
   diagnostic of the result. A setup with no engine addon, or with one that
   cannot be loaded or exports no `Write` or `checkPolicy`, throws
   `LibraryNotFoundError`, and the C ABI's INVALID_ARG throws `XlsxGraftError`.
+  The functions of `Cell` throw `TypeError` (a value that is `undefined`; a
+  value or an option that is a `BigInt`, a function, a symbol or an object,
+  other than the `{ milliseconds: v }` of `Cell.duration`; options that are
+  not an object; an option the function does not have; and for
+  `Cell.duration` a number, an object whose keys are not `milliseconds` alone
+  and a `milliseconds` that is not a number) and `RangeError` (NaN, an
+  infinity or a string that holds a lone surrogate).
