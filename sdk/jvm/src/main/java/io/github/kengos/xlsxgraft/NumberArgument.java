@@ -12,10 +12,10 @@ final class NumberArgument {
    * {@code value}, when it is a Byte, Short, Integer or Long, or a Float or Double that is finite.
    *
    * @param value the number, not null
-   * @param name the argument's name, for the exception
+   * @param place the position of the number in the caller's argument, for the exception
    * @throws IllegalArgumentException the number is of another type, NaN or infinite
    */
-  static Number checked(Number value, String name) {
+  static Number checked(Number value, Place place) {
     if (value instanceof Byte
         || value instanceof Short
         || value instanceof Integer
@@ -24,17 +24,16 @@ final class NumberArgument {
     }
     if (!(value instanceof Float || value instanceof Double)) {
       throw new IllegalArgumentException(
-          "`"
-              + name
-              + "` is a "
+          place.subject()
+              + " is a "
               + value.getClass().getName()
               + "; give a Byte, Short, Integer, Long, Float or Double, such as "
-              + name
+              + place
               + ".doubleValue()");
     }
     double number = value.doubleValue();
     if (Double.isNaN(number) || Double.isInfinite(number)) {
-      throw new IllegalArgumentException("`" + name + "` is NaN or infinite");
+      throw new IllegalArgumentException(place.subject() + " is NaN or infinite");
     }
     return value;
   }
