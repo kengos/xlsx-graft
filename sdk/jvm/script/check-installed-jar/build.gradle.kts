@@ -34,4 +34,6 @@ tasks.withType<JavaCompile>().configureEach {
 
 tasks.named<JavaExec>("run") {
     System.getenv("XLSX_GRAFT_JVM_HOME")?.let { setExecutable("$it/bin/java") }
+    // The README's examples write to paths relative to the working directory.
+    workingDir = temporaryDir
 }
