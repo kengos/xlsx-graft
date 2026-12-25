@@ -1,7 +1,8 @@
 // Run by `make sdk:verify:js` after it installs the packed tarball into this
 // project, copied out of the checkout: loads the package from there with
 // `import` and with `require()`, checks what the tarball holds, and that it
-// reaches the engine on the gated line's Node.js.
+// reaches the engine on the gated line's Node.js. Last, it runs the README's
+// examples of writing (readmeWriting.mjs).
 //
 //     node check.mjs <this project's dir> <engine/Cargo.toml> <Node.js release>
 
@@ -10,6 +11,7 @@ import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as imported from 'xlsx-graft';
+import { checkReadmeWriting } from './readmeWriting.mjs';
 
 const [project, cargoToml, release] = process.argv.slice(2);
 const installed = join(project, 'node_modules', 'xlsx-graft');
@@ -95,6 +97,18 @@ check(
   !verified.success && verified.error === null && verified.diagnostics.length > 0,
   `Verifier().verifyBytes(empty) gave ${JSON.stringify(verified)}`,
 );
+
+// Writing a workbook in memory shows that the addon has write sessions; a
+// workbook starts with the zip signature `PK`.
+const written = new imported.Writer().createBytes((book) => {
+  book.rawOp({ op: 'addSheet', name: 'Sheet1' });
+});
+check(
+  written.success && Buffer.from(written.value.workbook).subarray(0, 2).toString() === 'PK',
+  `Writer().createBytes() gave ${JSON.stringify(written.diagnostics)}`,
+);
+
+await checkReadmeWriting(project);
 
 console.log(
   `installed xlsx-graft ${manifest.version} from ${installed} loads engine ${result.value}` +

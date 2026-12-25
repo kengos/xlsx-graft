@@ -1,0 +1,147 @@
+/**
+ * The JSON of an op, or of a value inside one, throwing for a value that
+ * JSON.stringify would leave out, or write as another value, without an error
+ * (`undefined`, NaN, a `Date`). A symbol key is left out, and -0 is written as
+ * 0. Not exported from the package.
+ */
+
+/**
+ * `op` as one line of JSON. Throws a TypeError for `undefined` anywhere, for a
+ * value of a type JSON does not have (a BigInt, a function, a symbol, an
+ * instance of a class such as a `Date` or a `Map`) and for an object that
+ * contains itself, and a RangeError for NaN, an infinity or a string (a key
+ * too) with a lone surrogate.
+ */
+export function line(op: unknown): string {
+  check(op, '');
+  return JSON.stringify(op);
+}
+
+/**
+ * As {@link line}, but a key of an object whose value is `undefined` is left
+ * out; an element of an array that is `undefined` is still a TypeError.
+ * `pointer` is where `value` is in the op, for the message of the error.
+ */
+export function omitting(value: unknown, pointer = ''): string {
+  check(value, pointer, 'any');
+  return JSON.stringify(value);
+}
+
+/**
+ * Which keys of an object may have the value `undefined`, at any depth: every
+ * key, or the keys listed. JSON.stringify leaves such a key out.
+ */
+export type Omitted = 'any' | readonly string[];
+
+/**
+ * Throws as {@link line} does for the first value in `value` that must not be
+ * written, and returns for a `value` that may be written. `pointer` is where
+ * `value` is in the op.
+ */
+export function check(value: unknown, pointer: string, omitted: Omitted = []): void {
+  walk(value, pointer, omitted, new Set());
+}
+
+/**
+ * Whether `value` is a plain object, of this realm or another: not an array,
+ * and its prototype is `null` or an object with no prototype of its own.
+ */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    isLastPrototype(Object.getPrototypeOf(value))
+  );
+}
+
+// Whether `prototype` is that of a plain object: `null`, or an
+// `Object.prototype`, which has no prototype.
+function isLastPrototype(prototype: object | null): boolean {
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
+}
+
+/**
+ * What `value` is, as the message of an error names it: `undefined`, `null`,
+ * `a bigint`, `an array`, `an object` for a plain object, `a Date instance`,
+ * `an Error instance` (`an` before the name of a class that starts with A, E,
+ * I or O; a name that starts with U, such as `Uint8Array` or `URL`, is mostly
+ * read with a consonant first).
+ */
+export function kind(value: unknown): string {
+  if (value === undefined || value === null) {
+    return String(value);
+  }
+  if (typeof value !== 'object') {
+    return `a ${typeof value}`;
+  }
+  if (Array.isArray(value)) {
+    return 'an array';
+  }
+  if (isPlainObject(value)) {
+    return 'an object';
+  }
+  // The constructor of a generator object has an empty name.
+  const name: string = Object.getPrototypeOf(value).constructor?.name || 'class';
+  return `${/^[aeio]/i.test(name) ? 'an' : 'a'} ${name} instance`;
+}
+
+/** `key` of an object as a JSON pointer writes it. */
+export function escapeKey(key: string): string {
+  return key.replaceAll('~', '~0').replaceAll('/', '~1');
+}
+
+/** How the message of an error names the value at the JSON pointer `pointer`. */
+export function at(pointer: string): string {
+  return `the value at "${pointer}"`;
+}
+
+// `seen` holds the objects and arrays that contain `value`.
+function walk(value: unknown, pointer: string, omitted: Omitted, seen: Set<object>): void {
+  if (value === null || typeof value === 'boolean') {
+    return;
+  }
+  if (typeof value === 'string') {
+    if (!value.isWellFormed()) {
+      throw new RangeError(`${at(pointer)} is a string with a lone surrogate`);
+    }
+    return;
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new RangeError(`${at(pointer)} is ${value}, which JSON has no number for`);
+    }
+    return;
+  }
+  if (typeof value !== 'object') {
+    throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
+  }
+  if (seen.has(value)) {
+    throw new TypeError(`${at(pointer)} refers to an object that contains it`);
+  }
+  seen.add(value);
+  if (Array.isArray(value)) {
+    // By index, so a hole of the array is seen as `undefined`.
+    for (let i = 0; i < value.length; i++) {
+      walk(value[i], `${pointer}/${i}`, omitted, seen);
+    }
+  } else {
+    walkObject(value, pointer, omitted, seen);
+  }
+  seen.delete(value);
+}
+
+function walkObject(value: object, pointer: string, omitted: Omitted, seen: Set<object>): void {
+  if (!isPlainObject(value)) {
+    throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
+  }
+  for (const key of Object.keys(value)) {
+    if (!key.isWellFormed()) {
+      throw new RangeError(`${at(pointer)} has a key with a lone surrogate`);
+    }
+    if (value[key] === undefined && (omitted === 'any' || omitted.includes(key))) {
+      continue;
+    }
+    walk(value[key], `${pointer}/${escapeKey(key)}`, omitted, seen);
+  }
+}

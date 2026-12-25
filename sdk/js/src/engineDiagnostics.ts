@@ -76,6 +76,22 @@ export function field(record: Record<string, unknown>, key: string): unknown {
   return record[key];
 }
 
+/**
+ * The value of `key`, taken to be of the type the caller needs. Throws a
+ * TypeError when `record` does not have the key.
+ */
+export function get<T>(record: Record<string, unknown>, key: string): T {
+  return field(record, key) as T;
+}
+
+/**
+ * The array of objects at `key`; the type of the value is not checked. Throws a
+ * TypeError when `record` does not have the key.
+ */
+export function list(record: Record<string, unknown>, key: string): Record<string, unknown>[] {
+  return get<Record<string, unknown>[]>(record, key);
+}
+
 /** The string at `key`. Throws a TypeError for a value that is not a string. */
 export function text(record: Record<string, unknown>, key: string): string {
   const value = field(record, key);

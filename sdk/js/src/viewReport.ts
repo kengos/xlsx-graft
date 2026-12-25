@@ -2,12 +2,14 @@
  * Turns what the addon's view functions returned into a {@link Result}: the
  * outcome's status and, for `XLSX_GRAFT_OK`, the view's JSON
  * `{"ok", "error", "diagnostics", ...}` followed by the keys of what the view
- * shows.
+ * shows. `writeReport` reads the JSON of a write session, which has the same
+ * three keys, with it too.
  */
 
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
-import { XlsxGraftError } from './errors.js';
+import type { XlsxGraftError } from './errors.js';
+import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
@@ -18,8 +20,8 @@ const NO_REASON = `the engine refused a value of the options (status ${statusDia
  * whether `ok` is true or not; the value is `null` only when the package
  * failed to get one (a status other than `XLSX_GRAFT_OK`, or JSON it cannot
  * read: a failure whose `error` is `diagnostics_unreadable`). `content` reads
- * the keys of what the view shows into its value: `viewContent.tree` or
- * `viewContent.grid`.
+ * the other keys into the value: `viewContent.tree`, `viewContent.grid` or the
+ * function `writeReport` gives.
  *
  * Throws a RangeError, with the engine's message, for
  * `XLSX_GRAFT_ERR_REQUEST_INVALID`, and an {@link XlsxGraftError} for
@@ -38,9 +40,7 @@ export function call<T>(
     throw new RangeError(outcome.message || NO_REASON);
   }
   if (outcome.status === statusDiagnostic.INVALID_ARG) {
-    throw new XlsxGraftError(
-      `the engine refused a call this package built (status ${outcome.status}): a bug of the package`,
-    );
+    throw reportErrors.bug(outcome.status);
   }
   return Result.failure([], statusDiagnostic.call(outcome.status));
 }
@@ -58,12 +58,6 @@ function parsed<T>(json: string, content: (view: Record<string, unknown>) => T):
     const error = engineDiagnostics.failure(engineDiagnostics.field(view, 'error'));
     return Result.failure(diagnostics, error, value);
   } catch (error) {
-    return Result.failure(
-      [],
-      statusDiagnostic.of(
-        'diagnostics_unreadable',
-        `the engine's result could not be read: ${(error as Error).message}`,
-      ),
-    );
+    return Result.failure([], reportErrors.unreadable(error));
   }
 }
