@@ -114,6 +114,20 @@ class WritingUsageTest {
   }
 
   @Test
+  void theValueOfTheResultSaysWhatWasWrittenAndWhereTheEngineStopped() {
+    Result<WriteOutput> saved = writer.createBytes(this::addSheet);
+    Result<WriteOutput> stopped =
+        writer.createBytes(
+            session -> {
+              addSheet(session);
+              addSheet(session);
+            });
+
+    assertEquals("Sheet1", saved.value().sheets().get(0).name());
+    assertEquals(1, stopped.value().stop().call());
+  }
+
+  @Test
   void aLimitOfThePolicyMayBeABigIntegerAndTakesEffect() {
     Map<String, Object> policy = new LinkedHashMap<>();
     policy.put("maxOpsLineBytes", BigInteger.valueOf(20));

@@ -3,6 +3,8 @@
 
 package io.github.kengos.xlsxgraft;
 
+import static io.github.kengos.xlsxgraft.WriteOutputs.assertOutput;
+import static io.github.kengos.xlsxgraft.WriteOutputs.sheet;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -68,7 +70,7 @@ class WriterTest {
                 + "{\"op\":\"rows\",\"sheet\":\"Sheet1\",\"rows\":[{\"cells\":[\"a\",1]}]}\n"
                 + "{\"op\":\"save\"}\n"),
         spy.chunks);
-    assertSaved(result);
+    assertSaved(result, Arrays.asList(sheet("Sheet1", true, 1, 1, null)));
     assertEquals(Arrays.asList("path", "send", "finish", "result", "workbook", "close"), spy.calls);
     assertEquals(Arrays.asList(new Row(1, Arrays.<Object>asList("a", 1.0))), rows(output));
   }
@@ -103,7 +105,13 @@ class WriterTest {
         map("line", 2L, "pointer", ""),
         null,
         null);
-    assertNoOutput(result.value());
+    assertOutput(
+        result.value(),
+        null,
+        Collections.<List<Object>>emptyList(),
+        null,
+        Collections.<Diagnostic>emptyList(),
+        Arrays.<Object>asList(0, null));
     assertFalse(Files.exists(output));
     assertEquals(Arrays.asList("{\"op\":\"create\"}\n", "{\"op\":\"addSheet\"}\n"), spy.chunks);
   }
@@ -117,7 +125,7 @@ class WriterTest {
                   session.rawOp(addSheet("Sheet1"));
                 });
 
-    assertSavedInMemory(result);
+    assertSavedInMemory(result, Arrays.asList(added("Sheet1")));
     byte[] workbook = result.value().workbook();
     assertEquals(Collections.singletonList("Sheet1"), sheetNames(workbook));
     assertEquals("bytes", spy.calls.get(0));
@@ -135,9 +143,9 @@ class WriterTest {
         spy.writer()
             .openBytes(Files.readAllBytes(input), session -> session.rawOp(addSheet("Data")));
 
-    assertSaved(file);
+    assertSaved(file, Arrays.asList(had("Sheet1"), added("Data")));
     assertEquals(Arrays.asList("Sheet1", "Data"), sheetNames(Files.readAllBytes(output)));
-    assertSavedInMemory(bytes);
+    assertSavedInMemory(bytes, Arrays.asList(had("Sheet1"), added("Data")));
     assertEquals(Arrays.asList("Sheet1", "Data"), sheetNames(bytes.value().workbook()));
     assertEquals(
         "{\"op\":\"open\"}\n{\"op\":\"addSheet\",\"name\":\"Data\"}\n{\"op\":\"save\"}\n",
@@ -160,7 +168,7 @@ class WriterTest {
                   session.rawOp(addSheet("Never"));
                 });
 
-    assertSaved(result);
+    assertSaved(result, Arrays.asList(added("Sheet1")));
     assertEquals(
         Arrays.asList("{\"op\":\"create\"}\n" + ADD_SHEET, "{\"op\":\"save\"}\n"), spy.chunks);
     assertTrue(Files.exists(output));
@@ -454,8 +462,8 @@ class WriterTest {
     Result<WriteOutput> bytes =
         spy.writer().createBytes(options, session -> session.rawOp(addSheet("Sheet1")));
 
-    assertSaved(file);
-    assertSavedInMemory(bytes);
+    assertSaved(file, Arrays.asList(added("Sheet1")));
+    assertSavedInMemory(bytes, Arrays.asList(added("Sheet1")));
     assertEquals(Arrays.asList(sent, sent), spy.chunks);
   }
 
@@ -477,8 +485,8 @@ class WriterTest {
     Result<WriteOutput> bytes =
         spy.writer().openBytes(Files.readAllBytes(input), options, session -> {});
 
-    assertSaved(file);
-    assertSavedInMemory(bytes);
+    assertSaved(file, Arrays.asList(had("Sheet1")));
+    assertSavedInMemory(bytes, Arrays.asList(had("Sheet1")));
     assertEquals(Arrays.asList(sent, sent), spy.chunks);
   }
 
@@ -530,14 +538,18 @@ class WriterTest {
 
     Result<WriteOutput> result = writer.createBytes(session -> session.rawOp(addSheet("Sheet1")));
 
-    assertSavedInMemory(result);
+    assertSavedInMemory(result, Arrays.asList(added("Sheet1")));
   }
 
   @Test
   void theConstructorsWithFewerArgumentsFindTheLibraryTheEnvironmentNames() {
     // The gate sets XLSX_GRAFT_LIBRARY, which the package uses before the `library` argument.
-    assertSavedInMemory(new Writer().createBytes(session -> session.rawOp(addSheet("Sheet1"))));
-    assertSavedInMemory(new Writer(null).createBytes(session -> session.rawOp(addSheet("Sheet1"))));
+    assertSavedInMemory(
+        new Writer().createBytes(session -> session.rawOp(addSheet("Sheet1"))),
+        Arrays.asList(added("Sheet1")));
+    assertSavedInMemory(
+        new Writer(null).createBytes(session -> session.rawOp(addSheet("Sheet1"))),
+        Arrays.asList(added("Sheet1")));
   }
 
   private static void openAFileThatIsNotThere() {
@@ -549,34 +561,48 @@ class WriterTest {
   }
 
   // A success of a session over a file: every part of the Result and every accessor of its value.
-  private static void assertSaved(Result<WriteOutput> result) {
-    assertSuccess(result);
-    assertNull(result.value().workbook());
+  private static void assertSaved(Result<WriteOutput> result, List<List<Object>> sheets) {
+    assertSuccess(result, null, sheets);
   }
 
   // As assertSaved, for a session in memory, whose value holds the workbook.
-  private static void assertSavedInMemory(Result<WriteOutput> result) {
-    assertSuccess(result);
-    assertEquals("PK", new String(result.value().workbook(), 0, 2, StandardCharsets.US_ASCII));
+  private static void assertSavedInMemory(Result<WriteOutput> result, List<List<Object>> sheets) {
+    assertSuccess(result, "PK", sheets);
   }
 
-  private static void assertSuccess(Result<WriteOutput> result) {
+  private static void assertSuccess(
+      Result<WriteOutput> result, String workbook, List<List<Object>> sheets) {
     assertEquals(Collections.<Diagnostic>emptyList(), result.diagnostics());
     assertNull(result.error());
     assertTrue(result.success());
     assertFalse(result.failed());
-    assertTrue(result.value().sheets().isEmpty());
-    assertNull(result.value().stylesPart());
-    assertTrue(result.value().carriedDiagnostics().isEmpty());
-    assertNull(result.value().stop());
+    assertOutput(
+        result.value(),
+        workbook,
+        sheets,
+        Arrays.<Object>asList(1, 0),
+        Collections.<Diagnostic>emptyList(),
+        null);
+  }
+
+  // A sheet the session added, with no row written.
+  private static List<Object> added(String name) {
+    return sheet(name, true, null, null, null);
+  }
+
+  // A sheet the workbook had, with no row written and named by no row op.
+  private static List<Object> had(String name) {
+    return sheet(name, false, null, null, null);
   }
 
   private static void assertNoOutput(WriteOutput value) {
-    assertNull(value.workbook());
-    assertTrue(value.sheets().isEmpty());
-    assertNull(value.stylesPart());
-    assertTrue(value.carriedDiagnostics().isEmpty());
-    assertNull(value.stop());
+    assertOutput(
+        value,
+        null,
+        Collections.<List<Object>>emptyList(),
+        null,
+        Collections.<Diagnostic>emptyList(),
+        null);
   }
 
   private static void assertDiagnostic(

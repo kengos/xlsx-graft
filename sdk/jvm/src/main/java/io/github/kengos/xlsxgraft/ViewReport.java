@@ -47,10 +47,7 @@ final class ViewReport {
           outcome.message == null || outcome.message.isEmpty() ? NO_REASON : outcome.message);
     }
     if (outcome.status == StatusDiagnostic.INVALID_ARG) {
-      throw new XlsxGraftException(
-          "the engine refused a call this package built (status "
-              + outcome.status
-              + "): a bug of the package");
+      throw ReportErrors.bug(outcome.status);
     }
     return Result.failure(
         Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(outcome.status), null);
@@ -70,11 +67,7 @@ final class ViewReport {
           diagnostics, EngineDiagnostics.failure(EngineDiagnostics.member(view, "error")), value);
     } catch (Json.UnreadableException unreadable) {
       return Result.failure(
-          Collections.<Diagnostic>emptyList(),
-          StatusDiagnostic.error(
-              "diagnostics_unreadable",
-              "the engine's result could not be read: " + unreadable.getMessage()),
-          null);
+          Collections.<Diagnostic>emptyList(), ReportErrors.unreadable(unreadable), null);
     }
   }
 }
