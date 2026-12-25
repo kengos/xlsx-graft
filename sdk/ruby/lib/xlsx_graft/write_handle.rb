@@ -50,12 +50,11 @@ module XlsxGraft
       @handle = handle
       @lock = Mutex.new
       @line_bytes = line_bytes
-      empty_held
+      @held = HeldLines.new
       @sent = 0
-      @ended_numbers = []
-      @ended_first_items = []
+      @ended = HeldLines.new
       @stopped = @finished = @closed = false
-      hold(first, nil, nil)
+      @held.add(first, nil, nil)
     end
 
     # Holds a line, and sends the lines held when they are 64 KiB or more.
@@ -72,8 +71,8 @@ module XlsxGraft
         check_open
         next if @stopped
 
-        hold(json, number, first_item)
-        flush if @buffer.bytesize >= CHUNK_BYTES
+        @held.add(json, number, first_item)
+        flush if @held.bytes.bytesize >= CHUNK_BYTES
       end
     end
 
@@ -96,7 +95,7 @@ module XlsxGraft
     #   it is a line of the chunk the engine ended the session in and a call
     #   wrote it; nil for any other line
     def number_at(line)
-      at(@ended_numbers, line)
+      @ended.number_at(line - @sent - 1)
     end
 
     # @param line [Integer] as for {#number_at}
@@ -104,7 +103,7 @@ module XlsxGraft
     #   the engine ended the session in, the number (from 0) of the element of
     #   the call's rows that is the line's first row; nil for any other line
     def first_item_at(line)
-      at(@ended_first_items, line)
+      @ended.first_item_at(line - @sent - 1)
     end
 
     # Sends the `save` line and what is held, and ends the session's lines.
@@ -123,7 +122,7 @@ module XlsxGraft
       @lock.synchronize do
         check_open
         @finished = true
-        hold(save, nil, nil) unless @stopped
+        @held.add(save, nil, nil) unless @stopped
         flush
         library_result
       end
@@ -159,41 +158,19 @@ module XlsxGraft
       status == StatusDiagnostic::OK ? [status, json, workbook] : [status, nil, nil]
     end
 
-    def hold(json, number, first_item)
-      @buffer << json << "\n"
-      @numbers << number
-      @first_items << first_item
-    end
-
-    def at(kept, line)
-      index = line - @sent - 1
-      kept[index] unless index.negative?
-    end
-
     # Sends the lines held, if any. A status other than OK (the engine ended
-    # the session, or panicked) means no more is sent; the numbers of the
-    # lines of this chunk are kept.
+    # the session, or panicked) means no more is sent; the lines of this chunk
+    # are kept for {#number_at} and {#first_item_at}.
     def flush
-      return if @buffer.empty?
+      return if @held.bytes.empty?
 
-      sent(@call.chunk(@handle, @buffer))
-      empty_held
-    end
-
-    def empty_held
-      @buffer = +""
-      @numbers = []
-      @first_items = []
-    end
-
-    def sent(status)
-      if status == StatusDiagnostic::OK
-        @sent += @numbers.size
+      if @call.chunk(@handle, @held.bytes) == StatusDiagnostic::OK
+        @sent += @held.count
       else
         @stopped = true
-        @ended_numbers = @numbers
-        @ended_first_items = @first_items
+        @ended = @held
       end
+      @held = HeldLines.new
     end
   end
 end
