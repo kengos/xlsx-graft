@@ -62,6 +62,10 @@
 //! `workbook` (`bookViews`, `definedNames`, `calcPr`, `extLst` and the
 //! rest) is skipped unread.
 //!
+//! The defined names (`definedNames`, §18.2.6) are read only when asked for,
+//! by [`Book::defined_names`], which reads the part a second time and passes
+//! each [`DefinedName`] to its caller, keeping none.
+//!
 //! - A [`Sheet`] has its `name`, its `_xHHHH_` escapes undone, its
 //!   `sheetId` and its `state`. Its part is the one the workbook's
 //!   relationship its `r:id` names targets, never one found by name, and
@@ -260,7 +264,9 @@
 
 mod book;
 mod compat;
+mod defined_names;
 mod error;
+mod formula_text;
 mod limits;
 mod range;
 mod row;
@@ -273,7 +279,9 @@ mod workbook;
 mod workbook_part;
 
 pub use book::{Book, Refusal, SheetChoice, SheetLookup};
+pub use defined_names::{DefinedName, NameScope};
 pub use error::ReadError;
+pub use formula_text::FormulaText;
 pub use limits::ReadLimits;
 pub use range::CellRange;
 pub use row::Row;

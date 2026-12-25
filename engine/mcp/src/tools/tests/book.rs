@@ -1,5 +1,5 @@
-//! The workbook the tests of `sheets` build: a zip of stored entries holding
-//! worksheets of given names.
+//! The workbook the tests of `sheets` and `defined_names` build: a zip of
+//! stored entries holding worksheets of given names.
 
 /// A workbook of one worksheet for each of `names`, each as the XML of the
 /// `name` attribute writes it, with `after_sheets` following `sheets` in the

@@ -1,7 +1,7 @@
-//! What `tree` and `describe-sheet` print the same way: the host's views, in
-//! JSON as the `Serialize` of `View` writes them (the JSON `View::to_json`
-//! writes) and in text as the host's text types write them, and the exit
-//! status of a view.
+//! What `tree`, `describe-sheet` and `defined-names` print the same way: the
+//! host's views, in JSON as the `Serialize` of `View` writes them (the JSON
+//! `View::to_json` writes) and in text as the host's text types write them,
+//! and the exit status of a view.
 
 use crate::{Outcome, Report};
 use std::io::{self, Write};

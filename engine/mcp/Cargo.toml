@@ -20,7 +20,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 xlsx-graft-core = { workspace = true }
 # The policy the server starts with, and the verify check, the tree, the sheet
-# list and the sheet view that run under it.
+# list, the list of defined names and the sheet view that run under it.
 xlsx-graft-host = { workspace = true }
 # The reference pages list_reference and get_reference serve.
 xlsx-graft-reference = { workspace = true }

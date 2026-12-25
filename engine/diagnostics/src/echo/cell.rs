@@ -8,7 +8,7 @@ use super::is_unsafe;
 /// The most characters a [`CellEcho`] keeps.
 pub const MAX_CELL_ECHO: usize = 1_000;
 
-/// Whether `c` may not stand in multi-line text such as a cell's: a
+/// Whether `c` may not appear in multi-line text such as a cell's: a
 /// character [`Echo`](super::Echo) strips, other than the tab, the line
 /// feed and the carriage return.
 #[must_use]

@@ -48,8 +48,10 @@
 //! | `maxDiagnostics` | 1,000 | 10,000 | each diagnostic kept is held, and written into the result: about 2 KiB, and 10 KiB at the most (an echo is up to 800 bytes, and a diagnostic holds several), so the diagnostics stay under 100 MB (in a verify report that is the whole result; a view that shows cells has them on top of that) |
 //!
 //! `maxSharedStrings`, `maxSharedStringsBytes` and `sharedStringsSpillBytes`
-//! are used only by the sheet list and `describe_sheet`, and `maxRowBytes`
-//! only by `describe_sheet`; verify does not use the four.
+//! are used only by the sheet list, the list of defined names and
+//! `describe_sheet`, and `maxRowBytes` only by `describe_sheet`; verify does
+//! not use the four. The list of defined names also reads each formula under
+//! `maxFormulaBytes`, which verify uses.
 //!
 //! `maxOpsLineBytes` and `partSpillBytes` are used only by a write session;
 //! verify and the views do not use them. The XML a write session reads is
@@ -77,9 +79,9 @@ const MAX_SAFE: u64 = (1 << 53) - 1;
 pub struct HostLimits {
     /// The limits [`verify`](xlsx_graft_verify::verify) holds a workbook to.
     pub verify: Limits,
-    /// The limits only a view that opens a workbook uses (the sheet list and
-    /// `describe_sheet`; only the latter uses `max_row_bytes`); verify does
-    /// not read them.
+    /// The limits only a view that opens a workbook uses (the sheet list, the
+    /// list of defined names and `describe_sheet`; only the last uses
+    /// `max_row_bytes`); verify does not read them.
     pub read: ReadOnlyLimits,
     /// The limits only a write session uses; verify and the views do not
     /// read them.

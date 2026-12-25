@@ -19,9 +19,16 @@ fn expected_pages() -> Value {
     pages
 }
 
-/// The pages from `describe-function` to `guide-writing`.
+/// The pages from `defined-names` to `guide-writing`.
 fn pages_up_to_guide_writing() -> Value {
     json!([
+        {
+            "uri": "xlsx-graft://reference/defined-names",
+            "title": r#"defined_names"#,
+            "summary": r#"List the defined names of a workbook, to get the name, scope and formula of each one."#,
+            "tools": ["defined_names"],
+            "mimeType": "text/markdown"
+        },
         {
             "uri": "xlsx-graft://reference/describe-function",
             "title": r#"describe_function"#,
@@ -88,7 +95,7 @@ fn pages_up_to_guide_writing() -> Value {
         {
             "uri": "xlsx-graft://reference/guide-reading",
             "title": r#"Reading a workbook"#,
-            "summary": r#"The steps to see what a workbook holds with tree, sheets, describe_sheet and describe_function, and what their results leave out."#,
+            "summary": r#"The steps to see what a workbook holds with tree, sheets, describe_sheet, defined_names and describe_function, and what their results leave out."#,
             "tools": [],
             "mimeType": "text/markdown"
         },
@@ -185,7 +192,9 @@ fn pages_from_reference() -> Value {
     ])
 }
 
-const LIST_TEXT: &str = r#"describe-function     describe_function
+const LIST_TEXT: &str = r#"defined-names         defined_names
+    List the defined names of a workbook, to get the name, scope and formula of each one.
+describe-function     describe_function
     Look up one worksheet function in the compatibility table verify uses, to see which applications and versions support it, what it needs and whether it is safe.
 describe-sheet        describe_sheet
     Show the cells of one sheet of a workbook, with their cached values and types, to see what a sheet holds.
@@ -204,7 +213,7 @@ diagnostics-write     Diagnostics: writing a package and the ops of a write sess
 diagnostics-zip       Diagnostics: the zip container
     The diagnostic codes `not_a_zip`, `ole_compound_file`, `zip_*` and `entry_name_*`, for the zip container of the file, one section per code.
 guide-reading         Reading a workbook
-    The steps to see what a workbook holds with tree, sheets, describe_sheet and describe_function, and what their results leave out.
+    The steps to see what a workbook holds with tree, sheets, describe_sheet, defined_names and describe_function, and what their results leave out.
 guide-verifying       Verifying a workbook
     The steps to check a workbook with verify, read each diagnostic by its code and find the page that explains the code.
 guide-writing         Writing a workbook
@@ -248,7 +257,7 @@ fn json_lists_every_page_and_how_to_read_them_in_one_line() {
 fn json_keeps_the_order_of_the_keys() {
     let output = run(&["reference", "--format", "json"]);
     let line = stdout(&output);
-    assert!(line.starts_with(r#"{"pages":[{"uri":"xlsx-graft://reference/describe-function","title":"describe_function","summary":"#));
+    assert!(line.starts_with(r#"{"pages":[{"uri":"xlsx-graft://reference/defined-names","title":"defined_names","summary":"#));
     assert!(line.contains(r#""tools":["describe_function"],"mimeType":"text/markdown"},"#));
     assert!(line.contains(r#","howToRead":"Before you start a task, read"#));
 }
