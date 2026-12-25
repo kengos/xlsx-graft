@@ -398,6 +398,58 @@ class WritingUsageTest {
         values(output, "Data"));
   }
 
+  @Test
+  void aStreamOfItemsLargerThanOneOpLineIsMappedToRowsAndWritten() {
+    char[] filler = new char[20];
+    Arrays.fill(filler, 'x');
+    String padding = new String(filler);
+    List<Item> items = new ArrayList<>();
+    for (int n = 0; n < 50_000; n++) {
+      items.add(new Item("item " + n + " " + padding, n));
+    }
+    assertTrue(items.stream().mapToLong(item -> item.name.length()).sum() > 1 << 20);
+    Path output = dir.resolve("items.xlsx");
+
+    Result<WriteOutput> result =
+        writer.create(
+            output,
+            session -> {
+              session.addSheet("Items");
+              session.rows(
+                  "Items", items.stream().map(item -> new Object[] {item.name, item.price}));
+            });
+
+    assertTrue(result.success(), String.valueOf(result.diagnostics()));
+    List<List<Object>> written = values(output, "Items");
+    assertEquals(50_000, written.size());
+    assertEquals(Arrays.<Object>asList("item 0 xxxxxxxxxxxxxxxxxxxx", 0.0), written.get(0));
+    assertEquals(
+        Arrays.<Object>asList("item 49999 xxxxxxxxxxxxxxxxxxxx", 49999.0), written.get(49_999));
+  }
+
+  @Test
+  void theItemOfTheStopIsTheElementOfTheSourceThatTheEngineRefused() {
+    List<String> dates = new ArrayList<>();
+    for (int n = 0; n < 9000; n++) {
+      dates.add("2026-01-02");
+    }
+    dates.set(6500, "2026/01/02");
+
+    Result<WriteOutput> result =
+        writer.createBytes(
+            session -> {
+              session.addSheet("Dates");
+              session.rows(
+                  "Dates",
+                  dates.stream().map(date -> new Object[] {date}),
+                  Collections.singletonList(Collections.singletonMap("type", "date")));
+            });
+
+    assertTrue(result.failed());
+    assertEquals("2026/01/02", dates.get(result.value().stop().item()));
+    assertEquals(Integer.valueOf(6500), result.value().stop().item());
+  }
+
   private static List<List<Object>> values(Path workbook, String sheet) {
     List<List<Object>> values = new ArrayList<>();
     Book book = XlsxReader.open(workbook);

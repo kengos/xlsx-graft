@@ -115,6 +115,30 @@ class WriteHandleTest {
   }
 
   @Test
+  void theFirstElementOfALineIsKeptWithItsCallNumber() {
+    try (WriteHandle handle = started()) {
+      // Chunk 1: the create line (line 1) and one long line of call 0 (line 2).
+      handle.line(padded("{\"op\":\"addSheet\",\"name\":\"A\"}", 65_536), 0, 7);
+      // Chunk 2: the lines 3 to 5; line 4 ends the session.
+      handle.line(utf8("{\"op\":\"addSheet\",\"name\":\"B\"}"), 1, 20);
+      handle.line(utf8("{\"op\":\"addSheet\"}"), 2);
+      handle.line(utf8("{\"op\":\"addSheet\",\"name\":\"C\"}"), 3, 30);
+      WriteHandle.Finished finished = handle.finish(SAVE);
+
+      assertEquals(
+          Arrays.asList(null, null, 20, null, 30, null),
+          Arrays.asList(
+              finished.firstItemAt(1),
+              finished.firstItemAt(2),
+              finished.firstItemAt(3),
+              finished.firstItemAt(4),
+              finished.firstItemAt(5),
+              finished.firstItemAt(6)));
+      assertEquals(Integer.valueOf(1), finished.callAt(3));
+    }
+  }
+
+  @Test
   void theFirstStatusThatIsNotOkAtTheFinishIsGivenWithNoJsonAndNoWorkbook() {
     for (String function : new String[] {"finish", "result", "workbook"}) {
       WriteSpy failing = new WriteSpy();

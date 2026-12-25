@@ -97,6 +97,50 @@ class WriteReportTest {
   }
 
   @Test
+  void theItemOfStopIsTheFirstElementOfTheLinePlusTheRowOfThePointer() {
+    assertStop("\"/rows/3/cells/0\"", 10, 13);
+    assertStop("\"/rows/3\"", 10, 13);
+    assertStop("\"/rows/0\"", 10, 10);
+  }
+
+  @Test
+  void theItemOfStopIsNullForAPointerToNoElementOfTheRowsAndForALineWithNoFirstElement() {
+    for (String pointer :
+        new String[] {
+          "\"/rowsX/1\"",
+          "\"/rows/\"",
+          "\"/rows/\u0663\"",
+          "\"/rows/3x\"",
+          "\"/x/rows/3\"",
+          "\"/columns/0\"",
+          "\"/rows/1234567890\"",
+          "5"
+        }) {
+      assertStop(pointer, 10, null);
+    }
+    assertStop(null, 10, null);
+    assertStop("\"/rows/3\"", null, null);
+  }
+
+  // The stop of an error diagnostic on a line that call 4 wrote, whose first row is the element
+  // `firstItem`. `pointer` is the JSON of the diagnostic's pointer, or null for no pointer.
+  private static void assertStop(String pointer, Integer firstItem, Integer item) {
+    String location = pointer == null ? "{\"line\":1}" : "{\"line\":1,\"pointer\":" + pointer + "}";
+    Result<WriteOutput> result =
+        WriteReport.call(
+            new WriteHandle.Finished(
+                0,
+                json(false, "null", record("e", "error", "m", location))
+                    .getBytes(StandardCharsets.UTF_8),
+                null,
+                1,
+                Collections.singletonList(4),
+                Collections.singletonList(firstItem)));
+
+    assertOutput(result.value(), null, NO_SHEETS, null, NONE, Arrays.<Object>asList(4, item));
+  }
+
+  @Test
   void stopIsNullForAnErrorDiagnosticWithNoLine() {
     Result<WriteOutput> result = report(json(false, "null", record("e", "error", "m", "{}")), 7, 8);
 
@@ -252,6 +296,11 @@ class WriteReportTest {
 
   private static WriteHandle.Finished finished(int status, String json, Integer... numbers) {
     return new WriteHandle.Finished(
-        status, json.getBytes(StandardCharsets.UTF_8), WORKBOOK, 1, Arrays.asList(numbers));
+        status,
+        json.getBytes(StandardCharsets.UTF_8),
+        WORKBOOK,
+        1,
+        Arrays.asList(numbers),
+        Arrays.asList(new Integer[numbers.length]));
   }
 }

@@ -83,6 +83,12 @@ final class WriteOutputs {
    * numbered {@code call}, counted from 0.
    */
   static void assertRefused(Result<WriteOutput> result, Diagnostic diagnostic, int call) {
+    assertRefused(result, diagnostic, call, null);
+  }
+
+  /** As {@link #assertRefused(Result, Diagnostic, int)}, with {@code item} as the stop's item. */
+  static void assertRefused(
+      Result<WriteOutput> result, Diagnostic diagnostic, int call, Integer item) {
     assertEquals(Collections.singletonList(diagnostic), result.diagnostics());
     assertNull(result.error());
     assertFalse(result.success());
@@ -93,7 +99,7 @@ final class WriteOutputs {
         Collections.<List<Object>>emptyList(),
         null,
         Collections.<Diagnostic>emptyList(),
-        Arrays.<Object>asList(call, null));
+        Arrays.<Object>asList(call, item));
   }
 
   /** A diagnostic of the severity {@code error} with no {@code decidedBy} and no {@code fix}. */

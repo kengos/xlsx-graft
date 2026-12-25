@@ -20,13 +20,28 @@ import java.util.stream.Stream;
  * <p>It is for use inside the {@code WriteBuild} only: used after the function returned, each
  * method throws {@link IllegalStateException}. An op written after the engine ended the session
  * (see {@link #stopped()}) is not sent.
+ *
+ * <p>An {@code Error}, such as {@code OutOfMemoryError}, thrown while the session holds or sends an
+ * op interrupts the session, because the SDK cannot tell then which ops the engine took. When the
+ * {@code WriteBuild} catches that {@code Error} and goes on, each op method after it sends nothing
+ * and throws {@link IllegalStateException} whose cause is the {@code Error}, and the {@code
+ * Writer}'s method throws the same when the function returns; nothing is saved. Of the two {@link
+ * IllegalStateException}s that the session itself throws, only the one of an interrupted session
+ * has a cause; the one of a method used after the function returned has none. An {@code Error}
+ * thrown anywhere else, such as while the SDK makes the JSON of a row, does not interrupt the
+ * session: when the {@code WriteBuild} catches it and returns, the workbook is saved, and it can
+ * lack rows of the call that threw.
  */
 public final class WriteSession {
 
   private final WriteHandle handle;
 
-  WriteSession(WriteHandle handle) {
+  // The most bytes an op line of a row method may have, except a line of a single row.
+  private final int lineBytes;
+
+  WriteSession(WriteHandle handle, int lineBytes) {
     this.handle = handle;
+    this.lineBytes = lineBytes;
   }
 
   /**
@@ -58,7 +73,9 @@ public final class WriteSession {
    * session. The engine ends a session at its first op that is not valid or is refused, when the
    * host or the engine fails (an input file that cannot be read, for example), or when the input,
    * or a part of it that an op needs, cannot be read because of what it holds, and the result of
-   * the {@link Writer}'s method says why. Calling this does not change that result.
+   * the {@link Writer}'s method says why. Calling this does not change that result. In a session
+   * that an {@code Error} interrupted (see the class description), this method sends nothing and
+   * returns true.
    *
    * @return whether the engine has ended the session
    * @throws IllegalStateException the {@code WriteBuild} has returned
@@ -250,11 +267,16 @@ public final class WriteSession {
    * is not checked at compile time, and an element that is not a row throws {@code
    * IllegalArgumentException}.
    *
-   * <p>The method first sends the ops written so far, and does not call {@code iterator()} on
-   * {@code rows} when the session has stopped. In this version all the rows are sent as one op, so
-   * its line must fit in the policy's maxOpsLineBytes. An exception that the iterator of {@code
-   * rows} throws is thrown by this method as the same instance, not wrapped. An iterator cannot
-   * throw a checked exception, so the caller wraps it, such as in an {@code UncheckedIOException}.
+   * <p>The rows are read one at a time and sent as one or more ops of the same name on the same
+   * sheet, so the memory the SDK uses does not grow with the number of rows; a row that leaves out
+   * its number is numbered after the row before it, also across two ops. The method first sends the
+   * ops written so far, and does not call {@code iterator()} on {@code rows} when the session has
+   * stopped. When the engine stops the session at an op of the rows, no more rows are read. An
+   * exception that the iterator of {@code rows} throws is thrown by this method as the same
+   * instance, not wrapped. An iterator cannot throw a checked exception, so the caller wraps it,
+   * such as in an {@code UncheckedIOException}. When a row is refused or the iterator throws, the
+   * ops already sent stay, so a {@code WriteBuild} that catches the exception and goes on saves
+   * those rows; the rows read after the last op sent are not sent.
    *
    * @param sheet the sheet
    * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
@@ -305,6 +327,9 @@ public final class WriteSession {
    * }
    * }</pre>
    *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
+   *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
    *     refuses
@@ -330,6 +355,9 @@ public final class WriteSession {
    *   session.rows("Data", lines.map(line -> line.split(",")));
    * }
    * }</pre>
+   *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
    *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
@@ -409,6 +437,9 @@ public final class WriteSession {
    * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
    * appendRows} or a {@code merge} that clears values.
    *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
+   *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
    *     refuses
@@ -437,6 +468,9 @@ public final class WriteSession {
    * sheet: the greater of the last row the opened workbook had and the last row that earlier calls
    * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
    * appendRows} or a {@code merge} that clears values.
+   *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
    *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
@@ -513,6 +547,9 @@ public final class WriteSession {
    * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
    * replaceRows} call before it for the sheet.
    *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
+   *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
    *     refuses
@@ -540,6 +577,9 @@ public final class WriteSession {
    * <p>In the session's first {@code replaceRows} call for a sheet, a first row without the key
    * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
    * replaceRows} call before it for the sheet.
+   *
+   * <p>A stream made with {@code flatMap} may hold all the elements of one inner stream in memory
+   * while it is read.
    *
    * @param sheet the sheet
    * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
@@ -842,14 +882,21 @@ public final class WriteSession {
   }
 
   // handle.stopped() first sends the ops the handle holds, so this method reads neither the rows
-  // nor the columns when the engine has ended the session.
+  // nor the columns when the engine has ended the session. Each line is sent once it is complete,
+  // and no more rows are read once the engine has ended the session.
   private void sendRows(
       String op, String sheet, Iterable<?> rows, Iterable<? extends Map<String, ?>> columns) {
     int number = handle.nextNumber();
     if (handle.stopped()) {
       return;
     }
-    handle.line(OpJson.line(RowsOp.of(op, sheet, rows, columns).members()), number);
+    RowsOpLines lines = new RowsOpLines(op, sheet, rows, columns, lineBytes);
+    for (RowsOpLines.Line line = lines.next(); line != null; line = lines.next()) {
+      handle.line(line.json, number, line.firstItem);
+      if (handle.stopped()) {
+        return;
+      }
+    }
   }
 
   // The elements of the stream, whose iterator is made when the elements are read. The stream is
