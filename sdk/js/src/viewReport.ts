@@ -2,7 +2,8 @@
  * Turns what the addon's view functions returned into a {@link Result}: the
  * outcome's status and, for `XLSX_GRAFT_OK`, the view's JSON
  * `{"ok", "error", "diagnostics", ...}` followed by the keys of what the view
- * shows.
+ * shows. `writeReport` reads the JSON of a write session, which has the same
+ * three keys, with it too.
  */
 
 import type { Outcome } from './addon.js';
@@ -19,8 +20,8 @@ const NO_REASON = `the engine refused a value of the options (status ${statusDia
  * whether `ok` is true or not; the value is `null` only when the package
  * failed to get one (a status other than `XLSX_GRAFT_OK`, or JSON it cannot
  * read: a failure whose `error` is `diagnostics_unreadable`). `content` reads
- * the keys of what the view shows into its value: `viewContent.tree` or
- * `viewContent.grid`.
+ * the other keys into the value: `viewContent.tree`, `viewContent.grid` or the
+ * function `writeReport` gives.
  *
  * Throws a RangeError, with the engine's message, for
  * `XLSX_GRAFT_ERR_REQUEST_INVALID`, and an {@link XlsxGraftError} for

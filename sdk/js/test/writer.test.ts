@@ -13,6 +13,9 @@ import {
   type WriteCreateOptions,
   type WriteOpenOptions,
   WriteOutput,
+  WriteOutputSheet,
+  WriteOutputStop,
+  WriteOutputStylesPart,
   Writer,
   type WriteSession,
   XlsxGraftError,
@@ -51,9 +54,16 @@ function rowsOf(path: string, sheet: string): unknown {
     .value;
 }
 
-/** The value expected of a session: `workbook` is its bytes, or `null` for a session that wrote a file or failed. */
-function written(workbook: Uint8Array | null = null): WriteOutput {
-  return new WriteOutput(workbook, [], null, [], null);
+/** The value expected of a created workbook whose one sheet, `Sheet1`, got one row. */
+function oneRow(workbook: Uint8Array | null): WriteOutput {
+  const sheet = new WriteOutputSheet('Sheet1', true, 1, 1, null);
+  return new WriteOutput(workbook, [sheet], new WriteOutputStylesPart(1, 0), [], null);
+}
+
+/** The value expected of `table.xlsx` opened and saved with no op. */
+function unchangedTable(workbook: Uint8Array | null): WriteOutput {
+  const sheet = new WriteOutputSheet('Data', false, null, null, null);
+  return new WriteOutput(workbook, [sheet], new WriteOutputStylesPart(1, 0), [], null);
 }
 
 /** The diagnostic for an `addSheet` op with no `name` at `line` of the ops. */
@@ -84,7 +94,7 @@ describe('Writer#create', () => {
   it('sends the create line, the ops and the save line, and writes the file', () => {
     const path = output();
     const result = writer.create(path, { created: DEC_15 }, addSheetAndRow);
-    expect(result).toStrictEqual(new Result(true, written(), []));
+    expect(result).toStrictEqual(new Result(true, oneRow(null), []));
     expect(spy.chunks).toEqual([
       '{"op":"create"}\n' +
         '{"op":"addSheet","name":"Sheet1"}\n' +
@@ -115,7 +125,8 @@ describe('Writer#create', () => {
     });
     expect(stopped).toEqual([false, true, true]);
     expect(spy.chunks).toEqual(['{"op":"create"}\n', '{"op":"addSheet"}\n']);
-    expect(result).toStrictEqual(new Result(false, written(), [noName(2)]));
+    const stoppedAtTheFirstCall = new WriteOutput(null, [], null, [], new WriteOutputStop(0, null));
+    expect(result).toStrictEqual(new Result(false, stoppedAtTheFirstCall, [noName(2)]));
     expect(existsSync(path)).toBe(false);
   });
 
@@ -200,7 +211,12 @@ describe('Writer#create', () => {
     const result = writer.create(path, (book) =>
       ['Sheet1', 'Sheet2'].map((name) => book.rawOp({ op: 'addSheet', name })),
     );
-    expect(result).toStrictEqual(new Result(true, written(), []));
+    const sheets = [
+      new WriteOutputSheet('Sheet1', true, null, null, null),
+      new WriteOutputSheet('Sheet2', true, null, null, null),
+    ];
+    const value = new WriteOutput(null, sheets, new WriteOutputStylesPart(1, 0), [], null);
+    expect(result).toStrictEqual(new Result(true, value, []));
     expect([spy.finished, existsSync(path)]).toEqual([1, true]);
   });
 
@@ -284,7 +300,7 @@ describe('Writer#createBytes', () => {
     const result = writer.createBytes(addSheetAndRow);
     const workbook = result.value?.workbook as Uint8Array;
     expect(Buffer.from(workbook.subarray(0, 2)).toString()).toBe('PK');
-    expect(result).toStrictEqual(new Result(true, written(workbook), []));
+    expect(result).toStrictEqual(new Result(true, oneRow(workbook), []));
     expect(spy.made).toEqual(['bytes']);
   });
 });
@@ -295,7 +311,7 @@ describe('Writer#open and Writer#openBytes', () => {
   it('edits a workbook from a path into a file', () => {
     const path = output();
     const result = writer.open(pathToFileURL(TABLE), path, { modified: DEC_15 }, nothing);
-    expect(result).toStrictEqual(new Result(true, written(), []));
+    expect(result).toStrictEqual(new Result(true, unchangedTable(null), []));
     expect(spy.chunks).toEqual([
       '{"op":"open"}\n{"op":"save","properties":{"modified":"2026-12-15T00:00:00Z"}}\n',
     ]);
@@ -314,7 +330,7 @@ describe('Writer#open and Writer#openBytes', () => {
     );
     const workbook = result.value?.workbook as Uint8Array;
     expect(Buffer.from(workbook.subarray(0, 2)).toString()).toBe('PK');
-    expect(result).toStrictEqual(new Result(true, written(workbook), []));
+    expect(result).toStrictEqual(new Result(true, unchangedTable(workbook), []));
     expect(spy.sent()).toBe(
       '{"op":"open","rules":{"parts":{"allow":["macro"]},"failOn":"warn"}}\n{"op":"save"}\n',
     );
@@ -328,7 +344,7 @@ describe('Writer#open and Writer#openBytes', () => {
     expect(result).toStrictEqual(
       new Result(
         false,
-        written(),
+        new WriteOutput(null, [], null, [], null),
         [],
         new Diagnostic({
           code: 'io',
@@ -453,16 +469,19 @@ describe('the async entries', () => {
       await Promise.resolve();
       addSheetAndRow(book);
     };
-    expect(await writer.createAsync(path, build)).toStrictEqual(new Result(true, written(), []));
+    const created = await writer.createAsync(path, build);
+    expect(created).toStrictEqual(new Result(true, oneRow(null), []));
     expect(rowsOf(path, 'Sheet1')).toEqual([['a', 1]]);
     const bytes = await writer.createBytesAsync({ created: DEC_15 }, build);
-    expect(bytes).toStrictEqual(new Result(true, written(bytes.value?.workbook), []));
+    const madeBytes = bytes.value?.workbook as Uint8Array;
+    expect(bytes).toStrictEqual(new Result(true, oneRow(madeBytes), []));
     const second = output();
     const nothingAsync = async (): Promise<void> => {};
     const opened = await writer.openAsync(TABLE, second, {}, nothingAsync);
-    expect(opened).toStrictEqual(new Result(true, written(), []));
+    expect(opened).toStrictEqual(new Result(true, unchangedTable(null), []));
     const inMemory = await writer.openBytesAsync(readFileSync(TABLE), nothingAsync);
-    expect(inMemory).toStrictEqual(new Result(true, written(inMemory.value?.workbook), []));
+    const openedBytes = inMemory.value?.workbook as Uint8Array;
+    expect(inMemory).toStrictEqual(new Result(true, unchangedTable(openedBytes), []));
     expect([spy.made, spy.finished, spy.closed]).toEqual([
       ['path', 'bytes', 'path', 'bytes'],
       4,
@@ -484,7 +503,7 @@ describe('the async entries', () => {
       return thenable as PromiseLike<void>;
     });
     const workbook = result.value?.workbook as Uint8Array;
-    expect(result).toStrictEqual(new Result(true, written(workbook), []));
+    expect(result).toStrictEqual(new Result(true, oneRow(workbook), []));
     expect(spy.sent()).toBe(
       '{"op":"create"}\n' +
         '{"op":"addSheet","name":"Sheet1"}\n' +
@@ -647,7 +666,7 @@ describe('new Writer', () => {
     ]);
     const result = new Writer().createBytes({ rules: { allowFunctions: functions } }, nothing);
     expect(result).toStrictEqual(
-      new Result(false, written(), [
+      new Result(false, new WriteOutput(null, [], null, [], null), [
         new Diagnostic({
           code: 'op_invalid',
           severity: 'error',

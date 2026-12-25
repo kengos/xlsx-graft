@@ -71,6 +71,16 @@ describe('a caller of Writer', () => {
     ]);
   });
 
+  it('reads where the engine stopped, and the names of the sheets written', () => {
+    const stopped = writer.createBytes((book) => {
+      book.rawOp({ op: 'addSheet', name: 'Sales' });
+      book.rawOp({ op: 'addSheet' });
+    });
+    expect([stopped.success, stopped.value?.stop?.call]).toEqual([false, 1]);
+    const made = writer.createBytes((book) => fill(book, [['tea', 3]]));
+    expect(made.value?.sheets.map((sheet) => sheet.name)).toEqual(['Sales']);
+  });
+
   it('is told by the types about a build or options an entry does not take', () => {
     // Never called: each line is here for the type check alone.
     const mistakes = (path: string): void => {
