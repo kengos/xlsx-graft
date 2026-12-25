@@ -1,11 +1,15 @@
-// Turns what a write session returned into a Result. The result's JSON ({"ok", "error",
-// "diagnostics", ...}) is read as a verify result's is. The value holds the workbook only: the
-// result's sheets, stylesPart and carriedDiagnostics are not read, and stop is not computed (a
-// later version of this package reads them and computes stop).
+// Turns what a write session returned into a Result: the status of its finish, the keys "ok",
+// "error", "diagnostics", "sheets", "stylesPart" and "carriedDiagnostics" of the result's JSON, and
+// the workbook. Stop is not a key of the JSON: it is computed from the line of the first error
+// diagnostic. One of these keys missing ("error" is read only when "ok" is false), a value of the
+// wrong type or a number that does not fit an int makes a diagnostics_unreadable failure.
 
 package io.github.kengos.xlsxgraft;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 final class WriteReport {
 
@@ -27,28 +31,97 @@ final class WriteReport {
 
   /**
    * The result of the session whose finish returned {@code finished}. It is a success when the
-   * engine's {@code ok} is true. A failure has a value too, with no workbook; the value is null
-   * only when there is no result JSON that can be read.
+   * engine's {@code ok} is true. A failure has a value too; the value is null only when there is no
+   * result JSON that can be read.
    *
    * @throws XlsxGraftException the status is {@code XLSX_GRAFT_ERR_INVALID_ARG}, which only a call
    *     this package built wrongly gets
    */
   static Result<WriteOutput> call(WriteHandle.Finished finished) {
-    Result<Void> report = VerifyReport.call(finished.status, finished.json);
-    boolean unread =
-        finished.status != StatusDiagnostic.OK
-            || report.error() != null && "diagnostics_unreadable".equals(report.error().code());
-    WriteOutput value =
-        unread
-            ? null
-            : new WriteOutput(
-                report.success() ? finished.workbook : null,
-                Collections.<WriteOutputSheet>emptyList(),
-                null,
-                Collections.<Diagnostic>emptyList(),
-                null);
-    return report.success()
-        ? Result.ok(value, report.diagnostics())
-        : Result.failure(report.diagnostics(), report.error(), value);
+    if (finished.status == StatusDiagnostic.OK) {
+      return parsed(finished);
+    }
+    if (finished.status == StatusDiagnostic.INVALID_ARG) {
+      throw ReportErrors.bug(finished.status);
+    }
+    return Result.failure(
+        Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(finished.status));
+  }
+
+  private static Result<WriteOutput> parsed(WriteHandle.Finished finished) {
+    try {
+      Map<String, Object> report =
+          EngineDiagnostics.object(Json.parse(finished.json), "the result");
+      List<Diagnostic> diagnostics = EngineDiagnostics.diagnostics(report);
+      boolean ok = EngineDiagnostics.flag(report, "ok");
+      WriteOutput output =
+          new WriteOutput(
+              ok ? finished.workbook : null,
+              sheets(report),
+              stylesPart(report),
+              EngineDiagnostics.diagnostics(report, "carriedDiagnostics"),
+              stop(diagnostics, finished));
+      return ok
+          ? Result.ok(output, diagnostics)
+          : Result.failure(
+              diagnostics,
+              EngineDiagnostics.failure(EngineDiagnostics.member(report, "error")),
+              output);
+    } catch (Json.UnreadableException unreadable) {
+      return Result.failure(
+          Collections.<Diagnostic>emptyList(), ReportErrors.unreadable(unreadable));
+    }
+  }
+
+  private static List<WriteOutputSheet> sheets(Map<String, Object> report)
+      throws Json.UnreadableException {
+    List<WriteOutputSheet> sheets = new ArrayList<>();
+    for (Object element : EngineDiagnostics.list(report, "sheets")) {
+      Map<String, Object> sheet = EngineDiagnostics.object(element, "a sheet");
+      sheets.add(
+          new WriteOutputSheet(
+              EngineDiagnostics.text(sheet, "name"),
+              EngineDiagnostics.flag(sheet, "added"),
+              number(sheet, "firstRow"),
+              number(sheet, "lastRow"),
+              EngineDiagnostics.nullableText(sheet, "rowsOp")));
+    }
+    return sheets;
+  }
+
+  private static Integer number(Map<String, Object> record, String name)
+      throws Json.UnreadableException {
+    return EngineDiagnostics.member(record, name) == null
+        ? null
+        : EngineDiagnostics.integer(record, name);
+  }
+
+  private static WriteOutputStylesPart stylesPart(Map<String, Object> report)
+      throws Json.UnreadableException {
+    Object member = EngineDiagnostics.member(report, "stylesPart");
+    if (member == null) {
+      return null;
+    }
+    Map<String, Object> styles = EngineDiagnostics.object(member, "stylesPart");
+    return new WriteOutputStylesPart(
+        EngineDiagnostics.integer(styles, "cellFormats"),
+        EngineDiagnostics.integer(styles, "cellFormatsAdded"));
+  }
+
+  // The call that wrote the line of the first error diagnostic. Null when there is no error
+  // diagnostic, when it has no line, and when the line is not one that a call wrote in the chunk
+  // the engine ended the session in.
+  private static WriteOutputStop stop(List<Diagnostic> diagnostics, WriteHandle.Finished finished)
+      throws Json.UnreadableException {
+    for (Diagnostic diagnostic : diagnostics) {
+      if ("error".equals(diagnostic.severity())) {
+        if (!diagnostic.location().containsKey("line")) {
+          return null;
+        }
+        Integer call = finished.callAt(EngineDiagnostics.integer(diagnostic.location(), "line"));
+        return call == null ? null : new WriteOutputStop(call, null);
+      }
+    }
+    return null;
   }
 }

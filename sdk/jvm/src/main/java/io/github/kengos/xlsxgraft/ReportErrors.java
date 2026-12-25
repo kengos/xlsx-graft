@@ -1,4 +1,5 @@
-// The errors that the reports (VerifyReport, ViewReport) make from what the engine returned.
+// The errors that the reports (VerifyReport, ViewReport, WriteReport) make from what the engine
+// returned.
 
 package io.github.kengos.xlsxgraft;
 

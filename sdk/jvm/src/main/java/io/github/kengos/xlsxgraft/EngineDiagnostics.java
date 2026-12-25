@@ -1,6 +1,7 @@
 // Reads the JSON xlsx_graft_book_diagnostics writes,
 // {"has_errors": B, "error": E, "diagnostics": [...]}. Its readers of diagnostics and of the
-// members of a JSON object also read the results that VerifyReport, ViewReport and ViewContent get.
+// members of a JSON object also read the results that VerifyReport, ViewReport, ViewContent and
+// WriteReport get.
 
 package io.github.kengos.xlsxgraft;
 
@@ -34,7 +35,10 @@ final class EngineDiagnostics {
         diagnostics);
   }
 
-  /** The diagnostics of the result {@code report}, which VerifyReport and ViewReport read too. */
+  /**
+   * The diagnostics of the result {@code report}, which VerifyReport, ViewReport and WriteReport
+   * read too.
+   */
   static List<Diagnostic> diagnostics(Map<String, Object> report) throws Json.UnreadableException {
     return diagnostics(report, "diagnostics");
   }

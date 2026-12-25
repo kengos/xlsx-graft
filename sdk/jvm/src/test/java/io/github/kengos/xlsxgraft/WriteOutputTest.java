@@ -40,6 +40,59 @@ class WriteOutputTest {
   }
 
   @Test
+  void toStringShowsTheWorkbookAsItsLengthAndTheElementsOfTheLists() {
+    WriteOutput output =
+        new WriteOutput(
+            new byte[] {1, 2},
+            Arrays.asList(
+                new WriteOutputSheet("A", true, 1, 3, "appendRows"),
+                new WriteOutputSheet("B", false, null, null, null)),
+            new WriteOutputStylesPart(5, 2),
+            Arrays.asList(new Diagnostic("code", "warn", "message")),
+            new WriteOutputStop(4, 7));
+
+    assertEquals(
+        "WriteOutput[workbook=<2 bytes>, sheets=[WriteOutputSheet[name=A, added=true, firstRow=1,"
+            + " lastRow=3, rowsOp=appendRows], WriteOutputSheet[name=B, added=false,"
+            + " firstRow=null, lastRow=null, rowsOp=null]],"
+            + " stylesPart=WriteOutputStylesPart[cellFormats=5, cellFormatsAdded=2],"
+            + " carriedDiagnostics=[code: message], stop=WriteOutputStop[call=4, item=7]]",
+        output.toString());
+  }
+
+  @Test
+  void toStringShowsNullForAMemberThatIsNull() {
+    WriteOutput output =
+        new WriteOutput(
+            null,
+            Collections.<WriteOutputSheet>emptyList(),
+            null,
+            Collections.<Diagnostic>emptyList(),
+            null);
+
+    assertEquals(
+        "WriteOutput[workbook=null, sheets=[], stylesPart=null, carriedDiagnostics=[], stop=null]",
+        output.toString());
+    assertEquals("WriteOutputStop[call=0, item=null]", new WriteOutputStop(0, null).toString());
+  }
+
+  @Test
+  void workbookReturnsTheArrayItWasGiven() {
+    byte[] workbook = {1, 2};
+
+    WriteOutput output =
+        new WriteOutput(
+            workbook,
+            Collections.<WriteOutputSheet>emptyList(),
+            null,
+            Collections.<Diagnostic>emptyList(),
+            null);
+
+    assertSame(workbook, output.workbook());
+    assertSame(workbook, output.workbook());
+  }
+
+  @Test
   void theSheetTheStylesPartAndTheStopReturnTheConstructorArguments() {
     WriteOutputSheet sheet = new WriteOutputSheet("A", true, 1, 3, "appendRows");
     WriteOutputSheet empty = new WriteOutputSheet("B", false, null, null, null);

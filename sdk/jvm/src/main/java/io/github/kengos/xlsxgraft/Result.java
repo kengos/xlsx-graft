@@ -6,8 +6,8 @@ import java.util.List;
 /**
  * What every call into the engine returns: whether it worked, the value when it did, why it did not
  * when it stopped, and the diagnostics either way. {@link Book#result()} is a {@code Result<Void>}:
- * a try-with-resources block has no value to give. A failed {@link Viewer} call keeps its value
- * (see {@link #value()}).
+ * a try-with-resources block has no value to give. A failed {@link Viewer} call and a failed {@link
+ * Writer} call keep their value (see {@link #value()}).
  *
  * <p>{@link #error()} says why the call stopped short: the workbook or a sheet asked for was
  * refused, or the host or the engine failed. A call can fail with no error too: a read that a
@@ -72,11 +72,12 @@ public final class Result<T> {
    * What the call produced.
    *
    * <p>A failed {@link Viewer} call has a value too: the {@link Tree} or {@link Grid} of what could
-   * be read (a sheet that is not found gives a {@code Grid} whose {@code sheet()} is null). It is
-   * null only when the package got none.
+   * be read (a sheet that is not found gives a {@code Grid} whose {@code sheet()} is null). A
+   * failed {@link Writer} call has a value too, a {@link WriteOutput}. In both cases the value is
+   * null only when the package got no result from the engine that it could read.
    *
    * @return the value on a success, null on a failure except a Viewer's failure that has its Tree
-   *     or Grid
+   *     or Grid and a Writer's failure that has its WriteOutput
    */
   public T value() {
     return value;
