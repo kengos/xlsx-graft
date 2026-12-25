@@ -484,12 +484,14 @@ and `close()`.
   `finish` too. A policy that is not valid gives a handle already stopped: the
   start returns `OK`, the first send returns `WRITE_ENDED`, and the result
   holds the `policy_invalid` diagnostics.
-- **`finish` saves and verifies.** The session saves the workbook and verifies
-  what it wrote inside the call, so it can take as long as the workbook is
-  large. Sending the `save` op does not save by itself. A handle closed before
-  `finish` ends the session without saving: no file is written and no
-  workbook returned. A `finish` on a handle that has stopped, or was finished,
-  returns `OK` and changes nothing.
+- **`finish` verifies and saves.** Inside the call, the session writes the
+  workbook to a temporary file next to the output (a session in memory: to
+  memory, or to a temporary file when the workbook is large) and verifies it.
+  Only when the result is `ok` does it replace the output file, or keep the
+  bytes that `workbook` returns. So the call can take as long as the workbook
+  is large. Sending the `save` op does not save by itself. A handle closed before `finish` ends the session
+  without saving: no file is written and no workbook returned. A `finish` on a
+  handle that has stopped, or was finished, returns `OK` and changes nothing.
 - **`result` and `workbook` return `XLSX_GRAFT_ERR_WRITE_PENDING` while the
   handle takes ops.** `workbook` is NULL with a length of 0 for a session
   that is not `ok` or writes a file. What they lend lives until the close;
@@ -1453,7 +1455,7 @@ are sent in chunks.
 - **The block is the session.** The SDK starts the session before it calls
   the block and ends it however the block ends:
   1. The block returns: the SDK sends the `save` op, ends the session
-     (the engine saves and verifies the workbook), closes the handle and
+     (the engine verifies the workbook, then saves it), closes the handle and
      returns the result.
   2. The block raises: nothing is saved, the handle is closed and the
      exception is the caller's.
@@ -1855,7 +1857,7 @@ are sent in chunks.
   the line of the NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
-  SDK's own `unknown_status` and `diagnostics_unreadable`, as for
+  SDK's own `null_arg`, `unknown_status` and `diagnostics_unreadable`, as for
   [a verifier](#verifying-in-an-sdk)), and `diagnostics` are the
   engine's, `origin` aside. A session that stopped, or whose workbook
   did not verify, fails with the engine's diagnostics and no `error`.

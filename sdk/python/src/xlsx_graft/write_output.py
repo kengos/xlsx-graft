@@ -108,7 +108,9 @@ class WriteOutput:
     the ``create``, ``open`` or ``save`` line, at a fault the engine finds when
     the session ends after the last chunk is sent (not at a send; the
     ``location["line"]`` of its diagnostic is the line of the op, which may be
-    in any chunk), and when it did not stop.
+    in any chunk), when the engine stopped the session for a fault whose
+    diagnostic has no ``location["line"]`` (a part of the input workbook that
+    cannot be read, or an ``io`` error), and when it did not stop.
 
     Two outputs are equal when all their attributes are. Its ``repr`` shows
     ``workbook`` as its length in bytes only.
