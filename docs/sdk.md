@@ -1445,6 +1445,7 @@ are sent in chunks.
   | Python | `Writer(policy=None, *, library=None)` | `create(output, build, /, ...)`, `create_bytes(build, /, ...)`, `open(path, output, build, /, ...)`, `open_bytes(data, build, /, ...)`, each taking the function `build`; the same keywords, all keyword-only (`created` and `modified` are an aware `datetime` or a `str`; `open` takes `modified` only: `created` raises `TypeError`) |
   | .NET | `new Writer(JsonObject? policy = null, string? library = null)` | `Create(output, build, ...)`, `CreateBytes(build, ...)`, `Open(input, output, build, ...)`, `OpenBytes(data, build, ...)`, `build` being an `Action<WriteSession>`; the optional arguments `@default`, `created` and `modified` (each a `WriteDate`: a `DateTime` of `Kind` `Utc` or `Local`, or a `DateTimeOffset`), `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn` (`Open` and `OpenBytes` take `modified` only: no `@default` and no `created`) |
   | Java | `new Writer()`, `new Writer(Map<String, ?> policy)`, `new Writer(Map<String, ?> policy, String library)` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, each also with an options argument before `build`: a `WriteCreateOptions` (`defaultFont(name, size)`, `defaultRowHeight(height)`, `created(at)`, `modified(at)`, `rules(VerifyRules)`; the dates are an `Instant`) or, for `open` and `openBytes`, a `WriteOpenOptions` (`modified(at)` and `rules(VerifyRules)`: no font, no row height and no `created`). `build` is a `WriteBuild<E>` |
+  | JavaScript | `new Writer({ policy, addon })` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, and `createAsync`, `createBytesAsync`, `openAsync`, `openBytesAsync` with the same arguments, which wait for the promise `build` returns and return a promise of the result; each also with an options object before `build`: a `WriteCreateOptions` with the keys `default`, `created`, `modified` (each date a `Date`), `timezone` and `rules` (a `VerifyRules`, as `verify` takes it) or, for the `open` methods, a `WriteOpenOptions` with `modified`, `timezone` and `rules` only |
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1513,25 +1514,55 @@ are sent in chunks.
   (`session -> fillAsync(session).join()`). A test in which that work ends
   before `build` returns passes even when `build` does not wait for it.
 
+  JavaScript takes a function `build(session)`, and its four cases are: (1)
+  `build` returns, also with a `return` from the middle of it: the SDK saves as
+  above; (2) `build` throws: nothing is saved, the handle is closed and the
+  method throws the same value, not wrapped; (3) has no counterpart in
+  JavaScript: leaving `build` without saving takes an exception, which is (2);
+  (4) as above, `build` is not called. `create`, `createBytes`, `open` and
+  `openBytes` save when `build` returns, so a `build` whose type says that it
+  returns a promise or a generator does not compile in TypeScript, and at run
+  time (JavaScript, or a function whose type hides the promise, such as
+  `(session) => void` or one that returns `void | Promise<void>`) nothing is
+  saved and the method throws `TypeError`. An async `build` is given to
+  `createAsync`, `createBytesAsync`, `openAsync` or `openBytesAsync`, which
+  save when the promise of `build` is fulfilled. These methods throw nothing:
+  every exception, also one for a wrong argument, rejects the promise they
+  return. When the promise of `build` is rejected, nothing is saved and the
+  method's promise is rejected with the same reason; when `build` returns no
+  promise, nothing is saved and it is rejected with a `TypeError`. While the
+  promise of `build` is not settled, neither is the method's: there is no time
+  limit and no way to cancel, so a `build` puts a time limit on what it waits
+  for. `Async` means that the method waits for `build`: each send to the
+  engine, and the save and the verification, block the JavaScript thread in
+  these methods too. A synchronous `build` that starts asynchronous work and
+  returns neither a promise nor a generator
+  (`(session) => { void fill(session); }`) is not detected: the workbook is
+  saved when `build` returns, and an op written later throws `ClosedError` to
+  that work.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
-  (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
-  `stopped()` (Java) is asked, or when a row method is called and each time it
-  completes an op line, or when the block ends, so an op the block writes may
-  reach the engine only then. The session has a lock of its own, since a write
-  handle takes one call at a time, and ends when the SDK starts to save: an op
-  line another thread writes either is sent before the `save` op or raises the
-  SDK's closed error (a row method that raises it between two lines has sent
-  the lines before, whose rows are saved). In Ruby the lock is a Mutex, which a
-  signal `trap` handler cannot take: an op written in one raises `ThreadError`,
-  which can interrupt the session (below) when the handler does not rescue it.
-  In Python a signal handler runs on the main thread, in the middle of whatever
-  the thread runs: the lock is reentrant, and an op written in a handler that
-  runs while the session holds or sends an op raises `RuntimeError`. When the
-  handler catches it, the call the handler ran in goes on. When it does not,
-  the error leaves that call and interrupts the session (below). `raw_op(op)`
-  (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET)
-  and `rawOp(Map<String, ?> op)` (Java) write the op as one line with the
-  engine's names; its keys are not renamed.
+  (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
+  method (.NET) or `stopped()` (Java) is asked, or when a row method is called
+  and each time it completes an op line, or when the block ends, so an op the
+  block writes may reach the engine only then. The session has a lock of its
+  own, since a write handle takes one call at a time, and ends when the SDK
+  starts to save: an op line another thread writes either is sent before the
+  `save` op or raises the SDK's closed error (a row method that raises it
+  between two lines has sent the lines before, whose rows are saved). In Ruby
+  the lock is a Mutex, which a signal `trap` handler cannot take: an op written
+  in one raises `ThreadError`, which can interrupt the session (below) when the
+  handler does not rescue it. In Python a signal handler runs on the main
+  thread, in the middle of whatever the thread runs: the lock is reentrant, and
+  an op written in a handler that runs while the session holds or sends an op
+  raises `RuntimeError`. When the handler catches it, the call the handler ran
+  in goes on. When it does not, the error leaves that call and interrupts the
+  session (below). JavaScript's session has no lock: it is used on one thread,
+  and no other task runs during a call of it. `raw_op(op)` (Ruby: an op Hash,
+  Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
+  `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript: an op object)
+  write the op as one line with the engine's names; its keys are not renamed.
+  JavaScript's session has no other op method in this version.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1759,14 +1790,14 @@ are sent in chunks.
   `LocalDate` given to `rawOp` is refused as a value JSON cannot write).
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
-  `stopped` property (Python), the `Stopped()` method (.NET) or `stopped()`
-  (Java), which first sends the ops written so far. Once it is true, an op the
-  block writes sends nothing, and the result of the session says why: its
-  `diagnostics` hold the `op_invalid` or `op_refused` diagnostic with the
-  `line` of the op, and no file is written. A block that never asks goes on to
-  its end, and the same result comes. An input that cannot be read is an `io`
-  `error` of the result: the session reads the input itself, so the block is
-  called.
+  `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
+  `stopped()` (Java), which first sends the ops written so far. Once it is
+  true, an op the block writes sends nothing, and the result of the session
+  says why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
+  with the `line` of the op, and no file is written. A block that never asks
+  goes on to its end, and the same result comes. An input that cannot be read
+  is an `io` `error` of the result: the session reads the input itself, so the
+  block is called.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
@@ -1807,6 +1838,9 @@ are sent in chunks.
   (`write`)](#writing-write)), and `stop`. When the result is not ok,
   `workbook` is nil, `sheets` is empty and `styles_part` is nil.
   `carried_diagnostics` is empty when the workbook written was not verified.
+  JavaScript's `WriteOutput` holds `workbook` only in this version: `sheets` and
+  `carriedDiagnostics` are always empty, and `stylesPart` and `stop` always
+  `null`.
   The Python classes are frozen dataclasses whose `sheets` and
   `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
   `workbook` as its length only. The .NET classes are sealed records whose
@@ -1825,9 +1859,9 @@ are sent in chunks.
   | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
   | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
-- **An interrupted session** (Ruby, Python and Java). An exception raised from
-  outside the code that runs (Ruby: `Thread#raise`, which `Timeout` uses,
-  Ctrl-C, and an exception a `trap` handler does not rescue; Python: a
+- **An interrupted session** (Ruby, Python, Java and JavaScript). An exception
+  raised from outside the code that runs (Ruby: `Thread#raise`, which `Timeout`
+  uses, Ctrl-C, and an exception a `trap` handler does not rescue; Python: a
   `KeyboardInterrupt` or another exception of a signal handler) can come after
   the engine took the lines of a send and before the SDK removed them from the
   lines it holds. The SDK cannot tell then whether the engine took them. It
@@ -1871,6 +1905,16 @@ are sent in chunks.
   throws `IllegalStateException` both here and when it is used after `build`
   returned, and of these two only the exception of an interrupted session has
   a cause, the `Error`.
+
+  In JavaScript no exception comes from outside, but the `RangeError` of a stack
+  overflow can be thrown between the engine's return from a send and the removal
+  of the lines, when `build` calls the session near the end of the stack. It
+  interrupts the session as above. When `build` catches the `RangeError` and goes
+  on, each op after that sends nothing and throws `ClosedError`, whose `cause` is
+  the `RangeError`; `stopped` is true; and the `Writer`'s method throws the same
+  when `build` returns (an `Async` method's promise is rejected with it when the
+  promise of `build` is fulfilled). A `ClosedError` for a session used after its
+  `build` ended has no `cause`.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
   block missing, a path that is not UTF-8 (the engine takes no other, and unlike
@@ -1950,3 +1994,28 @@ are sent in chunks.
   setup with no engine library throws `LibraryNotFoundException`, and the C
   ABI's INVALID_ARG throws `XlsxGraftException`. An exception of `build` is
   thrown as the same instance, not wrapped (above).
+
+  JavaScript throws `PolicyInvalidError` (the constructor), `TypeError` (a
+  policy or a rule that holds a `BigInt` or an object that contains itself, a
+  `build` that is not a function, a `build` of `create`, `createBytes`, `open`
+  or `openBytes` that returns a promise or a generator, a `build` of an `Async`
+  method that returns no promise, options or `rules` that are not an object, a
+  key they do not have (for example `created` or `default` for an `open`
+  method, or a rule such as `targets` given as an option instead of inside
+  `rules`), a date that is not a `Date`, `data` that is not a `Uint8Array`, a
+  path that is not a string or a `file:` URL, and in an op or `default` a value
+  of a type JSON does not have: a `BigInt`, a function, a symbol, an object of
+  a class such as a `Date` or a `Map`, an object that contains itself, and
+  `undefined`, except that a key inside `default` whose value is `undefined` is
+  left out), `RangeError` (an input or output path that holds a lone surrogate,
+  a `Date` that is invalid or whose year cannot be written with four digits, a
+  `timezone` that `Intl` does not take, and in an op or `default` a NaN, an
+  infinity or a string that holds a lone surrogate) and `ClosedError` (a
+  session used after its `build` ended, and an interrupted session, above). The
+  errors for the arguments are thrown before the session starts, so `build` is
+  not called. A lone surrogate in a string of `rules` is sent as U+FFFD, as for
+  a verifier. As in Java, the SDK does not refuse large rules: a `create` or
+  `open` line longer than the policy's `maxOpsLineBytes` is an `op_invalid`
+  diagnostic of the result. A setup with no engine addon, or with one that
+  cannot be loaded or exports no `Write` or `checkPolicy`, throws
+  `LibraryNotFoundError`, and the C ABI's INVALID_ARG throws `XlsxGraftError`.

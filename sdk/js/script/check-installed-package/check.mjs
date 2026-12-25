@@ -96,6 +96,16 @@ check(
   `Verifier().verifyBytes(empty) gave ${JSON.stringify(verified)}`,
 );
 
+// Writing a workbook in memory shows that the addon has write sessions; a
+// workbook starts with the zip signature `PK`.
+const written = new imported.Writer().createBytes((book) => {
+  book.rawOp({ op: 'addSheet', name: 'Sheet1' });
+});
+check(
+  written.success && Buffer.from(written.value.workbook).subarray(0, 2).toString() === 'PK',
+  `Writer().createBytes() gave ${JSON.stringify(written.diagnostics)}`,
+);
+
 console.log(
   `installed xlsx-graft ${manifest.version} from ${installed} loads engine ${result.value}` +
     ` on Node.js ${release}, by import and require()`,

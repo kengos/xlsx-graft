@@ -4,10 +4,13 @@
  *
  * The engine is a Node.js addon that links its C ABI in; nothing here
  * reimplements it. Calls return a {@link Result} rather than throwing. What
- * throws is a setup with no engine addon in it ({@link LibraryNotFoundError})
- * and a mistake in the caller's code, such as a book used after its callback
- * ({@link ClosedError}). A value the engine refuses in a sheet request throws
- * a RangeError.
+ * throws is a setup with no engine addon in it ({@link LibraryNotFoundError}),
+ * a policy the engine does not take ({@link PolicyInvalidError}), and a mistake
+ * in the caller's code, such as a book or a write session used after its
+ * callback ({@link ClosedError}). A value the engine refuses in a sheet request
+ * throws a RangeError.
+ *
+ * {@link Writer} creates and edits workbooks.
  *
  * @example
  * ```ts
@@ -28,6 +31,7 @@ import { open } from './addon.js';
 import type { Result } from './result.js';
 import * as versionCall from './versionCall.js';
 
+export { AsyncWriteSession } from './asyncWriteSession.js';
 export { Book, Sheet } from './book.js';
 export { Diagnostic, type DiagnosticFields } from './diagnostic.js';
 export {
@@ -52,6 +56,17 @@ export {
 export { Verifier, type VerifierOptions } from './verifier.js';
 export type { VerifyRules } from './verifyRules.js';
 export { type SheetRequest, Viewer, type ViewerOptions } from './viewer.js';
+export type { WriteBuild } from './writeBuild.js';
+export type { WriteCreateOptions, WriteOpenOptions } from './writeOptions.js';
+export {
+  WriteOutput,
+  WriteOutputSheet,
+  WriteOutputStop,
+  WriteOutputStylesPart,
+} from './writeOutput.js';
+export { Writer } from './writer.js';
+export type { WriterOptions } from './writerSetup.js';
+export { WriteSession } from './writeSession.js';
 export { type Read, type ReaderOptions, XlsxReader } from './xlsxReader.js';
 
 export interface VersionOptions {
