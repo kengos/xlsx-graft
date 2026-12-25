@@ -138,16 +138,20 @@ narrow them.
   php's and Go's is golang's.
 - **The README's examples of writing are run.** `sdk:verify:<lang>` of an SDK
   that writes runs the code blocks of its README's § Writing a workbook that are
-  marked with its language (`ruby`, `python`, `csharp`, `java`) against the
-  installed package, in a temporary directory, and fails unless each one saves
-  its workbook with no diagnostics (Java's last block, which shows a refused
-  row: unless the engine refuses that row and writes no file). Ruby and Python
-  read the blocks from the README, and fail when the section has a code block
-  marked any other way; .NET and Java, which compile the blocks, hold a copy in
-  `ReadmeWriting.cs` and `ReadmeWriting.java`, and a test fails when the copy
-  and the README differ. Java's test fails for a code block marked any other
-  way than `java` or `text` too. An SDK that gains writing either runs the blocks
-  read from its README, or runs a copy that a test compares with the README.
+  marked with its language (`ruby`, `python`, `csharp`, `java`, `js`) against
+  the installed package, in a temporary directory, and fails unless each one
+  saves its workbook with no diagnostics (the last block of Java and of
+  JavaScript, which shows a refused row: unless the engine refuses that row and
+  writes no file). Java's check also compares some of the values in the
+  workbooks the examples write, and JavaScript's every row of them and what the
+  examples print. Ruby, Python and JavaScript read the blocks from the README,
+  and fail when the section has a code block marked any other way (JavaScript:
+  other than `js` or `text`); .NET and Java, which compile the blocks, hold a
+  copy in `ReadmeWriting.cs` and `ReadmeWriting.java`, and a test fails when
+  the copy and the README differ. Java's test fails for a code block marked any
+  other way than `java` or `text` too. An SDK that gains writing either runs
+  the blocks read from its README, or runs a copy that a test compares with the
+  README.
 
 A language's make file, `mk/sdk/<lang>.mk`, is included by the `Makefile`
 after `mk/sdk.mk`. It sets its values under fixed names (`<LANG>_LINES`,
