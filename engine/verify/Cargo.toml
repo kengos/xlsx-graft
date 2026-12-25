@@ -8,6 +8,8 @@ repository.workspace = true
 
 [dependencies]
 thiserror = { workspace = true }
+# Undoes the `_xHHHH_` escapes of the names of defined names and tables.
+xlsx-graft-cell = { workspace = true }
 # Which versions of the applications a template targets lack each
 # function a formula calls.
 xlsx-graft-compat = { workspace = true }

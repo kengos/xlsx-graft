@@ -5,11 +5,11 @@
 //! its days in, a cell's position [`CellRef`] (`reference.rs`), why text is
 //! not the date, time of day, date-time or cell reference it is written as
 //! ([`ValueError`]), and the `_xHHHH_` escapes of ST_Xstring
-//! ([`unescape`], [`Xstring`], [`escape`]). A cell's number made one of the
-//! wall-clock types is `serial.rs`, and a cell's ISO 8601 text (`t="d"`)
-//! `iso.rs`. Writing goes the other way: a cell's value ([`CellValue`]) as
-//! its `<c>` element ([`write_cell`], `encode.rs`) and the shared strings
-//! part ([`SharedStringsWriter`]).
+//! ([`unescape`], [`unescaped`], [`Xstring`], [`escape`]). A cell's number
+//! made one of the wall-clock types is `serial.rs`, and a cell's ISO 8601
+//! text (`t="d"`) `iso.rs`. Writing goes the other way: a cell's value
+//! ([`CellValue`]) as its `<c>` element ([`write_cell`], `encode.rs`) and
+//! the shared strings part ([`SharedStringsWriter`]).
 //!
 //! # Numbers as dates and times
 //!
@@ -151,7 +151,7 @@ pub use encode::{
     EncodedCell, SharedStringsWriter, Written, number_text, truncate_text, write_cell,
 };
 pub use error::{CellError, ValueError};
-pub use escape::{Xstring, escape, unescape};
+pub use escape::{Xstring, escape, unescape, unescaped};
 pub use reference::CellRef;
 pub use value::{CellValue, ErrorValue, FormulaKind, FormulaResult};
 pub use xml::{xml_attribute, xml_text};

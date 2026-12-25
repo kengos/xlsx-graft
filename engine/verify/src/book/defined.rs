@@ -3,6 +3,9 @@
 //! three in the root's SpreadsheetML namespace (Transitional or Strict,
 //! ECMA-376-1:2016 §18.2.5 and §18.2.6).
 //!
+//! Each name is kept with its `_xHHHH_` escapes undone (`R_x0061_te` is
+//! `Rate`), so verify compares the name, not its spelling in the file.
+//!
 //! A `definedName` anywhere else, in an extension, in markup
 //! compatibility's alternate content or in another namespace, names
 //! nothing Excel looks a word up in, so it is left out, as is one with an
@@ -28,6 +31,7 @@ use crate::parts::resolve;
 use crate::{Limits, NameEntry, Names};
 use std::borrow::Cow;
 use std::io::{Read, Seek};
+use xlsx_graft_cell::unescaped;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PackageError};
 use xlsx_graft_xml::events::{BytesStart, Event};
@@ -46,7 +50,7 @@ type Found = (Vec<NameEntry>, u64);
 
 /// One `definedName` being read.
 struct Open {
-    /// Its `name`.
+    /// Its `name`, its `_xHHHH_` escapes undone.
     name: String,
     /// Its `localSheetId`, read; `None` for the workbook's.
     sheet: Option<u32>,
@@ -60,7 +64,7 @@ struct Open {
 /// Reads the defined names of the workbook part at `index` of `package`
 /// into `names`, under `limits`, as the module says, pushing what stops
 /// reading it whole into `diagnostics` (it too large, or its zip entry
-/// damaged): the names, each also as it is written, and how many there
+/// damaged): the names, each also as a [`NameEntry`], and how many there
 /// are, those past `maxDefinedNames` included.
 pub(super) fn read<R: Read + Seek>(
     package: &mut Package<R>,
@@ -155,7 +159,7 @@ fn defined(start: &BytesStart<'_>) -> Option<Open> {
         None => None,
     };
     Some(Open {
-        name: attribute(start, "name").unwrap_or_default(),
+        name: unescaped(&attribute(start, "name").unwrap_or_default()),
         sheet,
         text: String::new(),
         left_out: false,

@@ -40,8 +40,8 @@ pub enum SheetKind {
 }
 
 /// One `definedName` as it is written: its attributes and its text, XML
-/// references undone but `_xHHHH_` escapes not (`xlsx-graft-verify`'s
-/// `book/defined.rs` compares defined names without undoing `_xHHHH_`).
+/// references undone but `_xHHHH_` escapes not. Code that compares its name undoes the
+/// escapes first (`xlsx_graft_cell::unescaped`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DefinedName {
     pub(super) attributes: Vec<(String, String)>,
