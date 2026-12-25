@@ -24,10 +24,7 @@ final class VerifyReport {
       return parsed(json);
     }
     if (status == StatusDiagnostic.INVALID_ARG) {
-      throw new XlsxGraftException(
-          "the engine refused a call this package built (status "
-              + status
-              + "): a bug of the package");
+      throw ReportErrors.bug(status);
     }
     return Result.failure(Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(status));
   }
@@ -46,10 +43,7 @@ final class VerifyReport {
           diagnostics, EngineDiagnostics.failure(EngineDiagnostics.member(report, "error")));
     } catch (Json.UnreadableException unreadable) {
       return Result.failure(
-          Collections.<Diagnostic>emptyList(),
-          StatusDiagnostic.error(
-              "diagnostics_unreadable",
-              "the engine's result could not be read: " + unreadable.getMessage()));
+          Collections.<Diagnostic>emptyList(), ReportErrors.unreadable(unreadable));
     }
   }
 }

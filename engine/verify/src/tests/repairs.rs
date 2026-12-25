@@ -4,7 +4,10 @@
 //! sheets' checks are handed from the parts read before them, the cell
 //! formats and the tables' order (`repairs/tables.rs`). What Excel does
 //! with each problem is Excel for Mac 16.114.3's, opening the workbook.
+//! The names of defined names and tables written with escapes are in
+//! `repairs/names.rs`, whose workbooks were not opened in Excel.
 
+mod names;
 mod tables;
 
 use super::zip::{self, Item};

@@ -87,7 +87,7 @@ template is reported, not rewritten (below).
   `target_invalid`). No host reads a template yet; the CLI, the SDKs and the
   MCP server's `verify` take the same lists from their caller, as `targets`
   and `bestEffort` of the call.
-- **Writing** (not built yet; this is its policy):
+- **Writing**:
   - It writes Transitional.
   - It honours the template's `targets:`, `bestEffort:` and `allow` as
     verifying does, the default for a template without `targets:`

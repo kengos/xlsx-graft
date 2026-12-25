@@ -7,7 +7,6 @@ mod sweep;
 use super::{CellRange, SheetError, write_attributes};
 use std::io::{self, Write};
 
-#[cfg(test)]
 pub(crate) use columns_tree::ColumnsTree;
 pub(crate) use sweep::first_overlap;
 pub(crate) use sweep::overlap_indices;

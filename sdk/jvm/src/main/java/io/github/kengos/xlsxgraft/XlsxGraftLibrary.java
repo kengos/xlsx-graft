@@ -43,6 +43,21 @@
 //     int32_t xlsx_graft_view_result(const XlsxGraftView *view,
 //                                    const uint8_t **out_ptr, size_t *out_len);
 //     int32_t xlsx_graft_view_close(XlsxGraftView *view);
+//     int32_t xlsx_graft_write_path(const uint8_t *input, size_t input_len,
+//                                   const uint8_t *output, size_t output_len,
+//                                   const uint8_t *options, size_t options_len,
+//                                   XlsxGraftWrite **out_write);
+//     int32_t xlsx_graft_write_bytes(const uint8_t *data, size_t len,
+//                                    const uint8_t *options, size_t options_len,
+//                                    XlsxGraftWrite **out_write);
+//     int32_t xlsx_graft_write_send(XlsxGraftWrite *write, const uint8_t *chunk,
+//                                   size_t len);
+//     int32_t xlsx_graft_write_finish(XlsxGraftWrite *write);
+//     int32_t xlsx_graft_write_result(const XlsxGraftWrite *write,
+//                                     const uint8_t **out_ptr, size_t *out_len);
+//     int32_t xlsx_graft_write_workbook(const XlsxGraftWrite *write,
+//                                       const uint8_t **out_ptr, size_t *out_len);
+//     int32_t xlsx_graft_write_close(XlsxGraftWrite *write);
 //
 // Interface mapping rather than direct mapping (Native.register): direct
 // mapping binds one library to a class when the class is initialized, once
@@ -148,4 +163,38 @@ interface XlsxGraftLibrary extends com.sun.jna.Library {
 
   /** Closes the view handle. */
   int xlsx_graft_view_close(Pointer view);
+
+  /**
+   * Starts a write session over the workbook at the UTF-8 input path (length 0: no input) that
+   * writes the file at the UTF-8 output path, writing the handle.
+   */
+  int xlsx_graft_write_path(
+      byte[] input,
+      SizeT inputLen,
+      byte[] output,
+      SizeT outputLen,
+      byte[] options,
+      SizeT optionsLen,
+      PointerByReference outWrite);
+
+  /**
+   * Starts a write session in memory over {@code data} (length 0: no input), writing the handle.
+   */
+  int xlsx_graft_write_bytes(
+      byte[] data, SizeT len, byte[] options, SizeT optionsLen, PointerByReference outWrite);
+
+  /** Gives the session the next bytes of its ops. */
+  int xlsx_graft_write_send(Pointer write, byte[] chunk, SizeT len);
+
+  /** Ends the ops and waits for the session to end. */
+  int xlsx_graft_write_finish(Pointer write);
+
+  /** The session's result, UTF-8 JSON, and the count of its bytes. */
+  int xlsx_graft_write_result(Pointer write, PointerByReference outPtr, SizeTByReference outLen);
+
+  /** The workbook of a session in memory that is ok, and the count of its bytes. */
+  int xlsx_graft_write_workbook(Pointer write, PointerByReference outPtr, SizeTByReference outLen);
+
+  /** Closes the write handle. */
+  int xlsx_graft_write_close(Pointer write);
 }

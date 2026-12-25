@@ -63,7 +63,7 @@ pub struct SheetEntry {
 /// One defined name of the workbook part (`definedNames/definedName`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NameEntry {
-    /// Its `name`.
+    /// Its `name`, its `_xHHHH_` escapes undone.
     pub name: String,
     /// Its `localSheetId`: the index of the sheet it is scoped to, or
     /// `None` for the workbook's.
@@ -83,7 +83,7 @@ pub struct TableEntry {
     pub sheet: Option<u32>,
     /// Its `id`.
     pub id: u32,
-    /// Its `displayName`.
+    /// Its `displayName`, its `_xHHHH_` escapes undone.
     pub display_name: String,
     /// Its `ref`, as written (`A1:S2`).
     pub range: String,

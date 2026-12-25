@@ -37,7 +37,7 @@ pub struct Names {
 /// One defined name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct DefinedName {
-    /// The name as written.
+    /// The name, its `_xHHHH_` escapes undone.
     pub(super) name: String,
     /// The `localSheetId` of the sheet it is scoped to; `None` for the
     /// workbook.
@@ -80,9 +80,9 @@ pub(super) enum Scope {
 }
 
 impl Names {
-    /// These names, with the defined name `name`, scoped to the sheet at
-    /// `sheet` (its `localSheetId`) or to the workbook, holding `formula`
-    /// (with no leading `=`).
+    /// These names, with the defined name `name` (its `_xHHHH_` escapes
+    /// undone), scoped to the sheet at `sheet` (its `localSheetId`) or to the
+    /// workbook, holding `formula` (with no leading `=`).
     #[must_use]
     pub fn defined_name(mut self, name: &str, sheet: Option<u32>, formula: &str) -> Self {
         let index = self.defined.len();
@@ -112,7 +112,7 @@ impl Names {
         self
     }
 
-    /// These names, with the table `name`.
+    /// These names, with the table `name` (its `_xHHHH_` escapes undone).
     #[must_use]
     pub fn table(mut self, name: &str) -> Self {
         self.tables.insert(name.to_ascii_uppercase());
@@ -160,7 +160,7 @@ impl Names {
         self.defined.get(index)
     }
 
-    /// The name of the defined name at `index`, as written.
+    /// The name of the defined name at `index`, its `_xHHHH_` escapes undone.
     pub(super) fn name(&self, index: usize) -> &str {
         self.get(index).map_or("", |defined| defined.name.as_str())
     }

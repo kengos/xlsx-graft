@@ -8,10 +8,11 @@
 use super::super::change::Change;
 use super::super::ns::RELATIONSHIPS;
 use super::super::rewrite::with_attributes;
-use super::text::{Context, attribute, unescaped};
+use super::text::{Context, attribute};
 use crate::xstring::escaped;
 use std::io::{BufRead, Write};
 use std::sync::Arc;
+use xlsx_graft_cell::unescaped;
 use xlsx_graft_xml::XmlRewriter;
 use xlsx_graft_xml::events::BytesStart;
 use xlsx_graft_xml::name::{Namespace, ResolveResult};

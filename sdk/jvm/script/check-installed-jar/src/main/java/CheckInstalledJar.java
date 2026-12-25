@@ -1,15 +1,22 @@
 // Run by `make sdk:verify:jvm` with the jar the gate published resolved from
 // the Maven repository it went to: checks the class it loaded is that jar's,
-// what the jar and its POM hold, and that it reaches the engine.
+// what the jar and its POM hold, and that it reaches the engine. It also runs
+// the README's examples of writing a workbook (ReadmeWriting.java) in the
+// working directory and checks their results and the workbooks they write.
 //
 //     gradle run --args="<maven repository> <sdk/jvm/gradle.lockfile> <engine/Cargo.toml>"
 //
 // A release runs it again with XLSX_GRAFT_CLASSIFIER set to the platform's jar
 // and XLSX_GRAFT_LIBRARY unset, so the engine it reaches is the one in that jar.
 
+import io.github.kengos.xlsxgraft.Book;
 import io.github.kengos.xlsxgraft.Engine;
 import io.github.kengos.xlsxgraft.Result;
+import io.github.kengos.xlsxgraft.Row;
 import io.github.kengos.xlsxgraft.Verifier;
+import io.github.kengos.xlsxgraft.WriteOutput;
+import io.github.kengos.xlsxgraft.Writer;
+import io.github.kengos.xlsxgraft.XlsxReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -17,9 +24,13 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.jar.JarFile;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -104,6 +115,17 @@ public final class CheckInstalledJar {
         verified.failed() && verified.error() == null && !verified.diagnostics().isEmpty(),
         "Verifier.verifyBytes gave " + verified.diagnostics() + ", error " + verified.error());
 
+    // The shipped engine has the write functions too.
+    Map<String, Object> addSheet = new LinkedHashMap<>();
+    addSheet.put("op", "addSheet");
+    addSheet.put("name", "Sheet1");
+    Result<WriteOutput> written = new Writer().createBytes(session -> session.rawOp(addSheet));
+    check(
+        written.success() && new String(written.value().workbook(), 0, 2, "US-ASCII").equals("PK"),
+        "Writer.createBytes gave " + written.diagnostics() + ", error " + written.error());
+
+    checkReadmeExamples();
+
     System.out.println(
         "installed io.github.kengos:xlsx-graft:"
             + engine
@@ -113,6 +135,78 @@ public final class CheckInstalledJar {
             + result.value()
             + " on Java "
             + spec);
+  }
+
+  private static void checkReadmeExamples() throws IOException {
+    Files.write(Paths.get("items.csv"), "a,1\nb,2\n".getBytes(StandardCharsets.UTF_8));
+    Writer writer = new Writer();
+
+    checkSaved(ReadmeWriting.create(), "the README's first example", "out.xlsx");
+    List<Object> second = Arrays.asList("a", LocalDate.of(2026, 1, 15), 1.0);
+    List<List<Object>> report = rows("out.xlsx", "Report");
+    check(report.get(1).equals(second), "row 2 of out.xlsx's Report is " + report.get(1));
+
+    Object sum = report.get(3).get(2);
+    check(Double.valueOf(3).equals(sum), "C4 of out.xlsx's Report is " + sum);
+
+    checkSaved(ReadmeWriting.open(writer), "the README's second example", "edited.xlsx");
+    List<List<Object>> edited = rows("edited.xlsx", "Report");
+    Object total = edited.get(1).get(2);
+    check(Double.valueOf(4200).equals(total), "C2 of edited.xlsx's Report is " + total);
+    Object kept = edited.get(3).get(2);
+    check(Double.valueOf(3).equals(kept), "C4 of edited.xlsx's Report is " + kept);
+
+    checkSaved(ReadmeWriting.importStream(writer), "the README's third example", "imported.xlsx");
+    List<List<Object>> items = rows("imported.xlsx", "Items");
+    check(
+        items.equals(Arrays.asList(Arrays.asList("a", 1.0), Arrays.asList("b", 2.0))),
+        "imported.xlsx's Items holds " + items);
+
+    Result<WriteOutput> refused = ReadmeWriting.refused(writer);
+    check(
+        refused.failed()
+            && refused.error() == null
+            && refused.diagnostics().size() == 1
+            && "op_invalid".equals(refused.diagnostics().get(0).code())
+            && refused.value() != null
+            && refused.value().stop() != null
+            && refused.value().stop().call() == 1
+            && Integer.valueOf(1).equals(refused.value().stop().item()),
+        "the README's fourth example gave success "
+            + refused.success()
+            + ", error "
+            + refused.error()
+            + ", diagnostics "
+            + refused.diagnostics()
+            + ", value "
+            + refused.value());
+    check(!Files.exists(Paths.get("refused.xlsx")), "the README's fourth example wrote a file");
+  }
+
+  private static void checkSaved(Result<WriteOutput> saved, String call, String output) {
+    check(
+        saved.success() && saved.error() == null && saved.diagnostics().isEmpty(),
+        call
+            + " gave success "
+            + saved.success()
+            + ", error "
+            + saved.error()
+            + ", diagnostics "
+            + saved.diagnostics());
+    check(Files.exists(Paths.get(output)), call + " wrote no " + output);
+  }
+
+  // The values of each row stored in the sheet, from the top down.
+  private static List<List<Object>> rows(String workbook, String sheet) {
+    Book book = XlsxReader.open(Paths.get(workbook));
+    List<List<Object>> values = new ArrayList<>();
+    try (Book open = book) {
+      for (Row row : open.sheet(sheet).rows()) {
+        values.add(row.values());
+      }
+    }
+    check(book.result().success(), "reading " + workbook + ": " + book.result().diagnostics());
+    return values;
   }
 
   // The JNA version the SDK's lockfile pins, from its

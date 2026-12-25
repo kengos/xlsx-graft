@@ -14,6 +14,7 @@ use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
 use std::collections::BTreeSet;
 use std::sync::Arc;
+use xlsx_graft_cell::unescaped;
 
 /// Where a sheet's part is.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +66,7 @@ pub(super) enum Scope {
     /// A `localSheetId` that names no sheet of the workbook that was opened:
     /// written as it was, whatever happens to the sheets. Such a name is
     /// never the one `set_defined_name` replaces: when the workbook has a sheet
-    /// at that position, a name of the same spelling set for that sheet is
+    /// at that position, the same name set for that sheet is
     /// added beside it, and both are written with the same `localSheetId`.
     Raw(u32),
 }
@@ -84,6 +85,10 @@ pub(super) enum Text {
 pub(super) struct NameEntry {
     /// The `name` as it is written, its `_xHHHH_` escapes in it.
     pub(super) written: String,
+    /// The name in lower case, its `_xHHHH_` escapes undone, which a call
+    /// finds the entry by: kept, because a workbook may have 65,536 names
+    /// and each call compares them all.
+    pub(super) folded: String,
     /// The sheet it is scoped to.
     pub(super) scope: Scope,
     /// Its formula.
@@ -144,8 +149,8 @@ pub(super) struct State<'r> {
     pub(super) removed_names: BTreeSet<usize>,
     /// The workbook views, in order.
     pub(super) views: Vec<ViewEntry>,
-    /// The names of the tables and their display names, which no defined
-    /// name may have.
+    /// The names of the tables and their display names, their `_xHHHH_`
+    /// escapes undone, which no defined name may have.
     pub(super) tables: Vec<String>,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
@@ -186,6 +191,7 @@ impl State<'_> {
         let names = (book.defined_names().iter().enumerate())
             .map(|(index, name)| NameEntry {
                 written: name.name().to_owned(),
+                folded: unescaped(name.name()).to_lowercase(),
                 scope: name
                     .local_sheet_id()
                     .map_or(Scope::Book, |id| scope_of(id, len)),
@@ -208,7 +214,7 @@ impl State<'_> {
         let tables = (book.tables().iter())
             .flat_map(|table| [table.name(), table.display_name()])
             .flatten()
-            .map(str::to_owned)
+            .map(unescaped)
             .collect();
         Self {
             sheets,

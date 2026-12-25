@@ -20,7 +20,7 @@ module XlsxGraft
     # @api private
     module ContentOps
       # The `value` a {#cell} call has when the caller leaves it out, which is
-      # not the same as nil: nil empties the cell.
+      # not the same as nil: nil is sent as `null`.
       OMITTED = Object.new.freeze
       private_constant :OMITTED
 
@@ -99,8 +99,9 @@ module XlsxGraft
       #
       # @param sheet [String] the sheet
       # @param at [String] the cell reference, such as `"B3"`
-      # @param value [Object] a value {CellJson} takes; nil empties the cell. Left
-      #   out, the cell op writes the style alone
+      # @param value [Object] a value {CellJson} takes; nil empties the cell of
+      #   a sheet the opened workbook had (on a sheet the session added, the engine
+      #   refuses it without a style). Left out, the cell op writes the style alone
       # @param style [String, nil] the name of a declared style
       # @param replace_format [Boolean, nil] true gives the cell the format of
       #   `style` alone in place of its own
@@ -214,12 +215,12 @@ module XlsxGraft
       # op it is, and stops reading them once the engine has stopped the session.
       def rows_op(name, sheet, rows, columns)
         number = next_call
-        return if @handle.stopped?
+        return if @handle.ended?
 
         limit = @handle.line_bytes
         RowsOpLines.each(name, sheet, rows, columns, limit:) do |json, first_item|
           @handle.line(json, number:, first_item:)
-          break if @handle.stopped?
+          break if @handle.ended?
         end
         nil
       rescue JSON::GeneratorError, JSON::NestingError => e

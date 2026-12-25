@@ -259,28 +259,28 @@ value, in this example the formula in B4.
   `Open` and `OpenBytes` take `modified` only); and, for `Create` and
   `CreateBytes`, `@default` (the `default` of the `create` op: the font and
   the row height of the new workbook). Without `created` and `modified`,
-  the engine writes no date, so the same ops make the same bytes.
+  the engine writes no date, so the same ops make the same bytes (a sheet
+  protected with a password aside, unless you give the `salt` too).
 - `build` is the session. When it returns (also with a `return` from the
-  middle of it), the package sends `save` and the engine saves the
-  workbook, replacing the file at `output` whole or not at all, and
-  verifies it. When `build` throws, nothing is saved and the file is not
-  written; the call rethrows the same exception, not wrapped. `build` is
-  called as a synchronous function: a lambda or a method that returns a
-  `Task` does not compile as `build` (CS0619), and an `async` lambda held
-  as an `Action<WriteSession>` throws `ArgumentException` before the
-  session starts. A synchronous lambda that never reaches its end
-  (`s => throw ...`) is CS0619 too and needs a cast to
-  `Action<WriteSession>`. A synchronous lambda that calls an async function
-  and returns without awaiting it (`s => { _ = FillAsync(s); }`) is not
-  detected: the workbook is saved when the lambda returns, without the ops
-  the async function writes later, and a session method the async function
-  calls after that throws `ObjectDisposedException` inside the async
-  function, not from `Create`. When the session cannot be started (the engine
-  cannot start the session's thread), `build` is not called and the result
-  fails with an `io` error. An input that cannot be read is an `io` error
-  too, but `build` is called: the session reads the input itself. The
-  session has no `Save` or `Close`, and a session used after `build`
-  returned throws `ObjectDisposedException`.
+  middle of it), the package sends `save` and the engine verifies the workbook
+  and then writes it, replacing the file at `output` whole. When the result
+  fails, the file at `output` stays as it was. When `build` throws, nothing is
+  saved and the file is not written; the call rethrows the same exception, not
+  wrapped. `build` is called as a synchronous function: a lambda or a method
+  that returns a `Task` does not compile as `build` (CS0619), and an `async`
+  lambda held as an `Action<WriteSession>` throws `ArgumentException` before
+  the session starts. A synchronous lambda that never reaches its end
+  (`s => throw ...`) is CS0619 too and needs a cast to `Action<WriteSession>`. A
+  synchronous lambda that calls an async function and returns without awaiting
+  it (`s => { _ = FillAsync(s); }`) is not detected: the workbook is saved
+  when the lambda returns, without the ops the async function writes later,
+  and a session method the async function calls after that throws
+  `ObjectDisposedException` inside the async function, not from `Create`. When
+  the session cannot be started (the engine cannot start the session's
+  thread), `build` is not called and the result fails with an `io` error. An
+  input that cannot be read is an `io` error too, but `build` is called: the
+  session reads the input itself. The session has no `Save` or `Close`, and a
+  session used after `build` returned throws `ObjectDisposedException`.
 - There is one method on the session for each op except `create`, `open`
   and `save`: `AddSheet`, `RenameSheet`, `DeleteSheet`, `MoveSheet`,
   `SetSheetState`, `ActivateSheet`, `SetDefinedName`, `RemoveDefinedName`,
@@ -369,7 +369,7 @@ value, in this example the formula in B4.
 - The result is successful when the engine's `ok` is true; a session that
   stopped, or whose workbook did not verify, fails with `Diagnostics` and
   no `Error`. `result.Error` is set when the host or the engine failed
-  (`io`, `panic`, `unknown_status`, `diagnostics_unreadable`).
+  (`io`, `panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`).
   `result.Value` is a `WriteOutput` (`Workbook`, `Sheets`, `StylesPart`,
   `CarriedDiagnostics`, `Stop`), also when the result failed; it is `null`
   only when the session could not be started or ended, or the package got

@@ -69,9 +69,11 @@ pub(super) struct Book<'s, R> {
     /// The targets name an application other than Excel, which may show the
     /// cached value of a formula as it is: the formulas are not given one,
     /// and the cached values of the formula cells of the worksheets the
-    /// workbook had are removed.
+    /// workbook had, and of the cells inside the ranges of their array
+    /// formulas, are removed.
     other_apps: bool,
-    /// An op wrote a formula, so the workbook is calculated again when it is
+    /// An op wrote a formula, or a value to a worksheet the workbook had, so
+    /// the workbook is calculated again when it is
     /// opened.
     recalculated: bool,
     /// The metadata the dynamic array formulas refer to.
@@ -112,8 +114,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// formulas written have no cached value, or the one the op gave). When
     /// the targets name another application than Excel, the application the
     /// workbook says wrote it is `xlsx-graft` too, and the worksheets the
-    /// workbook had have the cached values of their formula cells removed
-    /// when it is saved. `self.structure` is `Some` when this method is called:
+    /// workbook had have the cached values of their formula cells, and of
+    /// the cells inside the ranges of their array formulas, removed when it
+    /// is saved. `self.structure` is `Some` when this method is called:
     /// `content` opens it before an op writes a formula.
     fn recalculate(&mut self) {
         let other_apps = self.other_apps;

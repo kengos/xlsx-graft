@@ -501,6 +501,31 @@ const FOR_LIBREOFFICE: &str =
     r#"{"op":"open","rules":{"targets":["excel >= 2024","libreoffice >= 24.8"]}}"#;
 
 #[test]
+fn the_values_but_strings_an_op_wrote_in_the_range_of_an_array_formula_are_removed_when_the_targets_name_another_application()
+ {
+    let array = r#"{"op":"cell","sheet":"Report","at":"B5","formula":"D3:D5*2","array":"B5:B8","result":14}"#;
+    let number = r#"{"op":"cell","sheet":"Report","at":"B6","value":15}"#;
+    let string = r#"{"op":"cell","sheet":"Report","at":"B7","value":"x"}"#;
+    let error = r##"{"op":"cell","sheet":"Report","at":"B8","error":"#N/A"}"##;
+    let ops = [array, number, string, error, MODIFIED];
+    let rows = |bytes: &[u8]| {
+        let sheet = entry(bytes, "xl/worksheets/sheet1.xml");
+        between(&sheet, r#"<row r="5">"#, "</sheetData>").to_owned()
+    };
+    let (_, bytes) = written(&[&[FOR_LIBREOFFICE], &ops[..]].concat(), &workbook());
+    assert_eq!(
+        rows(&bytes),
+        r#"<row r="5"><c r="B5"><f t="array" ref="B5:B8">D3:D5*2</f></c></row><row r="6"><c r="B6"></c></row><row r="7"><c r="B7" t="inlineStr"><is><t>x</t></is></c></row><row r="8"><c r="B8"></c></row></sheetData>"#
+    );
+    // Under the targets of Excel alone the values stay.
+    let (_, kept) = written(&[&[OPEN], &ops[..]].concat(), &workbook());
+    assert_eq!(
+        rows(&kept),
+        r##"<row r="5"><c r="B5"><f t="array" ref="B5:B8">D3:D5*2</f><v>14</v></c></row><row r="6"><c r="B6"><v>15</v></c></row><row r="7"><c r="B7" t="inlineStr"><is><t>x</t></is></c></row><row r="8"><c r="B8" t="e"><v>#N/A</v></c></row></sheetData>"##
+    );
+}
+
+#[test]
 fn a_value_removes_the_cached_values_of_the_worksheets_when_the_targets_name_another_application() {
     let value = r#"{"op":"cell","sheet":"Report","at":"B3","value":42}"#;
     let (report, bytes) = written(&[FOR_LIBREOFFICE, value, MODIFIED], &workbook());

@@ -64,6 +64,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use text::Context;
 use walk::{Mode, Outcome, Rules, walk};
+use xlsx_graft_cell::unescaped;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::PartName;
 use xlsx_graft_xml::{XmlRewriter, XmlStreamError};
@@ -165,7 +166,7 @@ pub(super) fn rewrite<'r, R: Read + Seek>(
     let spelled = (removed_tables.flat_map(|table| [table.name(), table.display_name()])).flatten();
     for spelled in spelled {
         tables
-            .entry(spelled.to_lowercase())
+            .entry(unescaped(spelled).to_lowercase())
             .or_insert_with(|| Arc::from(spelled));
     }
     let context = Rc::new(Context::new(changes, ids, tables));

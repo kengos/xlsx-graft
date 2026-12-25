@@ -171,10 +171,15 @@ warn "#{result.error.code}: #{result.error.message}" if result.error
 Editing a workbook that exists writes the changed workbook to another file:
 
 ```ruby
-result = writer.open("in.xlsx", "out.xlsx", modified: Time.now) do |book|
-  book.cell("Data", "B2", 42)
+edited = writer.open("out.xlsx", "edited.xlsx", modified: Time.now) do |book|
+  book.style("Total", number_format: "#,##0")
+  book.cell("Report", "B2", 4200)
+  book.cell("Report", "B4", style: "Total")
 end
 ```
+
+`cell` with a value writes the value; with `style:` alone it writes the style
+and keeps the cell's value, in this example the formula in B4.
 
 - `Writer.new(policy:, library:)` takes the host's policy, as `Verifier.new`
   does; a policy the engine does not take raises `XlsxGraft::PolicyInvalid`.
@@ -190,15 +195,16 @@ end
   `create_bytes`, `default:` (the `default` of the `create` op, such as
   `{ font: { name: "Yu Gothic", size: 11 }, row_height: 20 }`). Without
   `created:` and `modified:`, the engine writes no date, so the same ops
-  make the same bytes.
+  make the same bytes (a sheet protected with a password aside, unless you
+  give the `salt:` too).
 - The block is the session. When it returns, the gem sends `save` and the
-  engine saves the workbook, replacing the file at `output` whole or not
-  at all, and verifies it; the block's own value is not used. When the
-  block raises, or leaves with `break`, `return` or `throw`, nothing is
-  saved and the file is not written; the exception is raised again, or the
-  `break` value is returned, as without a session. The book has no `save`
-  or `close`, and a book used after its block ended raises
-  `XlsxGraft::ClosedError`.
+  engine verifies the workbook and then writes it, replacing the file at
+  `output` whole. When the result fails, the file at `output` stays as it was.
+  The block's own value is not used. When the block raises, or leaves with
+  `break`, `return` or `throw`, nothing is saved and the file is not written;
+  the exception is raised again, or the `break` value is returned, as without
+  a session. The book has no `save` or `close`, and a book used after its
+  block ended raises `XlsxGraft::ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
   `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
   `set_sheet_state`, `activate_sheet`, `set_defined_name`,
@@ -240,10 +246,12 @@ end
   `row_out_of_order` or `cell_behind_rows`); `append_rows` and `replace_rows`
   write to a sheet the opened workbook had. A style is declared with `style`
   before a cell or column uses it.
-- A cell is nil (a row writes no cell; `cell` empties the cell), a String,
-  an Integer, a Float, true or false (read by the column's type), a Date, a
-  Time (written as its own wall-clock time, not converted to UTC), an
-  `XlsxGraft::TimeOfDay`, an `XlsxGraft::CellError`, or a Hash with a tag
+- A cell is nil (a row writes no cell; `cell` empties the cell of a sheet the
+  opened workbook had, and on a sheet the session added the engine refuses it
+  without a `style:`: `required`), a String, an Integer, a Float, true or
+  false (read by the column's type), a Date, a Time (written as its
+  own wall-clock time, not converted to UTC), an `XlsxGraft::TimeOfDay`,
+  an `XlsxGraft::CellError`, or a Hash with a tag
   (`{ formula: "SUM(B2:B3)", result: 3 }`). The functions of `XlsxGraft::Cell`
   build the Hash: `Cell.string`, `number`, `bool`, `date`, `time`,
   `datetime`, `duration`, `error`, `value` and `formula`. `cell(sheet, at,
@@ -263,10 +271,10 @@ end
 - The result is successful when the engine's `ok` is true; a session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`. `result.error` is set when the host or the engine failed (`io`,
-  `panic`, `unknown_status`, `diagnostics_unreadable`). `result.value` is an
-  `XlsxGraft::WriteOutput` (`workbook`, `sheets`, `styles_part`,
-  `carried_diagnostics`, `stop`), also when the result failed; it is nil only
-  when the gem got no result JSON it could read.
+  `panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`).
+  `result.value` is an `XlsxGraft::WriteOutput` (`workbook`, `sheets`,
+  `styles_part`, `carried_diagnostics`, `stop`), also when the result
+  failed; it is nil only when the gem got no result JSON it could read.
 - A block missing, a path that is not UTF-8, a value JSON cannot write, a
   cell of a class the gem does not convert (a Symbol, a BigDecimal or a
   DateTime, for example), a cell Hash that has `style` while `style:` is
@@ -274,10 +282,26 @@ end
   `sheet`, `at`) raise `ArgumentError`.
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
+- An exception can interrupt the book while it holds or sends an op
+  (`Timeout`'s, or Ctrl-C's), and the gem cannot tell then whether the engine
+  took the op. A block that does not rescue it ends as with any exception. When
+  the block rescues it and goes on, nothing is saved: `book.stopped?` is true,
+  an op raises `XlsxGraft::SessionInterrupted`, and so does the writer's call
+  when the block ends. Run the whole write again.
+- Do not rescue such an exception around an op and go on, even when
+  `book.stopped?` is false: the exception can also come before or after the gem
+  sends the op, or between two lines of rows, so none, some or all of the op may
+  be written. Let the exception leave the block, and run the whole write again.
+  To save what is written so far on Ctrl-C, set a flag in a `trap` handler and
+  leave the loop between two ops when it is set.
+- An exception that comes while the engine saves the workbook, after the block,
+  can leave the workbook written: look at the output before you run the write
+  again on a workbook it edits in place.
 - Do not write in a signal `trap` handler: the book takes a Mutex, which Ruby
   refuses there, so its methods raise `ThreadError`, and a session made in the
   handler is not closed. Write from a thread the handler starts and does not
-  join, or set a flag the block reads.
+  join, or set a flag the block reads. A `ThreadError` the handler does not
+  rescue can interrupt the book as any exception does.
 
 ## The engine's version
 
@@ -295,7 +319,8 @@ end
 Calls return a `XlsxGraft::Result` rather than raising. What raises is a
 missing engine library (`XlsxGraft::LibraryNotFound`), a book used after
 its block (`XlsxGraft::ClosedError`), a policy the engine does not take
-(`XlsxGraft::PolicyInvalid`), and a call made wrongly
+(`XlsxGraft::PolicyInvalid`), a write session an exception interrupted
+(`XlsxGraft::SessionInterrupted`), and a call made wrongly
 (`ArgumentError`: no block, rules too large or not JSON, a zone `Time` does not take, a sheet that is
 neither a name nor an index).
 

@@ -14,17 +14,28 @@ handle.
 from __future__ import annotations
 
 import threading
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeVar
 
 from xlsx_graft import status_diagnostic
 from xlsx_graft.capi import HANDLE
-from xlsx_graft.errors import ClosedError
+from xlsx_graft.errors import ClosedError, SessionInterruptedError
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from xlsx_graft.write_call import WriteCall
+
+T = TypeVar("T")
 
 _CHUNK_BYTES = 64 << 10
 _CLOSED = "the write session has ended"
+_INTERRUPTED = (
+    "an exception interrupted the write session while it held or sent an op, "
+    "so nothing is saved; run the whole write again"
+)
+_REENTERED = (
+    "the write session is in the middle of a call on this thread; do not write in a signal handler"
+)
 
 
 def line_bytes_within(maximum: int | None) -> int:
@@ -45,7 +56,22 @@ class WriteHandle:
     into the library, and the library takes no two calls on one handle at once
     (nor a call on a handle that was closed meanwhile), so the library gets
     the calls on one handle one at a time, even when two threads use the
-    session. :meth:`number_at` and :meth:`first_item_at` only read what
+    session. The lock is reentrant, since a signal handler runs on the main
+    thread in the middle of whatever the thread runs, a call that holds the lock
+    included: a lock that is not would make the handler wait forever. A call that
+    comes in the middle of another one this way raises ``RuntimeError``. When the
+    handler catches it, the other call goes on; when it does not, the error
+    leaves the other call as any exception does.
+
+    An exception a signal handler raises (a ``KeyboardInterrupt``) can come
+    between a send and the emptying of the lines held, and the handle cannot
+    tell then whether the engine took the lines. The handle never sends them
+    again: once an exception has left :meth:`line`, :meth:`ended` or
+    :attr:`stopped` while it held or sent lines, :meth:`line`, :meth:`ended`
+    and :meth:`finish` raise
+    :class:`~xlsx_graft.SessionInterruptedError`.
+
+    :meth:`number_at` and :meth:`first_item_at` only read what
     :meth:`_flush` kept when the engine ended the session, and are called after
     :meth:`finish`.
     """
@@ -60,7 +86,7 @@ class WriteHandle:
         self._call = call
         self._line_bytes = line_bytes
         self._address = HANDLE()
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._buffer = bytearray()
         self._numbers: list[int | None] = []
         self._first_items: list[int | None] = []
@@ -72,6 +98,10 @@ class WriteHandle:
         self._stopped = False
         self._finished = False
         self._closed = False
+        # Whether _run runs a body, which stays True when an exception left it;
+        # and that exception.
+        self._running = False
+        self._interrupt: BaseException | None = None
         self._calls = 0
         self._hold(first, None)
 
@@ -104,28 +134,44 @@ class WriteHandle:
         line's first row.
 
         Raises :class:`~xlsx_graft.ClosedError` once :meth:`finish` was called
-        or the handle is closed.
+        or the handle is closed, :class:`~xlsx_graft.SessionInterruptedError`
+        once an exception has left a method while it held or sent lines, and
+        ``RuntimeError`` in the middle of another call on the same thread.
         """
-        with self._lock:
-            self._check_open()
+
+        def hold_and_send() -> None:
             if self._stopped:
                 return
             self._hold(json, number, first_item)
             if len(self._buffer) >= _CHUNK_BYTES:
                 self._flush()
 
-    @property
-    def stopped(self) -> bool:
+        self._run(hold_and_send)
+
+    def ended(self) -> bool:
         """Whether the engine has ended the session. Sends the lines held
         first.
 
-        Raises :class:`~xlsx_graft.ClosedError` once :meth:`finish` was called
-        or the handle is closed.
+        Raises as :meth:`line`.
         """
-        with self._lock:
-            self._check_open()
+
+        def send() -> bool:
             self._flush()
             return self._stopped
+
+        return self._run(send)
+
+    @property
+    def stopped(self) -> bool:
+        """As :meth:`ended`, but ``True``, with nothing sent, where
+        :meth:`ended` raises :class:`~xlsx_graft.SessionInterruptedError`, so
+        that a ``build`` that reads this in a ``finally`` while an exception
+        leaves ``build`` still raises that exception.
+        """
+        try:
+            return self.ended()
+        except SessionInterruptedError:
+            return True
 
     def next_number(self) -> int:
         """The number of the next call of the ``build`` function's op methods,
@@ -158,9 +204,9 @@ class WriteHandle:
 
     def finish(self, save: bytes) -> tuple[int, bytes, bytes | None]:
         """Sends the ``save`` line and what is held, and ends the session's
-        lines. Once this method has started, :meth:`line` and :attr:`stopped`
-        raise :class:`~xlsx_graft.ClosedError`; a call of them on another
-        thread waits until this method returns, then raises.
+        lines. Once this method has started, :meth:`line`, :meth:`ended` and
+        :attr:`stopped` raise :class:`~xlsx_graft.ClosedError`; a call of them on
+        another thread waits until this method returns, then raises.
 
         Returns the status, the result's JSON and the workbook's bytes
         (``None`` for a session that wrote a file), or the status of the
@@ -168,10 +214,12 @@ class WriteHandle:
         the engine ended before gets no ``save`` line.
 
         Raises :class:`~xlsx_graft.ClosedError` when :meth:`finish` was
-        already called or the handle is closed.
+        already called or the handle is closed, and
+        :class:`~xlsx_graft.SessionInterruptedError` as :meth:`line`: nothing is
+        saved.
         """
-        with self._lock:
-            self._check_open()
+
+        def save_and_finish() -> tuple[int, bytes, bytes | None]:
             self._finished = True
             if not self._stopped:
                 self._hold(save, None)
@@ -186,6 +234,8 @@ class WriteHandle:
             if status != status_diagnostic.OK:
                 return status, b"", None
             return status, data, workbook
+
+        return self._run(save_and_finish)
 
     def close(self) -> None:
         """Closes the handle; one closed before :meth:`finish` saves nothing.
@@ -203,9 +253,26 @@ class WriteHandle:
             if address is not None:
                 self._call.close(HANDLE(address))
 
-    def _check_open(self) -> None:
-        if self._closed or self._finished:
-            raise ClosedError(_CLOSED)
+    def _run(self, body: Callable[[], T]) -> T:
+        """Runs ``body``, which changes what the handle holds or calls the
+        library, under the lock. An exception that leaves ``body`` leaves
+        ``_running`` true, so that no later body runs.
+        """
+        with self._lock:
+            if self._closed or self._finished:
+                raise ClosedError(_CLOSED)
+            if self._interrupt is not None:
+                raise SessionInterruptedError(_INTERRUPTED) from self._interrupt
+            if self._running:
+                raise RuntimeError(_REENTERED)
+            try:
+                self._running = True
+                value = body()
+                self._running = False
+                return value
+            except BaseException as error:
+                self._interrupt = error
+                raise
 
     def _hold(self, json: bytes, number: int | None, first_item: int | None = None) -> None:
         self._buffer += json + b"\n"

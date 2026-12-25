@@ -1,5 +1,5 @@
 //! `escaped`: a text as an `ST_Xstring` value, which the structure edit
-//! compares and writes the names and formulas of defined names in, which
+//! writes the names and formulas of defined names in, which
 //! `formula::prepare` gives to `analyze` to read a formula's text the way a
 //! workbook's own text is read, and which a data validation writes its
 //! formulas in. `escaped_attribute` is the same for an attribute value.
@@ -9,7 +9,7 @@ use xlsx_graft_cell::{escape, escape_attribute};
 
 /// `text` as an ST_Xstring value (ECMA-376-1:2016 §22.9.2.19): its
 /// `_xHHHH_` escapes made, the form a defined name's `name` and text are
-/// compared and written in. `formula::prepare` does not write with it: it
+/// written in. `formula::prepare` does not write with it: it
 /// gives the escaped text to `analyze`, which undoes the escapes again.
 pub(crate) fn escaped(text: &str) -> String {
     let mut out = String::new();

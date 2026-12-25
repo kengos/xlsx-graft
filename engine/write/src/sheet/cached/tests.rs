@@ -1,6 +1,8 @@
 //! Tests for `CachedValues`, on worksheet parts written as text: each
 //! compares the whole text it writes.
 
+mod ranges;
+
 use super::CachedValues;
 use crate::{PartRewriter, WriteLimits};
 
@@ -33,16 +35,6 @@ fn the_type_of_a_text_boolean_error_or_date_formula_cell_is_removed_with_its_val
     assert_cells(
         r#"<c r="A1" t="str"><f>B1</f><v>x</v></c><c r="A2" t="b"><f>B1</f><v>1</v></c><c r="A3" t="e"><f>B1</f><v>#N/A</v></c><c r="A4" t="d"><f>B1</f><v>2026-01-01T00:00:00</v></c>"#,
         r#"<c r="A1"><f>B1</f></c><c r="A2"><f>B1</f></c><c r="A3"><f>B1</f></c><c r="A4"><f>B1</f></c>"#,
-    );
-}
-
-#[test]
-fn only_the_v_of_the_first_cell_of_an_array_formula_range_is_removed() {
-    // A2 has no `f`, so A2 is not a formula cell and `CachedValues` writes its `v`
-    // unchanged.
-    assert_cells(
-        r#"<c r="A1"><f t="array" ref="A1:A2">B1:B2</f><v>1</v></c><c r="A2"><v>2</v></c>"#,
-        r#"<c r="A1"><f t="array" ref="A1:A2">B1:B2</f></c><c r="A2"><v>2</v></c>"#,
     );
 }
 

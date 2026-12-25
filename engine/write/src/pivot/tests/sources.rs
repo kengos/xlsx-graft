@@ -373,3 +373,99 @@ fn the_ranges_of_a_defined_name_are_sorted_and_merged_and_mark_the_cache_for_the
     assert_eq!(absorbed.len(), 1);
     assert_eq!((absorbed[0].start(), absorbed[0].end()), (&0, &9));
 }
+
+/// Whether the cache of `worksheetSource` `attributes` is marked for the
+/// sheet part `given`, in the workbook of `Alpha` and `Data` whose defined
+/// names are `names` (name, `localSheetId` and formula) and where `Data` has
+/// the table of `table`, the attributes that name it.
+fn marked_with(
+    names: &[(&str, &str, &str)],
+    table: Option<&str>,
+    attributes: &str,
+    given: &str,
+) -> bool {
+    let tables: Vec<(usize, String)> = (table.into_iter())
+        .map(|table| {
+            let xml = format!(r#"<table xmlns="{NS}" {table} ref="A1:C5"/>"#);
+            (2, xml)
+        })
+        .collect();
+    let caches = [cache(&source(attributes))];
+    let spec = Spec {
+        defined: defined(names),
+        tables: &tables,
+        ..Spec::two(&caches)
+    };
+    marked_in(&spec, &[given]) == [CACHE1]
+}
+
+#[test]
+fn a_defined_name_and_the_name_of_a_source_are_compared_with_their_escapes_undone() {
+    for (name, named) in [
+        ("R_x0061_te", "Rate"),
+        ("Rate", "R_x0061_te"),
+        ("R_x0041_TE", "rate"),
+        ("Rate", "R_x0041_TE"),
+    ] {
+        let names = [(name, "", "Data!$A$1")];
+        let attributes = format!(r#"name="{named}""#);
+        assert!(
+            marked_with(&names, None, &attributes, DATA),
+            "{name} {named}"
+        );
+    }
+}
+
+#[test]
+fn a_table_name_and_the_name_of_a_source_are_compared_with_their_escapes_undone() {
+    let cases = [
+        (r#"name="S_x0061_les""#, "Sales"),
+        (r#"name="Sales""#, "S_x0061_les"),
+        (r#"displayName="S_x0061_les""#, "Sales"),
+        (r#"displayName="Sales""#, "S_x0061_les"),
+        (r#"displayName="S_x0041_LES""#, "sales"),
+    ];
+    for (table, named) in cases {
+        let attributes = format!(r#"name="{named}""#);
+        assert!(
+            marked_with(&[], Some(table), &attributes, DATA),
+            "{table} {named}"
+        );
+    }
+}
+
+#[test]
+fn a_sheet_scoped_defined_name_whose_name_has_an_escape_is_read_before_the_workbooks() {
+    let names = [("S_x0072_c", "0", "Alpha!$A$1"), ("Src", "", "Data!$A$1")];
+    let attributes = r#"name="Src" sheet="Alpha""#;
+    assert!(marked_with(&names, None, attributes, ALPHA));
+    assert!(!marked_with(&names, None, attributes, DATA));
+}
+
+#[test]
+fn the_last_of_several_definitions_of_a_name_in_a_scope_is_used() {
+    for names in [
+        [("Src", "", "Alpha!$A$1"), ("SRC", "", "Data!$A$1")],
+        [("Src", "", "Alpha!$A$1"), ("S_x0072_c", "", "Data!$A$1")],
+    ] {
+        assert!(
+            marked_with(&names, None, r#"name="Src""#, DATA),
+            "{names:?}"
+        );
+        assert!(
+            !marked_with(&names, None, r#"name="Src""#, ALPHA),
+            "{names:?}"
+        );
+    }
+}
+
+#[test]
+fn a_last_definition_that_names_no_sheet_leaves_the_cache_unmarked() {
+    let names = [("Src", "", "Data!$A$1"), ("Src", "", "1+2")];
+    for given in [DATA, ALPHA] {
+        assert!(
+            !marked_with(&names, None, r#"name="Src""#, given),
+            "{given}"
+        );
+    }
+}

@@ -105,7 +105,9 @@ class Writer:
         coroutine, a generator, an async generator or another awaitable,
         nothing is saved and ``TypeError`` is raised: ``build`` is called as
         a plain function, so the body of the coroutine or generator it
-        returns is not executed.
+        returns is not executed. When it returns after it caught an exception
+        that interrupted the session (a ``KeyboardInterrupt``), nothing is
+        saved and :class:`~xlsx_graft.SessionInterruptedError` is raised.
 
         ``default`` is the ``default`` of the ``create`` op
         (``{"font": {"name": "Yu Gothic", "size": 11}, "row_height": 20}``);
@@ -135,7 +137,10 @@ class Writer:
         cannot read the output file and send its bytes as :class:`Verifier
         <xlsx_graft.Verifier>` does for an input, since the output is a file
         to be written), a naive ``datetime``,
-        and a NaN, an infinity or a lone surrogate in a value; and
+        and a NaN, an infinity or a lone surrogate in a value;
+        :class:`~xlsx_graft.SessionInterruptedError` when ``build`` caught an
+        exception that came while the session held or sent an op, and then
+        returned; and
         :class:`~xlsx_graft.Error` when the engine refuses the call with
         ``XLSX_GRAFT_ERR_INVALID_ARG``, a bug of the package.
         """

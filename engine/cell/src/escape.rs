@@ -1,7 +1,8 @@
-//! [`unescape`], [`escape`] and [`escape_attribute`]: the `_xHHHH_` escapes
-//! of ST_Xstring (ECMA-376-1:2016 §22.9.2.19) undone, on a value that arrives
-//! in pieces ([`unescape`]), and made for writing ([`escape`], and
-//! [`escape_attribute`] for an attribute value).
+//! [`unescape`], [`unescaped`], [`escape`] and [`escape_attribute`]: the
+//! `_xHHHH_` escapes of ST_Xstring (ECMA-376-1:2016 §22.9.2.19) undone, on a
+//! value that arrives in pieces ([`unescape`]) or whole ([`unescaped`]), and
+//! made for writing ([`escape`], and [`escape_attribute`] for an attribute
+//! value).
 //!
 //! An escape is `_x`, four hexadecimal digits in either case, and `_`, and
 //! stands for the UTF-16 code unit the digits give: `_x005F_` is `_`
@@ -15,6 +16,8 @@
 //! more text. An escape can run across them, so what may still turn out to
 //! start one is held back until more arrives, never more than one pair of
 //! escapes' length ([`Xstring`]).
+
+use std::convert::Infallible;
 
 /// The length of one escape, `_xHHHH_`.
 const ESCAPE: usize = 7;
@@ -125,6 +128,25 @@ pub fn unescape<E>(
     }
     out(rest)?;
     Ok(text.len())
+}
+
+/// `text`, a whole ST_Xstring value, with its `_xHHHH_` escapes undone.
+///
+/// # Examples
+///
+/// ```
+/// use xlsx_graft_cell::unescaped;
+///
+/// assert_eq!(unescaped("R_x0061_te"), "Rate");
+/// ```
+pub fn unescaped(text: &str) -> String {
+    let mut out = String::new();
+    unescape::<Infallible>(text, true, |piece| {
+        out.push_str(piece);
+        Ok(())
+    })
+    .unwrap_or_default();
+    out
 }
 
 /// The character the escape at the start of `text` stands for, and how

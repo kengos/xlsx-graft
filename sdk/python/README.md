@@ -202,11 +202,16 @@ Editing a workbook that exists writes the changed workbook to another file:
 
 ```python
 def edit(book):
-    book.cell("Data", "B2", 42)
+    book.style("Total", number_format="#,##0")
+    book.cell("Report", "B2", 4200)
+    book.cell("Report", "B4", style="Total")
 
 
-result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone.utc))
+edited = writer.open("out.xlsx", "edited.xlsx", edit, modified=datetime.now(timezone.utc))
 ```
+
+`cell` with a value writes the value; with `style=` alone it writes the style
+and keeps the cell's value, in this example the formula in B4.
 
 - `Writer(policy=None, *, library=None)` takes the host's policy, as
   `Verifier` does; a policy the engine does not take raises
@@ -223,20 +228,21 @@ result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone
   `create_bytes`, `default=` (the `default` of the `create` op, such as
   `{"font": {"name": "Yu Gothic", "size": 11}, "row_height": 20}`). Without
   `created=` and `modified=`, the engine writes no date, so the same ops
-  make the same bytes.
-- `build(book)` is the session. When it returns, the package sends `save`
-  and the engine saves the workbook, replacing the file at `output` whole or
-  not at all, and verifies it; the value `build` returns is not used. When
-  `build` raises (`KeyboardInterrupt` too), nothing is saved and the file is
-  not written; the exception is the caller's. `build` is called as a plain
-  function: one that returns a coroutine, a generator, an async generator or
-  another awaitable saves nothing and raises `TypeError`. When the session
-  cannot be started (the engine cannot start the session's thread), `build`
-  is not called and the result fails with an `io` error. An input that
-  cannot be read is an `io` error too, but `build` is called: the session
-  reads the input itself.
-  The book has no `save` or `close`, and a book used after `build` returned
-  raises `xlsx_graft.ClosedError`.
+  make the same bytes (a sheet protected with a password aside, unless you
+  give the `salt=` too).
+- `build(book)` is the session. When it returns, the package sends `save` and
+  the engine verifies the workbook and then writes it, replacing the file at
+  `output` whole. When the result fails, the file at `output` stays as it was.
+  The value `build` returns is not used. When `build` raises
+  (`KeyboardInterrupt` too), nothing is saved and the file is not written; the
+  exception is the caller's. `build` is called as a plain function: one that
+  returns a coroutine, a generator, an async generator or another awaitable
+  saves nothing and raises `TypeError`. When the session cannot be started
+  (the engine cannot start the session's thread), `build` is not called and
+  the result fails with an `io` error. An input that cannot be read is an `io`
+  error too, but `build` is called: the session reads the input itself. The
+  book has no `save` or `close`, and a book used after `build` returned raises
+  `xlsx_graft.ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
   `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
   `set_sheet_state`, `activate_sheet`, `set_defined_name`,
@@ -282,13 +288,14 @@ result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone
   `cell_behind_rows`); `append_rows` and `replace_rows` write to a sheet the
   opened workbook had. A style is declared with `style` before a cell or
   column uses it.
-- A cell is `None` (a row writes no cell; `cell` empties the cell), a `str`,
-  an `int`, a `float` or a `bool` (read by the column's type), a
-  `datetime.date`, a `datetime.time` or a `datetime.datetime` (a `time` or a
-  `datetime` is written as its own wall-clock time, its time zone left out,
-  truncated to the millisecond), a `datetime.timedelta` (an elapsed time,
-  `h:mm:ss.sss`, truncated), an
-  `xlsx_graft.CellError`, or a mapping with a tag
+- A cell is `None` (a row writes no cell; `cell` empties the cell of a sheet
+  the opened workbook had, and on a sheet the session added the engine refuses
+  it without a `style=`: `required`), a `str`, an `int`, a `float` or a
+  `bool` (read by the column's type), a `datetime.date`, a
+  `datetime.time` or a `datetime.datetime` (a `time` or a `datetime` is written
+  as its own wall-clock time, its time zone left out, truncated to the
+  millisecond), a `datetime.timedelta` (an elapsed time, `h:mm:ss.sss`,
+  truncated), an `xlsx_graft.CellError`, or a mapping with a tag
   (`{"formula": "SUM(B2:B3)", "result": 3}`). The static methods of
   `xlsx_graft.Cell` build the mapping: `Cell.string`, `number`, `bool`,
   `date`, `time`, `datetime`, `duration`, `error`, `value` and `formula`.
@@ -311,12 +318,12 @@ result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone
 - The result is successful when the engine's `ok` is true; a session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`. `result.error` is set when the host or the engine failed (`io`,
-  `panic`, `unknown_status`, `diagnostics_unreadable`). `result.value` is an
-  `xlsx_graft.WriteOutput` (`workbook`, `sheets`, `styles_part`,
-  `carried_diagnostics`, `stop`), also when the result failed; it is `None`
-  only when the session could not be started or ended, or the package got
-  no result JSON it could read. Its `repr` shows the workbook's length
-  (`<N bytes>`), not its bytes.
+  `panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`).
+  `result.value` is an `xlsx_graft.WriteOutput` (`workbook`, `sheets`,
+  `styles_part`, `carried_diagnostics`, `stop`), also when the result
+  failed; it is `None` only when the session could not be started or ended, or
+  the package got no result JSON it could read. Its `repr` shows the
+  workbook's length (`<N bytes>`), not its bytes.
 - A `build` that is not callable, a date that is neither a `datetime` nor a
   `str`, a value JSON cannot write, a cell of a type the package does not
   convert (a `Decimal`, for example), and a cell mapping that has `style`
@@ -326,6 +333,26 @@ result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone
   raise `ValueError`.
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
+- An exception can interrupt the book while it holds or sends an op (a
+  `KeyboardInterrupt`, or one a signal handler raises), and the package cannot
+  tell then whether the engine took the op. A `build` that does not catch it
+  ends as with any exception. When `build` catches it and goes on, nothing is
+  saved: `book.stopped` is true, an op raises
+  `xlsx_graft.SessionInterruptedError`, and so does the writer's call when
+  `build` returns. Run the whole write again.
+- Do not catch such an exception around an op and go on, even when
+  `book.stopped` is false: the exception can also come before or after the
+  package sends the op, or between two lines of rows, so none, some or all of the
+  op may be written. Let the exception leave `build`, and run the whole write
+  again. To save what is written so far on Ctrl-C, set a flag in a signal handler
+  and leave the loop between two ops when it is set.
+- An exception that comes while the engine saves the workbook, after `build`, can
+  leave the workbook written: look at the output before you run the write again
+  on a workbook it edits in place.
+- Do not write in a signal handler: set a flag `build` reads. A handler that runs
+  while the book holds or sends an op gets a `RuntimeError` from the book's
+  methods. When the handler does not catch it, it interrupts the book as any
+  exception does.
 
 ## The engine's version
 
@@ -346,7 +373,8 @@ Calls return a `xlsx_graft.Result` rather than raising. What raises is a
 missing engine library (`xlsx_graft.LibraryNotFoundError`), a policy the
 engine does not take (`xlsx_graft.PolicyInvalidError`), a book used outside
 its `with` block or after its `build` function returned
-(`xlsx_graft.ClosedError`), and a call made wrongly (`TypeError` or
+(`xlsx_graft.ClosedError`), a write session an exception interrupted
+(`xlsx_graft.SessionInterruptedError`), and a call made wrongly (`TypeError` or
 `ValueError`: a sheet that is neither a name nor an index from 0, a book
 entered twice, a result read before the book is closed, the values a
 writer refuses, listed under Writing a workbook).

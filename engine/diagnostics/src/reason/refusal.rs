@@ -94,10 +94,12 @@ reasons! {
         /// The sheets of the session would hold more than `max` merged ranges
         /// in all.
         MergesTooMany => "merges_too_many",
-        /// A `rows`, `cell`, `appendRows` or `replaceRows` op would write rows
-        /// to a sheet that has none yet, and the session already writes rows
-        /// to `max` sheets, the most it may. A sheet that is deleted is not
-        /// counted.
+        /// A `rows` or `cell` op for a sheet the session added, or an
+        /// `appendRows` or `replaceRows` op for a sheet the workbook had,
+        /// would be the first to write rows to that sheet, and the session
+        /// already writes rows to `max` sheets, the most it may. A sheet that
+        /// is deleted is not counted, and a `cell` op for a sheet the workbook
+        /// had does not make that sheet count.
         SheetsWithRowsTooMany => "sheets_with_rows_too_many",
         /// A `columnWidth` op would leave the sheets of the session with more
         /// than `max` ranges of columns that have a width in all.

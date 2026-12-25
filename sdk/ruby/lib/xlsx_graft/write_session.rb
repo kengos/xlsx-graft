@@ -39,6 +39,8 @@ module XlsxGraft
     #   a type JSON has none of, such as a Date or a Set, NaN or Infinity,
     #   text that is not UTF-8, nesting too deep)
     # @raise [ClosedError] once the block has ended
+    # @raise [SessionInterrupted] once an exception has interrupted the session
+    #   while it held or sent an op, as for every op method
     def raw_op(operation)
       send_line { operation }
     end
@@ -46,7 +48,10 @@ module XlsxGraft
     # Whether the engine has ended the session, as it does at the first op
     # that is not valid or is refused. It sends the ops written so far first.
     # Once it is true, an op written sends nothing, and the diagnostics of
-    # the Result the writer's call returns say why.
+    # the Result the writer's call returns say why. It is true too, with nothing
+    # sent, once an exception has interrupted the session while it held or sent
+    # an op; an op written then raises {SessionInterrupted}, and so does the
+    # writer's call when the block ends.
     #
     # @return [Boolean]
     # @raise [ClosedError] once the block has ended

@@ -177,6 +177,7 @@ fn a_sheet_is_deleted_with_its_names_and_its_part_is_kept_for_apply() {
     let mut edit = open(&["A", "B", "C"], &names);
     edit.state.names.push(super::super::state::NameEntry {
         written: "Added".into(),
+        folded: "added".into(),
         scope: Scope::Sheet(0),
         text: super::super::state::Text::Changed("C!A1".into()),
         origin: None,
