@@ -195,15 +195,16 @@ and keeps the cell's value, in this example the formula in B4.
   `create_bytes`, `default:` (the `default` of the `create` op, such as
   `{ font: { name: "Yu Gothic", size: 11 }, row_height: 20 }`). Without
   `created:` and `modified:`, the engine writes no date, so the same ops
-  make the same bytes.
+  make the same bytes (a sheet protected with a password aside, unless you
+  give the `salt:` too).
 - The block is the session. When it returns, the gem sends `save` and the
-  engine saves the workbook, replacing the file at `output` whole or not
-  at all, and verifies it; the block's own value is not used. When the
-  block raises, or leaves with `break`, `return` or `throw`, nothing is
-  saved and the file is not written; the exception is raised again, or the
-  `break` value is returned, as without a session. The book has no `save`
-  or `close`, and a book used after its block ended raises
-  `XlsxGraft::ClosedError`.
+  engine verifies the workbook and then writes it, replacing the file at
+  `output` whole. When the result fails, the file at `output` stays as it was.
+  The block's own value is not used. When the block raises, or leaves with
+  `break`, `return` or `throw`, nothing is saved and the file is not written;
+  the exception is raised again, or the `break` value is returned, as without
+  a session. The book has no `save` or `close`, and a book used after its
+  block ended raises `XlsxGraft::ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
   `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
   `set_sheet_state`, `activate_sheet`, `set_defined_name`,
@@ -270,10 +271,10 @@ and keeps the cell's value, in this example the formula in B4.
 - The result is successful when the engine's `ok` is true; a session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`. `result.error` is set when the host or the engine failed (`io`,
-  `panic`, `unknown_status`, `diagnostics_unreadable`). `result.value` is an
-  `XlsxGraft::WriteOutput` (`workbook`, `sheets`, `styles_part`,
-  `carried_diagnostics`, `stop`), also when the result failed; it is nil only
-  when the gem got no result JSON it could read.
+  `panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`).
+  `result.value` is an `XlsxGraft::WriteOutput` (`workbook`, `sheets`,
+  `styles_part`, `carried_diagnostics`, `stop`), also when the result
+  failed; it is nil only when the gem got no result JSON it could read.
 - A block missing, a path that is not UTF-8, a value JSON cannot write, a
   cell of a class the gem does not convert (a Symbol, a BigDecimal or a
   DateTime, for example), a cell Hash that has `style` while `style:` is

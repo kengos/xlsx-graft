@@ -39,7 +39,10 @@ module XlsxGraft
     #   session stopped at the `create`, `open` or `save` line, at a fault the
     #   engine finds when the session ends after the last chunk is sent (not at
     #   a send; the `location.line` of its diagnostic is the line of the op,
-    #   which may be in any chunk), and when it did not stop.
+    #   which may be in any chunk), when the engine stopped the session for a
+    #   fault whose diagnostic has no `location.line` (a part of the input
+    #   workbook that cannot be read, or an `io` error), and when it did not
+    #   stop.
     attr_reader :stop
 
     # @param workbook [String, nil]
