@@ -67,34 +67,24 @@ pub(super) fn held<R: BufRead, W: Write>(
     space: Option<Event<'static>>,
     event: Event<'_>,
 ) -> Result<Cell, WriteError> {
-    let (formula, opened) = match &event {
-        Event::Start(child) => (named(rewriter, child, "f"), true),
-        Event::Empty(child) => (named(rewriter, child, "f"), false),
+    let formula = match &event {
+        Event::Start(child) | Event::Empty(child) => named(rewriter, child, "f"),
         Event::Text(text) if space.is_none() && text.bytes().all(|b| b.is_ascii_whitespace()) => {
             return Ok(Cell::Held {
                 start,
                 space: Some(event.into_owned()),
             });
         }
-        _ => {
-            rewriter.write(Event::Start(start))?;
-            space.map_or(Ok(()), |text| rewriter.write(text))?;
-            rewriter.write(event)?;
-            return Ok(Cell::Outside);
-        }
+        _ => false,
     };
     let start = if formula { untyped(start) } else { start };
     rewriter.write(Event::Start(start))?;
     space.map_or(Ok(()), |text| rewriter.write(text))?;
+    if formula {
+        return stripping(rewriter, 1, None, event);
+    }
     rewriter.write(event)?;
-    Ok(if formula {
-        Cell::Stripping {
-            depth: usize::from(opened).saturating_add(1),
-            dropping: None,
-        }
-    } else {
-        Cell::Outside
-    })
+    Ok(Cell::Outside)
 }
 
 /// `start` of a formula cell without its `t` when the `t` says how the removed
