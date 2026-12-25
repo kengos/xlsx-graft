@@ -238,6 +238,17 @@ fn a_lambda_defined_name_is_judged_by_its_formula_in_its_sheet() {
 }
 
 #[test]
+fn a_formula_that_uses_a_defined_name_written_with_an_escape_is_judged_by_that_names_formula() {
+    let names = r#"<definedName name="F_x0065_tch">WEBSERVICE(1)</definedName>"#;
+    let book = cells(names, [&["Fetch+1"], &[]]);
+    let expected = [
+        "/xl/workbook.xml definedName F_x0065_tch: dangerous WEBSERVICE x1",
+        "/xl/worksheets/sheet1.xml A1 via Fetch: dangerous WEBSERVICE x1",
+    ];
+    assert_eq!(judged(book), expected);
+}
+
+#[test]
 fn only_the_workbook_part_and_the_table_parts_name_what_a_word_means() {
     let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
     let names = format!(

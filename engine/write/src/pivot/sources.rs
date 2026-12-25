@@ -4,13 +4,14 @@
 //!
 //! Each sheet is held by its name in lower case, with its position in the
 //! workbook and the index of its part in the package. A table is held by its
-//! `name` and its `displayName` in lower case, with the positions of the
-//! sheets whose Relationships part targets the table's part. A defined name
-//! is held by its scope (the position of the sheet it is scoped to, or none)
-//! and its name in lower case, with the ranges of sheet positions its formula
-//! names: one range for each sheet prefix (a 3-D reference is one range, not
-//! one entry for each sheet in it), sorted and merged where they overlap or
-//! touch.
+//! `name` and its `displayName`, with the positions of the sheets whose
+//! Relationships part targets the table's part. A defined name is held by its
+//! scope (the position of the sheet it is scoped to, or none) and its name,
+//! with the ranges of sheet positions its formula names: one range for each
+//! sheet prefix (a 3-D reference is one range, not one entry for each sheet
+//! in it), sorted and merged where they overlap or touch. The names of tables
+//! and defined names are held with their `_xHHHH_` escapes undone, in lower
+//! case (`R_x0061_te` is held as `rate`).
 //!
 //! The memory is in proportion to the number of sheets and tables, the
 //! relationships of the sheets and the defined names, with at most about half
@@ -36,10 +37,10 @@ pub(super) struct Sources {
     /// The index of each sheet's part in the package, by position.
     parts: Vec<usize>,
     /// The positions of the sheets that have each table, by the table's
-    /// `name` and `displayName` in lower case.
+    /// `name` and `displayName`, escapes undone, in lower case.
     tables: BTreeMap<String, BTreeSet<usize>>,
     /// The ranges of sheet positions the formula of each defined name names,
-    /// by scope and name in lower case.
+    /// by scope and by name, escapes undone, in lower case.
     names: BTreeMap<(Option<usize>, String), Vec<RangeInclusive<usize>>>,
 }
 
@@ -78,7 +79,8 @@ impl Sources {
             let owned = owners.get(&table.part()).into_iter().flatten();
             for &sheet in owned {
                 for spelled in [table.name(), table.display_name()].into_iter().flatten() {
-                    let found = self.tables.entry(spelled.to_lowercase()).or_default();
+                    let folded = unescaped(spelled).to_lowercase();
+                    let found = self.tables.entry(folded).or_default();
                     found.insert(sheet);
                 }
             }
@@ -91,14 +93,15 @@ impl Sources {
             let scope =
                 (defined.local_sheet_id()).map(|id| usize::try_from(id).unwrap_or(usize::MAX));
             let ranges = self.sheets_of(defined.text());
-            let key = (scope, defined.name().to_lowercase());
+            let key = (scope, unescaped(defined.name()).to_lowercase());
             // A defined name whose formula is malformed or names no sheet is
             // kept with no sheet ranges, so a table of the same name is not
             // looked up: defined names and table names share one namespace
             // in a workbook, and the defined name is what the name means.
             // The schema does not allow two names of one scope and one name;
-            // when a workbook has them, the first is used.
-            self.names.entry(key).or_insert(ranges);
+            // when a workbook has them, the last is used, as Excel keeps
+            // only the last (MS-OI29500 on §18.2.5, note n).
+            self.names.insert(key, ranges);
         }
     }
 
@@ -148,14 +151,15 @@ impl Sources {
     /// - with only a `sheet`: that sheet;
     /// - with neither: no sheet.
     ///
-    /// Names are compared without regard to letter case, and `sheet` has its
-    /// `_xHHHH_` escapes undone.
+    /// Names are compared with their `_xHHHH_` escapes undone, without regard
+    /// to letter case, `name` and `sheet` of the source included. Of several
+    /// definitions of one name in one scope, the last is used.
     pub(super) fn is_based_on(&self, source: &Source, wanted: &BTreeSet<usize>) -> bool {
         let position = (source.sheet.as_deref()).and_then(|sheet| self.position(&unescaped(sheet)));
         let Some(name) = source.name.as_deref() else {
             return position.is_some_and(|position| wanted.contains(&position));
         };
-        let folded = name.to_lowercase();
+        let folded = unescaped(name).to_lowercase();
         let defined = |scope| self.names.get(&(scope, folded.clone()));
         let ranges =
             (position.and_then(|position| defined(Some(position)))).or_else(|| defined(None));

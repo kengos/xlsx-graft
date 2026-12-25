@@ -55,8 +55,11 @@ use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 ///   target the table's part.
 /// - (b) it has no `name` and has a `sheet`, which names that worksheet.
 ///
-/// Names are compared without regard to letter case, and a `sheet` has its
-/// `_xHHHH_` escapes undone. A part whose root is not `pivotCacheDefinition`
+/// The names of sheets, defined names and tables, and the `name` and `sheet`
+/// of the `worksheetSource`, are compared with their `_xHHHH_` escapes undone
+/// and without regard to letter case. When a scope has several definitions of
+/// one name, the last is used, as Excel keeps only the last (MS-OI29500 on
+/// §18.2.5, note n). A part whose root is not `pivotCacheDefinition`
 /// of the main namespace (Transitional or Strict, with a prefix or not), whose
 /// XML is not well formed, or whose zip entry cannot be read is not set and
 /// gives no diagnostic or error. A root whose `refreshOnLoad` is already `1`
