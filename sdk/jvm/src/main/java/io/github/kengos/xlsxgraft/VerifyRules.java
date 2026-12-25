@@ -7,9 +7,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The rules of one {@link Verifier} call: what the caller asks of the workbook, on top of the
- * verifier's policy. Each rule is optional, and a rule that is not given (or given as null) is not
- * passed to the engine. A value of this class does not change: each method returns a new one.
+ * The rules of one {@link Verifier} call or of one {@link Writer} session: what the caller asks of
+ * the workbook, on top of the host's policy. Each rule is optional, and a rule that is not given
+ * (or given as null) is not passed to the engine. A value of this class does not change: each
+ * method returns a new one.
  *
  * <pre>{@code
  * VerifyRules rules =

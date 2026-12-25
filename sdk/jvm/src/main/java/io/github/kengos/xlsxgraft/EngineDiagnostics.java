@@ -1,5 +1,7 @@
 // Reads the JSON xlsx_graft_book_diagnostics writes,
-// {"has_errors": B, "error": E, "diagnostics": [...]}.
+// {"has_errors": B, "error": E, "diagnostics": [...]}. Its readers of diagnostics and of the
+// members of a JSON object also read the results that VerifyReport, ViewReport, ViewContent and
+// WriteReport get.
 
 package io.github.kengos.xlsxgraft;
 
@@ -23,10 +25,7 @@ final class EngineDiagnostics {
   static Report call(byte[] json) throws Json.UnreadableException {
     Map<String, Object> report = object(Json.parse(json), "the diagnostics");
     Object error = member(report, "error");
-    List<Diagnostic> diagnostics = new ArrayList<>();
-    for (Object record : of(List.class, member(report, "diagnostics"), "diagnostics")) {
-      diagnostics.add(diagnostic(object(record, "a diagnostic")));
-    }
+    List<Diagnostic> diagnostics = diagnostics(report);
     Map<String, Object> failure = error == null ? null : object(error, "error");
     return new Report(
         of(Boolean.class, member(report, "has_errors"), "has_errors"),
@@ -36,16 +35,25 @@ final class EngineDiagnostics {
         diagnostics);
   }
 
-  /** The diagnostics of the result {@code report}, which VerifyReport and ViewReport read too. */
+  /**
+   * The diagnostics of the result {@code report}, which VerifyReport, ViewReport and WriteReport
+   * read too.
+   */
   static List<Diagnostic> diagnostics(Map<String, Object> report) throws Json.UnreadableException {
+    return diagnostics(report, "diagnostics");
+  }
+
+  /** The diagnostics in the array that the member {@code name} of {@code report} holds. */
+  static List<Diagnostic> diagnostics(Map<String, Object> report, String name)
+      throws Json.UnreadableException {
     List<Diagnostic> diagnostics = new ArrayList<>();
-    for (Object record : of(List.class, member(report, "diagnostics"), "diagnostics")) {
+    for (Object record : list(report, name)) {
       diagnostics.add(diagnostic(object(record, "a diagnostic")));
     }
     return diagnostics;
   }
 
-  /** The diagnostic the JSON object {@code record} holds, which VerifyReport reads too. */
+  /** The diagnostic the JSON object {@code record} holds. */
   static Diagnostic diagnostic(Map<String, Object> record) throws Json.UnreadableException {
     Object decidedBy = member(record, "decidedBy");
     return new Diagnostic(
@@ -77,6 +85,32 @@ final class EngineDiagnostics {
 
   static String text(Map<String, Object> record, String name) throws Json.UnreadableException {
     return of(String.class, member(record, name), name);
+  }
+
+  // A member that is an array.
+  static List<?> list(Map<String, Object> record, String name) throws Json.UnreadableException {
+    return of(List.class, member(record, name), name);
+  }
+
+  // A member that is true or false.
+  static boolean flag(Map<String, Object> record, String name) throws Json.UnreadableException {
+    return of(Boolean.class, member(record, name), name);
+  }
+
+  // A member that is a string or null.
+  static String nullableText(Map<String, Object> record, String name)
+      throws Json.UnreadableException {
+    Object value = member(record, name);
+    return value == null ? null : of(String.class, value, name);
+  }
+
+  // A member that is a whole number that an int holds.
+  static int integer(Map<String, Object> record, String name) throws Json.UnreadableException {
+    long number = of(Long.class, member(record, name), name);
+    if (number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
+      throw new Json.UnreadableException("`" + name + "` is " + number + ", beyond an int");
+    }
+    return (int) number;
   }
 
   @SuppressWarnings("unchecked") // Json reads every object as a Map<String, Object>.

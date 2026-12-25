@@ -17,12 +17,12 @@ final class ViewContent {
   /** The Tree that the {@code tree} view holds. */
   static Tree tree(Map<String, Object> view) throws Json.UnreadableException {
     List<TreePart> parts = new ArrayList<>();
-    for (Object part : list(view, "parts")) {
+    for (Object part : EngineDiagnostics.list(view, "parts")) {
       parts.add(part(EngineDiagnostics.object(part, "a part")));
     }
     return new Tree(
-        flag(view, "complete"),
-        flag(view, "relationshipsKnown"),
+        EngineDiagnostics.flag(view, "complete"),
+        EngineDiagnostics.flag(view, "relationshipsKnown"),
         relationships(view),
         Collections.unmodifiableList(parts));
   }
@@ -32,21 +32,23 @@ final class ViewContent {
     Map<String, Object> truncated =
         EngineDiagnostics.object(EngineDiagnostics.member(view, "truncated"), "truncated");
     List<GridRow> rows = new ArrayList<>();
-    for (Object row : list(view, "rows")) {
+    for (Object row : EngineDiagnostics.list(view, "rows")) {
       rows.add(row(EngineDiagnostics.object(row, "a row")));
     }
     List<String> merges = new ArrayList<>();
-    for (Object merge : list(view, "merges")) {
+    for (Object merge : EngineDiagnostics.list(view, "merges")) {
       merges.add(EngineDiagnostics.of(String.class, merge, "merges"));
     }
     return new Grid(
         sheet(EngineDiagnostics.member(view, "sheet")),
-        nullableText(view, "dimension"),
-        nullableText(view, "used"),
-        nullableText(view, "shown"),
+        EngineDiagnostics.nullableText(view, "dimension"),
+        EngineDiagnostics.nullableText(view, "used"),
+        EngineDiagnostics.nullableText(view, "shown"),
         new GridTruncated(
-            flag(truncated, "rows"), flag(truncated, "columns"), flag(truncated, "merges")),
-        flag(view, "complete"),
+            EngineDiagnostics.flag(truncated, "rows"),
+            EngineDiagnostics.flag(truncated, "columns"),
+            EngineDiagnostics.flag(truncated, "merges")),
+        EngineDiagnostics.flag(view, "complete"),
         Collections.unmodifiableList(rows),
         Collections.unmodifiableList(merges));
   }
@@ -55,21 +57,21 @@ final class ViewContent {
     Object referenced = EngineDiagnostics.member(part, "referenced");
     return new TreePart(
         EngineDiagnostics.text(part, "name"),
-        nullableText(part, "contentType"),
-        flag(part, "contentTypeKnown"),
+        EngineDiagnostics.nullableText(part, "contentType"),
+        EngineDiagnostics.flag(part, "contentTypeKnown"),
         EngineDiagnostics.of(Long.class, EngineDiagnostics.member(part, "size"), "size"),
         EngineDiagnostics.of(
             Long.class, EngineDiagnostics.member(part, "compressedSize"), "compressedSize"),
-        flag(part, "readable"),
+        EngineDiagnostics.flag(part, "readable"),
         referenced == null ? null : EngineDiagnostics.of(Boolean.class, referenced, "referenced"),
-        flag(part, "relationshipsKnown"),
+        EngineDiagnostics.flag(part, "relationshipsKnown"),
         relationships(part));
   }
 
   private static List<TreeRelationship> relationships(Map<String, Object> owner)
       throws Json.UnreadableException {
     List<TreeRelationship> relationships = new ArrayList<>();
-    for (Object record : list(owner, "relationships")) {
+    for (Object record : EngineDiagnostics.list(owner, "relationships")) {
       Map<String, Object> relationship = EngineDiagnostics.object(record, "a relationship");
       relationships.add(
           new TreeRelationship(
@@ -85,8 +87,8 @@ final class ViewContent {
   // "part" or "external" is absent when the target is not that kind.
   private static TreeTarget target(Map<String, Object> target) throws Json.UnreadableException {
     return new TreeTarget(
-        target.containsKey("part") ? nullableText(target, "part") : null,
-        target.containsKey("external") ? nullableText(target, "external") : null);
+        target.containsKey("part") ? EngineDiagnostics.nullableText(target, "part") : null,
+        target.containsKey("external") ? EngineDiagnostics.nullableText(target, "external") : null);
   }
 
   private static SheetInfo sheet(Object value) throws Json.UnreadableException {
@@ -95,7 +97,7 @@ final class ViewContent {
     }
     Map<String, Object> sheet = EngineDiagnostics.object(value, "sheet");
     return new SheetInfo(
-        integer(sheet, "index"),
+        EngineDiagnostics.integer(sheet, "index"),
         EngineDiagnostics.text(sheet, "name"),
         SheetKind.named(EngineDiagnostics.text(sheet, "kind")),
         SheetState.named(EngineDiagnostics.text(sheet, "state")));
@@ -103,7 +105,7 @@ final class ViewContent {
 
   private static GridRow row(Map<String, Object> row) throws Json.UnreadableException {
     List<GridCell> cells = new ArrayList<>();
-    for (Object record : list(row, "cells")) {
+    for (Object record : EngineDiagnostics.list(row, "cells")) {
       Map<String, Object> cell = EngineDiagnostics.object(record, "a cell");
       cells.add(
           new GridCell(
@@ -112,34 +114,8 @@ final class ViewContent {
               // The value as Json read it: a String, a Boolean, a Long (a number written as an
               // integer) or a Double.
               EngineDiagnostics.member(cell, "value"),
-              cell.containsKey("truncated") && flag(cell, "truncated")));
+              cell.containsKey("truncated") && EngineDiagnostics.flag(cell, "truncated")));
     }
-    return new GridRow(integer(row, "row"), Collections.unmodifiableList(cells));
-  }
-
-  private static List<?> list(Map<String, Object> owner, String name)
-      throws Json.UnreadableException {
-    return EngineDiagnostics.of(List.class, EngineDiagnostics.member(owner, name), name);
-  }
-
-  private static boolean flag(Map<String, Object> owner, String name)
-      throws Json.UnreadableException {
-    return EngineDiagnostics.of(Boolean.class, EngineDiagnostics.member(owner, name), name);
-  }
-
-  private static String nullableText(Map<String, Object> owner, String name)
-      throws Json.UnreadableException {
-    Object value = EngineDiagnostics.member(owner, name);
-    return value == null ? null : EngineDiagnostics.of(String.class, value, name);
-  }
-
-  // A whole number that an int holds.
-  private static int integer(Map<String, Object> owner, String name)
-      throws Json.UnreadableException {
-    long number = EngineDiagnostics.of(Long.class, EngineDiagnostics.member(owner, name), name);
-    if (number < Integer.MIN_VALUE || number > Integer.MAX_VALUE) {
-      throw new Json.UnreadableException("`" + name + "` is " + number + ", beyond an int");
-    }
-    return (int) number;
+    return new GridRow(EngineDiagnostics.integer(row, "row"), Collections.unmodifiableList(cells));
   }
 }
