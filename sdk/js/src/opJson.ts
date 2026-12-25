@@ -13,7 +13,7 @@
  * too) with a lone surrogate.
  */
 export function line(op: unknown): string {
-  check(op, '', false, new Set());
+  check(op, '');
   return JSON.stringify(op);
 }
 
@@ -23,13 +23,62 @@ export function line(op: unknown): string {
  * `pointer` is where `value` is in the op, for the message of the error.
  */
 export function omitting(value: unknown, pointer = ''): string {
-  check(value, pointer, true, new Set());
+  check(value, pointer, 'any');
   return JSON.stringify(value);
 }
 
-// Throws for the first value under `value` that must not be written; `seen`
-// holds the objects and arrays that contain `value`.
-function check(value: unknown, pointer: string, omit: boolean, seen: Set<object>): void {
+/**
+ * Which keys of an object may have the value `undefined`, at any depth: every
+ * key, or the keys listed. JSON.stringify leaves such a key out.
+ */
+export type Omitted = 'any' | readonly string[];
+
+/**
+ * Throws as {@link line} does for the first value in `value` that must not be
+ * written, and returns for a `value` that may be written. `pointer` is where
+ * `value` is in the op.
+ */
+export function check(value: unknown, pointer: string, omitted: Omitted = []): void {
+  walk(value, pointer, omitted, new Set());
+}
+
+/**
+ * Whether `value` is a plain object, of this realm or another: not an array,
+ * and its prototype is `null` or an object with no prototype of its own.
+ */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    isLastPrototype(Object.getPrototypeOf(value))
+  );
+}
+
+// Whether `prototype` is that of a plain object: `null`, or an
+// `Object.prototype`, which has no prototype.
+function isLastPrototype(prototype: object | null): boolean {
+  return prototype === null || Object.getPrototypeOf(prototype) === null;
+}
+
+/**
+ * What `value` is, as the message of an error names it: `undefined`, `a bigint`,
+ * `a Date instance`. `value` is not a plain object.
+ */
+export function kind(value: unknown): string {
+  if (typeof value === 'object' && value !== null) {
+    return `a ${Object.getPrototypeOf(value).constructor?.name ?? 'class'} instance`;
+  }
+  return value === undefined ? 'undefined' : `a ${typeof value}`;
+}
+
+/** How the message of an error names the value at the JSON pointer `pointer`. */
+export function at(pointer: string): string {
+  return `the value at "${pointer}"`;
+}
+
+// `seen` holds the objects and arrays that contain `value`.
+function walk(value: unknown, pointer: string, omitted: Omitted, seen: Set<object>): void {
   if (value === null || typeof value === 'boolean') {
     return;
   }
@@ -46,8 +95,7 @@ function check(value: unknown, pointer: string, omit: boolean, seen: Set<object>
     return;
   }
   if (typeof value !== 'object') {
-    const kind = value === undefined ? 'undefined' : `a ${typeof value}`;
-    throw new TypeError(`${at(pointer)} is ${kind}, which is no JSON value`);
+    throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
   }
   if (seen.has(value)) {
     throw new TypeError(`${at(pointer)} refers to an object that contains it`);
@@ -56,39 +104,26 @@ function check(value: unknown, pointer: string, omit: boolean, seen: Set<object>
   if (Array.isArray(value)) {
     // By index, so a hole of the array is seen as `undefined`.
     for (let i = 0; i < value.length; i++) {
-      check(value[i], `${pointer}/${i}`, omit, seen);
+      walk(value[i], `${pointer}/${i}`, omitted, seen);
     }
   } else {
-    checkObject(value as Record<string, unknown>, pointer, omit, seen);
+    walkObject(value, pointer, omitted, seen);
   }
   seen.delete(value);
 }
 
-function checkObject(
-  value: Record<string, unknown>,
-  pointer: string,
-  omit: boolean,
-  seen: Set<object>,
-): void {
-  // A plain object, of this realm or another: its prototype is `null` or an
-  // object with no prototype of its own.
-  const prototype = Object.getPrototypeOf(value);
-  if (prototype !== null && Object.getPrototypeOf(prototype) !== null) {
-    const name = prototype.constructor?.name ?? 'class';
-    throw new TypeError(`${at(pointer)} is a ${name} instance, which is no JSON value`);
+function walkObject(value: object, pointer: string, omitted: Omitted, seen: Set<object>): void {
+  if (!isPlainObject(value)) {
+    throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
   }
   for (const key of Object.keys(value)) {
     if (!key.isWellFormed()) {
       throw new RangeError(`${at(pointer)} has a key with a lone surrogate`);
     }
-    if (omit && value[key] === undefined) {
+    if (value[key] === undefined && (omitted === 'any' || omitted.includes(key))) {
       continue;
     }
     const escaped = key.replaceAll('~', '~0').replaceAll('/', '~1');
-    check(value[key], `${pointer}/${escaped}`, omit, seen);
+    walk(value[key], `${pointer}/${escaped}`, omitted, seen);
   }
-}
-
-function at(pointer: string): string {
-  return `the value at "${pointer}"`;
 }
