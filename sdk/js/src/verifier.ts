@@ -4,10 +4,13 @@
  */
 
 import { type Addon, open as openAddon } from './addon.js';
-import { LibraryNotFoundError, PolicyInvalidError } from './errors.js';
+import { LibraryNotFoundError } from './errors.js';
 import * as pathInput from './pathInput.js';
+import * as policyJson from './policyJson.js';
 import type { Result } from './result.js';
 import * as verifyReport from './verifyReport.js';
+import type { VerifyRules } from './verifyRules.js';
+import * as verifyRules from './verifyRules.js';
 
 // The most JSON the engine takes as the options (the policy and the rules together, or a view's).
 export const MAX_OPTIONS_BYTES = 2 << 20;
@@ -25,31 +28,6 @@ export interface VerifierOptions {
   policy?: Readonly<Record<string, unknown>> | null;
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
   addon?: string;
-}
-
-/**
- * The rules of one call, each optional; `null` is the same as left out. A
- * wrong value is not thrown for: the engine reports it as a `rules_invalid`
- * or `target_invalid` diagnostic and does not open the workbook.
- */
-export interface VerifyRules {
-  /** The versions the workbook must run in (`"excel >= 2016"`); a problem with one is an error. */
-  targets?: readonly string[] | null;
-  /** The versions the workbook should run in; a problem with one is a warning. */
-  bestEffort?: readonly string[] | null;
-  /** Functions the engine refuses by default that are allowed, named without an `_xlfn.` prefix. */
-  allowFunctions?: readonly string[] | null;
-  /**
-   * Kinds of part the engine refuses by default that are allowed (`macro`,
-   * `external_link`, `dde`, `ole`, `activex`, `data_connection`,
-   * `web_publish`).
-   */
-  allowParts?: readonly string[] | null;
-  /**
-   * `"warn"` to fail on a warning too; the stricter of this and the policy's
-   * `failOn` counts.
-   */
-  failOn?: string | null;
 }
 
 /**
@@ -91,7 +69,7 @@ export class Verifier {
       );
     }
     this.#addon = loaded;
-    this.#policy = policy == null ? 'null' : checked(loaded, JSON.stringify(policy, wellFormed()));
+    this.#policy = policyJson.checked(loaded, policy);
     Object.freeze(this);
   }
 
@@ -142,16 +120,7 @@ export class Verifier {
   // The options JSON: the policy and the rules the caller gave, by the
   // engine's names.
   #options(rules: VerifyRules): string {
-    const { targets, bestEffort, allowFunctions, allowParts, failOn } = rules;
-    const wanted = {
-      targets,
-      bestEffort,
-      functions: allowFunctions == null ? null : { allow: allowFunctions },
-      parts: allowParts == null ? null : { allow: allowParts },
-      failOn,
-    };
-    const given = Object.fromEntries(Object.entries(wanted).filter(([, value]) => value != null));
-    const options = `{"policy":${this.#policy},"rules":${JSON.stringify(given, wellFormed())}}`;
+    const options = `{"policy":${this.#policy},"rules":${verifyRules.json(rules)}}`;
     const size = Buffer.byteLength(options);
     if (size > MAX_OPTIONS_BYTES) {
       throw new RangeError(
@@ -160,45 +129,4 @@ export class Verifier {
     }
     return options;
   }
-}
-
-// A JSON.stringify replacer: a lone surrogate in a string, a key included, is
-// written as U+FFFD. Written as the escape JSON.stringify makes of it (`\ud800`),
-// the engine's JSON parser refuses it, and a refusal of the options is the
-// engine's INVALID_ARG, which is a bug of this package, not of the caller. As
-// U+FFFD the string is checked by the engine as any other.
-//
-// An object whose keys are all well-formed is returned as it is. One with a
-// lone surrogate in a key is replaced by a copy; the copy is made once for
-// each object of one stringify (`copies`), so that an object that refers to
-// itself is still found by JSON.stringify and throws its TypeError.
-function wellFormed(): (key: string, value: unknown) => unknown {
-  const copies = new WeakMap<object, object>();
-  return (_key, value) => {
-    if (typeof value === 'string') {
-      return value.toWellFormed();
-    }
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return value;
-    }
-    const entries = Object.entries(value);
-    if (entries.every(([key]) => key.isWellFormed())) {
-      return value;
-    }
-    let copy = copies.get(value);
-    if (copy === undefined) {
-      copy = Object.fromEntries(entries.map(([key, item]) => [key.toWellFormed(), item]));
-      copies.set(value, copy);
-    }
-    return copy;
-  };
-}
-
-// Returns `policy` when the engine accepts it; throws PolicyInvalidError otherwise.
-function checked(addon: Addon, policy: string): string {
-  const result = verifyReport.call(addon.checkPolicy(policy));
-  if (result.failed) {
-    throw new PolicyInvalidError([...(result.error ? [result.error] : []), ...result.diagnostics]);
-  }
-  return policy;
 }

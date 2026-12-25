@@ -49,7 +49,8 @@ export {
   TimeOfDay,
   type Value,
 } from './values.js';
-export { Verifier, type VerifierOptions, type VerifyRules } from './verifier.js';
+export { Verifier, type VerifierOptions } from './verifier.js';
+export type { VerifyRules } from './verifyRules.js';
 export { type SheetRequest, Viewer, type ViewerOptions } from './viewer.js';
 export { type Read, type ReaderOptions, XlsxReader } from './xlsxReader.js';
 
