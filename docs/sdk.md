@@ -1801,13 +1801,16 @@ are sent in chunks.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
-  `WriteOutputStop` with `call()` and `item()`) says which call of the block
-  the engine stopped the session at: `call` counts the op methods the block
-  called, from 0 (`raw_op` included, as are .NET's `RawOp` and Java's `rawOp`;
-  .NET's `StyleCell` and Java's `styleCell` count as one call; in Java, a call
-  that threw is counted too); `item` says which element of the rows given to a
-  row method the engine stopped at, from 0 (Ruby: an Integer; Python: an `int`;
-  .NET: an `int?`; Java: an `Integer`): when the diagnostic's
+  `WriteOutputStop` with `call()` and `item()`, JavaScript
+  `result.value?.stop`, a `WriteOutputStop` with `call` and `item`) says which
+  call of the block the engine stopped the session at: `call` counts the op
+  methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
+  and Java's and JavaScript's `rawOp`; .NET's `StyleCell` and Java's
+  `styleCell` count as one call; in Java and JavaScript, a call that threw is
+  counted too); `item` says which element of the rows given to a row method the
+  engine stopped at, from 0 (Ruby: an Integer; Python: an `int`; .NET: an
+  `int?`; Java: an `Integer`; JavaScript: a `number | null`, always `null` in
+  this version, whose session object has no row method): when the diagnostic's
   `location.line` is a line of a row method's ops and its `location.pointer` is
   `/rows/N` or a pointer under it (`/rows/N/cells/0`), `item` is the number of
   the element the line starts at plus N. It is nil when the pointer is neither
@@ -1830,17 +1833,14 @@ are sent in chunks.
   did not verify, fails with the engine's diagnostics and no `error`.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
-  (Python `None`, .NET and Java `null`) only when the SDK got no result JSON
-  from the engine that it could read: a status other than OK, JSON it cannot
-  read, or a session that could not start. It holds `workbook` (the bytes of a
-  session in memory that is ok), `sheets`, `styles_part` and
+  (Python `None`; .NET, Java and JavaScript `null`) only when the SDK got no
+  result JSON from the engine that it could read: a status other than OK, JSON
+  it cannot read, or a session that could not start. It holds `workbook` (the
+  bytes of a session in memory that is ok), `sheets`, `styles_part` and
   `carried_diagnostics`, which are the keys of the engine's result ([Writing
   (`write`)](#writing-write)), and `stop`. When the result is not ok,
   `workbook` is nil, `sheets` is empty and `styles_part` is nil.
   `carried_diagnostics` is empty when the workbook written was not verified.
-  JavaScript's `WriteOutput` holds `workbook` only in this version: `sheets` and
-  `carriedDiagnostics` are always empty, and `stylesPart` and `stop` always
-  `null`.
   The Python classes are frozen dataclasses whose `sheets` and
   `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
   `workbook` as its length only. The .NET classes are sealed records whose
@@ -1851,7 +1851,9 @@ are sent in chunks.
   classes are final, with one accessor for each value; the lists they return
   cannot be changed. They do not override `equals`, the `toString` of
   `WriteOutput` shows `workbook` as its length only, and `workbook()` returns
-  the array itself, not a copy.
+  the array itself, not a copy. The JavaScript objects are frozen, and so are
+  the arrays `sheets` and `carriedDiagnostics`, but not the bytes of `workbook`;
+  their attributes are camelCase, and the classes have no equality of their own.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
@@ -1859,6 +1861,7 @@ are sent in chunks.
   | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
   | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
+  | JavaScript | `WriteOutput` | `WriteOutputSheet` with `name`, `added`, `firstRow`, `lastRow`, `rowsOp` | `WriteOutputStylesPart` with `cellFormats`, `cellFormatsAdded` | `WriteOutputStop` with `call`, `item` |
 - **An interrupted session** (Ruby, Python, Java and JavaScript). An exception
   raised from outside the code that runs (Ruby: `Thread#raise`, which `Timeout`
   uses, Ctrl-C, and an exception a `trap` handler does not rescue; Python: a

@@ -7,6 +7,7 @@
  */
 
 import * as engineDiagnostics from './engineDiagnostics.js';
+import { get, list } from './engineDiagnostics.js';
 import { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
 import { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 import { SheetInfo, sheetKind, sheetState } from './values.js';
@@ -35,15 +36,6 @@ export function grid(view: Record_): Grid {
     list(view, 'rows').map(row),
     get(view, 'merges'),
   );
-}
-
-// The value of `key`, taken to be of the type the caller needs.
-function get<T>(record: Record_, key: string): T {
-  return engineDiagnostics.field(record, key) as T;
-}
-
-function list(record: Record_, key: string): Record_[] {
-  return get<Record_[]>(record, key);
 }
 
 function part(record: Record_): TreePart {
