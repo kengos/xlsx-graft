@@ -1519,8 +1519,14 @@ are sent in chunks.
   time, and ends when the SDK starts to save: an op line another thread writes
   either is sent before the `save` op or raises the SDK's closed error (a row
   method that raises it between two lines has sent the lines before, whose
-  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler cannot take: an op
-  written in one raises `ThreadError`.
+  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler
+  cannot take: an op written in one raises `ThreadError`, which can interrupt the
+  session (below) when the handler does not rescue it. In Python a signal handler
+  runs on the main thread, in the middle of whatever the thread runs: the lock is
+  reentrant, and an op written in a handler that runs while the session
+  holds or sends an op raises `RuntimeError`. When the handler catches it, the
+  call the handler ran in goes on. When it does not, the error leaves that call
+  and interrupts the session (below).
   `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`),
   `RawOp(JsonObject op)` (.NET) and `rawOp(Map<String, ?> op)` (Java) write
   the op as one line with the engine's names; its keys are not renamed.
@@ -1767,19 +1773,51 @@ are sent in chunks.
   | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
   | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
-- **What raises** is a mistake of the caller's: a policy the engine does
-  not take (the constructor: Ruby `PolicyInvalid`), a block missing, a path
-  that is not UTF-8 (the engine takes no other, and unlike a verification
-  the SDK cannot read the file and send its bytes, as the output is a
-  file), an op or rules JSON cannot write, a cell of a class the table of
-  Cell values does not list (Ruby: a Symbol, a BigDecimal or a DateTime,
-  for example; a DateTime too, although it is a Date), a cell Hash that has
-  `style` while the `style:` keyword is given too, and a cell Hash with a
-  key the `cell` op sets itself (`op`, `sheet`, `at`) (Ruby
-  `ArgumentError`), and a session object used after its block ended (Ruby
-  `ClosedError`). A setup
-  with no engine library raises `LibraryNotFound`; the C ABI's INVALID_ARG,
-  which only a call the SDK built wrongly gets, raises `Error`.
+- **An interrupted session** (Ruby and Python). An exception raised from outside
+  the code that runs (Ruby: `Thread#raise`, which `Timeout` uses, Ctrl-C, and an
+  exception a `trap` handler does not rescue; Python: a `KeyboardInterrupt` or
+  another exception of a signal handler) can come after the engine took the
+  lines of a send and before the SDK removed them from the lines it holds. The
+  SDK cannot tell then whether the engine took them. It never sends them again,
+  which could write rows twice, and never saves the workbook, which could lack
+  them:
+  - The session is interrupted when an exception leaves the SDK's code that holds
+    a line, sends the lines held or removes them. The SDK records the session as
+    interrupted before that code and removes the record at the end of that code,
+    so it does not depend on the exception being rescued. An exception that comes
+    anywhere else (in the block's own code, in the `each` of the rows, or in the
+    SDK's code that makes the JSON of an op) does not interrupt the session.
+    `stopped?` (`stopped`) is then false, and none, some or all of the op may be
+    written, so the READMEs tell the caller to write again from the start.
+  - The block gets the exception itself. When the block does not rescue it, the
+    writer's call raises it.
+  - When the block rescues it, each op after that sends nothing and raises
+    `SessionInterrupted` (Ruby) or `SessionInterruptedError` (Python). `stopped?`
+    (`stopped`) is true and raises nothing, so that a block that asks in an
+    `ensure` (`finally`) still ends with its own exception. When the block ends,
+    the writer's call raises the same error and returns no `Result`; the `cause`
+    (`__cause__`) is the exception that interrupted the session. A Ruby block that
+    leaves with `break` saves nothing and raises nothing, as without an interrupt.
+  - The error is not the closed error, since the caller answers the two
+    differently: an interrupted session is written again from the start, and a
+    session used after its block is a mistake in the code. It is not a failed
+    `Result`, as when the engine stops a session, since the ops after the
+    interrupt would then look written to a block that rescued the exception.
+
+  In .NET no exception comes from outside between the engine's return from a send
+  and the removal of the lines, so its sessions are not interrupted.
+- **What raises**, besides an interrupted session, is a mistake of the caller's:
+  a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
+  block missing, a path that is not UTF-8 (the engine takes no other, and unlike
+  a verification the SDK cannot read the file and send its bytes, as the output
+  is a file), an op or rules JSON cannot write, a cell of a class the table of
+  Cell values does not list (Ruby: a Symbol, a BigDecimal or a DateTime, for
+  example; a DateTime too, although it is a Date), a cell Hash that has `style`
+  while the `style:` keyword is given too, and a cell Hash with a key the `cell`
+  op sets itself (`op`, `sheet`, `at`) (Ruby `ArgumentError`), and a session
+  object used after its block ended (Ruby `ClosedError`). A setup with no engine
+  library raises `LibraryNotFound`; the C ABI's INVALID_ARG, which only a call
+  the SDK built wrongly gets, raises `Error`.
 
   Python raises `PolicyInvalidError` (the constructor), `TypeError` (a
   `build` that is not callable or that returns a coroutine, a generator, an

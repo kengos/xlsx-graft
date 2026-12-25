@@ -6,7 +6,7 @@ from unittest.mock import create_autospec
 
 import pytest
 
-from xlsx_graft import ClosedError
+from xlsx_graft import ClosedError, SessionInterruptedError
 from xlsx_graft.capi import HANDLE
 from xlsx_graft.write_call import WriteCall
 from xlsx_graft.write_handle import WriteHandle, line_bytes_within
@@ -348,6 +348,172 @@ class TestAfterFinishHasStarted:
         assert sent(call) == [(ADDRESS, CREATE + b'\n{"op":"save"}\n')]
 
 
+class TestEnded:
+    def test_sends_the_held_lines_and_says_whether_the_engine_ended_the_session(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        assert handle.ended() is False
+        handle.line(b'{"a":1}')
+        call.send.return_value = 12
+        assert [handle.ended(), handle.ended()] == [True, True]
+        assert sent(call) == [(ADDRESS, CREATE + b"\n"), (ADDRESS, b'{"a":1}\n')]
+
+
+class Interrupt(BaseException):
+    """An exception that is no ``Exception``, as a KeyboardInterrupt, which would end
+    pytest itself when a test fails to catch it.
+    """
+
+
+CALLS = {
+    "line": lambda handle: handle.line(b"x" * 70_000),
+    "stopped": lambda handle: handle.stopped,
+    "ended": lambda handle: handle.ended(),
+}
+
+
+class TestAfterAnExceptionLeftACall:
+    @staticmethod
+    def assert_refused(handle: WriteHandle, error: type[Exception]) -> list[BaseException | None]:
+        """Checks that ``line``, ``ended`` and ``finish`` raise ``error``, and returns
+        the ``__cause__`` of each.
+        """
+        causes = []
+        for refused in (
+            lambda: handle.line(b"{}"),
+            handle.ended,
+            lambda: handle.finish(b"{}"),
+        ):
+            with pytest.raises(error) as caught:
+                refused()
+            causes.append(caught.value.__cause__)
+        return causes
+
+    @pytest.mark.parametrize("method_call", CALLS.values(), ids=CALLS.keys())
+    def test_raises_session_interrupted_error_and_never_sends_the_lines_again(
+        self, call: Any, handle: WriteHandle, method_call: Any
+    ) -> None:
+        interrupt = Interrupt()
+        call.send.side_effect = interrupt
+        with pytest.raises(Interrupt):
+            method_call(handle)
+        assert self.assert_refused(handle, SessionInterruptedError) == [interrupt] * 3
+        assert stopped(handle) is True
+        call.send.assert_called_once()
+        call.finish.assert_not_called()
+
+    def test_raises_session_interrupted_error_when_the_exception_came_while_a_line_was_held(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        # A line that is not bytes makes the holding of it raise.
+        with pytest.raises(TypeError):
+            handle.line(cast("bytes", None))
+        self.assert_refused(handle, SessionInterruptedError)
+        assert sent(call) == []
+
+    def test_closes_the_handle_then_raises_closed_error(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.send.side_effect = Interrupt
+        with pytest.raises(Interrupt):
+            _ = handle.stopped
+        handle.close()
+        assert [args.args[0].value for args in call.close.call_args_list] == [ADDRESS]
+        self.assert_refused(handle, ClosedError)
+
+    def test_never_sends_the_lines_again_when_a_second_exception_came_before_the_first_was_kept(
+        self, call: Any
+    ) -> None:
+        # Only a second exception at the store of the first one, in _interrupt,
+        # shows that the handle does not depend on that store.
+        class InterruptedTwice(WriteHandle):
+            """A handle in which a second exception comes when it stores the first."""
+
+            def __setattr__(self, name: str, value: object) -> None:
+                if name == "_interrupt" and value is not None:
+                    raise Interrupt
+                super().__setattr__(name, value)
+
+        handle = InterruptedTwice(call, CREATE)
+        assert handle.start("bytes", b"", b"", OPTIONS) == 0
+        call.send.side_effect = [Interrupt, 0, 0, 0]
+        with pytest.raises(Interrupt):
+            handle.ended()
+        self.assert_refused(handle, RuntimeError)
+        call.send.assert_called_once()
+        call.finish.assert_not_called()
+
+    def test_raises_closed_error_when_the_exception_left_close(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.close.side_effect = Interrupt
+        with pytest.raises(Interrupt):
+            handle.close()
+        self.assert_refused(handle, ClosedError)
+        handle.close()
+        call.send.assert_not_called()
+        call.close.assert_called_once()
+
+
+class TestCallDuringACallOnTheSameThread:
+    """A signal handler runs on the main thread between two steps of the code the
+    signal came in, so its call of a session comes during another call of the
+    session. The double's send makes such a call.
+    """
+
+    @staticmethod
+    def during_a_send(call: Any, handle: WriteHandle, nested: Any) -> list[object]:
+        """Runs ``nested`` during a send, and returns what it returned or raised, then
+        what ``handle.stopped``, which made the send, returned. The calls run on a thread
+        of their own, so that a call that waits forever fails the test.
+        """
+        seen: list[object] = []
+
+        def send(*_: object) -> int:
+            call.send.side_effect = None
+            try:
+                seen.append(nested(handle))
+            except Exception as error:
+                seen.append(error)
+            return 0
+
+        call.send.side_effect = send
+        thread = threading.Thread(target=lambda: seen.append(handle.stopped), daemon=True)
+        thread.start()
+        thread.join(5)
+        assert not thread.is_alive(), "the nested call waits forever"
+        return seen
+
+    @pytest.mark.parametrize("nested", CALLS.values(), ids=CALLS.keys())
+    def test_raises_runtime_error_and_the_call_it_came_in_goes_on(
+        self, call: Any, handle: WriteHandle, nested: Any
+    ) -> None:
+        raised, ended = self.during_a_send(call, handle, nested)
+        assert isinstance(raised, RuntimeError)
+        assert "signal handler" in str(raised)
+        assert ended is False
+        handle.line(b'{"op":"next"}')
+        handle.finish(b'{"op":"save"}')
+        assert sent(call) == [
+            (ADDRESS, CREATE + b"\n"),
+            (ADDRESS, b'{"op":"next"}\n{"op":"save"}\n'),
+        ]
+
+    def test_the_runtime_error_a_handler_does_not_catch_interrupts_the_session(
+        self, call: Any, handle: WriteHandle
+    ) -> None:
+        call.send.side_effect = lambda *_: handle.line(b"{}")
+        with pytest.raises(RuntimeError) as raised:
+            handle.ended()
+        with pytest.raises(SessionInterruptedError) as refused:
+            handle.finish(b"{}")
+        assert refused.value.__cause__ is raised.value
+
+    def test_next_number_counts_the_call(self, call: Any, handle: WriteHandle) -> None:
+        assert self.during_a_send(call, handle, lambda handle: handle.next_number()) == [0, False]
+        assert handle.next_number() == 1
+
+
 class TestClose:
     def test_closes_the_handle_once_however_often_it_is_called(
         self, call: Any, handle: WriteHandle
@@ -379,9 +545,23 @@ class TestOrderOfTheCalls:
         started = WriteHandle(call, CREATE)
         calls: list[tuple[str, bool]] = []
 
+        def locked() -> bool:
+            """Whether another thread cannot take the lock now."""
+            taken: list[bool] = []
+
+            def take() -> None:
+                taken.append(started._lock.acquire(blocking=False))
+                if taken[0]:
+                    started._lock.release()
+
+            thread = threading.Thread(target=take)
+            thread.start()
+            thread.join()
+            return not taken[0]
+
         def recording(name: str, answer: Any) -> Any:
             def record(*args: Any) -> Any:
-                calls.append((name, started._lock.locked()))
+                calls.append((name, locked()))
                 if name == "make":
                     args[4].value = ADDRESS
                 return answer
@@ -407,7 +587,7 @@ class TestOrderOfTheCalls:
             ("workbook", True),
             ("close", True),
         ]
-        assert started._lock.locked() is False
+        assert locked() is False
 
 
 class TestFlushByLine:

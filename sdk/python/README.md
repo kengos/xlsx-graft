@@ -332,6 +332,26 @@ and keeps the cell's value, in this example the formula in B4.
   raise `ValueError`.
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
+- An exception can interrupt the book while it holds or sends an op (a
+  `KeyboardInterrupt`, or one a signal handler raises), and the package cannot
+  tell then whether the engine took the op. A `build` that does not catch it
+  ends as with any exception. When `build` catches it and goes on, nothing is
+  saved: `book.stopped` is true, an op raises
+  `xlsx_graft.SessionInterruptedError`, and so does the writer's call when
+  `build` returns. Run the whole write again.
+- Do not catch such an exception around an op and go on, even when
+  `book.stopped` is false: the exception can also come before or after the
+  package sends the op, or between two lines of rows, so none, some or all of the
+  op may be written. Let the exception leave `build`, and run the whole write
+  again. To save what is written so far on Ctrl-C, set a flag in a signal handler
+  and leave the loop between two ops when it is set.
+- An exception that comes while the engine saves the workbook, after `build`, can
+  leave the workbook written: look at the output before you run the write again
+  on a workbook it edits in place.
+- Do not write in a signal handler: set a flag `build` reads. A handler that runs
+  while the book holds or sends an op gets a `RuntimeError` from the book's
+  methods. When the handler does not catch it, it interrupts the book as any
+  exception does.
 
 ## The engine's version
 
@@ -352,7 +372,8 @@ Calls return a `xlsx_graft.Result` rather than raising. What raises is a
 missing engine library (`xlsx_graft.LibraryNotFoundError`), a policy the
 engine does not take (`xlsx_graft.PolicyInvalidError`), a book used outside
 its `with` block or after its `build` function returned
-(`xlsx_graft.ClosedError`), and a call made wrongly (`TypeError` or
+(`xlsx_graft.ClosedError`), a write session an exception interrupted
+(`xlsx_graft.SessionInterruptedError`), and a call made wrongly (`TypeError` or
 `ValueError`: a sheet that is neither a name nor an index from 0, a book
 entered twice, a result read before the book is closed, the values a
 writer refuses, listed under Writing a workbook).

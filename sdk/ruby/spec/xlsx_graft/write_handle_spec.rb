@@ -98,6 +98,14 @@ RSpec.describe XlsxGraft::WriteHandle do
       )
     end
 
+    it "is nil for a line before the chunk when the chunk's last line is of a row op" do
+      expect(handle.stopped?).to be(false)
+      handle.line(%({"op":"rows"}), number: 0, first_item: 40)
+      allow(call).to receive(:chunk).and_return(12)
+      expect(handle.stopped?).to be(true)
+      expect([1, 2].map { |line| handle.first_item_at(line) }).to eq([nil, 40])
+    end
+
     it "is nil for every line while the session has not stopped" do
       handle.line(%({"op":"rows"}), number: 0, first_item: 0)
       expect(handle.first_item_at(2)).to be_nil
@@ -195,6 +203,74 @@ RSpec.describe XlsxGraft::WriteHandle do
       handle.line(%({"op":"rows"}), number: 3, first_item: 40)
       handle.finish(%({"op":"save"}))
       expect([handle.number_at(2), handle.first_item_at(2)]).to eq([3, 40])
+    end
+  end
+
+  it "raises ClosedError after #finish for a session the engine had ended" do
+    allow(call).to receive(:chunk).and_return(12)
+    expect(handle.stopped?).to be(true)
+    handle.finish("{}")
+    [-> { handle.line("{}") }, -> { handle.stopped? }, -> { handle.finish("{}") }].each do |late|
+      expect(&late).to raise_error(XlsxGraft::ClosedError)
+    end
+    expect(call).to have_received(:chunk).once
+  end
+
+  describe "#ended?" do
+    it "sends the held lines first and tells whether the engine has ended the session" do
+      expect(handle.ended?).to be(false)
+      handle.line(%({"a":1}))
+      allow(call).to receive(:chunk).and_return(12)
+      expect([handle.ended?, handle.ended?]).to eq([true, true])
+      expect(call).to have_received(:chunk).with(77, %({"a":1}\n)).once
+    end
+  end
+
+  describe "after an exception left #line, #stopped? or #ended?" do
+    let(:refused) do
+      [-> { handle.line("{}") }, -> { handle.ended? }, -> { handle.finish("{}") }]
+    end
+
+    it "raises SessionInterrupted and never sends the lines again when the send raised" do
+      allow(call).to receive(:chunk).and_raise(IOError, "interrupted")
+      expect { handle.line("x" * 70_000) }.to raise_error(IOError, "interrupted")
+      expect(refused).to all(raise_error(XlsxGraft::SessionInterrupted) do |e|
+        expect(e.cause).to have_attributes(class: IOError, message: "interrupted")
+      end)
+      expect(handle.stopped?).to be(true)
+      expect(call).to have_received(:chunk).once
+    end
+
+    it "raises SessionInterrupted when the send of #stopped? or of #ended? raised" do
+      allow(call).to receive(:chunk).and_raise(IOError)
+      %i[stopped? ended?].each do |name|
+        handle = described_class.new(call, 77, "{}")
+        expect { handle.public_send(name) }.to raise_error(IOError)
+        expect { handle.line("{}") }.to raise_error(XlsxGraft::SessionInterrupted)
+      end
+    end
+
+    it "raises SessionInterrupted when the exception came while a line was being held" do
+      # A line that is not a String makes the holding of it raise.
+      expect { handle.line(nil) }.to raise_error(TypeError)
+      expect(refused).to all(raise_error(XlsxGraft::SessionInterrupted))
+      expect(call).not_to have_received(:chunk)
+    end
+
+    it "raises SessionInterrupted when a throw, which no rescue sees, left the send" do
+      allow(call).to receive(:chunk) { throw :left }
+      catch(:left) { handle.stopped? }
+      expect(refused).to all(raise_error(XlsxGraft::SessionInterrupted) do |e|
+        expect(e.cause).to be_nil
+      end)
+    end
+
+    it "closes the handle, then raises ClosedError" do
+      allow(call).to receive(:chunk).and_raise(IOError)
+      expect { handle.stopped? }.to raise_error(IOError)
+      handle.close
+      expect(call).to have_received(:close).with(77).once
+      expect(refused).to all(raise_error(XlsxGraft::ClosedError))
     end
   end
 

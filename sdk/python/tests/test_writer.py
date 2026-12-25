@@ -7,6 +7,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -18,11 +19,13 @@ from xlsx_graft import (
     Error,
     PolicyInvalidError,
     Result,
+    SessionInterruptedError,
     Writer,
     WriteSession,
     XlsxReader,
 )
 from xlsx_graft.write_call import WriteCall
+from xlsx_graft.write_handle import WriteHandle
 from xlsx_graft.write_output import (
     WriteOutput,
     WriteOutputSheet,
@@ -31,7 +34,7 @@ from xlsx_graft.write_output import (
 )
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
 
 TABLE = Path(__file__).resolve().parents[3] / "fixtures" / "table.xlsx"
 DEC_15 = datetime(2026, 12, 15, tzinfo=UTC)
@@ -470,6 +473,96 @@ class TestHowBuildEnds:
             _ = sessions[0].stopped
 
 
+class TestInterruptedSend:
+    """A KeyboardInterrupt comes out of the call that sends lines to the engine
+    after the engine took them. Here the second send of a session raises one at
+    that point.
+    """
+
+    interrupt = KeyboardInterrupt()
+
+    @pytest.fixture(autouse=True)
+    def interrupted(self, spy: Spy, monkeypatch: pytest.MonkeyPatch) -> None:
+        send = WriteCall.send
+
+        def interrupted_send(call: WriteCall, handle: Any, chunk: bytes) -> int:
+            status = send(call, handle, chunk)
+            if len(spy.chunks) == 2:
+                raise self.interrupt
+            return status
+
+        monkeypatch.setattr(WriteCall, "send", interrupted_send)
+
+    def create(self, writer: Writer, output: Path, late: Callable[[WriteSession], None]) -> None:
+        """Interrupts the send of an addSheet op, catches the interrupt, then calls ``late``."""
+
+        def build(book: WriteSession) -> None:
+            assert not book.stopped
+            book.add_sheet("S")
+            with pytest.raises(KeyboardInterrupt):
+                _ = book.stopped
+            late(book)
+
+        writer.create(output, build)
+
+    def test_raises_session_interrupted_error_when_build_caught_the_interrupt_and_returned(
+        self, writer: Writer, spy: Spy, output: Path
+    ) -> None:
+        with pytest.raises(
+            SessionInterruptedError, match="nothing is saved; run the whole write again"
+        ) as caught:
+            self.create(writer, output, nothing)
+        assert caught.value.__cause__ is self.interrupt
+        assert spy.chunks == [b'{"op":"create"}\n', b'{"op":"addSheet","name":"S"}\n']
+        assert spy.events == ["close"]
+        assert not output.exists()
+
+    def test_raises_for_each_op_after_the_interrupt_reads_no_rows_and_sends_nothing(
+        self, writer: Writer, spy: Spy, output: Path
+    ) -> None:
+        read: list[int] = []
+
+        def rows() -> Iterator[list[object]]:
+            read.append(1)
+            yield ["a"]
+
+        def late(book: WriteSession) -> None:
+            with pytest.raises(SessionInterruptedError):
+                book.add_sheet("T")
+            with pytest.raises(SessionInterruptedError):
+                book.rows("S", rows())
+            with pytest.raises(SessionInterruptedError):
+                book.raw_op({"op": "addSheet"})
+            assert [book.stopped, book.stopped] == [True, True]
+
+        with pytest.raises(SessionInterruptedError):
+            self.create(writer, output, late)
+        assert read == []
+        assert len(spy.chunks) == 2
+
+    def test_a_row_method_raises_when_the_op_of_another_thread_was_interrupted_after_it_sent_a_line(
+        self,
+    ) -> None:
+        handle = create_autospec(WriteHandle, instance=True, line_bytes=1000, stopped=True)
+        handle.ended.side_effect = [False, SessionInterruptedError]
+        with pytest.raises(SessionInterruptedError):
+            WriteSession(handle).rows("S", [["a"]])
+        handle.line.assert_called_once()
+
+    def test_raises_the_interrupt_itself_when_build_does_not_catch_it(
+        self, writer: Writer, spy: Spy, output: Path
+    ) -> None:
+        def build(book: WriteSession) -> None:
+            assert not book.stopped
+            book.add_sheet("S")
+            _ = book.stopped
+
+        with pytest.raises(KeyboardInterrupt) as caught:
+            writer.create(output, build)
+        assert caught.value is self.interrupt
+        assert spy.events == ["close"]
+
+
 class TestHandleIsClosed:
     def test_closes_the_handle_once_after_the_finish_when_build_returns(
         self, writer: Writer, spy: Spy
@@ -738,7 +831,7 @@ class TestRawOp:
 
 def test_the_package_exports_writer_and_write_session() -> None:
     assert (xlsx_graft.Writer, xlsx_graft.WriteSession) == (Writer, WriteSession)
-    assert {"Writer", "WriteSession"} <= set(xlsx_graft.__all__)
+    assert {"SessionInterruptedError", "Writer", "WriteSession"} <= set(xlsx_graft.__all__)
 
 
 def test_the_package_exports_the_classes_of_the_value_of_a_write_result() -> None:
