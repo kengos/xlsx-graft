@@ -1,5 +1,5 @@
-//! [`CachedValues`]: a worksheet part without the cached value of its formula
-//! cells, for a workbook that a reader must recalculate.
+//! [`CachedValues`]: a worksheet part without the cached values of its formulas,
+//! for a workbook that a reader must recalculate.
 //!
 //! A `c` element whose first child is an `f` (ECMA-376-1:2016 §18.3.1.40)
 //! holds a formula, and its `v` child (§18.3.1.96) the value last calculated.
@@ -20,10 +20,11 @@
 //!
 //! The schema orders the children of `c` as `f`, `v`, `is`, `extLst`
 //! (§18.3.1.4), so the formula is the first child: a `c` whose first child
-//! is not an `f` is no formula cell and is written as it came, and an `f`
-//! after a `v` is not looked at. An `f` or a `v` is the element of the main
-//! namespace, Transitional or Strict. A `c` is matched at any depth, so the
-//! `v` of a cell inside `mc:AlternateContent` is removed like any other.
+//! is not an `f` is no formula cell and is written as it came (unless it is in
+//! the range of an array formula, below), and an `f` after a `v` is not looked
+//! at. An `f` or a `v` is the element of the main namespace, Transitional or
+//! Strict. A `c` is matched at any depth, so the `v` of a cell inside
+//! `mc:AlternateContent` is removed like any other.
 //!
 //! The start tag of a `c` is held until its first child element is read, with
 //! at most one text event of blanks after it. A comment, a processing
@@ -37,13 +38,33 @@
 //! held is at most the start tag and one event, which the XML limits bound.
 //!
 //! The first cell of the range of an array formula or a dynamic array formula
-//! (both an `f` with `t="array"` and a `ref`; the `c` of a dynamic array
-//! formula also has a `cm` attribute) is a formula cell, so its `v` is
-//! removed. The other cells of the range have no `f`, so they are not formula
-//! cells, and their `v`, the value last calculated, stays; an application that
-//! recalculates calculates those values again. `CachedValues` keeps the `v` of
-//! the other cells of the range on purpose; removing those values is not part
-//! of `CachedValues`.
+//! (both an `f` with `t="array"` and a `ref`, §18.3.1.40; the `c` of a dynamic
+//! array formula also has a `cm` attribute) is a formula cell. The other cells
+//! of the range have no `f`, and their `v` is a value the formula calculated,
+//! so it is removed too when it is the first child of the `c`. The `t` of such a
+//! cell is removed with it when it is `str`, `b`, `e`, `d` or `s` (`s` as well,
+//! since a cell with no `f` and no `v` names no shared string). A cell of the
+//! range with `t="inlineStr"`, whose value is its `is`, and one with no `v` are
+//! written as they came.
+//!
+//! The part is read once, so a cell is known to be in a range only when the
+//! `f` was read before it. These ranges are not used, and the `v` of
+//! their other cells stays:
+//!
+//! - a `ref` that does not read as a range of cells;
+//! - a `ref` whose top-left cell is not the cell that holds the `f`, or an `f`
+//!   whose cell is not known: the cells before the `f` are already written, so
+//!   the values of only a part of the range would be removed;
+//! - the `ref` of an `f` in a `c` that is not taken for a formula cell (above);
+//! - the `ref` of a data table (`t="dataTable"`), which is no array formula.
+//!
+//! A `row` with no `r` is the row after the previous `row`, and a `c` with no `r`
+//! is in the column after the previous `c` of its row. A `c` whose
+//! cell is not known (such as one whose `r` is not a cell of its row) is in no
+//! range. From the first `c` that is not after the previous one in row order (a
+//! damaged part, or an `mc:AlternateContent` whose second branch has the rows of
+//! the first again), no cell is in a range. What is kept of the ranges has a
+//! fixed size (`cached/ranges.rs`), whatever their number and size.
 //!
 //! [`CachedValueFilter`] does this one event at a time, for a caller that
 //! already reads the part event by event; [`CachedValues`] is the loop over
@@ -56,14 +77,19 @@
 //! workbook when it opens it.
 
 mod cell;
+mod place;
+mod ranges;
 
 use crate::{PartRewriter, WriteError, WriteLimits};
 use cell::{Cell, held, outside, stripping};
+use place::Place;
+use ranges::ArrayRanges;
 use std::io::{BufRead, Write};
 use xlsx_graft_xml::XmlRewriter;
 use xlsx_graft_xml::events::Event;
 
-/// Writes a worksheet part without the cached values of its formula cells.
+/// Writes a worksheet part without the cached values of its formula cells and
+/// of the other cells inside the ranges of its array formulas.
 #[derive(Debug, Clone, Copy)]
 pub struct CachedValues {
     limits: WriteLimits,
@@ -94,10 +120,13 @@ impl PartRewriter for CachedValues {
 }
 
 /// The events of a worksheet part, one at a time, written without the cached
-/// values of the formula cells.
+/// values of the formula cells and of the cells inside the ranges of the array
+/// formulas.
 #[derive(Default)]
 pub(crate) struct CachedValueFilter {
     cell: Cell,
+    place: Place,
+    ranges: ArrayRanges,
 }
 
 impl CachedValueFilter {
@@ -116,8 +145,10 @@ impl CachedValueFilter {
         event: Event<'_>,
     ) -> Result<(), WriteError> {
         self.cell = match std::mem::take(&mut self.cell) {
-            Cell::Outside => outside(rewriter, event)?,
-            Cell::Held { start, space } => held(rewriter, start, space, event)?,
+            Cell::Outside => outside(rewriter, &mut self.place, event)?,
+            Cell::Held { start, at, space } => {
+                held(rewriter, &mut self.ranges, (start, at, space), event)?
+            }
             Cell::Stripping { depth, dropping } => stripping(rewriter, depth, dropping, event)?,
         };
         Ok(())

@@ -29,9 +29,11 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
-    /// The worksheets the workbook had that no sheet op deleted, whose formula cells have
-    /// their cached values removed: those of a session that wrote a formula when the targets
-    /// name an application other than Excel; none otherwise.
+    /// The worksheets the workbook had that no sheet op deleted, whose formula
+    /// cells, and the cells inside the ranges of their array formulas, have
+    /// their cached values removed: those of a session that wrote a formula, or
+    /// a value to a worksheet the workbook had, when the targets name an
+    /// application other than Excel; none otherwise.
     pub(in super::super) cached: Vec<PartName>,
     /// The worksheets the workbook had that no sheet op deleted, that the session
     /// wrote a value to: a `cell` op with a tag, a `merge` with
