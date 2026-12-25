@@ -109,7 +109,8 @@ describe('rows', () => {
       book.addSheet('S');
       book.rows('S', null as never);
     });
-    expect(spy.sent()).toBe(lines('create', ADD, one('null')));
+    // The engine stops the session at this line, so no `save` line is sent.
+    expect(spy.sent()).toBe(`{"op":"create"}\n${ADD}\n${one('null')}\n`);
     const wrong = new Diagnostic({
       code: 'op_invalid',
       severity: 'error',
@@ -332,38 +333,19 @@ describe('reading the rows', () => {
   });
 });
 
-describe('the line of the rows of a call', () => {
-  it('is refused as a whole when it is longer than maxOpsLineBytes', () => {
-    const limited = new Writer({ policy: { maxOpsLineBytes: 64 } });
-    const result = limited.create(output(), (book) => {
-      book.addSheet('S');
-      book.rows('S', [['a row'], ['another row'], ['a third row']]);
-    });
-    const tooLong = new Diagnostic({
-      code: 'op_invalid',
-      severity: 'error',
-      message: 'the line is longer than the 64 bytes an op may take',
-      args: { reason: 'too_large', op: '', hint: '64' },
-      location: { line: 3 },
-      decidedBy: null,
-      fix: null,
-    });
-    expect(result).toStrictEqual(failed([tooLong], new WriteOutputStop(1, null)));
-  });
-
-  it('is held, and sent when `stopped` is read or the session ends', () => {
+describe('the line of the rows', () => {
+  it('is sent before the row method returns', () => {
     const first = `{"op":"create"}\n${ADD}\n`;
     const second = `${one('[{"cells":[1]}]')}\n`;
+    const third = `${one('[{"cells":[2]}]')}\n`;
     writer.create(output(), (book) => {
       book.addSheet('S');
       book.rows('S', [[1]]);
-      // The row method sent the ops held before it, and holds its own line.
-      expect(spy.chunks).toEqual([first]);
+      expect(spy.chunks).toEqual([first, second]);
       expect(book.stopped).toBe(false);
-      expect(spy.chunks).toEqual([first, second]);
       book.rows('S', [[2]]);
-      expect(spy.chunks).toEqual([first, second]);
+      expect(spy.chunks).toEqual([first, second, third]);
     });
-    expect(spy.chunks).toEqual([first, second, `${one('[{"cells":[2]}]')}\n{"op":"save"}\n`]);
+    expect(spy.chunks).toEqual([first, second, third, '{"op":"save"}\n']);
   });
 });

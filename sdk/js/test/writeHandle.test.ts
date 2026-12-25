@@ -84,7 +84,8 @@ describe('WriteHandle#finish', () => {
     const handle = new WriteHandle(write, 'first');
     const finished = handle.finish('save');
     expect(write.chunks).toEqual(['first\nsave\n']);
-    expect([finished.status, finished.result, finished.callAt(1)]).toEqual([0, '{}', null]);
+    expect([finished.status, finished.result]).toEqual([0, '{}']);
+    expect([finished.callAt(1), finished.firstItemAt(1)]).toEqual([null, null]);
   });
 
   it('gives the call of a line of the chunk the engine stopped in, and of no other line', () => {
@@ -102,10 +103,25 @@ describe('WriteHandle#finish', () => {
     expect([2, 3, 4, 5, 6].map(callAt)).toEqual([null, 1, 2, 3, null]);
   });
 
+  it('gives the first item of a line of the chunk the engine stopped in, and of no other line', () => {
+    const write = fake(0, WRITE_ENDED);
+    const handle = new WriteHandle(write, 'first');
+    handle.line('a', 0, 5);
+    expect(handle.stopped).toBe(false);
+    handle.line('b', 1, 0);
+    handle.line('c', 2);
+    handle.line('d', 3, 30);
+    const { firstItemAt } = handle.finish('save');
+    // Lines 3 to 6 are the chunk the engine stopped the session in; line 4 was
+    // written by a call that writes no rows, and line 6 is the `save` line.
+    expect([2, 3, 4, 5, 6].map(firstItemAt)).toEqual([null, 0, null, 30, null]);
+  });
+
   it('gives no call for the first line and the save line', () => {
     const write = fake(WRITE_ENDED);
-    const { callAt } = new WriteHandle(write, 'first').finish('save');
+    const { callAt, firstItemAt } = new WriteHandle(write, 'first').finish('save');
     expect([1, 2].map(callAt)).toEqual([null, null]);
+    expect([1, 2].map(firstItemAt)).toEqual([null, null]);
   });
 
   it('counts the lines of every chunk the engine took before the one it stopped in', () => {
@@ -114,9 +130,10 @@ describe('WriteHandle#finish', () => {
     expect(handle.stopped).toBe(false);
     handle.line('b', 1);
     expect(handle.stopped).toBe(false);
-    handle.line('c', 2);
-    const { callAt } = handle.finish('save');
+    handle.line('c', 2, 20);
+    const { callAt, firstItemAt } = handle.finish('save');
     expect([1, 2, 3, 4, 5].map(callAt)).toEqual([null, null, null, 2, null]);
+    expect([1, 2, 3, 4, 5].map(firstItemAt)).toEqual([null, null, null, 20, null]);
   });
 });
 

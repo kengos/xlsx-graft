@@ -40,9 +40,10 @@ function finished(
   fields: object,
   callAt: Finished['callAt'] = () => null,
   workbook?: Buffer,
+  firstItemAt: Finished['firstItemAt'] = () => null,
 ): Finished {
   const result = JSON.stringify({ ...EMPTY, ...fields });
-  return { status: 0, result, callAt, ...(workbook && { workbook }) };
+  return { status: 0, result, callAt, firstItemAt, ...(workbook && { workbook }) };
 }
 
 /** A failed result with no diagnostic and no value, whose error has `code` and `message`. */
@@ -132,6 +133,42 @@ describe('writeReport.call', () => {
     expect(callAt.mock.calls).toEqual([[1]]);
   });
 
+  it.each<[unknown, number | null, number | null]>([
+    ['/rows/3/cells/0', 0, 3],
+    ['/rows/3', 0, 3],
+    ['/rows/0', 0, 0],
+    ['/rows/12', 0, 12],
+    ['/rows/3/cells/0', 3916, 3919],
+    ['/rows/0', 3916, 3916],
+    ['/rows', 3916, null],
+    ['/rows/', 3916, null],
+    ['/rowsX/1', 3916, null],
+    ['/x/rows/1', 3916, null],
+    ['/rows/٣', 3916, null],
+    ['/rows/3x', 3916, null],
+    ['/rows/3/a\nb', 0, 3],
+    ['/columns/0', 3916, null],
+    [undefined, 3916, null],
+    [3, 3916, null],
+    ['/rows/3', null, null],
+  ])(
+    'has the item of the pointer %j in a line whose first item is %j: %j',
+    (pointer, first, item) => {
+      const location = pointer === undefined ? { line: 4 } : { line: 4, pointer };
+      const diagnostics = [record('e', 'error', location)];
+      const firstItemAt = vi.fn(() => first);
+      const result = writeReport.call(
+        finished({ ok: false, diagnostics }, () => 1, undefined, firstItemAt),
+      );
+      expect(result).toStrictEqual(
+        new Result(false, failedValue(new WriteOutputStop(1, item)), [
+          diagnostic('e', 'error', location),
+        ]),
+      );
+      expect(firstItemAt.mock.calls).toEqual([[4]]);
+    },
+  );
+
   it('holds a value and the error of the engine for a result that is not ok', () => {
     const fields = {
       ok: false,
@@ -147,12 +184,17 @@ describe('writeReport.call', () => {
     [2, undefined, 'panic', 'the engine panicked; the call did not complete'],
     [3, 'the disk is full', 'io', 'the disk is full'],
   ])('has no value for the status %i', (status, message, code, text) => {
-    const result = writeReport.call({ status, callAt: () => null, ...(message && { message }) });
+    const result = writeReport.call({
+      status,
+      callAt: () => null,
+      firstItemAt: () => null,
+      ...(message && { message }),
+    });
     expect(result).toStrictEqual(noValue(code, text));
   });
 
   it('throws an XlsxGraftError for the status 4, of a call the package built wrongly', () => {
-    const call = () => writeReport.call({ status: 4, callAt: () => null });
+    const call = () => writeReport.call({ status: 4, callAt: () => null, firstItemAt: () => null });
     expect(call).toThrow(XlsxGraftError);
     expect(call).toThrow(
       'the engine refused a call this package built (status 4): a bug of the package',
@@ -189,7 +231,12 @@ describe('writeReport.call', () => {
       /no `carriedDiagnostics`$/,
     ],
   ])('has no value for a result that %s', (_name, result, why) => {
-    const read = writeReport.call({ status: 0, result, callAt: () => null });
+    const read = writeReport.call({
+      status: 0,
+      result,
+      callAt: () => null,
+      firstItemAt: () => null,
+    });
     const message = expect.stringMatching(
       new RegExp(`^the engine's result could not be read: .*${why.source}`),
     );

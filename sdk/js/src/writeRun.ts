@@ -21,6 +21,8 @@ export interface Plan {
   start: () => AddonWrite;
   /** The zone in which a `Date` of a cell is written. */
   zone: Zone;
+  /** The most bytes of an op line of more than one row. */
+  lineBytes: number;
   /** The `create` or `open` line. */
   first: string;
   /** The `save` line. */
@@ -41,7 +43,7 @@ export function sync(plan: Plan, build: (session: WriteSession) => unknown): Res
     const waited =
       'which a synchronous `build` cannot wait for: read it in the async `build` of ' +
       `\`${plan.entry}Async\``;
-    const session = new WriteSession(new OpSender(handle, plan.zone, waited));
+    const session = new WriteSession(new OpSender(handle, plan.zone, waited, plan.lineBytes));
     writeBuild.checkSynchronous(build(session), plan.entry);
     return end(handle, plan);
   } finally {
@@ -60,7 +62,9 @@ export async function awaited(
   }
   try {
     const refused = 'which this version does not take: collect its rows in an array first';
-    const returned = build(new AsyncWriteSession(new OpSender(handle, plan.zone, refused)));
+    const returned = build(
+      new AsyncWriteSession(new OpSender(handle, plan.zone, refused, plan.lineBytes)),
+    );
     writeBuild.checkPromise(returned, plan.entry);
     await returned;
     return end(handle, plan);

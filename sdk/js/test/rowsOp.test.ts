@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as rowsOp from '../src/rowsOp.js';
-import { Zone } from '../src/zone.js';
 import { thrown } from './support/thrown.js';
-
-const UTC = new Zone('UTC');
 
 describe('rowsOp.head', () => {
   it('is the op without its closing brace, the keys `op`, `sheet` and `columns` in order', () => {
@@ -14,22 +11,12 @@ describe('rowsOp.head', () => {
   });
 });
 
-describe('rowsOp.line', () => {
-  const head = '{"op":"rows","sheet":"S"';
-
-  it('adds the rows, read one at a time, and ends the object', () => {
-    expect(rowsOp.line(head, [[1], { cells: [2] }], UTC)).toBe(
-      `${head},"rows":[{"cells":[1]},{"cells":[2]}]}`,
-    );
-    expect(rowsOp.line(head, [], UTC)).toBe(`${head},"rows":[]}`);
-    expect(rowsOp.line(head, null, UTC)).toBe(`${head},"rows":null}`);
-  });
-
-  it('names a row by its number in the rows', () => {
-    expect(thrown(() => rowsOp.line(head, [[1], [undefined]], UTC))).toEqual([
-      'TypeError',
-      'the value at "/rows/1/cells/0" is undefined; an empty cell is null',
-    ]);
+describe('rowsOp.nullRows', () => {
+  it('is the whole line with `null` as the rows', () => {
+    expect(rowsOp.nullRows('{"op":"rows","sheet":"S"')).toStrictEqual({
+      json: '{"op":"rows","sheet":"S","rows":null}',
+      firstItem: 0,
+    });
   });
 });
 

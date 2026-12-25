@@ -87,6 +87,33 @@ function* more(): Generator<WriteRow> {
   yield ['cocoa', 1];
 }
 
+interface Delivery {
+  item: string;
+  count: number;
+  day: CalendarDate;
+}
+
+/** `count` deliveries, enough of them to be sent in more than one op. */
+function deliveries(count: number): Delivery[] {
+  return Array.from({ length: count }, (_, index) => ({
+    item: `item ${index}`,
+    count: index,
+    day: new CalendarDate(2026, 12, 25),
+  }));
+}
+
+/** Writes one row for each of `records`, making each row when it is asked for. */
+function deliver(book: WriteSession, records: readonly Delivery[]): void {
+  function* rows(): Generator<WriteRow> {
+    for (const { item, count, day } of records) {
+      yield [item, count, day];
+    }
+  }
+  book.addSheet('Deliveries');
+  book.style('Day', { numberFormat: 'yyyy-mm-dd' });
+  book.rows('Deliveries', rows(), { columns: [{}, {}, { style: 'Day' }] });
+}
+
 /** The values of each row of each sheet of the workbook `data`. */
 function read(data: Uint8Array): unknown {
   return XlsxReader.openBytes(data, (book) =>
@@ -164,6 +191,27 @@ describe('a caller of the op methods', () => {
     });
     expect([made.success, changed.success, changed.diagnostics]).toEqual([true, true, []]);
     expect(read(changed.value?.workbook as Uint8Array)).toStrictEqual(edited);
+  });
+
+  it('writes rows made from records, and finds the record of a row the engine refuses', () => {
+    const records = deliveries(5_000);
+    const made = writer.createBytes((book) => deliver(book, records));
+    expect([made.success, made.diagnostics]).toEqual([true, []]);
+    const saved = XlsxReader.openBytes(made.value?.workbook ?? new Uint8Array(), (book) =>
+      [...book.sheet('Deliveries').rows()].map((row) => row.values),
+    ).value;
+    expect(saved).toStrictEqual(records.map(({ item, count, day }) => [item, count, day]));
+
+    // The engine takes no date before 1900.
+    const wrong = { item: 'item 3000', count: 3000, day: new CalendarDate(1800, 1, 1) };
+    records[3000] = wrong;
+    const result = writer.createBytes((book) => deliver(book, records));
+    const stop = result.value?.stop;
+    const refused = stop?.item == null ? undefined : records[stop.item];
+    expect([result.success, stop?.call, stop?.item]).toEqual([false, 2, 3000]);
+    expect(refused).toBe(wrong);
+    // Line 4 holds the first op of the rows, so the row refused is in a later one.
+    expect(result.diagnostics[0]?.location.line).toBeGreaterThan(4);
   });
 
   it('writes a Date in a row in the style of its column', () => {

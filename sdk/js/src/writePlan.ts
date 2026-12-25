@@ -41,7 +41,8 @@ export function create(
   const zone = zoneOf(options);
   const start = source(engine);
   const first = sessionLines.create(options);
-  return { entry, start, zone, first, save: sessionLines.save(options) };
+  const save = sessionLines.save(options);
+  return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
 /** As {@link create}, for a call that opens a workbook. */
@@ -57,13 +58,17 @@ export function open(
   const zone = zoneOf(options);
   const start = source(engine);
   const first = sessionLines.open(options);
-  return { entry, start, zone, first, save: sessionLines.save(options) };
+  const save = sessionLines.save(options);
+  return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
-/** The addon, and the JSON `{"policy": ...}` its sessions are started with. */
+/** The addon, and what the policy of a `Writer` gives each of its sessions. */
 export interface Engine {
   readonly addon: Addon;
+  /** The JSON `{"policy": ...}` the sessions are started with. */
   readonly options: string;
+  /** The most bytes of an op line of more than one row. */
+  readonly lineBytes: number;
 }
 
 /** The source of a session that creates a workbook in the file `output`. */

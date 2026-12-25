@@ -1546,26 +1546,24 @@ are sent in chunks.
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
   method (.NET) or `stopped()` (Java) is asked, or when a row method is called
-  and each time it completes an op line (JavaScript, in this version, holds
-  the line of a row method's op as it holds another op's line), or when the
-  block ends, so an op the block writes may reach the engine only then. The
-  session has a lock of its own, since a write handle takes one call at a
-  time, and ends when the SDK starts to save: an op line another thread writes
-  either is sent before the `save` op or raises the SDK's closed error (a row
-  method that raises it between two lines has sent the lines before, whose
-  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler
-  cannot take: an op written in one raises `ThreadError`, which can interrupt
-  the session (below) when the handler does not rescue it. In Python a signal
-  handler runs on the main thread, in the middle of whatever the thread runs:
-  the lock is reentrant, and an op written in a handler that runs while the
-  session holds or sends an op raises `RuntimeError`. When the handler catches
-  it, the call the handler ran in goes on. When it does not, the error leaves
-  that call and interrupts the session (below). JavaScript's session has no
-  lock: it is used on one thread, and no other task runs during a call of it.
-  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject
-  op)` (.NET), `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript:
-  an op object) write the op as one line with the engine's names; its keys are
-  not renamed.
+  and each time it completes an op line, or when the block ends, so an op the
+  block writes may reach the engine only then. The session has a lock of its
+  own, since a write handle takes one call at a time, and ends when the SDK
+  starts to save: an op line another thread writes either is sent before the
+  `save` op or raises the SDK's closed error (a row method that raises it
+  between two lines has sent the lines before, whose rows are saved). In Ruby
+  the lock is a Mutex, which a signal `trap` handler cannot take: an op
+  written in one raises `ThreadError`, which can interrupt the session (below)
+  when the handler does not rescue it. In Python a signal handler runs on the
+  main thread, in the middle of whatever the thread runs: the lock is
+  reentrant, and an op written in a handler that runs while the session holds
+  or sends an op raises `RuntimeError`. When the handler catches it, the call
+  the handler ran in goes on. When it does not, the error leaves that call and
+  interrupts the session (below). JavaScript's session has no lock: it is used
+  on one thread, and no other task runs during a call of it. `raw_op(op)`
+  (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
+  `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript: an op object)
+  write the op as one line with the engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1689,38 +1687,33 @@ are sent in chunks.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
-  the SDK stops reading the rows) and sends them as the lines of one or more
-  ops of the same name on the same sheet, each with the `op`, `sheet`, `columns`
-  (when given) and `rows` keys, and each at most a size the SDK chooses, or at
-  most the policy's `maxOpsLineBytes` when the policy's value is smaller
-  (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB when the
-  policy sets none). A line is closed before the row that would make it
-  longer than this limit; a row that alone makes a line longer than the
-  limit is sent alone, and the engine decides whether it is too large
-  (`too_large`). The SDK keeps no row it has sent, so the memory used does
-  not grow with the number of rows. Splitting changes no meaning: the engine
-  numbers a row that leaves out `row` after the last row written, across the
-  ops of the session (for `replaceRows`, the first op starts at row 1 and a
-  later op follows the last row of the `replaceRows` op before it on the
-  same sheet). Rows that are empty are one op with no rows. The first
-  `replaceRows` op of the session on a sheet replaces its rows (rows that
-  are empty then remove all of them); a later call on the same sheet writes
-  after the last row the `replaceRows` op before it on the same sheet wrote.
-
-  JavaScript does not split the rows in this version: it reads them with
-  `for...of` and sends all rows of a call as the line of one op, which it holds
-  as it holds the line of another op. The policy's `maxOpsLineBytes` therefore
-  limits the size of the rows of one call, and the memory used grows with their
-  number.
+  the SDK stops reading the rows; JavaScript: with `for...of`, which calls the
+  iterator's `return()` when the SDK stops reading the rows) and sends them as
+  the lines of one or more ops of the same name on the same sheet, each with
+  the `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
+  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
+  policy's value is smaller (the engine's limit is the policy's
+  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed before
+  the row that would make it longer than this limit; a row that alone makes a
+  line longer than the limit is sent alone, and the engine decides whether it
+  is too large (`too_large`). The SDK keeps no row it has sent, so the memory
+  used does not grow with the number of rows. Splitting changes no meaning:
+  the engine numbers a row that leaves out `row` after the last row written,
+  across the ops of the session (for `replaceRows`, the first op starts at row
+  1 and a later op follows the last row of the `replaceRows` op before it on
+  the same sheet). Rows that are empty are one op with no rows. The first
+  `replaceRows` op of the session on a sheet replaces its rows (rows that are
+  empty then remove all of them); a later call on the same sheet writes after
+  the last row the `replaceRows` op before it on the same sheet wrote.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
-  session has stopped. It sends each op line once the line is complete (in
-  this version JavaScript holds the line of a row method's op and sends it
-  with the other lines it holds), and when the engine stops the session at
-  that line it reads no more rows (the row that closed the line has been read
-  and is not sent). .NET does not call `GetEnumerator` when the session has
-  stopped, Java does not call `iterator()` and JavaScript does not call
-  `[Symbol.iterator]()`.
+  session has stopped. It sends each op line once the line is complete, and
+  when the engine stops the session at that line it reads no more rows (the
+  row that closed the line has been read and is not sent). .NET does not call
+  `GetEnumerator` when the session has stopped, Java does not call `iterator()`
+  and JavaScript does not call `[Symbol.iterator]()`. In JavaScript, an op that
+  the iterator of the rows writes on the same session is written after the op
+  lines already sent and before the line not yet sent.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
@@ -1736,8 +1729,7 @@ are sent in chunks.
   lines completed before that row have been sent; a block that rescues the
   exception (Python, .NET, Java and JavaScript: a `build` that catches it) and
   goes on saves those rows, and the rows read after the last completed line
-  are not sent (JavaScript sends nothing of the call, whose rows are one
-  line); when the exception leaves the block (Python, .NET, Java and
+  are not sent; when the exception leaves the block (Python, .NET, Java and
   JavaScript: `build`), nothing is saved. Where the engine stopped, counted in
   the elements of the rows the caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
@@ -1876,23 +1868,22 @@ are sent in chunks.
   JavaScript's `styleCell` count as one call; in Java and JavaScript, a call
   that threw is counted too); `item` says which element of the rows given to a
   row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
-  `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`,
-  always `null` in this version, which sends all rows of a call as one op and
-  records no position of a row in it): when the diagnostic's `location.line`
-  is a line of a row method's ops and its `location.pointer` is `/rows/N` or a
-  pointer under it (`/rows/N/cells/0`), `item` is the number of the element
-  the line starts at plus N. It is nil when the pointer is neither `/rows/N`
-  nor a pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`)
-  and for a call that is not a row method. It is set only when the engine
-  stopped the session at the send of an op a call of the block wrote. It is
-  nil when the session stopped at the `create`, `open` or `save` line, at a
-  fault the engine finds when the session ends after the last chunk is sent
-  (not at a send; the `location.line` of its diagnostic is the line of the op,
-  which may be in any chunk), when the engine stopped the session for a fault
-  whose diagnostic has no `location.line` (a part of the input workbook that
-  cannot be read, or an `io` error), and when it did not stop. The SDK adds it
-  to the value, not to the diagnostics: the `location.line` of a diagnostic is
-  the line of the NDJSON the SDK sent.
+  `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`):
+  when the diagnostic's `location.line` is a line of a row method's ops and its
+  `location.pointer` is `/rows/N` or a pointer under it (`/rows/N/cells/0`),
+  `item` is the number of the element the line starts at plus N. It is nil when
+  the pointer is neither `/rows/N` nor a pointer under it (`/sheet`,
+  `/columns/0/type`, none for `too_large`) and for a call that is not a row
+  method. It is set only when the engine stopped the session at the send of an
+  op a call of the block wrote. It is nil when the session stopped at the
+  `create`, `open` or `save` line, at a fault the engine finds when the
+  session ends after the last chunk is sent (not at a send; the
+  `location.line` of its diagnostic is the line of the op, which may be in any
+  chunk), when the engine stopped the session for a fault whose diagnostic has
+  no `location.line` (a part of the input workbook that cannot be read, or an
+  `io` error), and when it did not stop. The SDK adds it to the value, not to
+  the diagnostics: the `location.line` of a diagnostic is the line of the
+  NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `null_arg`, `unknown_status` and `diagnostics_unreadable`, as for

@@ -1,13 +1,12 @@
 /**
- * The line of a `rows`, `appendRows` or `replaceRows` op, which holds all rows
- * of one call of a row method. Not exported from the package.
+ * The arguments of a row method, and the parts of the line of a `rows`,
+ * `appendRows` or `replaceRows` op. Not exported from the package.
  */
 
 import * as opJson from './opJson.js';
 import * as opLine from './opLine.js';
 import * as optionKeys from './optionKeys.js';
-import * as rowJson from './rowJson.js';
-import type { Zone } from './zone.js';
+import type { RowsLine } from './rowsOpLines.js';
 
 /**
  * The line of the op `op` on `sheet` up to its rows: the object with the keys
@@ -50,18 +49,7 @@ export function checkRows(
   );
 }
 
-/**
- * The whole line: `head` and the rows, each read and written in turn, or
- * `null` for `rows` that are `null`. Throws as {@link rowJson.text} does, and
- * what reading `rows` throws; the iterator is closed then.
- */
-export function line(head: string, rows: Iterable<unknown> | null, zone: Zone): string {
-  if (rows === null) {
-    return `${head},"rows":null}`;
-  }
-  const written: string[] = [];
-  for (const row of rows) {
-    written.push(rowJson.text(row, written.length, zone));
-  }
-  return `${head},"rows":[${written.join(',')}]}`;
+/** The line of an op whose rows are `null`, which the engine refuses. */
+export function nullRows(head: string): RowsLine {
+  return { json: `${head},"rows":null}`, firstItem: 0 };
 }
