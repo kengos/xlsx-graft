@@ -10,8 +10,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 final class WriteReport {
+
+  // A pointer to an element of "rows" or to a value inside one. At most 9 digits, so the number
+  // fits an int.
+  private static final Pattern ROW = Pattern.compile("/rows/([0-9]{1,9})(?:/.*)?", Pattern.DOTALL);
 
   private WriteReport() {}
 
@@ -26,7 +32,14 @@ final class WriteReport {
       return Result.failure(
           Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(status, message));
     }
-    return call(new WriteHandle.Finished(status, null, null, 0, Collections.<Integer>emptyList()));
+    return call(
+        new WriteHandle.Finished(
+            status,
+            null,
+            null,
+            0,
+            Collections.<Integer>emptyList(),
+            Collections.<Integer>emptyList()));
   }
 
   /**
@@ -118,10 +131,25 @@ final class WriteReport {
         if (!diagnostic.location().containsKey("line")) {
           return null;
         }
-        Integer call = finished.callAt(EngineDiagnostics.integer(diagnostic.location(), "line"));
-        return call == null ? null : new WriteOutputStop(call, null);
+        int line = EngineDiagnostics.integer(diagnostic.location(), "line");
+        Integer call = finished.callAt(line);
+        return call == null
+            ? null
+            : new WriteOutputStop(
+                call, item(diagnostic.location().get("pointer"), finished.firstItemAt(line)));
       }
     }
     return null;
+  }
+
+  // Which element of the rows given to a row method `pointer` points to, in a line that starts at
+  // the element `firstItem`. Null when no row method wrote the line, and when the pointer is
+  // neither /rows/N nor a pointer under it.
+  private static Integer item(Object pointer, Integer firstItem) {
+    if (firstItem == null || !(pointer instanceof String)) {
+      return null;
+    }
+    Matcher row = ROW.matcher((String) pointer);
+    return row.matches() ? firstItem + Integer.parseInt(row.group(1)) : null;
   }
 }

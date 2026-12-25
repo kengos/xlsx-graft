@@ -32,7 +32,7 @@ class WriteSessionTest {
   @Test
   void eachRawOpIsOneCallNumberedFromZero() {
     try (WriteHandle handle = started()) {
-      WriteSession session = new WriteSession(handle);
+      WriteSession session = new WriteSession(handle, 65_536);
       session.rawOp(addSheet("A"));
       session.rawOp(Collections.singletonMap("op", "addSheet"));
       WriteHandle.Finished finished = handle.finish(SAVE);
@@ -45,7 +45,7 @@ class WriteSessionTest {
   @Test
   void aRawOpThatThrewIllegalArgumentIsCountedAsACall() {
     try (WriteHandle handle = started()) {
-      WriteSession session = new WriteSession(handle);
+      WriteSession session = new WriteSession(handle, 65_536);
       assertThrows(
           IllegalArgumentException.class,
           () -> session.rawOp(Collections.singletonMap("n", Double.NaN)));
@@ -63,7 +63,7 @@ class WriteSessionTest {
   void aCallFromAnotherThreadDuringTheFinishWaitsAndThenThrowsIllegalState()
       throws InterruptedException {
     try (WriteHandle handle = started()) {
-      WriteSession session = new WriteSession(handle);
+      WriteSession session = new WriteSession(handle, 65_536);
       List<String> thrown = Collections.synchronizedList(new ArrayList<String>());
       Thread rawOp = call(() -> session.rawOp(addSheet("A")), thrown);
       Thread stopped = call(session::stopped, thrown);

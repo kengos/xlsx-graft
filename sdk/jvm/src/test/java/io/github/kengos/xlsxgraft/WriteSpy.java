@@ -1,7 +1,7 @@
 // The write functions of the real engine library behind a Proxy of XlsxGraftLibrary that records
 // what the SDK calls, so a test reads the NDJSON the SDK sent and counts the handle's finish and
-// close. A test can also run code before a function (to throw, or to start a thread) and can make
-// a function return a status no workbook makes the engine return.
+// close. A test can also run code before a function or after the function returned (to throw, or to
+// start a thread) and can make a function return a status no workbook makes the engine return.
 
 package io.github.kengos.xlsxgraft;
 
@@ -31,6 +31,9 @@ final class WriteSpy implements InvocationHandler {
   /** Code to run before the function of the name. */
   final Map<String, Runnable> before = new HashMap<>();
 
+  /** Code to run after the engine's function of the name returned. */
+  final Map<String, Runnable> after = new HashMap<>();
+
   /**
    * The status the function of the name returns. {@code path} and {@code bytes} are then not
    * called, so no handle is made; every other function is called and its status replaced.
@@ -54,7 +57,12 @@ final class WriteSpy implements InvocationHandler {
 
   /** A writer of the default policy whose write functions this spy records. */
   Writer writer() {
-    return new Writer(null, new VerifyCall(LIBRARY), call());
+    return writer(null);
+  }
+
+  /** As {@link #writer()}, under {@code policy}. */
+  Writer writer(Map<String, ?> policy) {
+    return new Writer(policy, new VerifyCall(LIBRARY), call());
   }
 
   @Override
@@ -77,6 +85,10 @@ final class WriteSpy implements InvocationHandler {
       answer = method.invoke(LIBRARY.api(), args);
     } catch (InvocationTargetException thrown) {
       throw thrown.getCause();
+    }
+    Runnable done = after.get(name);
+    if (done != null) {
+      done.run();
     }
     return status != null ? status : answer;
   }

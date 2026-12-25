@@ -29,8 +29,10 @@ public final class WriteOutputStop {
   }
 
   /**
-   * Which element of the rows given to a row method the session stopped at, counted from 0. It is
-   * always null in this version, since the row methods of {@link WriteSession} do not set it yet.
+   * Which element of the rows given to a row method the session stopped at, counted from 0 over all
+   * the ops the rows were sent as. It is set when the {@code pointer} in the diagnostic's location
+   * is {@code /rows/N} or one under it; {@code N} counts from the first row of one op, so it can be
+   * smaller than this number.
    *
    * @return the number of the element; null when the call is not one of a row method, or the
    *     diagnostic points to no element of the rows

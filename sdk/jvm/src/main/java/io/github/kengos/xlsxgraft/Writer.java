@@ -11,7 +11,10 @@ import java.util.Objects;
  * <p>A call of {@code create}, {@code createBytes}, {@code open} or {@code openBytes} is one write
  * session: it calls a {@link WriteBuild} with a {@link WriteSession} on which the function writes
  * the ops. When the function returns, the SDK saves the workbook; when the function throws, nothing
- * is saved and the method throws the same exception instance, not wrapped.
+ * is saved and the method throws the same exception instance, not wrapped. When an {@code Error}
+ * interrupted the session (see {@link WriteSession}) and the function caught the {@code Error} and
+ * returned, nothing is saved and the method throws {@link IllegalStateException} whose cause is the
+ * {@code Error}.
  *
  * <p>A writer does not change once it is made, so one may be shared by any number of threads, and
  * their sessions may run at once.
@@ -47,6 +50,9 @@ public final class Writer {
 
   // {"policy":<the JSON the engine checked, or null>} as UTF-8.
   private final byte[] options;
+
+  // The most bytes an op line of a row method may have, except a line of a single row.
+  private final int lineBytes;
 
   /** A writer under the engine's default policy, over the engine library the package finds. */
   public Writer() {
@@ -95,6 +101,7 @@ public final class Writer {
   Writer(Map<String, ?> policy, VerifyCall verify, WriteCall call) {
     this.call = call;
     this.options = PolicyJson.utf8("{\"policy\":" + PolicyJson.checked(verify, policy) + "}");
+    this.lineBytes = RowsOpLines.limit(policy);
   }
 
   /**
@@ -285,7 +292,7 @@ public final class Writer {
       if (started.status != StatusDiagnostic.OK) {
         return WriteReport.notStarted(started.status, started.message);
       }
-      build.write(new WriteSession(handle));
+      build.write(new WriteSession(handle, lineBytes));
       finished = handle.finish(save);
     }
     // The result is parsed after the handle is closed, because finish has copied the JSON and the

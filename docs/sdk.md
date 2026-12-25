@@ -1513,19 +1513,17 @@ are sent in chunks.
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
   `stopped()` (Java) is asked, or when a row method is called and each time it
-  completes an op line (in this version, Java sends the ops it holds when a row
-  method is called, but holds the op of the row method itself as any other op),
-  or when the block ends, so an op the block writes may reach the engine only
-  then. The session has a lock of its own, since a write handle takes one call
-  at a time, and ends when the SDK starts to save: an op line another thread
-  writes either is sent before the `save` op or raises the SDK's closed error
-  (a row method that raises it between two lines has sent the lines before,
-  whose rows are saved). In Ruby the lock is a Mutex, which a signal `trap`
-  handler cannot take: an op written in one raises `ThreadError`, which can
-  interrupt the session (below) when the handler does not rescue it. In Python
-  a signal handler runs on the main thread, in the middle of whatever the
-  thread runs: the lock is reentrant, and an op written in a handler that runs
-  while the session holds or sends an op raises `RuntimeError`. When the
+  completes an op line, or when the block ends, so an op the block writes may
+  reach the engine only then. The session has a lock of its own, since a write
+  handle takes one call at a time, and ends when the SDK starts to save: an op
+  line another thread writes either is sent before the `save` op or raises the
+  SDK's closed error (a row method that raises it between two lines has sent
+  the lines before, whose rows are saved). In Ruby the lock is a Mutex, which a
+  signal `trap` handler cannot take: an op written in one raises `ThreadError`,
+  which can interrupt the session (below) when the handler does not rescue it.
+  In Python a signal handler runs on the main thread, in the middle of whatever
+  the thread runs: the lock is reentrant, and an op written in a handler that
+  runs while the session holds or sends an op raises `RuntimeError`. When the
   handler catches it, the call the handler ran in goes on. When it does not,
   the error leaves that call and interrupts the session (below). `raw_op(op)`
   (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET)
@@ -1650,12 +1648,7 @@ are sent in chunks.
   when the engine stops the session at that line it reads no more rows (the row
   that closed the line has been read and is not sent). .NET does not call
   `GetEnumerator` when the session has stopped, and Java does not call
-  `iterator()`. In this version, Java sends all the rows of a call as one op,
-  so its line must fit in the policy's `maxOpsLineBytes`; the SDK holds that
-  line as it holds any other op and holds the whole call's rows in memory, and
-  when it refuses a row or a value, or the caller's iterator throws, it sends
-  no row of that call. The other SDKs split the rows of a call into several op
-  lines; Java does not in this version.
+  `iterator()`.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
@@ -1663,13 +1656,13 @@ are sent in chunks.
   and Java: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
   `bytes` and `bytearray` raise `TypeError` instead (when the session has not
   stopped). A cell the SDK refuses in the middle of the rows raises as for any
-  value, and so does an exception raised by the caller's own `each` (Python:
-  iterator; .NET: enumerator): the op lines completed before that row have been
-  sent; a block that rescues the exception (Python and .NET: a `build` that
-  catches it) and goes on saves those rows, and the rows read after the last
-  completed line are not sent; when the exception leaves the block (Python and
-  .NET: `build`), nothing is saved. Where the engine stopped, counted in the
-  elements of the rows the caller gave, is `stop.item` (below).
+  value, and so does an exception raised by the caller's own `each` (Python and
+  Java: iterator; .NET: enumerator): the op lines completed before that row have
+  been sent; a block that rescues the exception (Python, .NET and Java: a
+  `build` that catches it) and goes on saves those rows, and the rows read after
+  the last completed line are not sent; when the exception leaves the block
+  (Python, .NET and Java: `build`), nothing is saved. Where the engine stopped,
+  counted in the elements of the rows the caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1780,22 +1773,21 @@ are sent in chunks.
   .NET's `StyleCell` and Java's `styleCell` count as one call; in Java, a call
   that threw is counted too); `item` says which element of the rows given to a
   row method the engine stopped at, from 0 (Ruby: an Integer; Python: an `int`;
-  .NET: an `int?`; Java: an `Integer`, always null in this version, whose row
-  methods do not set it yet): when the diagnostic's `location.line` is a line
-  of a row method's ops and its `location.pointer` is `/rows/N` or a pointer
-  under it (`/rows/N/cells/0`), `item` is the number of the element the line
-  starts at plus N. It is nil when the pointer is neither `/rows/N` nor a
-  pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for
-  a call that is not a row method. It is set only when the engine stopped the
-  session at the send of an op a call of the block wrote. It is nil when the
-  session stopped at the `create`, `open` or `save` line, at a fault the engine
-  finds when the session ends after the last chunk is sent (not at a send; the
-  `location.line` of its diagnostic is the line of the op, which may be in any
-  chunk), when the engine stopped the session for a fault whose diagnostic has
-  no `location.line` (a part of the input workbook that cannot be read, or an
-  `io` error), and when it did not stop. The SDK adds it to the value, not to
-  the diagnostics: the `location.line` of a diagnostic is the line of the
-  NDJSON the SDK sent.
+  .NET: an `int?`; Java: an `Integer`): when the diagnostic's
+  `location.line` is a line of a row method's ops and its `location.pointer` is
+  `/rows/N` or a pointer under it (`/rows/N/cells/0`), `item` is the number of
+  the element the line starts at plus N. It is nil when the pointer is neither
+  `/rows/N` nor a pointer under it (`/sheet`, `/columns/0/type`, none for
+  `too_large`) and for a call that is not a row method. It is set only when the
+  engine stopped the session at the send of an op a call of the block wrote. It
+  is nil when the session stopped at the `create`, `open` or `save` line, at a
+  fault the engine finds when the session ends after the last chunk is sent
+  (not at a send; the `location.line` of its diagnostic is the line of the op,
+  which may be in any chunk), when the engine stopped the session for a fault
+  whose diagnostic has no `location.line` (a part of the input workbook that
+  cannot be read, or an `io` error), and when it did not stop. The SDK adds it
+  to the value, not to the diagnostics: the `location.line` of a diagnostic is
+  the line of the NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for
@@ -1830,14 +1822,14 @@ are sent in chunks.
   | Python | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
   | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
-- **An interrupted session** (Ruby and Python). An exception raised from outside
-  the code that runs (Ruby: `Thread#raise`, which `Timeout` uses, Ctrl-C, and an
-  exception a `trap` handler does not rescue; Python: a `KeyboardInterrupt` or
-  another exception of a signal handler) can come after the engine took the
-  lines of a send and before the SDK removed them from the lines it holds. The
-  SDK cannot tell then whether the engine took them. It never sends them again,
-  which could write rows twice, and never saves the workbook, which could lack
-  them:
+- **An interrupted session** (Ruby, Python and Java). An exception raised from
+  outside the code that runs (Ruby: `Thread#raise`, which `Timeout` uses,
+  Ctrl-C, and an exception a `trap` handler does not rescue; Python: a
+  `KeyboardInterrupt` or another exception of a signal handler) can come after
+  the engine took the lines of a send and before the SDK removed them from the
+  lines it holds. The SDK cannot tell then whether the engine took them. It
+  never sends them again, which could write rows twice, and never saves the
+  workbook, which could lack them:
   - The session is interrupted when an exception leaves the SDK's code that holds
     a line, sends the lines held or removes them. The SDK records the session as
     interrupted before that code and removes the record at the end of that code,
@@ -1855,14 +1847,27 @@ are sent in chunks.
     the writer's call raises the same error and returns no `Result`; the `cause`
     (`__cause__`) is the exception that interrupted the session. A Ruby block that
     leaves with `break` saves nothing and raises nothing, as without an interrupt.
-  - The error is not the closed error, since the caller answers the two
-    differently: an interrupted session is written again from the start, and a
-    session used after its block is a mistake in the code. It is not a failed
-    `Result`, as when the engine stops a session, since the ops after the
-    interrupt would then look written to a block that rescued the exception.
+  - In Ruby and Python the error is not the closed error, since the caller
+    answers the two differently: an interrupted session is written again from
+    the start, and a session used after its block is a mistake in the code. It
+    is not a failed `Result`, as when the engine stops a session, since the
+    ops after the interrupt would then look written to a block that rescued
+    the exception.
 
   In .NET no exception comes from outside between the engine's return from a send
   and the removal of the lines, so its sessions are not interrupted.
+
+  In Java the only exception from outside is that of `Thread.stop`, which
+  older versions of Java have (`Thread.interrupt` throws nothing in the SDK),
+  but an `Error` such as `OutOfMemoryError` can be thrown between the engine's
+  return from a send and the removal of the lines. It interrupts the session
+  as above. When `build` catches the `Error` and goes on, each op after that
+  sends nothing and throws `IllegalStateException`, whose cause is the
+  `Error`; `stopped()` is true; and the `Writer`'s method throws the same when
+  `build` returns. Java has no exception type of its own for this: the session
+  throws `IllegalStateException` both here and when it is used after `build`
+  returned, and of these two only the exception of an interrupted session has
+  a cause, the `Error`.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
   block missing, a path that is not UTF-8 (the engine takes no other, and unlike
@@ -1936,9 +1941,9 @@ are sent in chunks.
   also take a `BigDecimal` and a `BigInteger`), a column width or a row height
   that is NaN, infinite or not one of those six number types, and a string in
   an op that cannot be encoded as UTF-8) and `IllegalStateException` (a session
-  used after `build` returned). Large rules are not refused by the SDK: a
-  `create` or `open` line longer than the policy's `maxOpsLineBytes` is an
-  `op_invalid` diagnostic of the result. A setup with no engine library throws
-  `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws
-  `XlsxGraftException`. An exception of `build` is thrown as the same instance,
-  not wrapped (above).
+  used after `build` returned, and an interrupted session, above). Large
+  rules are not refused by the SDK: a `create` or `open` line longer than the
+  policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A
+  setup with no engine library throws `LibraryNotFoundException`, and the C
+  ABI's INVALID_ARG throws `XlsxGraftException`. An exception of `build` is
+  thrown as the same instance, not wrapped (above).
