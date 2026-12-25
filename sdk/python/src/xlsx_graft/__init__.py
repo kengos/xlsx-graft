@@ -6,7 +6,8 @@ reimplements it. Calls return a :class:`Result` rather than raising. What
 raises is a setup with no engine library in it (:class:`LibraryNotFoundError`),
 a policy the engine does not take (:class:`PolicyInvalidError`), a book used
 outside its ``with`` block or a write session used after its ``build``
-function returned (:class:`ClosedError`), a value of
+function returned (:class:`ClosedError`), a write session an exception
+interrupted (:class:`SessionInterruptedError`), a value of
 :meth:`Viewer.describe_sheet` that the engine refuses (``ValueError``), and a
 call of :class:`Writer` made wrongly: a ``build`` that is not callable or
 returns a coroutine, a generator, an async generator or another awaitable, a
@@ -72,7 +73,13 @@ from xlsx_graft.book import Book
 from xlsx_graft.cell import Cell
 from xlsx_graft.cell_values import CellError, CellValue
 from xlsx_graft.diagnostic import Diagnostic
-from xlsx_graft.errors import ClosedError, Error, LibraryNotFoundError, PolicyInvalidError
+from xlsx_graft.errors import (
+    ClosedError,
+    Error,
+    LibraryNotFoundError,
+    PolicyInvalidError,
+    SessionInterruptedError,
+)
 from xlsx_graft.grid import Grid, GridCell, GridRow, GridTruncated
 from xlsx_graft.library import Library
 from xlsx_graft.result import Result
@@ -108,6 +115,7 @@ __all__ = [
     "PolicyInvalidError",
     "Result",
     "Row",
+    "SessionInterruptedError",
     "Sheet",
     "SheetInfo",
     "Tree",

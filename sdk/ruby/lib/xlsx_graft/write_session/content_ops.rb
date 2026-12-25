@@ -215,12 +215,12 @@ module XlsxGraft
       # op it is, and stops reading them once the engine has stopped the session.
       def rows_op(name, sheet, rows, columns)
         number = next_call
-        return if @handle.stopped?
+        return if @handle.ended?
 
         limit = @handle.line_bytes
         RowsOpLines.each(name, sheet, rows, columns, limit:) do |json, first_item|
           @handle.line(json, number:, first_item:)
-          break if @handle.stopped?
+          break if @handle.ended?
         end
         nil
       rescue JSON::GeneratorError, JSON::NestingError => e

@@ -41,7 +41,9 @@ module XlsxGraft
     # session is saved (its last op is `save`, made from `created:` and
     # `modified:`); when it raises, or leaves with `break`, `return` or
     # `throw`, nothing is saved, and the exception or the value is the
-    # caller's.
+    # caller's. When the block returns after it rescued an exception that
+    # interrupted the session (`Timeout`'s, Ctrl-C's), nothing is saved and
+    # {SessionInterrupted} is raised.
     #
     # @param output [String, #to_path] a UTF-8 path
     # @param default [Hash, nil] the `default` of the `create` op
@@ -68,6 +70,8 @@ module XlsxGraft
     #   value instead.
     # @raise [ArgumentError] without a block, for an `output` that is not
     #   UTF-8, or a value JSON cannot write
+    # @raise [SessionInterrupted] when the block rescued an exception that came
+    #   while the session held or sent an op, and then returned
     # @raise [LibraryNotFound] when no engine library is found
     # @raise [Error] when the engine refuses the call with
     #   XLSX_GRAFT_ERR_INVALID_ARG, a bug of this gem

@@ -21,20 +21,14 @@ def send(handle: WriteHandle, name: str, sheet: str, rows: object, columns: obje
     session.
 
     Raises what :func:`xlsx_graft.rows_op_lines.lines` raises and
-    :class:`~xlsx_graft.ClosedError` once ``build`` has returned.
+    :class:`~xlsx_graft.ClosedError` once ``build`` has returned, and what else
+    :meth:`WriteHandle.line <xlsx_graft.write_handle.WriteHandle.line>` raises.
     """
     number = handle.next_number()
-    if _ended(handle):
+    if handle.ended():
         return
     lines = rows_op_lines.lines(name, sheet, rows, columns, handle.line_bytes)
     for json, first_item in lines:
         handle.line(json, number, first_item)
-        if _ended(handle):
+        if handle.ended():
             return
-
-
-# Were the checks written as `handle.stopped`, mypy would narrow it to False
-# after the first check and report the `return` inside the loop as unreachable.
-# A function call is not narrowed, so each check reads the property again.
-def _ended(handle: WriteHandle) -> bool:
-    return handle.stopped
