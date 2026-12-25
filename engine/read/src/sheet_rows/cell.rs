@@ -126,6 +126,11 @@ impl Open {
         Ok(())
     }
 
+    /// Where the cell being read stands.
+    pub(super) fn reference(&self) -> Option<CellRef> {
+        CellRef::new(self.column, self.row)
+    }
+
     /// Notes the cell being read has its `v` or `is`.
     pub(super) fn valued(&mut self) {
         self.valued = true;

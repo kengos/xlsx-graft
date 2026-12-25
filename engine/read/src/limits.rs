@@ -40,8 +40,11 @@ pub struct ReadLimits {
     /// The most bytes of text, as UTF-8, one row of a sheet may hold: its
     /// strings and error values together, and the text of the value being
     /// read, a number's included. One XML event is held to
-    /// `maxXmlEventBytes`, but a value may run over many. Policy name
-    /// `maxRowBytes`.
+    /// `maxXmlEventBytes`, but a value may run over many. When
+    /// [`SheetRows::with_formulas`](crate::SheetRows::with_formulas) asks
+    /// for a row's formulas, their texts are held apart from the values, to
+    /// as many bytes again; a formula past them is too long, not
+    /// `row_too_large`. Policy name `maxRowBytes`.
     pub max_row_bytes: Limit,
 }
 

@@ -3,16 +3,19 @@
 
 use crate::schema::unescaped;
 
-/// The text of a formula as a part holds it.
+/// The text of a formula as a part holds it: of a defined name, or of a
+/// cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FormulaText {
     /// The whole formula, its `_xHHHH_` escapes undone.
     Whole(String),
-    /// The formula is longer than the limit, and none of it is kept.
+    /// The formula is longer than the limit it is read under, and none of it
+    /// is kept.
     TooLong,
 }
 
 /// The pieces of one formula's text, joined while they fit the limit.
+#[derive(Debug)]
 pub(crate) struct FormulaBuffer {
     text: String,
     /// The most bytes of text kept, counted before the escapes are undone.
