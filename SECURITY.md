@@ -1,7 +1,7 @@
 # Security policy
 
-xlsx-graft reads and verifies workbooks that come from someone else, and
-will also create and edit them (writing is not built yet). A `verify` that
+xlsx-graft reads, verifies and edits workbooks that come from someone else, and
+creates new ones. A `verify` that
 passes a workbook carrying a dangerous function or part, or a reader that a
 crafted workbook can crash, defeats the point of the project, so reports are
 welcome and taken seriously.
@@ -113,7 +113,7 @@ result bounded.
   it reads (`xml_doctype`), which is how an XML external entity would come
   in; a workbook that gets past either check is in scope.
 - **A workbook that xlsx-graft writes makes Excel show its repair
-  dialog**, once xlsx-graft writes workbooks (it does not yet).
+  dialog.**
 - **Reading or verifying opens a network connection**, or reads or writes a
   file other than the workbook it was given and the temporary files the
   engine makes to read it (in the system's temporary directory, or the
