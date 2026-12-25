@@ -13,6 +13,7 @@ mod spooled;
 pub use error::{DataValidationError, ValidationText};
 pub use rule::{Alert, AlertStyle, ListSource, Prompt, ValidationKind, ValidationRule};
 pub use spooled::{DataValidations, DataValidationsWriter};
+pub(in crate::sheet) use spooled::{LIMIT, URI};
 
 use super::Sqref;
 use crate::formula::RuleFormulas;

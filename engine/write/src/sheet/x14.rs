@@ -18,6 +18,12 @@ macro_rules! xm_namespace {
     };
 }
 
+/// The namespace of the `x14` prefix.
+pub(in crate::sheet) const X14: &str = x14_namespace!();
+
+/// The namespace of the `xm` prefix.
+pub(in crate::sheet) const XM: &str = xm_namespace!();
+
 /// The declarations of the `x14` and `xm` prefixes, to be written inside a
 /// start tag.
 pub(in crate::sheet) const DECLARATIONS: &str = concat!(

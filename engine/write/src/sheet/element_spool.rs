@@ -32,6 +32,11 @@ impl ElementSpool {
         self.count
     }
 
+    /// How many bytes the elements added take.
+    pub(crate) fn len(&self) -> u64 {
+        self.buffer.len()
+    }
+
     /// Adds the XML of one element.
     ///
     /// # Errors
@@ -67,7 +72,11 @@ impl ElementSpool {
 
     /// Writes the `length` bytes of the elements that start at the byte
     /// `from`, in reads of at most 8 KiB.
-    fn write_range(
+    ///
+    /// # Errors
+    ///
+    /// As [`write_to`](Self::write_to).
+    pub(crate) fn write_range(
         &mut self,
         out: &mut dyn Write,
         from: u64,

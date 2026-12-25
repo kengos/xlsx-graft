@@ -26,6 +26,12 @@ pub(super) fn name_of(start: &BytesStart<'_>) -> String {
     start.name().as_ref().to_owned()
 }
 
+/// The prefix of the name of `start` and its `:`, or `""`.
+pub(super) fn prefix_of(start: &BytesStart<'_>) -> String {
+    let name = name_of(start);
+    (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"))
+}
+
 /// Whether `start` has an attribute whose name is not one of `keys`.
 pub(super) fn has_besides(start: &BytesStart<'_>, keys: &[&str]) -> bool {
     (start.attributes().flatten()).any(|a| !keys.contains(&a.key.as_ref()))

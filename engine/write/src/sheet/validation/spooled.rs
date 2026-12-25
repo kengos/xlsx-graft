@@ -5,24 +5,28 @@
 use super::DataValidation;
 use crate::deflate::Spools;
 use crate::error::WriteError;
+use crate::sheet::SheetError;
 use crate::sheet::element_spool::ElementSpool;
+use crate::sheet::rule_ranges::RuleRanges;
 use crate::sheet::x14::open_ext;
 use std::io::Write;
 use xlsx_graft_spool::SpoolFactory;
 
 /// The most rules of one list: [MS-OI29500] §2.1.614 for SpreadsheetML
 /// itself, [MS-XLSX] §2.6.3 for the x14 extension.
-const LIMIT: usize = 65_534;
+pub(in crate::sheet) const LIMIT: usize = 65_534;
 
 /// The `uri` of the `ext` that holds the x14 data validations.
-const URI: &str = "{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}";
+pub(in crate::sheet) const URI: &str = "{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}";
 /// Collects the data validation rules of one worksheet, one at a time: each is
 /// made into its XML when it is added, and held in memory until the XML of its
 /// list would pass `spill_at` bytes, then in a spool behind an 8 KiB write
 /// buffer. The list of SpreadsheetML itself and the list of the x14 extension
-/// each have `spill_at` and at most 65,534 rules.
+/// each have their own `spill_at`, at most 65,534 rules, and at most 262,144
+/// ranges in those rules.
 ///
-/// Whether two rules apply to the same cell is not checked.
+/// A cell takes one rule: a rule that shares a cell with a rule added before,
+/// of either list, is refused. The ranges of one rule may share cells.
 ///
 /// ```
 /// use xlsx_graft_cell::DateSystem;
@@ -60,6 +64,10 @@ pub struct DataValidationsWriter<'a> {
     spill_at: u64,
     plain: ElementSpool,
     extension: ElementSpool,
+    /// The ranges of the rules added to `plain`.
+    plain_ranges: RuleRanges,
+    /// The ranges of the rules added to `extension`.
+    extension_ranges: RuleRanges,
 }
 
 impl<'a> DataValidationsWriter<'a> {
@@ -79,6 +87,8 @@ impl<'a> DataValidationsWriter<'a> {
             spill_at,
             plain: ElementSpool::new(),
             extension: ElementSpool::new(),
+            plain_ranges: RuleRanges::default(),
+            extension_ranges: RuleRanges::default(),
         }
     }
 
@@ -88,20 +98,50 @@ impl<'a> DataValidationsWriter<'a> {
     /// # Errors
     ///
     /// [`WriteError::TooManyDataValidations`] for a 65,535th rule of one list
-    /// (the other list still takes rules), and [`WriteError::Spool`] when the
-    /// scratch storage fails. The rule is not added after either.
+    /// (the other list still takes rules), [`WriteError::Sheet`] with a
+    /// [`SheetError::RuleRangesTooMany`] when the ranges of the rules of the
+    /// list would be more than 262,144, or with a
+    /// [`SheetError::DataValidationOverlap`] when `validation` shares a cell
+    /// with a rule added before, and [`WriteError::Spool`] when the scratch
+    /// storage fails. The rule is not added after any of these.
+    ///
+    /// The ranges held are searched with an index, so most calls compare few of
+    /// them. At worst (many held ranges lie around the ranges of `validation`
+    /// without sharing a cell with them) every range of `validation` is
+    /// compared with every range held, at most 262,144 in each list.
     pub fn push(&mut self, validation: &DataValidation) -> Result<(), WriteError> {
-        let list = if validation.is_extension() {
-            &mut self.extension
+        let (list, held, other) = if validation.is_extension() {
+            (
+                &mut self.extension,
+                &mut self.extension_ranges,
+                &mut self.plain_ranges,
+            )
         } else {
-            &mut self.plain
+            (
+                &mut self.plain,
+                &mut self.plain_ranges,
+                &mut self.extension_ranges,
+            )
         };
         if list.count() >= LIMIT {
             return Err(WriteError::TooManyDataValidations { limit: LIMIT });
         }
+        let ranges = validation.sqref().ranges();
+        if !held.room(ranges.len()) {
+            return Err(SheetError::RuleRangesTooMany {
+                limit: RuleRanges::LIMIT,
+            }
+            .into());
+        }
+        let overlap = held.overlap(ranges);
+        if let Some((range, other)) = overlap.or_else(|| other.overlap(ranges)) {
+            return Err(SheetError::DataValidationOverlap { range, other }.into());
+        }
         let mut element = Vec::new();
         validation.write(&mut element, "")?;
-        list.push(&element, self.spools.factory(), self.spill_at)
+        list.push(&element, self.spools.factory(), self.spill_at)?;
+        held.push(validation.sqref());
+        Ok(())
     }
 
     /// The rules added.

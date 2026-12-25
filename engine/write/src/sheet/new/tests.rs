@@ -54,13 +54,14 @@ fn text(sheet: &mut NewWorksheet) -> String {
     String::from_utf8(out).unwrap()
 }
 
-/// The data validations of one custom rule of `A1` for each of `formulas`.
+/// The data validations of one custom rule for each of `formulas`: of `A1`,
+/// or of `B1` when the formula names a sheet.
 fn validations(formulas: &[&str]) -> DataValidations {
     let mut spools = MemorySpools;
     let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
     for formula in formulas {
         let rule = ValidationRule {
-            sqref: Sqref::from(range("A1")),
+            sqref: Sqref::from(range(if formula.contains('!') { "B1" } else { "A1" })),
             kind: ValidationKind::Custom((*formula).to_owned()),
             allow_blank: false,
             prompt: None,
@@ -76,7 +77,7 @@ fn validations(formulas: &[&str]) -> DataValidations {
 const DATA_VALIDATIONS: &str = r#"<dataValidations count="1"><dataValidation type="custom" sqref="A1"><formula1>1</formula1></dataValidation></dataValidations>"#;
 
 /// What the rule of the formula `S!A1` is written as.
-const EXT_LST: &str = r#"<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidations count="1"><x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#;
+const EXT_LST: &str = r#"<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidations count="1"><x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>B1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#;
 
 /// A worksheet with every field set, over `rows`.
 fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {

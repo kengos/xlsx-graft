@@ -2,10 +2,12 @@
 //! order and the count of each, what is held in memory or in a spool, and the
 //! failures.
 
+use super::range;
 use super::validation_elements::{made, rule};
 use crate::WriteError;
 use crate::sheet::{
-    DataValidation, DataValidations, DataValidationsWriter, ListSource, ValidationKind,
+    DataValidation, DataValidations, DataValidationsWriter, ListSource, SheetError, Sqref,
+    ValidationKind,
 };
 use crate::tests::{Sink, Unreadables};
 use std::cell::RefCell;
@@ -16,14 +18,43 @@ use xlsx_graft_spool::{MemorySpool, MemorySpools, Spool, SpoolFactory};
 const PLAIN_A: &str =
     r#"<dataValidation type="custom" sqref="A1"><formula1>1</formula1></dataValidation>"#;
 const PLAIN_B: &str =
-    r#"<dataValidation type="custom" sqref="A1"><formula1>2</formula1></dataValidation>"#;
-const EXTENSION_A: &str = r#"<x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation>"#;
-const EXTENSION_B: &str = r#"<x14:dataValidation type="custom"><x14:formula1><xm:f>S!A2</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation>"#;
+    r#"<dataValidation type="custom" sqref="A2"><formula1>2</formula1></dataValidation>"#;
+const EXTENSION_A: &str = r#"<x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A3</xm:sqref></x14:dataValidation>"#;
+const EXTENSION_B: &str = r#"<x14:dataValidation type="custom"><x14:formula1><xm:f>S!A2</xm:f></x14:formula1><xm:sqref>A4</xm:sqref></x14:dataValidation>"#;
 
 const EXT_START: &str = r#"<ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#;
 
+/// The custom rule of `formula` over the cell `cell`.
+fn custom_at(formula: &str, cell: &str) -> DataValidation {
+    let mut stated = rule(ValidationKind::Custom(formula.to_owned()));
+    stated.sqref = Sqref::from(range(cell));
+    made(&stated)
+}
+
+/// The custom rule of `formula` over the cell in the constant that holds its
+/// XML.
 fn custom(formula: &str) -> DataValidation {
-    made(&rule(ValidationKind::Custom(formula.to_owned())))
+    let cell = match formula {
+        "2" => "A2",
+        "S!A1" => "A3",
+        "S!A2" => "A4",
+        _ => "A1",
+    };
+    custom_at(formula, cell)
+}
+
+/// The rules of `formula` over the cells `B10000`, `B10001`, … : every
+/// element has the same length.
+fn numbered(formula: &str, count: u32) -> impl Iterator<Item = DataValidation> + '_ {
+    (10_000..10_000 + count).map(move |row| custom_at(formula, &format!("B{row}")))
+}
+
+/// The elements `numbered` writes: `element`, which is written over `cell`,
+/// with `cell` replaced by each cell.
+fn repeated(element: &str, cell: &str, count: u32) -> String {
+    (10_000..10_000 + count)
+        .map(|row| element.replace(cell, &format!("B{row}")))
+        .collect()
 }
 
 /// The spools made and the length of each append to one of them.
@@ -160,15 +191,15 @@ fn each_form_is_spilled_when_its_own_bytes_pass_the_size_given() {
 fn a_spilled_form_keeps_at_most_8_kib_in_memory() {
     let recording = Recording::default();
     let mut writer = DataValidationsWriter::with_spools(Box::new(recording.clone()), 0);
-    let validation = custom("1");
-    for _ in 0..300 {
+    for validation in numbered("1", 300) {
         writer.push(&validation).unwrap();
     }
     // The bytes go to the spool in whole write buffers of whole rules.
-    let per_buffer = 8_192 / PLAIN_A.len() * PLAIN_A.len();
+    let length = PLAIN_A.len() + "B10000".len() - "A1".len();
+    let per_buffer = 8_192 / length * length;
     let appends = recording.0.borrow().appends.clone();
     let full: Vec<usize> = appends.into_iter().filter(|&length| length > 0).collect();
-    assert_eq!(full, vec![per_buffer; 300 * PLAIN_A.len() / per_buffer]);
+    assert_eq!(full, vec![per_buffer; 300 * length / per_buffer]);
 }
 
 #[test]
@@ -206,9 +237,11 @@ fn a_spool_that_cannot_be_read_is_a_spool_error() {
     let mut spools = Unreadables;
     let mut writer = DataValidationsWriter::new(&mut spools, 0);
     // More than the 8 KiB write buffer, so bytes reach the spool.
-    for _ in 0..200 {
-        writer.push(&custom("1")).unwrap();
-        writer.push(&custom("S!A1")).unwrap();
+    for (plain, extension) in numbered("1", 200).zip(numbered("S!A1", 200)) {
+        writer.push(&plain).unwrap();
+        // The cells of `numbered` are in column B; these are in column C.
+        let cell = extension.sqref().to_string().replace('B', "C");
+        writer.push(&custom_at("S!A1", &cell)).unwrap();
     }
     let mut validations = writer.finish();
     let result = validations.write(&mut Vec::new());
@@ -232,14 +265,17 @@ fn a_failure_of_the_output_at_any_byte_is_returned() {
 }
 
 #[test]
-fn a_sheet_holds_65534_rules_of_each_form() {
+fn a_sheet_holds_65534_rules_of_each_form_and_each_list_counts_its_own() {
     let mut spools = MemorySpools;
     let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
-    let plain = custom("1");
-    for _ in 0..65_534 {
-        writer.push(&plain).unwrap();
+    let mut extension = (10_000..).map(|row| custom_at("S!A1", &format!("C{row}")));
+    for validation in extension.by_ref().take(65_533) {
+        writer.push(&validation).unwrap();
     }
-    let result = writer.push(&plain);
+    for validation in numbered("1", 65_534) {
+        writer.push(&validation).unwrap();
+    }
+    let result = writer.push(&custom("1"));
     assert!(
         matches!(
             result,
@@ -251,11 +287,8 @@ fn a_sheet_holds_65534_rules_of_each_form() {
         result.map_err(|error| error.to_string()),
         Err("a sheet holds at most 65534 data validations in `dataValidations`, and as many in the x14 extension".to_owned())
     );
-    let extension = custom("S!A1");
-    for _ in 0..65_534 {
-        writer.push(&extension).unwrap();
-    }
-    let result = writer.push(&extension);
+    writer.push(&extension.next().unwrap()).unwrap();
+    let result = writer.push(&custom("S!A1"));
     assert!(
         matches!(result, Err(WriteError::TooManyDataValidations { .. })),
         "{result:?}"
@@ -266,32 +299,24 @@ fn a_sheet_holds_65534_rules_of_each_form() {
         plain_list
             == format!(
                 r#"<dataValidations count="65534">{}</dataValidations>"#,
-                PLAIN_A.repeat(65_534)
+                repeated(PLAIN_A, "A1", 65_534)
             )
     );
+    let extension_items = repeated(EXTENSION_A, "A3", 65_534).replace(">B", ">C");
     assert!(
         extension_list
             == format!(
-                r#"{EXT_START}<x14:dataValidations count="65534">{}</x14:dataValidations></ext>"#,
-                EXTENSION_A.repeat(65_534)
+                r#"{EXT_START}<x14:dataValidations count="65534">{extension_items}</x14:dataValidations></ext>"#
             )
     );
 }
 
-#[test]
-fn the_rules_of_the_extension_are_not_counted_in_the_list_of_the_sheet() {
-    let mut spools = MemorySpools;
-    let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
-    let extension = custom("S!A1");
-    for _ in 0..65_534 {
-        writer.push(&extension).unwrap();
+/// The sheet error of a `push` that must fail.
+fn refused(result: Result<(), WriteError>) -> SheetError {
+    match result {
+        Err(WriteError::Sheet(error)) => error,
+        other => panic!("{other:?}"),
     }
-    writer.push(&custom("1")).unwrap();
-    let (plain, _) = both(&mut writer.finish());
-    assert_eq!(
-        plain,
-        format!(r#"<dataValidations count="1">{PLAIN_A}</dataValidations>"#)
-    );
 }
 
 #[test]
@@ -308,4 +333,106 @@ fn a_list_formula_that_names_a_sheet_is_added_to_the_extension() {
             "{EXT_START}<x14:dataValidations count=\"1\"><x14:dataValidation type=\"list\" showDropDown=\"1\"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation></x14:dataValidations></ext>"
         )
     );
+}
+
+#[test]
+fn a_rule_that_shares_a_cell_with_an_earlier_one_of_either_form_is_refused() {
+    let mut spools = MemorySpools;
+    let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
+    writer.push(&custom_at("1", "A1:B2")).unwrap();
+    writer.push(&custom_at("S!A1", "D1:E2")).unwrap();
+    for (formula, cells, other) in [
+        ("1", "B2:C3", "A1:B2"),
+        ("S!A1", "A1", "A1:B2"),
+        ("1", "E1", "D1:E2"),
+        ("S!A1", "D2:F9", "D1:E2"),
+    ] {
+        let error = refused(writer.push(&custom_at(formula, cells)));
+        assert_eq!(
+            error,
+            SheetError::DataValidationOverlap {
+                range: range(cells),
+                other: range(other),
+            },
+            "{formula} {cells}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the data validation of {} overlaps the one of {}",
+                range(cells),
+                range(other)
+            )
+        );
+    }
+    // Ranges of one rule may share cells, and a rule beside another shares no
+    // cell with it.
+    let mut stated = rule(ValidationKind::Custom("3".to_owned()));
+    stated.sqref = Sqref::new(vec![range("H1:I2"), range("I2:J3")]).unwrap();
+    writer.push(&made(&stated)).unwrap();
+    writer.push(&custom_at("4", "C1")).unwrap();
+    let (plain, extension) = both(&mut writer.finish());
+    assert_eq!(
+        plain,
+        concat!(
+            r#"<dataValidations count="3"><dataValidation type="custom" sqref="A1:B2"><formula1>1</formula1></dataValidation>"#,
+            r#"<dataValidation type="custom" sqref="H1:I2 I2:J3"><formula1>3</formula1></dataValidation>"#,
+            r#"<dataValidation type="custom" sqref="C1"><formula1>4</formula1></dataValidation></dataValidations>"#
+        )
+    );
+    assert_eq!(
+        extension,
+        format!(
+            r#"{EXT_START}<x14:dataValidations count="1"><x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>D1:E2</xm:sqref></x14:dataValidation></x14:dataValidations></ext>"#
+        )
+    );
+}
+
+#[test]
+fn a_rule_that_cannot_be_stored_is_not_compared_with_later_rules() {
+    let mut spools = NoSpools;
+    let mut writer = DataValidationsWriter::new(&mut spools, PLAIN_A.len() as u64);
+    writer.push(&custom("1")).unwrap();
+    assert!(matches!(
+        writer.push(&custom("2")),
+        Err(WriteError::Spool(_))
+    ));
+    // The second push of the same cells fails for the spool, not for overlap.
+    assert!(matches!(
+        writer.push(&custom("2")),
+        Err(WriteError::Spool(_))
+    ));
+}
+
+/// Adds 32 rules of `formula` of 8,192 cells each: the columns A to P of the
+/// 16,384 rows from `first_row`.
+fn fill(writer: &mut DataValidationsWriter<'_>, formula: &str, first_row: u32) {
+    for number in 0..32_u32 {
+        let cells = (number * 8_192..(number + 1) * 8_192)
+            .map(|n| {
+                let column = char::from(b'A' + u8::try_from(n % 16).unwrap());
+                range(&format!("{column}{}", first_row + n / 16))
+            })
+            .collect();
+        let mut stated = rule(ValidationKind::Custom(formula.to_owned()));
+        stated.sqref = Sqref::new(cells).unwrap();
+        writer.push(&made(&stated)).unwrap();
+    }
+}
+
+#[test]
+fn each_form_of_a_sheet_takes_262144_cell_ranges() {
+    let mut spools = MemorySpools;
+    let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
+    fill(&mut writer, "1", 1);
+    let error = refused(writer.push(&custom_at("1", "AA1")));
+    assert_eq!(error, SheetError::RuleRangesTooMany { limit: 262_144 });
+    assert_eq!(
+        error.to_string(),
+        "a list of rules of the sheet can have at most 262144 cell ranges"
+    );
+    // The list of the extension has its own limit.
+    fill(&mut writer, "S!A1", 16_385);
+    let error = refused(writer.push(&custom_at("S!A1", "AA2")));
+    assert_eq!(error, SheetError::RuleRangesTooMany { limit: 262_144 });
 }
