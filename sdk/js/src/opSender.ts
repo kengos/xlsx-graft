@@ -1,23 +1,29 @@
 /**
- * Gives each call of an op method its number and hands the line it makes to
+ * Gives each call of an op method its number and hands the line or lines it makes to
  * the handle of the session. Not exported from the package.
  */
 
 import * as rowsOp from './rowsOp.js';
+import { type RowsLine, RowsOpLines } from './rowsOpLines.js';
 import type { WriteHandle } from './writeHandle.js';
 import type { Zone } from './zone.js';
 
 export class OpSender {
   readonly #handle: WriteHandle;
   readonly #asyncRows: string;
+  readonly #lineBytes: number;
   /** The zone in which a `Date` of a cell is written. */
   readonly zone: Zone;
 
-  /** `asyncRows` ends the message that refuses an async iterable of rows. */
-  constructor(handle: WriteHandle, zone: Zone, asyncRows: string) {
+  /**
+   * `asyncRows` ends the message that refuses an async iterable of rows, and
+   * `lineBytes` is the most bytes of an op line of more than one row.
+   */
+  constructor(handle: WriteHandle, zone: Zone, asyncRows: string, lineBytes: number) {
     this.#handle = handle;
     this.zone = zone;
     this.#asyncRows = asyncRows;
+    this.#lineBytes = lineBytes;
   }
 
   /** As {@link WriteHandle.stopped}: the lines held are sent first. */
@@ -37,12 +43,14 @@ export class OpSender {
   }
 
   /**
-   * Sends the rows of one call of a row method as the line of the op `op`. The
-   * arguments are checked also once the engine has stopped the session, but
-   * the rows are then not read. The lines held are sent before the rows are
-   * read, to learn whether the engine has stopped the session.
+   * Sends the rows of one call of a row method as the lines of one or more ops
+   * `op`, each line once it is complete. The arguments are checked also once
+   * the engine has stopped the session, but the rows are then not read. The
+   * lines held are sent before the rows are read, to learn whether the engine
+   * has stopped the session, and no more rows are read once it has.
    *
-   * Throws as {@link OpSender.send} and the functions of {@link rowsOp} do.
+   * Throws as {@link OpSender.send}, the functions of {@link rowsOp} and
+   * {@link RowsOpLines.add} do, and what reading `rows` throws.
    */
   sendRows(op: string, sheet: unknown, rows: unknown, options: unknown): void {
     const number = this.#handle.nextNumber();
@@ -51,6 +59,26 @@ export class OpSender {
     if (this.#handle.stopped) {
       return;
     }
-    this.#handle.line(rowsOp.line(head, rows, this.zone), number);
+    if (rows === null) {
+      this.#sendLine(rowsOp.nullRows(head), number);
+      return;
+    }
+    const lines = new RowsOpLines(head, this.zone, this.#lineBytes);
+    // Leaving the loop by `return` or by an exception of its body closes the
+    // iterator of the rows.
+    for (const row of rows) {
+      const line = lines.add(row);
+      if (line !== null && this.#sendLine(line, number)) {
+        return;
+      }
+    }
+    this.#sendLine(lines.end(), number);
+  }
+
+  // Sends `line` of the call `number`. True when the engine has stopped the
+  // session.
+  #sendLine({ json, firstItem }: RowsLine, number: number): boolean {
+    this.#handle.line(json, number, firstItem);
+    return this.#handle.stopped;
   }
 }

@@ -48,10 +48,18 @@ export class ContentOps extends WorkbookOps {
    * `height`. `columns` declares the type and the style of the columns from A.
    * The reference page `rows-json` says how a value is read.
    *
-   * `rows` is read one row at a time, and in this version all rows of a call
-   * are sent as one op, so the policy's `maxOpsLineBytes` (1 MiB unless it
-   * says otherwise) limits their size. Once the engine has stopped the session,
-   * `rows` is not read.
+   * `rows` is read one row at a time, and the rows are sent as one or more ops,
+   * each once it is complete, so the memory used does not grow with the number
+   * of rows. A row that leaves out `row` follows the row before it, also when
+   * that row was sent in an earlier op. Once the engine has stopped the
+   * session, `rows` is not read, and when the engine stops at an op of this
+   * call, no more rows are read and the iterator of `rows` is closed.
+   *
+   * When reading `rows` throws, or a row or a cell in it is refused with an
+   * exception, and `build` catches the exception and goes on, the rows of the
+   * ops already sent are saved. An op that the iterator of `rows` writes on the
+   * same session is written after the rows already sent and before the rows not
+   * yet sent.
    *
    * Throws a TypeError for `rows` that are not an iterable or `null` (a string
    * and an async iterable included), for an element of `rows` that is neither an

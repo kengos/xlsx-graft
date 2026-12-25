@@ -74,9 +74,9 @@ export class WriteOutputStop {
   readonly call: number;
   /**
    * Which element of the rows given to a row method the session stopped at,
-   * counted from 0; `null` for any other call. It is always `null` in this
-   * version: a row method sends all rows of a call as one op and records no
-   * position of a row in it.
+   * counted from 0. `null` for any other call, and when the diagnostic does not
+   * point at a row or a value in one (a fault in `columns`, or an op line that
+   * is too long).
    */
   readonly item: number | null;
 

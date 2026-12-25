@@ -100,10 +100,11 @@ export class Writer {
   ): Result<WriteOutput> {
     const [options, build] = writePlan.split(rest);
     const plan = writePlan.create(
+      this.#engine,
       'create',
       options,
       build,
-      writePlan.newFile(this.#engine, output),
+      writePlan.newFile(output),
     );
     return writeRun.sync(plan, build);
   }
@@ -133,10 +134,11 @@ export class Writer {
   ): Promise<Result<WriteOutput>> {
     const [options, build] = writePlan.split(rest);
     const plan = writePlan.create(
+      this.#engine,
       'create',
       options,
       build,
-      writePlan.newFile(this.#engine, output),
+      writePlan.newFile(output),
     );
     return writeRun.awaited(plan, build);
   }
@@ -152,7 +154,13 @@ export class Writer {
   ): Result<WriteOutput>;
   createBytes<T>(...rest: Rest<WriteCreateOptions, WriteBuild<T>>): Result<WriteOutput> {
     const [options, build] = writePlan.split(rest);
-    const plan = writePlan.create('createBytes', options, build, writePlan.newMemory(this.#engine));
+    const plan = writePlan.create(
+      this.#engine,
+      'createBytes',
+      options,
+      build,
+      writePlan.newMemory(),
+    );
     return writeRun.sync(plan, build);
   }
 
@@ -170,7 +178,13 @@ export class Writer {
     ...rest: Rest<WriteCreateOptions, AsyncBuild>
   ): Promise<Result<WriteOutput>> {
     const [options, build] = writePlan.split(rest);
-    const plan = writePlan.create('createBytes', options, build, writePlan.newMemory(this.#engine));
+    const plan = writePlan.create(
+      this.#engine,
+      'createBytes',
+      options,
+      build,
+      writePlan.newMemory(),
+    );
     return writeRun.awaited(plan, build);
   }
 
@@ -195,10 +209,11 @@ export class Writer {
   ): Result<WriteOutput> {
     const [options, build] = writePlan.split(rest);
     const plan = writePlan.open(
+      this.#engine,
       'open',
       options,
       build,
-      writePlan.file(this.#engine, input, output),
+      writePlan.file(input, output),
     );
     return writeRun.sync(plan, build);
   }
@@ -226,10 +241,11 @@ export class Writer {
   ): Promise<Result<WriteOutput>> {
     const [options, build] = writePlan.split(rest);
     const plan = writePlan.open(
+      this.#engine,
       'open',
       options,
       build,
-      writePlan.file(this.#engine, input, output),
+      writePlan.file(input, output),
     );
     return writeRun.awaited(plan, build);
   }
@@ -249,7 +265,7 @@ export class Writer {
     ...rest: Rest<WriteOpenOptions, WriteBuild<T>>
   ): Result<WriteOutput> {
     const [options, build] = writePlan.split(rest);
-    const plan = writePlan.open('openBytes', options, build, writePlan.memory(this.#engine, data));
+    const plan = writePlan.open(this.#engine, 'openBytes', options, build, writePlan.memory(data));
     return writeRun.sync(plan, build);
   }
 
@@ -269,7 +285,7 @@ export class Writer {
     ...rest: Rest<WriteOpenOptions, AsyncBuild>
   ): Promise<Result<WriteOutput>> {
     const [options, build] = writePlan.split(rest);
-    const plan = writePlan.open('openBytes', options, build, writePlan.memory(this.#engine, data));
+    const plan = writePlan.open(this.#engine, 'openBytes', options, build, writePlan.memory(data));
     return writeRun.awaited(plan, build);
   }
 }

@@ -21,6 +21,20 @@ export interface Finished extends AddonFinished {
    * `save` line).
    */
   callAt(line: number): number | null;
+  /**
+   * Which element of the rows given to a row method the first row of line
+   * `line` is, counted from 0. `null` for a line of no row method, and when
+   * `callAt` knows no call for the line.
+   */
+  firstItemAt(line: number): number | null;
+}
+
+/** Where a line the handle holds comes from. */
+interface Origin {
+  /** The number of the call that wrote the line; `null` for a line no call wrote. */
+  readonly number: number | null;
+  /** As {@link Finished.firstItemAt}. */
+  readonly firstItem: number | null;
 }
 
 /**
@@ -33,15 +47,14 @@ export interface Finished extends AddonFinished {
  */
 export class WriteHandle {
   readonly #write: AddonWrite;
-  // The lines held, each with its line break, and the number of the call that
-  // wrote each (`null` for a line no call wrote).
+  // The lines held, each with its line break, and where each comes from.
   #lines: string[] = [];
-  #numbers: (number | null)[] = [];
+  #origins: Origin[] = [];
   #bytes = 0;
-  // How many lines the engine took, and the call numbers of the lines of the
-  // chunk it stopped the session in.
+  // How many lines the engine took, and where the lines of the chunk it stopped
+  // the session in come from.
   #sent = 0;
-  #stoppedNumbers: (number | null)[] = [];
+  #stoppedOrigins: Origin[] = [];
   #stopped = false;
   #finished = false;
   #closed = false;
@@ -68,16 +81,17 @@ export class WriteHandle {
   /**
    * Holds the line `json` (without a line break) that the call `number` wrote,
    * and sends the lines held when they are 64 KiB or more. Does nothing when
-   * the engine has stopped the session.
+   * the engine has stopped the session. `firstItem` is given for a line of
+   * rows, as {@link Finished.firstItemAt} returns it.
    *
    * Throws as {@link nextNumber} does.
    */
-  line(json: string, number: number | null): void {
+  line(json: string, number: number | null, firstItem: number | null = null): void {
     this.#run(() => {
       if (this.#stopped) {
         return;
       }
-      this.#hold(json, number);
+      this.#hold(json, number, firstItem);
       if (this.#bytes >= CHUNK_BYTES) {
         this.#flush();
       }
@@ -114,7 +128,11 @@ export class WriteHandle {
       }
       this.#flush();
       const finished = this.#write.finish();
-      return { ...finished, callAt: (line: number) => this.#callAt(line) };
+      return {
+        ...finished,
+        callAt: (line: number) => this.#originOf(line)?.number ?? null,
+        firstItemAt: (line: number) => this.#originOf(line)?.firstItem ?? null,
+      };
     });
   }
 
@@ -162,10 +180,10 @@ export class WriteHandle {
     }
   }
 
-  #hold(json: string, number: number | null): void {
+  #hold(json: string, number: number | null, firstItem: number | null = null): void {
     const line = `${json}\n`;
     this.#lines.push(line);
-    this.#numbers.push(number);
+    this.#origins.push({ number, firstItem });
     this.#bytes += Buffer.byteLength(line);
   }
 
@@ -180,14 +198,14 @@ export class WriteHandle {
       this.#sent += this.#lines.length;
     } else {
       this.#stopped = true;
-      this.#stoppedNumbers = this.#numbers;
+      this.#stoppedOrigins = this.#origins;
     }
     this.#lines = [];
-    this.#numbers = [];
+    this.#origins = [];
     this.#bytes = 0;
   }
 
-  #callAt(line: number): number | null {
-    return this.#stoppedNumbers[line - this.#sent - 1] ?? null;
+  #originOf(line: number): Origin | undefined {
+    return this.#stoppedOrigins[line - this.#sent - 1];
   }
 }

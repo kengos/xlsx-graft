@@ -2,8 +2,8 @@
  * Turns what a write session of the addon returned into a {@link Result}: the
  * status of its finish, the keys `ok`, `error`, `diagnostics`, `sheets`,
  * `stylesPart` and `carriedDiagnostics` of the result's JSON, and the workbook.
- * `stop` is not a key of the JSON: it is computed from the line of the first
- * error diagnostic. Not exported from the package.
+ * `stop` is not a key of the JSON: it is computed from the line and the pointer
+ * of the first error diagnostic. Not exported from the package.
  */
 
 import * as engineDiagnostics from './engineDiagnostics.js';
@@ -22,6 +22,9 @@ import {
 } from './writeOutput.js';
 
 type Json = Record<string, unknown>;
+
+/** A pointer to a row of an op or to a value under it; the group is the row's number. */
+const ROWS_POINTER = /^\/rows\/([0-9]+)(?:\/.*)?$/s;
 
 /**
  * The failed result of a status other than `XLSX_GRAFT_OK`, of a session that
@@ -83,10 +86,10 @@ function stylesPart(record: Json | null): WriteOutputStylesPart | null {
   return new WriteOutputStylesPart(get(record, 'cellFormats'), get(record, 'cellFormatsAdded'));
 }
 
-// The call that wrote the line of the first error diagnostic. `null` when there
-// is no error diagnostic, when it has no line, and when `callAt` knows no call
-// for the line.
-function stop(diagnostics: Json[], { callAt }: Finished): WriteOutputStop | null {
+// The call that wrote the line of the first error diagnostic, and the element of
+// its rows the diagnostic points at. `null` when there is no error diagnostic,
+// when it has no line, and when `callAt` knows no call for the line.
+function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutputStop | null {
   const error = diagnostics.find((record) => record.severity === 'error');
   if (error === undefined) {
     return null;
@@ -95,6 +98,20 @@ function stop(diagnostics: Json[], { callAt }: Finished): WriteOutputStop | null
   if (!Object.hasOwn(location, 'line')) {
     return null;
   }
-  const call = callAt(location.line as number);
-  return call === null ? null : new WriteOutputStop(call, null);
+  const line = location.line as number;
+  const call = callAt(line);
+  return call === null
+    ? null
+    : new WriteOutputStop(call, item(location.pointer, firstItemAt(line)));
+}
+
+// The element of the rows of the call at `pointer`, in a line whose first row is
+// the element `firstItem`. `null` for a line of no rows and for a pointer that
+// is not at a row or under one.
+function item(pointer: unknown, firstItem: number | null): number | null {
+  if (firstItem === null || typeof pointer !== 'string') {
+    return null;
+  }
+  const row = ROWS_POINTER.exec(pointer);
+  return row === null ? null : firstItem + Number(row[1]);
 }

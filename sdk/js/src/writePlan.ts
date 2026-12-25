@@ -17,7 +17,7 @@ import { Zone } from './zone.js';
 export type Rest<O, B> = [B] | [O | undefined, B];
 
 /** Gives the function that starts the session, once the path or the data is checked. */
-export type Source = () => () => AddonWrite;
+export type Source = (engine: Engine) => () => AddonWrite;
 
 /** The options and `build`; options that are left out, `undefined` or `null` are `{}`. */
 export function split<O extends object, B>(rest: Rest<O, B>): [O, B] {
@@ -30,6 +30,7 @@ export function split<O extends object, B>(rest: Rest<O, B>): [O, B] {
  * the path or the data, then the values of the options.
  */
 export function create(
+  engine: Engine,
   entry: writeBuild.Entry,
   options: WriteCreateOptions,
   build: unknown,
@@ -38,13 +39,15 @@ export function create(
   writeBuild.checkFunction(build);
   writeOptions.checkCreate(options);
   const zone = zoneOf(options);
-  const start = source();
+  const start = source(engine);
   const first = sessionLines.create(options);
-  return { entry, start, zone, first, save: sessionLines.save(options) };
+  const save = sessionLines.save(options);
+  return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
 /** As {@link create}, for a call that opens a workbook. */
 export function open(
+  engine: Engine,
   entry: writeBuild.Entry,
   options: WriteOpenOptions,
   build: unknown,
@@ -53,32 +56,32 @@ export function open(
   writeBuild.checkFunction(build);
   writeOptions.checkOpen(options);
   const zone = zoneOf(options);
-  const start = source();
+  const start = source(engine);
   const first = sessionLines.open(options);
-  return { entry, start, zone, first, save: sessionLines.save(options) };
+  const save = sessionLines.save(options);
+  return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
-/** The addon, and the JSON `{"policy": ...}` its sessions are started with. */
+/** The addon, and what the policy of a `Writer` gives each of its sessions. */
 export interface Engine {
   readonly addon: Addon;
+  /** The JSON `{"policy": ...}` the sessions are started with. */
   readonly options: string;
+  /** The most bytes of an op line of more than one row. */
+  readonly lineBytes: number;
 }
 
 /** The source of a session that creates a workbook in the file `output`. */
-export function newFile({ addon, options }: Engine, output: string | URL): Source {
-  return () => {
+export function newFile(output: string | URL): Source {
+  return ({ addon, options }) => {
     const to = pathName(output, 'output');
     return () => addon.Write.path(null, to, options);
   };
 }
 
 /** The source of a session that opens the workbook at `input` and writes the file `output`. */
-export function file(
-  { addon, options }: Engine,
-  input: string | URL,
-  output: string | URL,
-): Source {
-  return () => {
+export function file(input: string | URL, output: string | URL): Source {
+  return ({ addon, options }) => {
     const from = pathName(input, 'input');
     const to = pathName(output, 'output');
     return () => addon.Write.path(from, to, options);
@@ -86,13 +89,15 @@ export function file(
 }
 
 /** The source of a session that creates a workbook in memory. */
-export function newMemory({ addon, options }: Engine): Source {
-  return () => () => addon.Write.bytes(null, options);
+export function newMemory(): Source {
+  return ({ addon, options }) =>
+    () =>
+      addon.Write.bytes(null, options);
 }
 
 /** The source of a session that opens the workbook in `data` and writes one in memory. */
-export function memory({ addon, options }: Engine, data: Uint8Array): Source {
-  return () => {
+export function memory(data: Uint8Array): Source {
+  return ({ addon, options }) => {
     if (!types.isUint8Array(data)) {
       throw new TypeError('`data` is not a Uint8Array');
     }
