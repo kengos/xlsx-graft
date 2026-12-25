@@ -38,6 +38,8 @@ export class Zone {
         hour: 'numeric',
         minute: 'numeric',
         second: 'numeric',
+        // Without the era, the year 1 BC and the year 1 are both written as 1.
+        era: 'short',
       });
     } catch (error) {
       throw new RangeError(`timezone ${JSON.stringify(name)} is no zone Intl takes (${error})`);
@@ -64,17 +66,42 @@ export class Zone {
     return found.length === 0 ? 'skipped' : 'repeated';
   }
 
+  /**
+   * The wall-clock time in this zone at `instant`, which must not be an
+   * invalid Date.
+   */
+  wall(instant: Date): WallClock {
+    const at = instant.getTime();
+    const local = new Date(at + this.#offset(at));
+    return [
+      local.getUTCFullYear(),
+      local.getUTCMonth() + 1,
+      local.getUTCDate(),
+      local.getUTCHours(),
+      local.getUTCMinutes(),
+      local.getUTCSeconds(),
+      local.getUTCMilliseconds(),
+    ];
+  }
+
   /** How far ahead of UTC the wall clock is at `instant`, in ms. */
   #offset(instant: number): number {
     if (this.#format === null) {
       return 0;
     }
     const parts: Record<string, number> = {};
+    let beforeChrist = false;
     for (const { type, value } of this.#format.formatToParts(instant)) {
-      parts[type] = Number(value);
+      if (type === 'era') {
+        beforeChrist = value === 'BC';
+      } else {
+        parts[type] = Number(value);
+      }
     }
     const { year, month, day, hour, minute, second } = parts;
-    const wall = utc(year, month, day, hour, minute, second, 0);
+    // 1 BC is the year 0 of a Date, 2 BC the year -1.
+    const signed = beforeChrist ? 1 - year : year;
+    const wall = utc(signed, month, day, hour, minute, second, 0);
     return wall - (instant - mod(instant, 1000));
   }
 }

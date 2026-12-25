@@ -33,6 +33,7 @@ import * as versionCall from './versionCall.js';
 
 export { AsyncWriteSession } from './asyncWriteSession.js';
 export { Book, Sheet } from './book.js';
+export { Cell } from './cell.js';
 export { Diagnostic, type DiagnosticFields } from './diagnostic.js';
 export {
   ClosedError,
@@ -67,6 +68,7 @@ export {
 export { Writer } from './writer.js';
 export type { WriterOptions } from './writerSetup.js';
 export { WriteSession } from './writeSession.js';
+export type { CellValue, TaggedCell, WriteRow } from './writeValues.js';
 export { type Read, type ReaderOptions, XlsxReader } from './xlsxReader.js';
 
 export interface VersionOptions {

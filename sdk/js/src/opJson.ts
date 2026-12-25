@@ -62,14 +62,29 @@ function isLastPrototype(prototype: object | null): boolean {
 }
 
 /**
- * What `value` is, as the message of an error names it: `undefined`, `a bigint`,
- * `a Date instance`. `value` is not a plain object.
+ * What `value` is, as the message of an error names it: `undefined`, `null`,
+ * `a bigint`, `an array`, `an object` for a plain object, `a Date instance`.
  */
 export function kind(value: unknown): string {
-  if (typeof value === 'object' && value !== null) {
-    return `a ${Object.getPrototypeOf(value).constructor?.name ?? 'class'} instance`;
+  if (value === undefined || value === null) {
+    return String(value);
   }
-  return value === undefined ? 'undefined' : `a ${typeof value}`;
+  if (typeof value !== 'object') {
+    return `a ${typeof value}`;
+  }
+  if (Array.isArray(value)) {
+    return 'an array';
+  }
+  if (isPlainObject(value)) {
+    return 'an object';
+  }
+  // The constructor of a generator object has an empty name.
+  return `a ${Object.getPrototypeOf(value).constructor?.name || 'class'} instance`;
+}
+
+/** `key` of an object as a JSON pointer writes it. */
+export function escapeKey(key: string): string {
+  return key.replaceAll('~', '~0').replaceAll('/', '~1');
 }
 
 /** How the message of an error names the value at the JSON pointer `pointer`. */
@@ -123,7 +138,6 @@ function walkObject(value: object, pointer: string, omitted: Omitted, seen: Set<
     if (value[key] === undefined && (omitted === 'any' || omitted.includes(key))) {
       continue;
     }
-    const escaped = key.replaceAll('~', '~0').replaceAll('/', '~1');
-    walk(value[key], `${pointer}/${escaped}`, omitted, seen);
+    walk(value[key], `${pointer}/${escapeKey(key)}`, omitted, seen);
   }
 }

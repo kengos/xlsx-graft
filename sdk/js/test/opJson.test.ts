@@ -1,6 +1,7 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import * as opJson from '../src/opJson.js';
+import { thrown } from './support/thrown.js';
 
 const cyclic: Record<string, unknown> = {};
 cyclic.self = cyclic;
@@ -59,5 +60,46 @@ describe('opJson.omitting', () => {
     expect(() => opJson.omitting({ a: [undefined] }, '/default')).toThrow(
       'the value at "/default/a/0" is undefined',
     );
+  });
+});
+
+describe('opJson.check', () => {
+  it('lets the keys listed be undefined, at any depth, and no other', () => {
+    expect(() => opJson.check({ a: undefined, b: { a: undefined } }, '', ['a'])).not.toThrow();
+    expect(thrown(() => opJson.check({ a: undefined, c: undefined }, '/x', ['a']))).toEqual([
+      'TypeError',
+      'the value at "/x/c" is undefined, which is no JSON value',
+    ]);
+    expect(thrown(() => opJson.check({ a: undefined }, ''))).toEqual([
+      'TypeError',
+      'the value at "/a" is undefined, which is no JSON value',
+    ]);
+  });
+});
+
+describe('opJson.isPlainObject', () => {
+  it('is true for an object with no prototype or an Object.prototype, of any realm', () => {
+    const values = [{}, Object.create(null), runInNewContext('({})')];
+    expect(values.map(opJson.isPlainObject)).toEqual([true, true, true]);
+    const others = [[], null, 'a', 1, new Date(0), new Map()];
+    expect(others.map(opJson.isPlainObject)).toEqual([false, false, false, false, false, false]);
+  });
+});
+
+describe('opJson.kind', () => {
+  it('names what a value is', () => {
+    const values = [undefined, null, 'a', 1, true, 1n, [], {}, new Date(0), (function* () {})()];
+    expect(values.map(opJson.kind)).toEqual([
+      'undefined',
+      'null',
+      'a string',
+      'a number',
+      'a boolean',
+      'a bigint',
+      'an array',
+      'an object',
+      'a Date instance',
+      'a class instance',
+    ]);
   });
 });
