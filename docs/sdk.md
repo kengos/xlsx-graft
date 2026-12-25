@@ -695,7 +695,9 @@ not (Go). It is never a result.
 `xlsx-graft sheets <path> --format json` prints one JSON object, the
 workbook's sheets in the order it lists them; the CLI's `sheets --help`
 gives the whole contract. An SDK lists a book's sheets with it, as an SDK
-over the C ABI calls `xlsx_graft_book_sheets`.
+over the C ABI calls `xlsx_graft_book_sheets`. The MCP tool `sheets`
+returns an object with the same four keys; only in the tool's result, a sheet
+whose name the tool tidied has `"nameTidied": true`.
 
 - **The object** is `{"ok": BOOL, "sheets": [SHEET, ...], "error":
   {"code": "workbook_unreadable", "message": TEXT} | null,
@@ -714,6 +716,26 @@ over the C ABI calls `xlsx_graft_book_sheets`.
   when `ok`). Exit 1 with no object is the host failing, and stderr says
   why: `exit_status`, as any other exit or a signal is. Exit 0 with no
   object, or one without `sheets`, is `invalid_output`.
+
+### Listing defined names (`defined-names`)
+
+`xlsx-graft defined-names <path> [--name <NAME>] --format json` prints one
+JSON object, the workbook's defined names in the order it holds them; the
+CLI's `defined-names --help` gives the whole contract. The MCP tool
+`defined_names` returns an object with the same keys; only in the tool's
+result, a name or a scope that the tool tidied has `"nameTidied": true` or
+`"scopeTidied": true`. No SDK lists defined names.
+
+- **The object** is `{"ok", "error", "diagnostics", "definedNames",
+  "truncated"}`. A definition is `{"name", "scope", "sheetIndex", "formula",
+  "hidden"}`, with `"formulaOmitted"` (`tooLong` or `unsafeCharacters`; more
+  values may be added) in place of `formula` when the formula is not
+  returned. `sheetIndex` is null for a name of the whole workbook. `error` is
+  null, or `{"code": CODE, "message": TEXT}`, CODE one of
+  `workbook_unreadable` and `io`. `truncated` is true when a definition was
+  left out.
+- **The exit status** is 0 when `ok`, 1 when not (a file that cannot be
+  opened included), and 2 when the command line is not accepted.
 
 ### Reading rows (`read`)
 

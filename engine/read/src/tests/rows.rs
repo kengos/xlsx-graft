@@ -4,6 +4,7 @@
 mod choice;
 mod extent;
 mod failures;
+mod formulas;
 mod order;
 mod reading;
 mod schema;
@@ -96,6 +97,7 @@ fn open_with(
     let reader = Reader {
         inner: Cursor::new(zip::build(items)),
         poisoned,
+        changed: Rc::default(),
     };
     let mut spools = MemorySpools;
     Book::open(reader, &Limits::default(), limits, &mut spools, diagnostics).unwrap()

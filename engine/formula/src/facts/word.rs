@@ -10,10 +10,10 @@
 const PREFIXES: [&str; 6] = ["_xlfn.", "_xlws.", "_xludf.", "_xleta.", "_xlpm.", "_xlop."];
 
 /// The last column, `XFD`.
-const MAX_COLUMN: u32 = 16_384;
+pub(crate) const MAX_COLUMN: u32 = 16_384;
 
 /// The last row.
-const MAX_ROW: u32 = 1_048_576;
+pub(crate) const MAX_ROW: u32 = 1_048_576;
 
 /// `word` split into the prefixes it starts with, as written, and the rest.
 pub(crate) fn split_prefix(word: &str) -> (&str, &str) {
@@ -64,12 +64,17 @@ fn column(word: &str) -> Option<&str> {
         return None;
     }
     let (name, rest) = word.split_at_checked(letters)?;
-    let number = name.bytes().fold(0u32, |n, b| {
+    (column_number(name) <= MAX_COLUMN).then_some(rest)
+}
+
+/// The number of the column `letters` name, `A` being 1, in any letter
+/// case. It saturates at `u32::MAX`.
+pub(crate) fn column_number(letters: &str) -> u32 {
+    letters.bytes().fold(0u32, |n, b| {
         n.saturating_mul(26).saturating_add(
             u32::from(b.to_ascii_uppercase().saturating_sub(b'A')).saturating_add(1),
         )
-    });
-    (number <= MAX_COLUMN).then_some(rest)
+    })
 }
 
 /// `quoted` without its outer `quote`s, each doubled `quote` in it one.

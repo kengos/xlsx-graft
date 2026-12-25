@@ -62,6 +62,11 @@ pub fn unrelated(name: &str) -> Sheet<'_> {
 /// The bytes of a workbook of `sheets`, in order, each at
 /// `xl/sheets/sheet{n}.xml`.
 pub fn xlsx(sheets: &[Sheet<'_>]) -> Vec<u8> {
+    xlsx_with(sheets, "")
+}
+
+/// [`xlsx`] with `after_sheets` following `sheets` in the workbook part.
+pub fn xlsx_with(sheets: &[Sheet<'_>], after_sheets: &str) -> Vec<u8> {
     let rel = |id: &str, rel_type: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="{rel_type}" Target="{target}"/>"#)
     };
@@ -76,8 +81,9 @@ pub fn xlsx(sheets: &[Sheet<'_>]) -> Vec<u8> {
             format!(r#"<sheet name="{name}" sheetId="{n}"{state} r:id="rId{n}"/>"#)
         })
         .collect();
-    let workbook =
-        format!(r#"<workbook xmlns="{NS}" xmlns:r="{TYPES}"><sheets>{listed}</sheets></workbook>"#);
+    let workbook = format!(
+        r#"<workbook xmlns="{NS}" xmlns:r="{TYPES}"><sheets>{listed}</sheets>{after_sheets}</workbook>"#
+    );
     let mut related = rel("rIdS", &format!("{TYPES}/sharedStrings"), "sst.xml");
     related.push_str(&rel("rIdT", &format!("{TYPES}/styles"), "styles.xml"));
     for (sheet, n) in sheets.iter().zip(1..) {

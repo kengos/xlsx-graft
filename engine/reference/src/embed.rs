@@ -76,6 +76,7 @@ macro_rules! schema {
 /// Every page, ordered by name. The list order is the order
 /// [`crate::pages`] returns them in.
 pub(crate) const PAGES: &[PageSource] = &[
+    page!("defined-names"),
     page!("describe-function"),
     page!("describe-sheet"),
     page!("diagnostics-content"),
@@ -90,6 +91,7 @@ pub(crate) const PAGES: &[PageSource] = &[
     page!("guide-writing"),
     page!("reference"),
     page!("rows-json"),
+    page!("sheets"),
     page!("tree"),
     page!("verify"),
     page!("version"),

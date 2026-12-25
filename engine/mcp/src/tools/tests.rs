@@ -3,10 +3,13 @@
 //! page are in the submodules.
 
 mod arguments;
+mod book;
+mod defined_names;
 mod describe_function;
 mod describe_sheet;
 mod pages;
 mod reference;
+mod sheets;
 mod tree;
 mod verify;
 

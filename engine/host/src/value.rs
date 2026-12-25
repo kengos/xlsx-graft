@@ -1,7 +1,8 @@
 //! A cell's value written as text and as the `type` and `value` of JSON. The
 //! CLI's `read` and the host's views write a value with these functions, and
-//! the CLI's `sheets` escapes a sheet's name with [`write_escaped`]. The text
-//! is for a person and not a contract; the JSON is.
+//! the CLI's `sheets` and `defined-names` escape a name with
+//! [`write_escaped`]. The text is for a person and not a contract; the JSON
+//! is.
 
 use serde::Serialize;
 use serde::ser::SerializeMap;

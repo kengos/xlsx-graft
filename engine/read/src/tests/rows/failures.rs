@@ -211,6 +211,7 @@ fn a_book_without_a_workbook_to_read_does_not_open() {
     let reader = super::super::Reader {
         inner: Cursor::new(b"not a zip".to_vec()),
         poisoned: Rc::default(),
+        changed: Rc::default(),
     };
     let (package, limits) = (Limits::default(), ReadLimits::default());
     let book = Book::open(
@@ -300,6 +301,7 @@ fn a_spool_that_fails_a_lookup_is_an_error() {
     let reader = super::super::Reader {
         inner: Cursor::new(super::super::zip::build(items)),
         poisoned: Rc::default(),
+        changed: Rc::default(),
     };
     let mut diagnostics = Diagnostics::new();
     let package = Limits::default();
