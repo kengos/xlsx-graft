@@ -87,6 +87,11 @@ class WriteCreateOptionsTest {
         "`size` is a java.math.BigDecimal; give a Byte, Short, Integer, Long, Float or Double,"
             + " such as size.doubleValue()",
         size.getMessage());
+    assertEquals(
+        "`height` is a java.math.BigInteger; give a Byte, Short, Integer, Long, Float or Double,"
+            + " such as height.longValueExact()",
+        assertThrows(IllegalArgumentException.class, () -> none.defaultRowHeight(BigInteger.TEN))
+            .getMessage());
     for (Number height :
         new Number[] {
           BigInteger.TEN,

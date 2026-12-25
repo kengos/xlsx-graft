@@ -10,6 +10,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 
 import io.github.kengos.xlsxgraft.Book;
+import io.github.kengos.xlsxgraft.Cell;
+import io.github.kengos.xlsxgraft.CellError;
 import io.github.kengos.xlsxgraft.Diagnostic;
 import io.github.kengos.xlsxgraft.PolicyInvalidException;
 import io.github.kengos.xlsxgraft.Result;
@@ -25,7 +27,11 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -184,6 +190,85 @@ class WritingUsageTest {
     assertEquals(Collections.singletonList(Arrays.<Object>asList(1.5, 10.0)), values);
   }
 
+  @Test
+  void theCellsMadeByEachMethodOfCellAreSavedByRawOpAndReadBack() {
+    Path output = dir.resolve("cells.xlsx");
+
+    Result<WriteOutput> result =
+        writer.create(
+            output,
+            session -> {
+              addSheet(session);
+              session.rawOp(numberFormat("Day", "yyyy/mm/dd"));
+              session.rawOp(numberFormat("Clock", "hh:mm:ss.000"));
+              session.rawOp(numberFormat("Moment", "yyyy/mm/dd hh:mm:ss"));
+              session.rawOp(numberFormat("Elapsed", "[h]:mm:ss.000"));
+              session.rawOp(numberFormat("Fixed", "0.00"));
+              Map<String, Object> row = new LinkedHashMap<>();
+              row.put(
+                  "cells",
+                  Arrays.asList(
+                      Cell.string("007"),
+                      Cell.number(1.5),
+                      Cell.bool(true),
+                      Cell.date("2026-12-15", "Day"),
+                      Cell.time("09:05:07.250"),
+                      Cell.datetime("2026-12-15T09:05:07"),
+                      Cell.duration("36:15:00"),
+                      Cell.duration(Duration.ofMillis(5_400_250)),
+                      Cell.error("#N/A"),
+                      Cell.value("a"),
+                      Cell.formula("1+2", 3),
+                      Cell.date("2026-12-15"),
+                      Cell.time("09:05:07.250", "Clock"),
+                      Cell.datetime("2026-12-15T09:05:07", "Moment"),
+                      Cell.duration("36:15:00", "Elapsed"),
+                      Cell.date("2026-12-15", "Fixed")));
+              Map<String, Object> rows = new LinkedHashMap<>();
+              rows.put("op", "rows");
+              rows.put("sheet", "Sheet1");
+              rows.put("rows", Collections.singletonList(row));
+              session.rawOp(rows);
+            });
+
+    assertTrue(result.success(), String.valueOf(result.diagnostics()));
+    List<List<Object>> values = new ArrayList<>();
+    Book book = XlsxReader.open(output);
+    try (Book open = book) {
+      for (Row read : open.sheet("Sheet1").rows()) {
+        List<Object> cells = new ArrayList<>();
+        for (Object value : read.values()) {
+          // A user cannot make a CellError to compare with, so the text is compared.
+          cells.add(value instanceof CellError ? "error " + ((CellError) value).text() : value);
+        }
+        values.add(cells);
+      }
+    }
+    assertEquals(
+        Collections.singletonList(
+            Arrays.<Object>asList(
+                "007",
+                1.5,
+                true,
+                LocalDate.of(2026, 12, 15),
+                // A date, a time, a date-time and an elapsed time of a cell with no number format
+                // are read as their serial numbers.
+                0.37855613425925927,
+                46371.37855324074,
+                1.5104166666666667,
+                0.06250289351851852,
+                "error #N/A",
+                "a",
+                3.0,
+                46371.0,
+                LocalTime.of(9, 5, 7, 250_000_000),
+                LocalDateTime.of(2026, 12, 15, 9, 5, 7),
+                Duration.ofMinutes(2175),
+                // A number format that is not one of a date, a time or a duration.
+                46371.0)),
+        values);
+  }
+
   private void addSheet(WriteSession session) {
     session.rawOp(op("addSheet", "Sheet1"));
   }
@@ -196,6 +281,12 @@ class WritingUsageTest {
   private void fillFrom(WriteSession session, IOException failure) throws IOException {
     addData(session);
     throw failure;
+  }
+
+  private static Map<String, Object> numberFormat(String style, String format) {
+    Map<String, Object> op = op("style", style);
+    op.put("numberFormat", format);
+    return op;
   }
 
   private static Map<String, Object> op(String name, String sheet) {
