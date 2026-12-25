@@ -1,10 +1,17 @@
-/** Refuses the keys of an options object that are not options. Not exported from the package. */
+/**
+ * Refuses an options object that is not a plain object, or that has a key that
+ * is not an option. Not exported from the package.
+ */
+
+import * as opJson from './opJson.js';
 
 /**
- * Checks that `given` is an object whose every key is one of `allowed`. Throws
- * a TypeError when it is not. `what` names the object in the message, and
- * `hint` adds to the message for a key that is refused. Keys of the prototype
- * are checked too, as the options are read from the prototype as well.
+ * Checks that `given` is a plain object whose every key is one of `allowed`.
+ * Throws a TypeError when it is not. `what` names the object in the message,
+ * and `hint` adds to the message for a key that is refused.
+ *
+ * The keys an object inherits are looked at too: one that is no option is
+ * named in the message before the object is refused for not being plain.
  */
 export function check(
   given: unknown,
@@ -20,4 +27,31 @@ export function check(
       throw new TypeError(`\`${what}\` has no key \`${key}\`${hint(key)}`);
     }
   }
+  // An instance of a class, such as a Map, can have no key of its own and be
+  // taken as no options at all.
+  if (!opJson.isPlainObject(given)) {
+    throw new TypeError(`\`${what}\` is ${opJson.kind(given)}, not a plain object`);
+  }
+}
+
+/**
+ * The options of an op method that are given: a new object with the keys of
+ * `allowed` whose value in `options` is neither `null` nor `undefined`, in the
+ * order of `allowed`. `options` that are `null` or `undefined` give none.
+ *
+ * Throws as {@link check} does.
+ */
+export function read(options: unknown, allowed: readonly string[]): Record<string, unknown> {
+  if (options === null || options === undefined) {
+    return {};
+  }
+  check(options, allowed, 'options');
+  const given: Record<string, unknown> = {};
+  for (const key of allowed) {
+    const value = (options as Record<string, unknown>)[key];
+    if (value !== null && value !== undefined) {
+      given[key] = value;
+    }
+  }
+  return given;
 }

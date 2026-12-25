@@ -103,3 +103,20 @@ describe('opJson.kind', () => {
     ]);
   });
 });
+
+describe('opJson.kind of an instance of a class', () => {
+  class Order {}
+  it.each<[unknown, string]>([
+    [new ArrayBuffer(0), 'an ArrayBuffer instance'],
+    [new Error('x'), 'an Error instance'],
+    [Object.create({}), 'an Object instance'],
+    [new Order(), 'an Order instance'],
+    [new (class item {})(), 'an item instance'],
+    [new Map(), 'a Map instance'],
+    [new Date(0), 'a Date instance'],
+    [new Uint8Array(), 'a Uint8Array instance'],
+    [new URL('file:///'), 'a URL instance'],
+  ])('puts the article before the name of the class: %o', (value, named) => {
+    expect(opJson.kind(value)).toBe(named);
+  });
+});

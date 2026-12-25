@@ -401,6 +401,24 @@ describe('the arguments of an entry', () => {
       RangeError,
       '/default/rowHeight',
     ],
+    [
+      'options that are a Map',
+      new Map([['modified', new Date(0)]]),
+      TypeError,
+      '`options` is a Map instance, not a plain object',
+    ],
+    [
+      'options that inherit an option from another object',
+      Object.create({ modified: new Date(0) }),
+      TypeError,
+      '`options` is an Object instance, not a plain object',
+    ],
+    [
+      'rules that are a Map',
+      { rules: new Map([['targets', []]]) },
+      TypeError,
+      '`rules` is a Map instance, not a plain object',
+    ],
   ])('refuses %s before the session is started', (_, options, type, message) => {
     const call = () => writer.create(path, options as WriteCreateOptions, build);
     expect(call).toThrow(type);

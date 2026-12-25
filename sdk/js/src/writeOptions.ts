@@ -11,9 +11,9 @@ export interface WriteOpenOptions {
   /** The workbook's modified date, written in UTC to the second. */
   modified?: Date | null | undefined;
   /**
-   * The zone of the caller's `Date` values, UTC unless given: any zone
-   * `Intl.DateTimeFormat` takes. It does not change `created` or `modified`.
-   * In this version it is only checked: no op method takes a `Date` yet.
+   * The zone of the `Date` values of cells, UTC unless given: any zone
+   * `Intl.DateTimeFormat` takes. A `Date` is written as the wall-clock time in
+   * it. It does not change `created` or `modified`.
    */
   timezone?: string | undefined;
   /** The rules the workbook written is verified with, as `Verifier.verify` takes them. */

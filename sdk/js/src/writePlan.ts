@@ -37,9 +37,10 @@ export function create(
 ): writeRun.Plan {
   writeBuild.checkFunction(build);
   writeOptions.checkCreate(options);
-  checkZone(options);
+  const zone = zoneOf(options);
   const start = source();
-  return { entry, start, first: sessionLines.create(options), save: sessionLines.save(options) };
+  const first = sessionLines.create(options);
+  return { entry, start, zone, first, save: sessionLines.save(options) };
 }
 
 /** As {@link create}, for a call that opens a workbook. */
@@ -51,9 +52,10 @@ export function open(
 ): writeRun.Plan {
   writeBuild.checkFunction(build);
   writeOptions.checkOpen(options);
-  checkZone(options);
+  const zone = zoneOf(options);
   const start = source();
-  return { entry, start, first: sessionLines.open(options), save: sessionLines.save(options) };
+  const first = sessionLines.open(options);
+  return { entry, start, zone, first, save: sessionLines.save(options) };
 }
 
 /** The addon, and the JSON `{"policy": ...}` its sessions are started with. */
@@ -100,10 +102,11 @@ export function memory({ addon, options }: Engine, data: Uint8Array): Source {
   };
 }
 
-function checkZone({ timezone }: WriteOpenOptions): void {
-  if (timezone !== undefined) {
-    new Zone(timezone);
-  }
+// The zone of the caller's `Date` values, one for the whole call: making one
+// is expensive. A `timezone` that is left out or `undefined` is UTC; `null` is
+// refused by `Zone`.
+function zoneOf({ timezone }: WriteOpenOptions): Zone {
+  return new Zone(timezone === undefined ? 'UTC' : timezone);
 }
 
 // The name of a path or a `file:` URL, which the engine must take as UTF-8.

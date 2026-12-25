@@ -34,9 +34,15 @@ const FORMS = "give a text such as '36:15:00', or { milliseconds: v }";
  * engine's form (`'2026-12-15'`, `'13:45:30.250'`,
  * `'2026-12-15T13:45:30.250'`, `'36:00:00.000'`, `'#N/A'`). A `Date`, a
  * `CalendarDate`, a `TimeOfDay` or a `CellError` is a `CellValue` by itself,
- * which these functions do not take. No method takes a `CellValue` in this
- * version. A date or a time in a cell whose format is not a date number format
- * is shown by Excel, and read by `XlsxReader`, as a number.
+ * which these functions do not take: give it to `cell` or in a row as it is.
+ * A date or a time in a cell whose format is not a date number format is shown
+ * by Excel, and read by `XlsxReader`, as a number. To write a date in a style
+ * whose `numberFormat` is a date format, give the style to `cell`
+ * (`book.cell('S', 'A1', date, { style: 'Day' })`). In a row, either declare
+ * the style for the column, which takes a `Date` as it is and writes it in the
+ * session's time zone (`book.rows('S', [[date]], { columns: [{ style: 'Day' }] })`),
+ * or write the text of the date with
+ * `Cell.date('2026-12-15', { style: 'Day' })`.
  *
  * The values of a `Row` that was read (`row.values`) are a `WriteRow` as they
  * are. The milliseconds of an elapsed time that `XlsxReader` read can be
@@ -44,8 +50,8 @@ const FORMS = "give a text such as '36:15:00', or { milliseconds: v }";
  *
  * The functions throw a TypeError for a value that is `undefined`, for a value
  * or an option that is an object, a function, a symbol or a BigInt (except the
- * `{ milliseconds: v }` that `duration` takes), for options that are not an
- * object, and for an option they do not have. `duration` also throws one for a
+ * `{ milliseconds: v }` that `duration` takes), for options that are not a
+ * plain object, and for an option they do not have. `duration` also throws one for a
  * number, for an object whose keys are not `milliseconds` alone and for a
  * `milliseconds` that is not a number. They throw a RangeError for NaN, an
  * infinity or a string with a lone surrogate.
