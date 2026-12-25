@@ -21,11 +21,10 @@
 
 use super::scan::Source;
 use crate::structure::model::{Sheet, Workbook};
+use crate::xstring::unescaped;
 use std::collections::{BTreeMap, BTreeSet};
-use std::convert::Infallible;
 use std::io::{Read, Seek};
 use std::ops::RangeInclusive;
-use xlsx_graft_cell::unescape;
 use xlsx_graft_formula::analyze;
 use xlsx_graft_package::{Package, Part, Relationship, Target};
 
@@ -176,18 +175,6 @@ fn internal(relationship: &Relationship) -> Option<usize> {
         Target::Internal(index) => Some(*index),
         Target::External(_) => None,
     }
-}
-
-/// `text` with its `_xHHHH_` escapes undone.
-fn unescaped(text: &str) -> String {
-    let mut out = String::new();
-    // Writing to a `String` does not fail.
-    unescape::<Infallible>(text, true, |piece| {
-        out.push_str(piece);
-        Ok(())
-    })
-    .unwrap_or_default();
-    out
 }
 
 /// `ranges` sorted by their first position, with each range that overlaps or

@@ -1,6 +1,6 @@
 //! [`Context`]: what a rename or a delete does to the text of one formula
 //! of a part other than the workbook part, and the functions the walk uses
-//! to read an attribute, undo `_xHHHH_` escapes and resolve a reference.
+//! to read an attribute and resolve a reference.
 //!
 //! The changes are those the edit's calls made, applied in their order to
 //! the formula as `formula.rs` applies them to a defined name's: a formula
@@ -19,9 +19,7 @@ use super::super::formula::rewrite_text;
 use crate::structure::report::MAX_AT_BYTES;
 use crate::xstring::escaped;
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 use std::sync::Arc;
-use xlsx_graft_cell::unescape;
 use xlsx_graft_formula::{Formula, ReferenceKind, analyze};
 use xlsx_graft_xml::XmlVersion;
 use xlsx_graft_xml::events::{BytesRef, BytesStart};
@@ -48,8 +46,9 @@ pub(super) struct Context {
     /// The sheets of the changes, one for each name in lower case, in the
     /// order a change first has it, with the name as the change gives it.
     names: Vec<(String, Arc<str>)>,
-    /// The names and display names of the tables whose parts are removed, in
-    /// lower case, with the name as the table's part writes it.
+    /// The names and display names of the tables whose parts are removed,
+    /// their `_xHHHH_` escapes undone and in lower case, with the name as the
+    /// table's part writes it.
     tables: BTreeMap<String, Arc<str>>,
 }
 
@@ -78,8 +77,9 @@ pub(super) struct Judged {
 
 impl Context {
     /// A context of `changes`, whose delete changes `ids` numbers the names
-    /// of, and of the `tables` removed (their names in lower case, each
-    /// with the name as its part writes it).
+    /// of, and of the `tables` removed (their names with the
+    /// `_xHHHH_` escapes undone and in lower case, each with the name as its
+    /// part writes it).
     pub(super) fn new(
         changes: Vec<Change>,
         ids: SheetIds,
@@ -220,17 +220,6 @@ pub(super) fn attribute(start: &BytesStart<'_>, name: &str) -> Option<String> {
             let value = attribute.normalized_value(XmlVersion::Implicit1_0);
             value.ok().map(|value| value.into_owned())
         })
-}
-
-/// `text` with its `_xHHHH_` escapes undone.
-pub(super) fn unescaped(text: &str) -> String {
-    let mut out = String::new();
-    unescape::<Infallible>(text, true, |piece| {
-        out.push_str(piece);
-        Ok(())
-    })
-    .unwrap_or_default();
-    out
 }
 
 /// What the reference `reference` stands for: one of the five predefined

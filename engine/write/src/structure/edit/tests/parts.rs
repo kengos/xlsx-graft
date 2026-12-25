@@ -383,6 +383,35 @@ fn a_structured_reference_to_a_table_of_a_deleted_sheet_is_kept_and_reported() {
 }
 
 #[test]
+fn a_reference_to_a_deleted_table_is_reported_when_the_table_writes_its_name_with_an_escape() {
+    let sales = format!(r#"<table xmlns="{NS}" name="S_x0061_les" displayName="S_x0061_les"/>"#);
+    let rels = format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{R}/table" Target="../tables/table1.xml"/></Relationships>"#
+    );
+    let extra = [
+        ("xl/worksheets/_rels/sheet1.xml.rels", "", &rels[..]),
+        ("xl/tables/table1.xml", TABLE, &sales[..]),
+    ];
+    let names = defined(&[("Tot", "", "Sales[Amount]")]);
+    let (_, report) = applied_with_report(book(&names, &extra), |edit| {
+        edit.delete_sheet("Alpha").unwrap();
+    });
+    assert_eq!(
+        kept(&report),
+        [(
+            "/xl/workbook.xml",
+            "definedName",
+            Some("definedName Tot"),
+            None,
+            KeptReason::DeletedTable,
+        )]
+    );
+    // The report names the table as its part writes it.
+    let tables: Vec<Option<&str>> = report.kept().iter().map(|k| k.table()).collect();
+    assert_eq!(tables, [Some("S_x0061_les")]);
+}
+
+#[test]
 fn a_defined_name_of_the_workbook_that_cannot_be_read_whole_is_reported() {
     let names = defined(&[
         ("Bad", "", r#"Alpha!A1+"x"#),

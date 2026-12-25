@@ -36,7 +36,7 @@ pub enum StructureError {
     DefinedNameTable {
         /// The name as the caller gave it.
         name: String,
-        /// The table's name.
+        /// The table's name, its `_xHHHH_` escapes undone.
         table: String,
     },
     /// No sheet has the name, letter case aside.
