@@ -1489,78 +1489,96 @@ are sent in chunks.
   workbook is saved when the lambda returns, and a later call on the session
   throws `ObjectDisposedException`.
 
-  Java takes a `WriteBuild<E>` `build`, a function `void write(WriteSession
-  session) throws E`, so a `build` that throws a checked exception needs no
-  wrapping and the method throws `E`. Its four cases are: (1) `build` returns,
-  also with a `return` from the middle of it: the SDK saves as above, so a
-  `build` that catches an exception and returns saves the ops written before
-  it; (2) `build` throws (a checked exception too): nothing is saved, the
-  handle is closed and the method throws the same exception instance, not
-  wrapped, with an exception of the close, if any, suppressed in it; (3) has
-  no counterpart in Java: leaving `build` without saving takes an exception,
-  which is (2); (4) as above, `build` is not called. A `build` that returns
-  without waiting for asynchronous work it started (`session ->
-  fillAsync(session)`, `thenAccept`) is not detected, by a type or at run
-  time: the workbook is saved when `build` returns, the ops that work writes
-  afterwards are not saved, the `IllegalStateException` that `rawOp` throws
-  to that work is not thrown to the caller of the `Writer`'s method, and the
-  result is a success. Asynchronous work that only gets data is best finished
-  before the `Writer`'s method is called. Asynchronous work that uses the
-  session must be waited for inside `build`, before it returns (`session ->
-  fillAsync(session).join()`). A test in which that work ends before `build`
-  returns passes even when `build` does not wait for it.
+  Java takes a `WriteBuild<E>` `build`, a function
+  `void write(WriteSession session) throws E`, so a `build` that throws a
+  checked exception needs no wrapping and the method throws `E`. Its four cases
+  are: (1) `build` returns, also with a `return` from the middle of it: the SDK
+  saves as above, so a `build` that catches an exception and returns saves the
+  ops written before it; (2) `build` throws (a checked exception too): nothing
+  is saved, the handle is closed and the method throws the same exception
+  instance, not wrapped, with an exception of the close, if any, suppressed in
+  it; (3) has no counterpart in Java: leaving `build` without saving takes an
+  exception, which is (2); (4) as above, `build` is not called. A `build` that
+  returns without waiting for asynchronous work it started
+  (`session -> fillAsync(session)`, `thenAccept`) is not detected, by a type or
+  at run time: the workbook is saved when `build` returns, the ops that work
+  writes afterwards are not saved, the `IllegalStateException` that a method of
+  the session throws to that work is not thrown to the caller of the `Writer`'s
+  method, and the result is a success. Asynchronous work that only gets data is
+  best finished before the `Writer`'s method is called. Asynchronous work that
+  uses the session must be waited for inside `build`, before it returns
+  (`session -> fillAsync(session).join()`). A test in which that work ends
+  before `build` returns passes even when `build` does not wait for it.
 
-  The SDK holds the ops and sends them once 64 KiB are held, or when
-  `stopped?` (Ruby), the `stopped` property (Python), the `Stopped()`
-  method (.NET) or `stopped()` (Java) is asked, or when a
-  row method is called and each time it completes an op line, or when the
-  block ends, so an op the block writes may reach the engine only then.
-  The session has a lock of its own, since a write handle takes one call at a
-  time, and ends when the SDK starts to save: an op line another thread writes
-  either is sent before the `save` op or raises the SDK's closed error (a row
-  method that raises it between two lines has sent the lines before, whose
-  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler
-  cannot take: an op written in one raises `ThreadError`, which can interrupt the
-  session (below) when the handler does not rescue it. In Python a signal handler
-  runs on the main thread, in the middle of whatever the thread runs: the lock is
-  reentrant, and an op written in a handler that runs while the session
-  holds or sends an op raises `RuntimeError`. When the handler catches it, the
-  call the handler ran in goes on. When it does not, the error leaves that call
-  and interrupts the session (below).
-  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`),
-  `RawOp(JsonObject op)` (.NET) and `rawOp(Map<String, ?> op)` (Java) write
-  the op as one line with the engine's names; its keys are not renamed.
+  The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
+  (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
+  `stopped()` (Java) is asked, or when a row method is called and each time it
+  completes an op line (in this version, Java sends the ops it holds when a row
+  method is called, but holds the op of the row method itself as any other op),
+  or when the block ends, so an op the block writes may reach the engine only
+  then. The session has a lock of its own, since a write handle takes one call
+  at a time, and ends when the SDK starts to save: an op line another thread
+  writes either is sent before the `save` op or raises the SDK's closed error
+  (a row method that raises it between two lines has sent the lines before,
+  whose rows are saved). In Ruby the lock is a Mutex, which a signal `trap`
+  handler cannot take: an op written in one raises `ThreadError`, which can
+  interrupt the session (below) when the handler does not rescue it. In Python
+  a signal handler runs on the main thread, in the middle of whatever the
+  thread runs: the lock is reentrant, and an op written in a handler that runs
+  while the session holds or sends an op raises `RuntimeError`. When the
+  handler catches it, the call the handler ran in goes on. When it does not,
+  the error leaves that call and interrupts the session (below). `raw_op(op)`
+  (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET)
+  and `rawOp(Map<String, ?> op)` (Java) write the op as one line with the
+  engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
-  - The method is named after the op in the language's style (Ruby and
-    Python: snake_case, `set_sheet_state` for `setSheetState`; .NET:
-    PascalCase, `SetSheetState`).
-  - The op's required keys are positional arguments, in the order of the
-    op's table in the engine's reference pages `write-ops-workbook` and
-    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first
-    when the op has one. Its optional keys are keyword (named) arguments
-    (Python: keyword-only arguments; .NET: optional arguments whose default
-    is `null`, which can be given by name).
+  - The method is named after the op in the language's style (Ruby and Python:
+    snake_case, `set_sheet_state` for `setSheetState`; .NET: PascalCase,
+    `SetSheetState`; Java: the op's own camelCase name, `setSheetState`).
+  - The op's required keys are positional arguments, in the order of the op's
+    table in the engine's reference pages `write-ops-workbook` and
+    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first when the
+    op has one. Its optional keys are keyword (named) arguments (Python:
+    keyword-only arguments; .NET: optional arguments whose default is `null`,
+    which can be given by name). Java has no keyword arguments: the optional
+    keys are the last arguments of a longer overload
+    (`addSheet(name, position)`, `merge(sheet, range, clearValues)`; the
+    `columns` of the row methods are an `Iterable` of `Map`s), except that
+    `freezePanes(sheet, rows, columns)` has no shorter overload (pass `null`
+    for a key to leave out) and that the optional keys of `style` and
+    `protectSheet` are one method each of a `StyleFormat` and a
+    `ProtectOptions` (`style(name, format)`, `protectSheet(sheet, options)`). A
+    `StyleFormat` and a `ProtectOptions` are immutable: each of their methods
+    returns a new object, and a null argument leaves that method's key out of
+    the op. A null `format` or `options` throws `NullPointerException`.
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
-    `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B",
-    None)`; .NET: `ColumnWidth(sheet, "B", null)`) removes the width of
-    column B. In .NET, giving an argument by position or by name makes no
-    difference: `null` for an optional parameter is not sent, and `null` for a
-    required one is sent as `null`.
-  - `cell` may leave `value` out (Ruby and Python: leave the argument out)
-    to write the style alone, keeping the cell's value. .NET's `Cell`
-    always takes a value; `StyleCell(sheet, at, style, replaceFormat)`
-    writes the style alone (the op is `cell`).
-  - In .NET, the cell `JsonObject` given to `Cell` must not have the keys
-    `op`, `sheet` or `at`, which the method sets (`ArgumentException`). Its
-    `replaceFormat` key and the `replaceFormat` argument are both sent, and
-    the argument wins, as in Ruby and Python.
+    `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B", None)`;
+    .NET: `ColumnWidth(sheet, "B", null)`) removes the width of column B. In
+    .NET, giving an argument by position or by name makes no difference: `null`
+    for an optional parameter is not sent, and `null` for a required one is
+    sent as `null`. In Java too, a null optional argument is not sent and a
+    null required argument is sent as `null` (`columnWidth(sheet, "B", null)`).
+  - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
+    write the style alone, keeping the cell's value. .NET's `Cell` always takes
+    a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
+    alone (the op is `cell`). Java's `cell` always takes a value too, and
+    `styleCell(sheet, at, style)` and
+    `styleCell(sheet, at, style, replaceFormat)` write the style alone.
+  - In .NET, the cell `JsonObject` given to `Cell` must not have the keys `op`,
+    `sheet` or `at`, which the method sets (`ArgumentException`). Its
+    `replaceFormat` key and the `replaceFormat` argument are both sent, and the
+    argument wins, as in Ruby and Python. In Java, the `Map` given to `cell`
+    must not have the keys `op`, `sheet` or `at` (`IllegalArgumentException`),
+    and a `replaceFormat` argument that is not null is sent in place of the
+    `Map`'s key, so the key is sent once.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
-    (`font:`, `allow:`, and the Hashes inside) may be snake_case or
-    camelCase, and are sent as camelCase (.NET: the keys of a `JsonObject`
-    argument).
+    (`font:`, `allow:`, and the Hashes inside) may be snake_case or camelCase,
+    and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
+    the maps given to the methods of `StyleFormat` and `ProtectOptions`, the
+    `Map` given to `cell` and each `Map` of `columns`). `rawOp` renames no key.
   - The SDK does not check the content of a value: a value the engine
     does not take ends the session with an `op_invalid` or `op_refused`
     diagnostic.
@@ -1569,40 +1587,43 @@ are sent in chunks.
 
   An op that has no method is written with `raw_op`.
 
-  In this version, Java's session object has `rawOp` and `stopped()` only, so
-  these rules and the table below do not cover Java.
-
   | SDK | Methods |
   | --- | --- |
   | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
   | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
   | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)` |
+  | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
 
-  `rows`, `append_rows` and `replace_rows` take the rows as an
-  Enumerable. A row is an Array of cells, or a Hash
-  `{row:, height:, cells:}`. `columns:` is an Array of `{type:, style:}`
-  Hashes, one for each column. In Python the rows are an iterable, and a
-  row is a `list` or `tuple` of cells or a `Mapping`
-  (`{"row": 2, "height": 30, "cells": [...]}`). A `str` or a value that is
-  not iterable given as the rows is sent as the value of `rows` unchanged,
-  and the engine refuses it; `bytes` and `bytearray` raise `TypeError`
-  (when the session has not stopped). A row that is not a `list`, a `tuple`
-  or a `Mapping` is sent unchanged. In .NET the rows are an
-  `IEnumerable<object?>`, and a row is a sequence of cells (an `IEnumerable`,
-  such as an array or a `JsonArray`, but not a `string`, a `JsonObject` or a
-  dictionary), a `JsonObject` (`{row, height, cells}`, its keys sent in
-  camelCase and its values as JSON) or a `WriteRow`. For any other element (a
-  dictionary, a `string`, `null`, a number, the `Row` a reader gives) the
-  method throws `ArgumentException`. `null` given as the rows is sent as
-  `"rows":null`, which the engine refuses (`wrong_type`). `columns` is an
-  `IEnumerable<JsonObject>`. In Java (whose session object has no row method
-  in this version), a row is a `Map` (`{row, height, cells}`, its keys sent
+  `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
+  row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
+  an Array of `{type:, style:}` Hashes, one for each column. In Python the rows
+  are an iterable, and a row is a `list` or `tuple` of cells or a `Mapping`
+  (`{"row": 2, "height": 30, "cells": [...]}`). A `str` or a value that is not
+  iterable given as the rows is sent as the value of `rows` unchanged, and the
+  engine refuses it; `bytes` and `bytearray` raise `TypeError` (when the
+  session has not stopped). A row that is not a `list`, a `tuple` or a
+  `Mapping` is sent unchanged. In .NET the rows are an `IEnumerable<object?>`,
+  and a row is a sequence of cells (an `IEnumerable`, such as an array or a
+  `JsonArray`, but not a `string`, a `JsonObject` or a dictionary), a
+  `JsonObject` (`{row, height, cells}`, its keys sent in camelCase and its
+  values as JSON) or a `WriteRow`. For any other element (a dictionary, a
+  `string`, `null`, a number, the `Row` a reader gives) the method throws
+  `ArgumentException`. `null` given as the rows is sent as `"rows":null`, which
+  the engine refuses (`wrong_type`). `columns` is an `IEnumerable<JsonObject>`.
+  In Java the rows are an `Iterable` or a `Stream` (each row method has both,
+  and takes `columns` as the last argument of either; the method does not close
+  the `Stream`), and `columns` is an `Iterable` of `Map`s. `null` given as the
+  rows is sent as `"rows":null`; a bare `null` literal matches both overloads
+  and does not compile. A row is a `Map` (`{row, height, cells}`, its keys sent
   in camelCase; read as a `Map` also when it is an `Iterable` too), an
   `Object[]` or an `Iterable` of cells, and the `cells` of a `Map` are an
-  `Object[]` or an `Iterable` (`cells` that is `null` is sent as `null`,
-  which the engine refuses); there is no `WriteRow`. Any other element
-  (`null`, a `String`, a number, a `Stream`, an array of a primitive type,
-  the `Row` a reader gives) is refused with `IllegalArgumentException`.
+  `Object[]` or an `Iterable` (`cells` that is `null` is sent as `null`, which
+  the engine refuses); there is no `WriteRow`. Any other element (`null`, a
+  `String`, a number, a `Stream`, an array of a primitive type, the `Row` a
+  reader gives) is refused with `IllegalArgumentException`. When `array` is an
+  `Object[]`, `Arrays.asList(array)` and `Stream.of(array)` make each element
+  of the array a row, not the array one row; `Stream.<Object[]>of(array)` makes
+  the array one row.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
@@ -1626,24 +1647,29 @@ are sent in chunks.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
-  when the engine stops the session at that line it reads no more rows (the
-  row that closed the line has been read and is not sent). .NET does not
-  call `GetEnumerator` when the session has stopped.
+  when the engine stops the session at that line it reads no more rows (the row
+  that closed the line has been read and is not sent). .NET does not call
+  `GetEnumerator` when the session has stopped, and Java does not call
+  `iterator()`. In this version, Java sends all the rows of a call as one op,
+  so its line must fit in the policy's `maxOpsLineBytes`; the SDK holds that
+  line as it holds any other op and holds the whole call's rows in memory, and
+  when it refuses a row or a value, or the caller's iterator throws, it sends
+  no row of that call. The other SDKs split the rows of a call into several op
+  lines; Java does not in this version.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
-  without `each`, such as nil; Python: a `str` or a value that is not
-  iterable, such as `None`; .NET: `null`) is sent as the value of `rows`
-  (.NET: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
+  without `each`, such as nil; Python: a `str` or a value that is not iterable,
+  such as `None`; .NET and Java: `null`) is sent as the value of `rows` (.NET
+  and Java: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
   `bytes` and `bytearray` raise `TypeError` instead (when the session has not
   stopped). A cell the SDK refuses in the middle of the rows raises as for any
   value, and so does an exception raised by the caller's own `each` (Python:
-  iterator; .NET: enumerator): the op lines completed before that row have
-  been sent; a block that rescues the exception (Python and .NET: a `build`
-  that catches it) and goes on saves those rows, and the rows read after the
-  last completed line are not sent; when the exception leaves the block
-  (Python and .NET: `build`), nothing is saved. Where
-  the engine stopped, counted in the elements of the rows the caller gave,
-  is `stop.item` (below).
+  iterator; .NET: enumerator): the op lines completed before that row have been
+  sent; a block that rescues the exception (Python and .NET: a `build` that
+  catches it) and goes on saves those rows, and the rows read after the last
+  completed line are not sent; when the exception leaves the block (Python and
+  .NET: `build`), nothing is saved. Where the engine stopped, counted in the
+  elements of the rows the caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1727,51 +1753,49 @@ are sent in chunks.
   result, not a style). Each returns a `Map<String, Object>` that cannot be
   changed, and a null `style`, `result` or `array` adds no key. `Cell.number`
   takes a `Number` that is a `Byte`, `Short`, `Integer`, `Long`, `Float` or
-  `Double`, `Cell.bool` a `boolean`, and `Cell.duration` a `String`
-  or a `Duration`, which it writes as the row `Duration` of the table does.
+  `Double`, `Cell.bool` a `boolean`, and `Cell.duration` a `String` or a
+  `Duration`, which it writes as the row `Duration` of the table does.
   `Cell.value` and the `result` of `Cell.formula` take null, a `String`, a
   `Boolean`, a `Byte`, `Short`, `Integer`, `Long`, `Float` or `Double`. The
   other functions convert nothing.
 
-  In this version, no method of Java takes a cell value: `rawOp` takes what
-  `Cell` returns, but converts no cell value (a `LocalDate` given to `rawOp`
-  is refused as a value JSON cannot write).
-- **Stopping.** The engine ends a session at its first op that is not
-  valid or is refused. The block's session object tells with `stopped?`
-  (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
-  `stopped()` (Java), which first sends the ops written so far. Once it is true, an
-  op the block writes sends nothing, and the result of the session says
-  why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
-  with the `line` of the op, and no file is written. A block that never
-  asks goes on to its end, and the same result comes. An input that cannot
-  be read is an `io` `error` of the result: the session reads the input
-  itself, so the block is called.
+  Java's `rawOp` takes what `Cell` returns, but converts no cell value (a
+  `LocalDate` given to `rawOp` is refused as a value JSON cannot write).
+- **Stopping.** The engine ends a session at its first op that is not valid or
+  is refused. The block's session object tells with `stopped?` (Ruby), the
+  `stopped` property (Python), the `Stopped()` method (.NET) or `stopped()`
+  (Java), which first sends the ops written so far. Once it is true, an op the
+  block writes sends nothing, and the result of the session says why: its
+  `diagnostics` hold the `op_invalid` or `op_refused` diagnostic with the
+  `line` of the op, and no file is written. A block that never asks goes on to
+  its end, and the same result comes. An input that cannot be read is an `io`
+  `error` of the result: the session reads the input itself, so the block is
+  called.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
-  `WriteOutputStop` with `call()` and `item()`) says which call of the
-  block the engine stopped the session at: `call` counts the op methods
-  the block called, from 0 (`raw_op` included, as are .NET's `RawOp` and
-  Java's `rawOp`; .NET's `StyleCell` counts as one call); `item` says
-  which element of the rows given to a row method the engine stopped at,
-  from 0 (Ruby: an Integer; Python: an `int`; .NET: an `int?`; Java: an
-  `Integer`, always null in this version, whose session object has no row
-  method): when the diagnostic's
-  `location.line` is a line of a row method's ops and its
-  `location.pointer` is `/rows/N` or a pointer under it
-  (`/rows/N/cells/0`), `item` is the number of the element the line starts
-  at plus N. It is nil when the pointer is neither `/rows/N` nor a pointer
-  under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for a
-  call that is not a row method. It is set only when the engine stopped
-  the session at the send of an op a call of the block wrote. It is nil
-  when the session stopped at the `create`, `open` or `save` line, at a
-  fault the engine finds when the session ends after the last chunk is
-  sent (not at a send; the `location.line` of its diagnostic is the line
-  of the op, which may be in any chunk), when the engine stopped the
-  session for a fault whose diagnostic has no `location.line` (a part of
-  the input workbook that cannot be read, or an `io` error), and when it
-  did not stop. The SDK adds it to the value, not to the diagnostics: the
-  `location.line` of a diagnostic is the line of the NDJSON the SDK sent.
+  `WriteOutputStop` with `call()` and `item()`) says which call of the block
+  the engine stopped the session at: `call` counts the op methods the block
+  called, from 0 (`raw_op` included, as are .NET's `RawOp` and Java's `rawOp`;
+  .NET's `StyleCell` and Java's `styleCell` count as one call; in Java, a call
+  that threw is counted too); `item` says which element of the rows given to a
+  row method the engine stopped at, from 0 (Ruby: an Integer; Python: an `int`;
+  .NET: an `int?`; Java: an `Integer`, always null in this version, whose row
+  methods do not set it yet): when the diagnostic's `location.line` is a line
+  of a row method's ops and its `location.pointer` is `/rows/N` or a pointer
+  under it (`/rows/N/cells/0`), `item` is the number of the element the line
+  starts at plus N. It is nil when the pointer is neither `/rows/N` nor a
+  pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`) and for
+  a call that is not a row method. It is set only when the engine stopped the
+  session at the send of an op a call of the block wrote. It is nil when the
+  session stopped at the `create`, `open` or `save` line, at a fault the engine
+  finds when the session ends after the last chunk is sent (not at a send; the
+  `location.line` of its diagnostic is the line of the op, which may be in any
+  chunk), when the engine stopped the session for a fault whose diagnostic has
+  no `location.line` (a part of the input workbook that cannot be read, or an
+  `io` error), and when it did not stop. The SDK adds it to the value, not to
+  the diagnostics: the `location.line` of a diagnostic is the line of the
+  NDJSON the SDK sent.
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `unknown_status` and `diagnostics_unreadable`, as for
@@ -1780,25 +1804,25 @@ are sent in chunks.
   did not verify, fails with the engine's diagnostics and no `error`.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
-  (Python `None`, .NET and Java `null`) only when the SDK got no result
-  JSON from the engine that it could read: a status other than OK, JSON it
-  cannot read, or a session that could not start. It holds `workbook` (the bytes
-  of a session in memory that is ok), `sheets`, `styles_part` and
-  `carried_diagnostics`, which are the keys of the engine's result
-  ([Writing (`write`)](#writing-write)), and `stop`. When the result is
-  not ok, `workbook` is nil, `sheets` is empty and `styles_part` is nil.
-  `carried_diagnostics` is empty when the workbook written was not
-  verified. The Python classes are frozen dataclasses whose `sheets` and
+  (Python `None`, .NET and Java `null`) only when the SDK got no result JSON
+  from the engine that it could read: a status other than OK, JSON it cannot
+  read, or a session that could not start. It holds `workbook` (the bytes of a
+  session in memory that is ok), `sheets`, `styles_part` and
+  `carried_diagnostics`, which are the keys of the engine's result ([Writing
+  (`write`)](#writing-write)), and `stop`. When the result is not ok,
+  `workbook` is nil, `sheets` is empty and `styles_part` is nil.
+  `carried_diagnostics` is empty when the workbook written was not verified.
+  The Python classes are frozen dataclasses whose `sheets` and
   `carried_diagnostics` are tuples, and the `repr` of `WriteOutput` shows
   `workbook` as its length only. The .NET classes are sealed records whose
   `Sheets` and `CarriedDiagnostics` are `IReadOnlyList`s; `WriteOutput`
-  overrides equality (two are equal when their workbooks hold the same
-  bytes and their lists the same elements, and their styles parts and
-  stops are equal), and its `ToString` shows `Workbook` as its length
-  only. The Java classes are final, with one accessor for each value; the
-  lists they return cannot be changed. They do not override `equals`, the
-  `toString` of `WriteOutput` shows `workbook` as its length only, and
-  `workbook()` returns the array itself, not a copy.
+  overrides equality (two are equal when their workbooks hold the same bytes
+  and their lists the same elements, and their styles parts and stops are
+  equal), and its `ToString` shows `Workbook` as its length only. The Java
+  classes are final, with one accessor for each value; the lists they return
+  cannot be changed. They do not override `equals`, the `toString` of
+  `WriteOutput` shows `workbook` as its length only, and `workbook()` returns
+  the array itself, not a copy.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
@@ -1891,21 +1915,30 @@ are sent in chunks.
   `XlsxGraftException`.
 
   Java throws `PolicyInvalidException` (the constructor),
-  `NullPointerException` (a null `output`, `input`, `data`, `build` or
-  options argument, or a null name or size of `defaultFont`),
-  `IllegalArgumentException` (an input or output path that cannot be encoded
-  as UTF-8 (it holds an unpaired surrogate), a rule or a font name that
-  cannot be encoded as UTF-8, a date whose year cannot be
-  written with four digits, a number of `defaultFont` or `defaultRowHeight`
-  that is NaN, infinite or not a `Byte`, `Short`, `Integer`, `Long`, `Float`
-  or `Double`, a policy or an op that JSON cannot write, a number of
-  `Cell.number` that is NaN, infinite or not one of those six
-  number types (a `BigDecimal` or a `BigInteger`, for example), and a value
-  of `Cell.value` or a `result` of `Cell.formula` that is NaN, infinite or of
-  a type they do not take) and
-  `IllegalStateException` (a session used after `build` returned). Large
-  rules are not refused by the SDK: a `create` or `open` line longer than the
-  policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A
-  setup with no engine library throws `LibraryNotFoundException`, and the C
-  ABI's INVALID_ARG throws `XlsxGraftException`. An exception of `build` is
-  thrown as the same instance, not wrapped (above).
+  `NullPointerException` (a null `output`, `input`, `data`, `build` or options
+  argument, a null name or size of `defaultFont`, a null `format` of `style` or
+  a null `options` of `protectSheet`), `IllegalArgumentException` (an input or
+  output path that cannot be encoded as UTF-8 (it holds an unpaired surrogate),
+  a rule or a font name that cannot be encoded as UTF-8, a date whose year
+  cannot be written with four digits, a number of `defaultFont` or
+  `defaultRowHeight` that is NaN, infinite or not a `Byte`, `Short`, `Integer`,
+  `Long`, `Float` or `Double`, a policy or an op that JSON cannot write, a
+  number of `Cell.number` that is NaN, infinite or not one of those six number
+  types (a `BigDecimal` or a `BigInteger`, for example), a value of
+  `Cell.value` or a `result` of `Cell.formula` that is NaN, infinite or of a
+  type they do not take, a cell value of a type the table of Cell values does
+  not list, an element of the rows of a row method that is not a row, a cell
+  `Map` that has the key `style` while the `style` argument is given too, a
+  cell `Map` that has the key `op`, `sheet` or `at`, a value inside a map that
+  is not null, not a `String`, `Boolean`, `Map` or `List`, and not a finite
+  number of one of those six number types (a `BigDecimal`, a `BigInteger`, a
+  `LocalDate`, an `Object[]` or a `Set`, for example; `rawOp` and the policy
+  also take a `BigDecimal` and a `BigInteger`), a column width or a row height
+  that is NaN, infinite or not one of those six number types, and a string in
+  an op that cannot be encoded as UTF-8) and `IllegalStateException` (a session
+  used after `build` returned). Large rules are not refused by the SDK: a
+  `create` or `open` line longer than the policy's `maxOpsLineBytes` is an
+  `op_invalid` diagnostic of the result. A setup with no engine library throws
+  `LibraryNotFoundException`, and the C ABI's INVALID_ARG throws
+  `XlsxGraftException`. An exception of `build` is thrown as the same instance,
+  not wrapped (above).

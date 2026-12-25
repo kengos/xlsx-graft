@@ -18,6 +18,10 @@ import java.util.Map;
  * its type, name a style whose {@code numberFormat} is of that kind: {@code Cell.date("2026-12-15",
  * "Day")} with the format {@code yyyy/mm/dd} ({@code date.toString()} gives the text of a {@code
  * LocalDate}), or a column {@code {"type":"date","style":"Day"}} of a rows op.
+ *
+ * <p>To give a date a style, the methods of this class are not needed: pass the date itself to a
+ * method of {@link WriteSession} with the name of the style, such as {@code session.cell("Data",
+ * "B2", date, "Day")}.
  */
 public final class Cell {
 

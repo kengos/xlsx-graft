@@ -1,9 +1,21 @@
 package io.github.kengos.xlsxgraft;
 
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The session a {@link Writer} gives its {@link WriteBuild}, on which the function writes the ops.
+ *
+ * <p>There is one method, with its overloads, for each op but {@code create}, {@code open} and
+ * {@code save}, which the {@code Writer} sends itself. Two methods write the {@code cell} op:
+ * {@link #cell(String, String, Object) cell} writes a value, and {@link #styleCell(String, String,
+ * String) styleCell} writes a style alone. An optional argument that is null is not sent; a
+ * required argument that is null is sent as {@code null}. The keys of a map are sent in camelCase,
+ * except those of {@link #rawOp}. The SDK does not check the content of a value: the engine ends
+ * the session at a value it does not take. A call that throws also counts in the call numbers that
+ * {@link WriteOutputStop#call()} reports.
  *
  * <p>It is for use inside the {@code WriteBuild} only: used after the function returned, each
  * method throws {@link IllegalStateException}. An op written after the engine ended the session
@@ -20,7 +32,7 @@ public final class WriteSession {
   /**
    * Writes one op as one line, with the op name and the keys as the engine names them; the keys are
    * not changed. The line is sent to the engine once 64 KiB of lines are held, when {@link
-   * #stopped()} is called, or when the {@code WriteBuild} returns.
+   * #stopped()} or a row method is called, or when the {@code WriteBuild} returns.
    *
    * <p>A value is a Map, a List, a String, a Boolean, null or a number, as for {@link
    * Verifier#Verifier(Map, String)}; a {@link java.math.BigDecimal} or {@link java.math.BigInteger}
@@ -53,5 +65,800 @@ public final class WriteSession {
    */
   public boolean stopped() {
     return handle.stopped();
+  }
+
+  /**
+   * Adds a sheet after the last one ({@code addSheet}).
+   *
+   * @param name the sheet's name
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void addSheet(String name) {
+    addSheet(name, null);
+  }
+
+  /**
+   * Adds a sheet at a position ({@code addSheet}).
+   *
+   * @param name the sheet's name
+   * @param position where the sheet goes, counted from 1; null to put the sheet last
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void addSheet(String name, Integer position) {
+    send(() -> OpMap.of("addSheet").required("name", name).optional("position", position));
+  }
+
+  /**
+   * Gives a sheet a new name ({@code renameSheet}).
+   *
+   * @param sheet the sheet to rename
+   * @param name the sheet's new name
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void renameSheet(String sheet, String name) {
+    send(() -> OpMap.of("renameSheet").required("sheet", sheet).required("name", name));
+  }
+
+  /**
+   * Deletes a sheet ({@code deleteSheet}).
+   *
+   * @param sheet the sheet to delete
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void deleteSheet(String sheet) {
+    send(() -> OpMap.of("deleteSheet").required("sheet", sheet));
+  }
+
+  /**
+   * Moves a sheet ({@code moveSheet}).
+   *
+   * @param sheet the sheet to move
+   * @param position the sheet's new position, counted from 1
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void moveSheet(String sheet, int position) {
+    send(() -> OpMap.of("moveSheet").required("sheet", sheet).required("position", position));
+  }
+
+  /**
+   * Makes a sheet visible, hidden or very hidden ({@code setSheetState}).
+   *
+   * @param sheet the sheet
+   * @param state {@code visible}, {@code hidden} or {@code veryHidden}
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void setSheetState(String sheet, String state) {
+    send(() -> OpMap.of("setSheetState").required("sheet", sheet).required("state", state));
+  }
+
+  /**
+   * Makes a sheet the active sheet ({@code activateSheet}).
+   *
+   * @param sheet the sheet
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void activateSheet(String sheet) {
+    send(() -> OpMap.of("activateSheet").required("sheet", sheet));
+  }
+
+  /**
+   * Sets a defined name of the workbook to a formula ({@code setDefinedName}).
+   *
+   * @param name the defined name
+   * @param formula the formula, without a leading {@code =}
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void setDefinedName(String name, String formula) {
+    setDefinedName(name, formula, null);
+  }
+
+  /**
+   * Sets a defined name to a formula, replacing the one of the same name and scope ({@code
+   * setDefinedName}).
+   *
+   * @param name the defined name
+   * @param formula the formula, without a leading {@code =}
+   * @param scope the sheet the name is scoped to; null to scope the name to the workbook
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void setDefinedName(String name, String formula, String scope) {
+    send(
+        () ->
+            OpMap.of("setDefinedName")
+                .required("name", name)
+                .required("formula", formula)
+                .optional("scope", scope));
+  }
+
+  /**
+   * Removes a defined name of the workbook ({@code removeDefinedName}).
+   *
+   * @param name the defined name
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void removeDefinedName(String name) {
+    removeDefinedName(name, null);
+  }
+
+  /**
+   * Removes a defined name ({@code removeDefinedName}).
+   *
+   * @param name the defined name
+   * @param scope the sheet the name is scoped to; null for a name of the workbook
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void removeDefinedName(String name, String scope) {
+    send(() -> OpMap.of("removeDefinedName").required("name", name).optional("scope", scope));
+  }
+
+  /**
+   * Declares a style under a name ({@code style}). A cell or a column written by a later call can
+   * then give that name as its style.
+   *
+   * @param name the style's name, declared once in a session
+   * @param format the format of the style
+   * @throws NullPointerException {@code format} is null
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void style(String name, StyleFormat format) {
+    send(
+        () -> {
+          Objects.requireNonNull(format, "format");
+          return OpMap.of("style").required("name", name).all(format.members);
+        });
+  }
+
+  /**
+   * Writes rows to a sheet the session added ({@code rows}).
+   *
+   * <p>An element of {@code rows} is one row: an {@code Object[]} of cells, an {@code Iterable} of
+   * cells, or a Map with the keys {@code row} (the number of the row), {@code height} and {@code
+   * cells}. A row without the key {@code row} is written to the row below the one before it. In
+   * {@code rows}, a first row of the call without the key is written below the last row written to
+   * the sheet, or to row 1 for a sheet with none. An element that is a Map and an Iterable too is
+   * read as a Map. Each cell is converted as the value of {@link #cell(String, String, Object)
+   * cell} is.
+   *
+   * <p>When {@code array} is one {@code Object[]}, {@code Arrays.asList(array)} makes each element
+   * of the array a row, while {@code Collections.singletonList(array)} is one row.
+   *
+   * <p>The type {@code T} only lets the compiler take a list of any element type: the type of a row
+   * is not checked at compile time, and an element that is not a row throws {@code
+   * IllegalArgumentException}.
+   *
+   * <p>The method first sends the ops written so far, and does not call {@code iterator()} on
+   * {@code rows} when the session has stopped. In this version all the rows are sent as one op, so
+   * its line must fit in the policy's maxOpsLineBytes. An exception that the iterator of {@code
+   * rows} throws is thrown by this method as the same instance, not wrapped. An iterator cannot
+   * throw a checked exception, so the caller wraps it, such as in an {@code UncheckedIOException}.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException an element of {@code rows} is not a row; the {@code cells} of
+   *     a row Map are not null, an {@code Object[]} or an {@code Iterable}; a cell value is of a
+   *     type {@link #cell(String, String, Object) cell} does not take; another value of a row or a
+   *     column is not null, a String, a Boolean, a Byte, Short, Integer, Long, Float, Double, Map
+   *     or List; a number is NaN or infinite; a key of a Map is not a String; maps and lists nest
+   *     too deeply; or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void rows(String sheet, Iterable<T> rows) {
+    rows(sheet, rows, null);
+  }
+
+  /**
+   * Writes rows to a sheet the session added ({@code rows}).
+   *
+   * <p>The rows are read and sent as {@link #rows(String, Iterable) rows} describes.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void rows(String sheet, Iterable<T> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("rows", sheet, rows, columns);
+  }
+
+  /**
+   * Writes the rows of a stream to a sheet the session added ({@code rows}). This method does not
+   * close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped. When {@code array} is one
+   * {@code Object[]}, {@code Stream.of(array)} makes each element of the array a row, while {@code
+   * Stream.<Object[]>of(array)} is one row.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.rows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @throws IllegalArgumentException the rows hold what {@link #rows(String, Iterable) rows}
+   *     refuses, or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void rows(String sheet, Stream<?> rows) {
+    rows(sheet, rows, null);
+  }
+
+  /**
+   * Writes the rows of a stream to a sheet the session added ({@code rows}). This method does not
+   * close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped. When {@code array} is one
+   * {@code Object[]}, {@code Stream.of(array)} makes each element of the array a row, while {@code
+   * Stream.<Object[]>of(array)} is one row.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.rows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void rows(String sheet, Stream<?> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("rows", sheet, each(rows), columns);
+  }
+
+  /**
+   * Writes rows after the last row of a sheet the opened workbook had ({@code appendRows}).
+   *
+   * <p>The rows are read and sent as {@link #rows(String, Iterable) rows} describes.
+   *
+   * <p>A first row of the call without the key {@code row} is written below the last row of the
+   * sheet: the greater of the last row the opened workbook had and the last row that earlier calls
+   * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
+   * appendRows} or a {@code merge} that clears values.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException the rows hold what {@link #rows(String, Iterable) rows}
+   *     refuses, or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void appendRows(String sheet, Iterable<T> rows) {
+    appendRows(sheet, rows, null);
+  }
+
+  /**
+   * Writes rows after the last row of a sheet the opened workbook had ({@code appendRows}).
+   *
+   * <p>The rows are read and sent as {@link #rows(String, Iterable) rows} describes.
+   *
+   * <p>A first row of the call without the key {@code row} is written below the last row of the
+   * sheet: the greater of the last row the opened workbook had and the last row that earlier calls
+   * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
+   * appendRows} or a {@code merge} that clears values.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void appendRows(
+      String sheet, Iterable<T> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("appendRows", sheet, rows, columns);
+  }
+
+  /**
+   * Writes the rows of a stream after the last row of a sheet the opened workbook had ({@code
+   * appendRows}). This method does not close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.appendRows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * <p>A first row of the call without the key {@code row} is written below the last row of the
+   * sheet: the greater of the last row the opened workbook had and the last row that earlier calls
+   * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
+   * appendRows} or a {@code merge} that clears values.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @throws IllegalArgumentException the rows hold what {@link #rows(String, Iterable) rows}
+   *     refuses, or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void appendRows(String sheet, Stream<?> rows) {
+    appendRows(sheet, rows, null);
+  }
+
+  /**
+   * Writes the rows of a stream after the last row of a sheet the opened workbook had ({@code
+   * appendRows}). This method does not close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.appendRows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * <p>A first row of the call without the key {@code row} is written below the last row of the
+   * sheet: the greater of the last row the opened workbook had and the last row that earlier calls
+   * of the session changed with {@code cell}, {@code styleCell}, {@code rowHeight}, {@code
+   * appendRows} or a {@code merge} that clears values.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void appendRows(String sheet, Stream<?> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("appendRows", sheet, each(rows), columns);
+  }
+
+  /**
+   * Writes rows in place of the rows of a sheet the opened workbook had ({@code replaceRows}).
+   *
+   * <p>The rows are read and sent as {@link #rows(String, Iterable) rows} describes.
+   *
+   * <p>In the session's first {@code replaceRows} call for a sheet, a first row without the key
+   * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
+   * replaceRows} call before it for the sheet.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException the rows hold what {@link #rows(String, Iterable) rows}
+   *     refuses, or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void replaceRows(String sheet, Iterable<T> rows) {
+    replaceRows(sheet, rows, null);
+  }
+
+  /**
+   * Writes rows in place of the rows of a sheet the opened workbook had ({@code replaceRows}).
+   *
+   * <p>The rows are read and sent as {@link #rows(String, Iterable) rows} describes.
+   *
+   * <p>In the session's first {@code replaceRows} call for a sheet, a first row without the key
+   * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
+   * replaceRows} call before it for the sheet.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, read once; null is sent as {@code null}, which the engine refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @param <T> the type of the elements
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public <T> void replaceRows(
+      String sheet, Iterable<T> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("replaceRows", sheet, rows, columns);
+  }
+
+  /**
+   * Writes the rows of a stream in place of the rows of a sheet the opened workbook had ({@code
+   * replaceRows}). This method does not close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.replaceRows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * <p>In the session's first {@code replaceRows} call for a sheet, a first row without the key
+   * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
+   * replaceRows} call before it for the sheet.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @throws IllegalArgumentException the rows hold what {@link #rows(String, Iterable) rows}
+   *     refuses, or a string holds text that cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void replaceRows(String sheet, Stream<?> rows) {
+    replaceRows(sheet, rows, null);
+  }
+
+  /**
+   * Writes the rows of a stream in place of the rows of a sheet the opened workbook had ({@code
+   * replaceRows}). This method does not close the stream; the caller closes it.
+   *
+   * <p>The elements of the stream are the rows, as for {@link #rows(String, Iterable) rows}; the
+   * stream is read once, and not at all when the session has stopped.
+   *
+   * <pre>{@code
+   * try (Stream<String> lines = Files.lines(path)) {
+   *   session.replaceRows("Data", lines.map(line -> line.split(",")));
+   * }
+   * }</pre>
+   *
+   * <p>In the session's first {@code replaceRows} call for a sheet, a first row without the key
+   * {@code row} is row 1. In a later call, that row is written below the last row of the {@code
+   * replaceRows} call before it for the sheet.
+   *
+   * @param sheet the sheet
+   * @param rows the rows, not closed by this method; null is sent as {@code null}, which the engine
+   *     refuses
+   * @param columns the declaration of each column from A, a map of {@code type} and {@code style},
+   *     the keys sent in camelCase; null to leave the key {@code columns} out of the op
+   * @throws IllegalArgumentException the rows or the columns hold what {@link #rows(String,
+   *     Iterable) rows} refuses, or a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void replaceRows(
+      String sheet, Stream<?> rows, Iterable<? extends Map<String, ?>> columns) {
+    sendRows("replaceRows", sheet, each(rows), columns);
+  }
+
+  /**
+   * Writes the value of one cell ({@code cell}).
+   *
+   * <p>A null value is sent as {@code "value":null}, which empties the cell. On a sheet the session
+   * added, the engine refuses a null value, since the sheet has no cell to empty.
+   *
+   * <p>A date or a time is read back as a number unless the style of the cell has a number format
+   * for a date or a time.
+   *
+   * @param sheet the sheet
+   * @param at the cell reference, such as {@code B3}
+   * @param value the value: null, a String, a Boolean, a Byte, Short, Integer, Long, Float or
+   *     Double, a LocalDate, LocalDateTime, OffsetDateTime, ZonedDateTime, LocalTime, Duration or
+   *     CellError, or a Map that is a tagged cell, such as {@link Cell} makes
+   * @throws IllegalArgumentException the value is of a type not listed for {@code value}, is NaN or
+   *     infinite, is a Map that holds NaN, an infinity or a value of a type other than String,
+   *     Boolean, Byte, Short, Integer, Long, Float, Double, Map and List (null is taken), or is a
+   *     Map with the key {@code op}, {@code sheet} or {@code at}, or a string holds text that
+   *     cannot be encoded as UTF-8 (an unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void cell(String sheet, String at, Object value) {
+    cell(sheet, at, value, null, null);
+  }
+
+  /**
+   * Writes the value and the style of one cell ({@code cell}).
+   *
+   * <p>A null value is sent as {@code "value":null}, which empties the cell. On a sheet the session
+   * added, the engine refuses a null value given without a style; with a style, it writes an empty
+   * cell with that style.
+   *
+   * @param sheet the sheet
+   * @param at the cell reference, such as {@code B3}
+   * @param value the value: null, a String, a Boolean, a Byte, Short, Integer, Long, Float or
+   *     Double, a LocalDate, LocalDateTime, OffsetDateTime, ZonedDateTime, LocalTime, Duration or
+   *     CellError, or a Map that is a tagged cell, such as {@link Cell} makes
+   * @param style the name of the cell's style; null to leave the key {@code style} out of the op
+   * @throws IllegalArgumentException the value is of a type not listed for {@code value}, is NaN or
+   *     infinite, is a Map that holds NaN, an infinity or a value of a type other than String,
+   *     Boolean, Byte, Short, Integer, Long, Float, Double, Map and List (null is taken), is a Map
+   *     with the key {@code op}, {@code sheet} or {@code at}, or with the key {@code style} while
+   *     {@code style} is given, or a string holds text that cannot be encoded as UTF-8 (an unpaired
+   *     surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void cell(String sheet, String at, Object value, String style) {
+    cell(sheet, at, value, style, null);
+  }
+
+  /**
+   * Writes the value and the style of one cell, and chooses whether the style replaces the cell's
+   * own format or is combined with it ({@code cell}).
+   *
+   * <p>A null value is sent as {@code "value":null}, which empties the cell. On a sheet the session
+   * added, the engine refuses a null value given without a style; with a style, it writes an empty
+   * cell with that style.
+   *
+   * <p>A {@code replaceFormat} that is not null is sent in place of the key {@code replaceFormat}
+   * of a Map given as the value.
+   *
+   * @param sheet the sheet
+   * @param at the cell reference, such as {@code B3}
+   * @param value the value: null, a String, a Boolean, a Byte, Short, Integer, Long, Float or
+   *     Double, a LocalDate, LocalDateTime, OffsetDateTime, ZonedDateTime, LocalTime, Duration or
+   *     CellError, or a Map that is a tagged cell, such as {@link Cell} makes
+   * @param style the name of the cell's style; null to leave the key {@code style} out of the op
+   * @param replaceFormat true to give the cell the format of the style alone, in place of the
+   *     cell's own format, which the engine refuses on a sheet the session added and for a cell
+   *     with no style; false to change only the parts of the cell's format that the style gives and
+   *     keep the others; null to leave the key {@code replaceFormat} out of the op, which the
+   *     engine takes as false
+   * @throws IllegalArgumentException the value is of a type not listed for {@code value}, is NaN or
+   *     infinite, is a Map that holds NaN, an infinity or a value of a type other than String,
+   *     Boolean, Byte, Short, Integer, Long, Float, Double, Map and List (null is taken), is a Map
+   *     with the key {@code op}, {@code sheet} or {@code at}, or with the key {@code style} while
+   *     {@code style} is given, or a string holds text that cannot be encoded as UTF-8 (an unpaired
+   *     surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void cell(String sheet, String at, Object value, String style, Boolean replaceFormat) {
+    send(() -> CellOp.of(sheet, at, value, style, replaceFormat));
+  }
+
+  /**
+   * Writes the style of one cell and keeps the cell's value (a {@code cell} op with no value).
+   *
+   * @param sheet the sheet
+   * @param at the cell reference, such as {@code B3}
+   * @param style the name of the cell's style
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void styleCell(String sheet, String at, String style) {
+    styleCell(sheet, at, style, null);
+  }
+
+  /**
+   * Writes the style of one cell and keeps the cell's value, and chooses whether the style replaces
+   * the cell's own format or is combined with it (a {@code cell} op with no value).
+   *
+   * @param sheet the sheet
+   * @param at the cell reference, such as {@code B3}
+   * @param style the name of the cell's style
+   * @param replaceFormat true to give the cell the format of the style alone, in place of the
+   *     cell's own format, which the engine refuses on a sheet the session added; false to change
+   *     only the parts of the cell's format that the style gives and keep the others; null to leave
+   *     the key {@code replaceFormat} out of the op, which the engine takes as false
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void styleCell(String sheet, String at, String style, Boolean replaceFormat) {
+    send(
+        () ->
+            OpMap.of("cell")
+                .required("sheet", sheet)
+                .required("at", at)
+                .required("style", style)
+                .optional("replaceFormat", replaceFormat));
+  }
+
+  /**
+   * Merges a range of cells ({@code merge}).
+   *
+   * @param sheet the sheet
+   * @param range the range, such as {@code A1:B2}
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void merge(String sheet, String range) {
+    merge(sheet, range, null);
+  }
+
+  /**
+   * Merges a range of cells, and chooses whether to clear the values of its cells other than the
+   * top-left one ({@code merge}).
+   *
+   * @param sheet the sheet
+   * @param range the range, such as {@code A1:B2}
+   * @param clearValues true to clear the values of the range's cells other than its top-left cell,
+   *     which the engine refuses on a sheet the session added; null to leave the key {@code
+   *     clearValues} out of the op, which the engine takes as false
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void merge(String sheet, String range, Boolean clearValues) {
+    send(
+        () ->
+            OpMap.of("merge")
+                .required("sheet", sheet)
+                .required("range", range)
+                .optional("clearValues", clearValues));
+  }
+
+  /**
+   * Removes the merge of a range of a sheet the opened workbook had ({@code unmerge}).
+   *
+   * @param sheet the sheet
+   * @param range the merged range
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void unmerge(String sheet, String range) {
+    send(() -> OpMap.of("unmerge").required("sheet", sheet).required("range", range));
+  }
+
+  /**
+   * Gives columns a width, or removes the width they have ({@code columnWidth}).
+   *
+   * @param sheet the sheet
+   * @param columns a column or a range of columns, such as {@code B} or {@code B:D}
+   * @param width the width in characters; null is sent as {@code null}, which removes the width;
+   *     the engine refuses null for a sheet the session added, which has no width to remove
+   * @throws IllegalArgumentException {@code width} is NaN, infinite or not a Byte, Short, Integer,
+   *     Long, Float or Double, or a string holds text that cannot be encoded as UTF-8 (an unpaired
+   *     surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void columnWidth(String sheet, String columns, Number width) {
+    send(
+        () ->
+            OpMap.of("columnWidth")
+                .required("sheet", sheet)
+                .required("columns", columns)
+                .required("width", number(width, "width")));
+  }
+
+  /**
+   * Gives a row of a sheet the opened workbook had a height, or removes the height it has ({@code
+   * rowHeight}). A row of a sheet the session added takes its height from the key {@code height} of
+   * the row in {@link #rows(String, Iterable) rows}.
+   *
+   * @param sheet the sheet
+   * @param row the row's number, from 1
+   * @param height the height in points; null is sent as {@code null}, which removes the height
+   * @throws IllegalArgumentException {@code height} is NaN, infinite or not a Byte, Short, Integer,
+   *     Long, Float or Double, or a string holds text that cannot be encoded as UTF-8 (an unpaired
+   *     surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void rowHeight(String sheet, int row, Number height) {
+    send(
+        () ->
+            OpMap.of("rowHeight")
+                .required("sheet", sheet)
+                .required("row", row)
+                .required("height", number(height, "height")));
+  }
+
+  /**
+   * Freezes the first rows and columns of a sheet ({@code freezePanes}).
+   *
+   * @param sheet the sheet
+   * @param rows how many rows to freeze; null to leave the key {@code rows} out of the op, which
+   *     the engine takes as 0
+   * @param columns how many columns to freeze; null to leave the key {@code columns} out of the op,
+   *     which the engine takes as 0
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void freezePanes(String sheet, Integer rows, Integer columns) {
+    send(
+        () ->
+            OpMap.of("freezePanes")
+                .required("sheet", sheet)
+                .optional("rows", rows)
+                .optional("columns", columns));
+  }
+
+  /**
+   * Protects a sheet without a password ({@code protectSheet}).
+   *
+   * @param sheet the sheet
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void protectSheet(String sheet) {
+    protectSheet(sheet, ProtectOptions.none());
+  }
+
+  /**
+   * Protects a sheet ({@code protectSheet}). {@code protectSheet(sheet, ProtectOptions.none())}
+   * protects the sheet without a password, as {@link #protectSheet(String)} does.
+   *
+   * @param sheet the sheet
+   * @param options the password and what the protected sheet allows
+   * @throws NullPointerException {@code options} is null
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void protectSheet(String sheet, ProtectOptions options) {
+    send(
+        () -> {
+          Objects.requireNonNull(options, "options");
+          return OpMap.of("protectSheet").required("sheet", sheet).all(options.members);
+        });
+  }
+
+  /**
+   * Removes the protection of a sheet the opened workbook had ({@code unprotectSheet}).
+   *
+   * @param sheet the sheet
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void unprotectSheet(String sheet) {
+    send(() -> OpMap.of("unprotectSheet").required("sheet", sheet));
+  }
+
+  // Sends the op that `op` makes. The number of the call is taken first, so a call for which `op`
+  // throws is counted too.
+  private void send(Supplier<OpMap> op) {
+    int number = handle.nextNumber();
+    handle.line(OpJson.line(op.get().members()), number);
+  }
+
+  // handle.stopped() first sends the ops the handle holds, so this method reads neither the rows
+  // nor the columns when the engine has ended the session.
+  private void sendRows(
+      String op, String sheet, Iterable<?> rows, Iterable<? extends Map<String, ?>> columns) {
+    int number = handle.nextNumber();
+    if (handle.stopped()) {
+      return;
+    }
+    handle.line(OpJson.line(RowsOp.of(op, sheet, rows, columns).members()), number);
+  }
+
+  // The elements of the stream, whose iterator is made when the elements are read. The stream is
+  // not closed.
+  private static <T> Iterable<T> each(Stream<T> rows) {
+    return rows == null ? null : rows::iterator;
+  }
+
+  private static Number number(Number value, String name) {
+    return value == null ? null : NumberArgument.checked(value, Place.of(name));
   }
 }
