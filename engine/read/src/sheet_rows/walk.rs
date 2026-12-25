@@ -7,7 +7,10 @@
 //! `mc:AlternateContent` right inside `worksheet`, an element in a
 //! namespace `mc:Ignorable` names, and a cell's formula and extension
 //! list. Where each row and cell stands, and what a cell's value is, is
-//! `cell.rs`.
+//! `cell.rs`, and what is read of an element inside a skipped one is
+//! `walk/skipped.rs`.
+
+mod skipped;
 
 use super::Halt;
 use super::cell::{Cells, Open};
@@ -120,11 +123,7 @@ impl Walk {
         cells: &mut Cells<'_>,
     ) -> Result<bool, Halt> {
         if self.skipped > 0 {
-            // A `mergeCell` right inside `mergeCells`.
-            if self.extent.in_merges && self.skipped == 1 && self.is_merge_cell(reader, start) {
-                self.extent.merge(start);
-            }
-            self.skipped = self.skipped.saturating_add(u64::from(opened));
+            self.start_skipped(reader, start, opened);
             return Ok(false);
         }
         let (resolved, local) = reader.resolve_element(start.name());
@@ -193,24 +192,10 @@ impl Walk {
         if opened { Ok(false) } else { self.end(cells) }
     }
 
-    /// Whether `start` is a `mergeCell` in the sheet's own namespace.
-    fn is_merge_cell<B: BufRead>(
-        &self,
-        reader: &XmlStreamReader<B>,
-        start: &BytesStart<'_>,
-    ) -> bool {
-        let (resolved, local) = reader.resolve_element(start.name());
-        let ours = (self.flavor)
-            .and_then(|flavor| NAMESPACES.get(flavor))
-            .copied();
-        namespace(&resolved) == ours && local.as_ref() == "mergeCell"
-    }
-
     /// Reads the end of the element read last. `true` when it ends a row.
     fn end(&mut self, cells: &mut Cells<'_>) -> Result<bool, Halt> {
         if self.skipped > 0 {
-            self.skipped = self.skipped.saturating_sub(1);
-            self.extent.in_merges &= self.skipped > 0;
+            self.end_skipped();
             return Ok(false);
         }
         self.ignorable.leave();
