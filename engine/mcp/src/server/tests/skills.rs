@@ -28,7 +28,7 @@ fn entry() -> Value {
         "uri": URI,
         "frontmatter": {
             "name": "xlsx-graft",
-            "description": "Read, inspect and verify Excel workbooks (.xlsx, .xlsm) with the xlsx-graft MCP server, and write them with the xlsx-graft command line. Use it when a task looks inside a workbook, lists its sheets or cells, checks it for problems or for the Excel versions it must open in, or adds or changes rows and cells. The MCP server has no tool that writes; the skill says how to write with the CLI, or when to stop and tell the user.",
+            "description": "Read, inspect and verify Excel workbooks (.xlsx, .xlsm) with the xlsx-graft MCP server, and write them with the xlsx-graft command line. Use it when a task looks inside a workbook, lists its sheets, defined names or cells, checks it for problems or for the Excel versions it must open in, or adds or changes rows and cells. The MCP server has no tool that writes; the skill says how to write with the CLI, or when to stop and tell the user.",
         },
         "resources": [
             file(URI),

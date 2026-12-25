@@ -82,7 +82,7 @@ Makes a sheet the active sheet.
 
 ## setDefinedName
 
-Sets a defined name to a formula, replacing the one of the same name and scope.
+Sets a defined name to a formula, replacing the one of the same name and scope. When no definition of the scope has the name, letter case aside, the op adds a new one. Before you change a name of an opened workbook, take its exact name and scope from the CLI's `xlsx-graft defined-names FILE --format json`. A few listed names are not matched, and the op then adds a second definition or is refused: see the section "Names a write op does not match" of the page `defined-names` (`xlsx-graft://reference/defined-names`), and list the names again after you write.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Sets a defined name to a formula, replacing the one of the same name and scope.
 
 ## removeDefinedName
 
-Removes a defined name.
+Removes a defined name. Take the exact name and scope from the CLI's `xlsx-graft defined-names FILE --format json`. A few listed names are not matched: see the section "Names a write op does not match" of the page `defined-names` (`xlsx-graft://reference/defined-names`).
 
 | Key | Type | Meaning |
 | --- | --- | --- |

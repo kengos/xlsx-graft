@@ -6,16 +6,18 @@ mod choice;
 
 pub use choice::{Refusal, SheetChoice};
 
+use crate::defined_names;
 use crate::schema::fold;
 use crate::{
-    DateSystem, ReadError, ReadLimits, SharedStrings, Sheet, SheetKind, SheetRows, Styles,
-    Workbook, WorkbookPart,
+    DateSystem, DefinedName, ReadError, ReadLimits, SharedStrings, Sheet, SheetKind, SheetRows,
+    Styles, Workbook, WorkbookPart,
 };
 use std::cell::RefCell;
-use std::io::{Read, Seek};
+use std::io::{self, Read, Seek};
+use std::ops::ControlFlow;
 use std::rc::Rc;
-use xlsx_graft_diagnostics::{Diagnostics, Location};
-use xlsx_graft_package::{Limits, Package};
+use xlsx_graft_diagnostics::{Diagnostics, Limit, Location};
+use xlsx_graft_package::{Limits, Package, PackageError};
 use xlsx_graft_spool::SpoolFactory;
 
 /// What a sheet name finds in a [`Book`] ([`Book::sheet`]).
@@ -41,6 +43,8 @@ pub struct Book<R> {
     strings: Rc<RefCell<SharedStrings>>,
     styles: Rc<Styles>,
     workbook: WorkbookPart,
+    /// The index of the workbook part, to read its defined names from.
+    part: usize,
     /// The limits each sheet is read under.
     limits: ReadLimits,
 }
@@ -80,6 +84,7 @@ impl<R: Read + Seek> Book<R> {
             strings: Rc::new(RefCell::new(strings)),
             styles: Rc::new(styles),
             workbook: part,
+            part: workbook.part(),
             limits: *limits,
         }))
     }
@@ -94,6 +99,51 @@ impl<R: Read + Seek> Book<R> {
     #[must_use]
     pub fn date_system(&self) -> DateSystem {
         self.workbook.date_system()
+    }
+
+    /// Passes each defined name of the workbook part to `each`, in the
+    /// part's order, a formula kept up to `max_formula_bytes`
+    /// ([`DefinedName`]), until the last one or until `each` breaks. The
+    /// part is read and walked anew at each call: opening the book keeps no
+    /// name.
+    ///
+    /// `false` when the part cannot be read this time, which `diagnostics`
+    /// says (it was changed after the book was opened, for one); the names
+    /// passed before the problem are then not all of them.
+    ///
+    /// # Errors
+    ///
+    /// [`ReadError::Package`] when reading the package fails, or when the
+    /// package is already in use.
+    pub fn defined_names(
+        &self,
+        max_formula_bytes: Limit,
+        diagnostics: &mut Diagnostics,
+        each: &mut dyn FnMut(DefinedName) -> ControlFlow<()>,
+    ) -> Result<bool, ReadError> {
+        // The borrow ends before the walk, which calls `each`.
+        let (bytes, location) = {
+            let mut package = (self.package.try_borrow_mut().map_err(io::Error::other))
+                .map_err(PackageError::Io)?;
+            let location = (package.parts().get(self.part))
+                .map(|part| Location::default().with_part(part.name().as_str()))
+                .unwrap_or_default();
+            let limit = self.limits.xml.max_bytes;
+            let bytes = package.read_xml_part(self.part, limit, diagnostics)?;
+            (bytes, location)
+        };
+        let Some(bytes) = bytes else {
+            return Ok(false);
+        };
+        let max = usize::try_from(max_formula_bytes.value).unwrap_or(usize::MAX);
+        Ok(defined_names::walk(
+            &bytes,
+            &self.limits.xml,
+            max,
+            location,
+            diagnostics,
+            each,
+        ))
     }
 
     /// The sheet named `name`, compared as sheet names are, letter case

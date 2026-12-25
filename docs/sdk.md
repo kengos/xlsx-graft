@@ -703,6 +703,26 @@ whose name the tool tidied has `"nameTidied": true`.
   why: `exit_status`, as any other exit or a signal is. Exit 0 with no
   object, or one without `sheets`, is `invalid_output`.
 
+### Listing defined names (`defined-names`)
+
+`xlsx-graft defined-names <path> [--name <NAME>] --format json` prints one
+JSON object, the workbook's defined names in the order it holds them; the
+CLI's `defined-names --help` gives the whole contract. The MCP tool
+`defined_names` returns an object with the same keys; only in the tool's
+result, a name or a scope that the tool tidied has `"nameTidied": true` or
+`"scopeTidied": true`. No SDK lists defined names.
+
+- **The object** is `{"ok", "error", "diagnostics", "definedNames",
+  "truncated"}`. A definition is `{"name", "scope", "sheetIndex", "formula",
+  "hidden"}`, with `"formulaOmitted"` (`tooLong` or `unsafeCharacters`; more
+  values may be added) in place of `formula` when the formula is not
+  returned. `sheetIndex` is null for a name of the whole workbook. `error` is
+  null, or `{"code": CODE, "message": TEXT}`, CODE one of
+  `workbook_unreadable` and `io`. `truncated` is true when a definition was
+  left out.
+- **The exit status** is 0 when `ok`, 1 when not (a file that cannot be
+  opened included), and 2 when the command line is not accepted.
+
 ### Reading rows (`read`)
 
 `xlsx-graft read <path> [--sheet <name> | --sheet-index <n>] --format json`

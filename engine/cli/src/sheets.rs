@@ -88,6 +88,7 @@ fn text(listing: &Listing, out: &mut dyn Write, err: &mut dyn Write) -> std::io:
         out.write_all(line.as_bytes())?;
     }
     out.flush()?;
-    problems(err, &listing.diagnostics, listing.error.as_ref());
+    let error = listing.error.as_ref().map(|error| error as _);
+    problems(err, &listing.diagnostics, error);
     Ok(())
 }

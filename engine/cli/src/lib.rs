@@ -4,8 +4,9 @@
 //! ABI and the MCP server. `main.rs` parses [`Cli`]
 //! ([`Cli::try_parse_args`]), hands it to [`run`] and exits with the
 //! [`exit_status`] of what it returns; everything testable lives here.
-//! There are `--version` and the `sheets`, `read`, `verify`, `tree`,
-//! `describe-sheet`, `describe-function`, `write` and `reference` commands.
+//! There are `--version` and the `sheets`, `defined-names`, `read`, `verify`,
+//! `tree`, `describe-sheet`, `describe-function`, `write` and `reference`
+//! commands.
 //!
 //! Every command's output is printed as text or as JSON by `--format`:
 //! `--version` through [`emit`], one value; `sheets` one value too
@@ -14,10 +15,11 @@
 //! released, so a script can read them without parsing the text.
 //! `verify` prints its result whatever happened, a file it could not read
 //! and a fault of the policy or the rules included (see [`VerifyArgs`]);
-//! `tree` and `describe-sheet` do too, a file or a sheet they could not read
-//! being their view's `error` (see [`TreeArgs`], [`DescribeSheetArgs`]),
-//! except that `describe-sheet` prints no view for a range, a number of rows
-//! or a number of columns the host does not take (exit 2).
+//! `tree`, `describe-sheet` and `defined-names` do too, a file or a sheet
+//! they could not read being their view's `error` (see [`TreeArgs`],
+//! [`DescribeSheetArgs`], [`DefinedNamesArgs`]), except that
+//! `describe-sheet` prints no view for a range, a number of rows or a number
+//! of columns the host does not take (exit 2).
 //! `describe-function` prints its description for every name, one the
 //! compatibility table does not list included, and exits 0 (see
 //! [`DescribeFunctionArgs`]).
@@ -34,6 +36,7 @@ use clap::{CommandFactory, Parser, Subcommand};
 use std::ffi::OsString;
 use std::io::{self, BufRead, Write};
 
+mod defined_names;
 mod describe_function;
 mod describe_sheet;
 mod error;
@@ -49,6 +52,7 @@ mod view;
 mod workbook;
 mod write;
 
+pub use defined_names::DefinedNamesArgs;
 pub use describe_function::DescribeFunctionArgs;
 pub use describe_sheet::DescribeSheetArgs;
 pub use error::CliError;
@@ -113,6 +117,13 @@ enum Command {
     /// List a workbook's sheets: index, name, kind and state.
     #[command(long_about = sheets::LONG_ABOUT, after_long_help = sheets::AFTER_LONG_HELP)]
     Sheets(SheetsArgs),
+    /// List a workbook's defined names, with their scopes and formulas.
+    #[command(
+        name = "defined-names",
+        long_about = defined_names::LONG_ABOUT,
+        after_long_help = defined_names::AFTER_LONG_HELP
+    )]
+    DefinedNames(DefinedNamesArgs),
     /// Print a sheet's rows, one line each, as they are read.
     #[command(long_about = read::LONG_ABOUT, after_long_help = read::AFTER_LONG_HELP)]
     Read(ReadArgs),
@@ -177,6 +188,7 @@ pub fn run(
 ) -> Result<Outcome, CliError> {
     let outcome = match &cli.command {
         Some(Command::Sheets(args)) => sheets::run(args, cli.format, out, err)?,
+        Some(Command::DefinedNames(args)) => defined_names::run(args, cli.format, out, err)?,
         Some(Command::Read(args)) => read::run(args, cli.format, out, err)?,
         Some(Command::Verify(args)) => verify::run(args, cli.format, out)?,
         Some(Command::Tree(args)) => tree::run(args, cli.format, out)?,

@@ -47,7 +47,7 @@ fn skills_lists_the_one_skill_with_its_front_matter_and_files() {
             "xlsx-graft",
             "Read, inspect and verify Excel workbooks (.xlsx, .xlsm) with the xlsx-graft MCP \
              server, and write them with the xlsx-graft command line. Use it when a task looks \
-             inside a workbook, lists its sheets or cells, checks it for problems or for the \
+             inside a workbook, lists its sheets, defined names or cells, checks it for problems or for the \
              Excel versions it must open in, or adds or changes rows and cells. The MCP server \
              has no tool that writes; the skill says how to write with the CLI, or when to stop \
              and tell the user.",

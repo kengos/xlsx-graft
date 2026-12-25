@@ -1,6 +1,6 @@
 [package]
 name = "xlsx-graft-host"
-description = "xlsx-graft host: what the CLI, the C ABI and the MCP server share to verify and to view a workbook (its tree and the cells of a sheet), the policy, the rules and the options read from JSON and the result written as JSON and as text"
+description = "xlsx-graft host: what the CLI, the C ABI and the MCP server share to verify and to view a workbook (its tree, its sheets, its defined names and the cells of a sheet), the policy, the rules and the options read from JSON and the result written as JSON and as text"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -24,11 +24,13 @@ xlsx-graft-package = { workspace = true }
 # text and the error value text it is read from.
 xlsx-graft-cell = { workspace = true }
 # The limits a workbook is opened and its cells are read under, which
-# `read_limits` makes, and the sheet's rows `describe_sheet` reads.
+# `read_limits` makes, the sheet's rows `describe_sheet` reads and the
+# defined names `defined_names` reads.
 xlsx-graft-read = { workspace = true }
 # The temporary files the shared strings table moves to when it is large: the
-# spool factory `sheets` and `describe_sheet` pass to `Book::open`, and the
-# spool factory `save_verified_bytes` holds a large output in while it is verified.
+# spool factory `sheets`, `defined_names` and `describe_sheet` pass to
+# `Book::open`, and the spool factory `save_verified_bytes` holds a large
+# output in while it is verified.
 xlsx-graft-spool = { workspace = true }
 # The check itself, and the limits and rules it runs under, and the `Baseline`
 # a save is verified against.
@@ -36,7 +38,8 @@ xlsx-graft-verify = { workspace = true }
 # The `Row` and `RowCell` values a batch of rows read from JSON is made of, and
 # the `RowsWriter` the integration test pushes them into, and the writes of a
 # save that are checked before they are kept (`write_file_checked`,
-# `write_bytes_checked`).
+# `write_bytes_checked`), and the longest formula a view returns
+# (`formula::MAX_FORMULA_UNITS`).
 xlsx-graft-write = { workspace = true }
 
 # The `Style` a `style` op declares, read from JSON.

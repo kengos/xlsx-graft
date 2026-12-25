@@ -3,10 +3,13 @@
 //! ([`RELATIONSHIPS`]) and the ones a part with both is read in
 //! ([`UNDERSTOOD`]), the one a name is bound to ([`namespace`]), the white
 //! space that may stand between elements ([`is_blank`]) and that a value's
-//! type collapses ([`is_space`]), an `xsd:boolean` ([`boolean`]), the text
+//! type collapses ([`is_space`]), an `xsd:boolean` ([`boolean`]), an
+//! `ST_Xstring` with its escapes undone ([`unescaped`]), the text
 //! a reference stands for ([`resolve`]), a sheet name as names are compared
 //! ([`fold`]), and the `xml_schema_invalid` it refuses with ([`refuse`]).
 
+use std::convert::Infallible;
+use xlsx_graft_cell::unescape;
 use xlsx_graft_diagnostics::{Diagnostic, Echo, SchemaReason};
 use xlsx_graft_xml::events::BytesRef;
 use xlsx_graft_xml::name::{Namespace, ResolveResult};
@@ -71,6 +74,16 @@ pub(crate) fn resolve(reference: &BytesRef<'_>) -> String {
     c.or(named.map(|&(_, c)| c))
         .map(String::from)
         .unwrap_or_default()
+}
+
+/// `text`, an `ST_Xstring`, with its `_xHHHH_` escapes undone.
+pub(crate) fn unescaped(text: &str) -> String {
+    let mut value = String::new();
+    let Ok(_) = unescape(text, true, |piece| {
+        value.push_str(piece);
+        Ok::<(), Infallible>(())
+    });
+    value
 }
 
 /// `name` as sheet names are compared: lowercased as Unicode has it, the

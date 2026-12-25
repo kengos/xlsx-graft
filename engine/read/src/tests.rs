@@ -5,8 +5,11 @@
 //! `tests/styles/` cover the styles, and `workbook_part.rs` and those under
 //! `tests/workbook_part/` the workbook part. `values.rs` and those under
 //! `tests/values/` cover the cell values, which take no package, and
-//! `rows.rs` and those under `tests/rows/` a `Book` and its sheets' rows.
+//! `rows.rs` and those under `tests/rows/` a `Book` and its sheets' rows, and
+//! `defined_names.rs` and those under `tests/defined_names/` its defined
+//! names.
 
+mod defined_names;
 mod failures;
 mod ignorable;
 mod limits;
@@ -51,15 +54,25 @@ struct Reader {
     /// Reads that start in `start..end` fail, as the host would, and so
     /// does a seek to `start`.
     poisoned: Rc<Cell<(u64, u64)>>,
+    /// Every read returns the byte at this position with its lowest bit
+    /// flipped, as if the file had been changed.
+    changed: Rc<Cell<Option<u64>>>,
 }
 
 impl Read for Reader {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let (start, end) = self.poisoned.get();
-        if (start..end).contains(&self.inner.position()) {
+        let from = self.inner.position();
+        if (start..end).contains(&from) {
             return Err(io::Error::other("the disk went away"));
         }
-        self.inner.read(buf)
+        let read = self.inner.read(buf)?;
+        let changed = self.changed.get().and_then(|at| at.checked_sub(from));
+        let changed = changed.and_then(|at| usize::try_from(at).ok());
+        if let Some(byte) = changed.and_then(|at| buf.get_mut(..read)?.get_mut(at)) {
+            *byte ^= 1;
+        }
+        Ok(read)
     }
 }
 
@@ -164,6 +177,7 @@ fn open_poisoned(
     let reader = Reader {
         inner: Cursor::new(zip::build(items)),
         poisoned,
+        changed: Rc::default(),
     };
     Package::open(reader, &Limits::default(), diagnostics)
         .unwrap()

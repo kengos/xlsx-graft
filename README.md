@@ -65,9 +65,13 @@ template is reported, not rewritten (below).
   values come from the CLI's `read` command and the SDKs' readers (the MCP
   server has no tool that returns them). The sheets of a workbook are listed
   by the CLI's `sheets` command and the SDKs, with their exact names, and by
-  the MCP tool `sheets`, which tidies a name that holds a control character
-  or a bidirectional formatting character, or is longer than 200 characters,
-  and marks it (`nameTidied`).
+  the MCP tool `sheets`. The defined names, with their scopes and formulas,
+  are listed by the CLI's `defined-names` command, with their exact names and
+  scopes, and by the MCP tool `defined_names` (no SDK lists them). The two
+  MCP tools tidy a name or a scope that holds a control character or a
+  bidirectional formatting character, or is longer than 200 characters, and
+  mark it (`nameTidied`, `scopeTidied`). The formula of a defined name is
+  returned as the file holds it, or not at all.
 - **Verifying** reports every problem, up to `maxDiagnostics`, each with
   what decided it (`decidedBy`) when anything citable did:
   - `standard`: a clause of any specification in the table above,

@@ -4,6 +4,7 @@
 use crate::CliError;
 use serde::ser::SerializeMap;
 use serde::{Serialize, Serializer};
+use std::fmt;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;
@@ -41,6 +42,12 @@ impl Serialize for Refused {
         map.serialize_entry("code", self.0.code())?;
         map.serialize_entry("message", &self.0.to_string())?;
         map.end()
+    }
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
     }
 }
 

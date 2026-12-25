@@ -14,12 +14,13 @@ The MCP server has no tool that writes a workbook. Write a workbook with the com
 2. Run `xlsx-graft --version` and call the MCP tool `version`. When the two versions differ, read the op pages of step 3 with `xlsx-graft reference <page>`, because the CLI and the MCP server each hold the pages of their own version.
 3. Read the pages of the ops: `write-ops`, `write-ops-workbook`, `write-ops-content` and `rows-json`. The page `write-ops-schema` is for a program that validates ops.
 4. Call `sheets` (CLI: `xlsx-graft sheets FILE`) for the names of the sheets. A sheet with `nameTidied` in the result of the tool has a `name` that is not the workbook's own: do not write that `name` in an op. Take the exact name of the same `index` from the CLI, without retyping it: `xlsx-graft sheets FILE --format json | jq -ac '.sheets[N].name'`, with N the `index`.
-5. Check which rows and cells the ops write. When a sheet may have a row of totals, ask the user before you write.
+5. Before a `setDefinedName` or `removeDefinedName` op, list the defined names with the CLI: `xlsx-graft defined-names FILE --format json`. Take the exact `name` and `scope` of the definition from that list, without retyping them: `jq -ac '.definedNames[N].name'`, with N the position of the definition in the list, from 0. A `setDefinedName` op whose name or scope matches no definition adds a new definition, so a name that only looks like an existing one leaves the existing one unchanged. No op can choose a definition whose `scope` is `null` and whose `sheetIndex` is a number, because there is no sheet name to write: an op without `scope` chooses a name of the whole workbook. The ops do not match some other listed names (the section "Names a write op does not match" of the page `defined-names`): after you write, list the names again and check that no name is twice in one scope. When `truncated` is `true`, a name that is not in the list may still be in the workbook: ask the user before you write it.
+6. Check which rows and cells the ops write. When a sheet may have a row of totals, ask the user before you write.
    - `describe_sheet` (CLI: `xlsx-graft describe-sheet`) returns no formulas.
    - `appendRows` writes after the last row of the sheet, also when that row is a row of totals or holds no value.
    - No op inserts a row.
    - `appendRows` and `cell` do not extend the range of a table, or the range that a formula such as `SUM` refers to.
-6. Check what a `cell` op replaces. On a sheet of an opened workbook, a `cell` op that writes a value keeps the cell's format, discards the cell's formula and cached value, and asks Excel to calculate the workbook when Excel opens it. The op is refused (`cell_in_formula`) when a formula of the sheet owns the cell.
+7. Check what a `cell` op replaces. On a sheet of an opened workbook, a `cell` op that writes a value keeps the cell's format, discards the cell's formula and cached value, and asks Excel to calculate the workbook when Excel opens it. The op is refused (`cell_in_formula`) when a formula of the sheet owns the cell.
 
 ## Write to a new path
 
@@ -60,3 +61,4 @@ Show the user the new path, the result of `verify` and the rows you changed. Ask
 - `xlsx-graft://reference/verify`
 - `xlsx-graft://reference/sheets`
 - `xlsx-graft://reference/describe-sheet`
+- `xlsx-graft://reference/defined-names`
