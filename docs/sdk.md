@@ -1595,7 +1595,14 @@ are sent in chunks.
   dictionary, a `string`, `null`, a number, the `Row` a reader gives) the
   method throws `ArgumentException`. `null` given as the rows is sent as
   `"rows":null`, which the engine refuses (`wrong_type`). `columns` is an
-  `IEnumerable<JsonObject>`.
+  `IEnumerable<JsonObject>`. In Java (whose session object has no row method
+  in this version), a row is a `Map` (`{row, height, cells}`, its keys sent
+  in camelCase; read as a `Map` also when it is an `Iterable` too), an
+  `Object[]` or an `Iterable` of cells, and the `cells` of a `Map` are an
+  `Object[]` or an `Iterable` (`cells` that is `null` is sent as `null`,
+  which the engine refuses); there is no `WriteRow`. Any other element
+  (`null`, a `String`, a number, a `Stream`, an array of a primitive type,
+  the `Row` a reader gives) is refused with `IllegalArgumentException`.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
@@ -1667,6 +1674,14 @@ are sent in chunks.
   | .NET | `JsonObject` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, snake_case or camelCase |
   | .NET | `JsonValue` | the JSON value it holds, read by the column's type; `cell` sends it as `{"value":...}` |
   | .NET | `JsonArray` | the JSON it holds, the keys of the objects inside it sent as camelCase; `cell` sends it as `{"value":[...]}`. The engine refuses an array as a cell, in a row and in `cell` (`wrong_type`) |
+  | Java | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
+  | Java | `String`, `Boolean`, `Byte`, `Short`, `Integer`, `Long`, `Float`, `Double` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
+  | Java | `LocalDate` | `{"date":"YYYY-MM-DD"}` |
+  | Java | `LocalDateTime`, `OffsetDateTime`, `ZonedDateTime` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the offset and the zone are left out, not converted to UTC), truncated to milliseconds |
+  | Java | `LocalTime` | `{"time":"hh:mm:ss.sss"}`, truncated to milliseconds |
+  | Java | `Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | Java | `CellError` | `{"error":"#N/A"}` |
+  | Java | `Map` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the maps inside it (in a `List` too), snake_case or camelCase; its other values are not converted (a `LocalDate` inside it is refused) |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
@@ -1703,6 +1718,24 @@ are sent in chunks.
   functions convert nothing.
   A row with a number or a height is a `WriteRow(Cells, Number, Height)`,
   the last two optional.
+
+  Java's `Cell` has the same functions (`Cell.string`, `Cell.number`,
+  `Cell.bool`, `Cell.date`, `Cell.time`, `Cell.datetime`, `Cell.duration`,
+  `Cell.error` and `Cell.value`, each also with a `style`, and
+  `Cell.formula(text)`, `Cell.formula(text, result)` and
+  `Cell.formula(text, result, array, style)`: the second argument is the
+  result, not a style). Each returns a `Map<String, Object>` that cannot be
+  changed, and a null `style`, `result` or `array` adds no key. `Cell.number`
+  takes a `Number` that is a `Byte`, `Short`, `Integer`, `Long`, `Float` or
+  `Double`, `Cell.bool` a `boolean`, and `Cell.duration` a `String`
+  or a `Duration`, which it writes as the row `Duration` of the table does.
+  `Cell.value` and the `result` of `Cell.formula` take null, a `String`, a
+  `Boolean`, a `Byte`, `Short`, `Integer`, `Long`, `Float` or `Double`. The
+  other functions convert nothing.
+
+  In this version, no method of Java takes a cell value: `rawOp` takes what
+  `Cell` returns, but converts no cell value (a `LocalDate` given to `rawOp`
+  is refused as a value JSON cannot write).
 - **Stopping.** The engine ends a session at its first op that is not
   valid or is refused. The block's session object tells with `stopped?`
   (Ruby), the `stopped` property (Python), the `Stopped()` method (.NET) or
@@ -1865,7 +1898,11 @@ are sent in chunks.
   cannot be encoded as UTF-8, a date whose year cannot be
   written with four digits, a number of `defaultFont` or `defaultRowHeight`
   that is NaN, infinite or not a `Byte`, `Short`, `Integer`, `Long`, `Float`
-  or `Double`, and a policy or an op that JSON cannot write) and
+  or `Double`, a policy or an op that JSON cannot write, a number of
+  `Cell.number` that is NaN, infinite or not one of those six
+  number types (a `BigDecimal` or a `BigInteger`, for example), and a value
+  of `Cell.value` or a `result` of `Cell.formula` that is NaN, infinite or of
+  a type they do not take) and
   `IllegalStateException` (a session used after `build` returned). Large
   rules are not refused by the SDK: a `create` or `open` line longer than the
   policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A

@@ -68,7 +68,7 @@ public final class WriteCreateOptions {
     Objects.requireNonNull(size, "size");
     Map<String, Object> given = new LinkedHashMap<>();
     given.put("name", name);
-    given.put("size", NumberArgument.checked(size, "size"));
+    given.put("size", NumberArgument.checked(size, Place.of("size")));
     return new WriteCreateOptions(
         Collections.unmodifiableMap(given), rowHeight, created, modified, rules);
   }
@@ -83,7 +83,7 @@ public final class WriteCreateOptions {
    * @throws IllegalArgumentException {@code height} is NaN, infinite or of another number type
    */
   public WriteCreateOptions defaultRowHeight(Number height) {
-    Number checked = height == null ? null : NumberArgument.checked(height, "height");
+    Number checked = height == null ? null : NumberArgument.checked(height, Place.of("height"));
     return new WriteCreateOptions(font, checked, created, modified, rules);
   }
 
