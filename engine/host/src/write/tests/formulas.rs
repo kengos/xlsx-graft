@@ -319,6 +319,30 @@ fn targets_that_name_another_application_than_excel_remove_the_cached_values_and
 }
 
 #[test]
+fn targets_that_name_another_application_than_excel_remove_the_values_of_the_cells_an_array_spilled_to()
+ {
+    let add = r#"{"op":"addSheet","name":"Added"}"#;
+    let cell = r#"{"op":"cell","sheet":"Added","at":"A1","formula":"C1:C2","array":"A1:A2"}"#;
+    let value = r#"{"op":"cell","sheet":"Added","at":"A2","value":7}"#;
+    let (_, bytes) = written(
+        &[OPEN_FOR_LIBREOFFICE, add, cell, value, SAVE],
+        Some(&fixture("dynamic-array.xlsx")),
+    );
+    // The sheet the session added keeps the value an op wrote in the range.
+    let added = entry(&bytes, "xl/worksheets/sheet2.xml");
+    assert_eq!(
+        between(&added, "<sheetData>", "</sheetData>"),
+        r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:A2">C1:C2</f></c></row><row r="2"><c r="A2"><v>7</v></c></row></sheetData>"#
+    );
+    let sheet = entry(&bytes, "xl/worksheets/sheet1.xml");
+    // The numbers of column B are typed in, not calculated, so they stay.
+    assert_eq!(
+        between(&sheet, "<sheetData>", "</sheetData>"),
+        r#"<sheetData><row r="1" spans="1:6"><c r="A1" cm="1"><f t="array" ref="A1:A5">_xlfn.SEQUENCE(5)</f></c><c r="B1"><v>3</v></c><c r="C1" cm="1"><f t="array" ref="C1:C4">_xlfn._xlws.SORT(B1:B4)</f></c><c r="D1" cm="1"><f t="array" ref="D1:D2">_xlfn._xlws.FILTER(B1:B4,B1:B4&gt;2)</f></c><c r="E1" cm="1"><f t="array" ref="E1:E2">_xlfn.UNIQUE({1;1;2})</f></c><c r="F1"><f>SUM(_xlfn.ANCHORARRAY(A1))</f></c></row><row r="2" spans="1:6"><c r="A2"></c><c r="B2"><v>1</v></c><c r="C2"></c><c r="D2"></c><c r="E2"></c></row><row r="3" spans="1:6"><c r="A3"></c><c r="B3"><v>4</v></c><c r="C3"></c></row><row r="4" spans="1:6"><c r="A4"></c><c r="B4"><v>2</v></c><c r="C4"></c></row><row r="5" spans="1:6"><c r="A5"></c></row></sheetData>"#
+    );
+}
+
+#[test]
 fn targets_that_name_another_application_than_excel_carry_the_findings_of_the_input_when_written_to_a_file()
  {
     let add = r#"{"op":"addSheet","name":"Added"}"#;
