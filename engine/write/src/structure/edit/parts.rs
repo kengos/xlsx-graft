@@ -54,6 +54,7 @@ use super::snapshot::Snapshot;
 use super::state::State;
 use super::tabs::Tabs;
 use crate::structure::KeptReason;
+use crate::xstring::unescaped;
 use crate::{PackageEdit, PartRewriter, WriteError, WriteLimits};
 use found::Found;
 use keeper::Keeper;
@@ -165,7 +166,7 @@ pub(super) fn rewrite<'r, R: Read + Seek>(
     let spelled = (removed_tables.flat_map(|table| [table.name(), table.display_name()])).flatten();
     for spelled in spelled {
         tables
-            .entry(spelled.to_lowercase())
+            .entry(unescaped(spelled).to_lowercase())
             .or_insert_with(|| Arc::from(spelled));
     }
     let context = Rc::new(Context::new(changes, ids, tables));

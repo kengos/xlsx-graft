@@ -46,8 +46,9 @@ pub(super) struct Context {
     /// The sheets of the changes, one for each name in lower case, in the
     /// order a change first has it, with the name as the change gives it.
     names: Vec<(String, Arc<str>)>,
-    /// The names and display names of the tables whose parts are removed, in
-    /// lower case, with the name as the table's part writes it.
+    /// The names and display names of the tables whose parts are removed,
+    /// their `_xHHHH_` escapes undone and in lower case, with the name as the
+    /// table's part writes it.
     tables: BTreeMap<String, Arc<str>>,
 }
 
@@ -76,8 +77,9 @@ pub(super) struct Judged {
 
 impl Context {
     /// A context of `changes`, whose delete changes `ids` numbers the names
-    /// of, and of the `tables` removed (their names in lower case, each
-    /// with the name as its part writes it).
+    /// of, and of the `tables` removed (their names with the
+    /// `_xHHHH_` escapes undone and in lower case, each with the name as its
+    /// part writes it).
     pub(super) fn new(
         changes: Vec<Change>,
         ids: SheetIds,

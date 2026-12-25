@@ -23,7 +23,7 @@ const BUILT_IN: [&str; 7] = [
 
 /// Checks that `name` can be a defined name, scoped to a sheet when
 /// `sheet_scoped` and to the workbook otherwise, beside the tables
-/// `tables` (their names).
+/// `tables` (their names, the `_xHHHH_` escapes of the file undone).
 ///
 /// # Errors
 ///

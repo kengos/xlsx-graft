@@ -10,7 +10,7 @@ use crate::structure::{DefinedNameFault, StructureError};
 use xlsx_graft_diagnostics::Diagnostics;
 
 #[test]
-fn a_name_is_appended_or_replaces_the_one_of_its_scope_and_spelling() {
+fn a_name_is_appended_or_replaces_the_one_of_the_same_name_in_its_scope() {
     let names = defined(&[
         ("Total", "", "A!$A$1"),
         ("Total", "1", "B!$A$1"),
@@ -83,6 +83,101 @@ fn a_name_is_written_with_its_xhhhh_escapes_made() {
     assert_eq!(text, "\"_x0041_\"");
     edit.remove_defined_name("a_x0041_b", None).unwrap();
     assert!(names_of(&edit).is_empty());
+}
+
+#[test]
+fn a_name_written_with_escapes_is_found_by_the_name_the_escapes_stand_for() {
+    let names = defined(&[
+        ("R_x0061_te", "", "1"),
+        // `_x005F_` is an escaped `_`: the name is `a_x0041_b`.
+        ("a_x005F_x0041_b", "", "2"),
+        // The name is `aAb`.
+        ("a_x0041_b", "", "3"),
+        ("_x005F_xlnm.Print_Area", "0", "A!$A$1"),
+        // Two escapes are the one character U+1F600.
+        ("a_xD83D__xDE00_", "", "5"),
+        ("Ke_x0065_p", "", "4"),
+        // The workbook has no sheet at position 9: no call changes it.
+        ("R_x0061_te", "9", "6"),
+    ]);
+    let mut edit = open(&["A"], &names);
+    edit.set_defined_name("RATE", None, "10").unwrap();
+    edit.set_defined_name("a_x0041_b", None, "20").unwrap();
+    edit.set_defined_name("aab", None, "30").unwrap();
+    edit.set_defined_name("_xlnm.print_area", Some("A"), "A!$B$2")
+        .unwrap();
+    edit.set_defined_name("a😀", None, "50").unwrap();
+    assert_eq!(
+        names_of(&edit),
+        [
+            ("RATE".into(), Scope::Book, "10".into()),
+            ("a_x005F_x0041_b".into(), Scope::Book, "20".into()),
+            ("aab".into(), Scope::Book, "30".into()),
+            ("_xlnm.Print_Area".into(), Scope::Sheet(0), "A!$B$2".into()),
+            ("a😀".into(), Scope::Book, "50".into()),
+            ("Ke_x0065_p".into(), Scope::Book, "4".into()),
+            ("R_x0061_te".into(), Scope::Raw(9), "6".into()),
+        ]
+    );
+}
+
+#[test]
+fn of_several_definitions_of_a_name_the_last_is_replaced_and_all_are_removed() {
+    let names = defined(&[
+        ("Total", "", "1"),
+        ("T_x006F_tal", "", "2"),
+        ("Total", "0", "3"),
+        ("TOTAL", "", "4"),
+        ("Other", "", "5"),
+    ]);
+    let mut edit = open(&["A"], &names);
+    edit.set_defined_name("Total", None, "9").unwrap();
+    assert_eq!(
+        names_of(&edit),
+        [
+            ("Total".into(), Scope::Book, "1".into()),
+            ("T_x006F_tal".into(), Scope::Book, "2".into()),
+            ("Total".into(), Scope::Sheet(0), "3".into()),
+            ("Total".into(), Scope::Book, "9".into()),
+            ("Other".into(), Scope::Book, "5".into()),
+        ]
+    );
+    edit.remove_defined_name("Total", None).unwrap();
+    assert_eq!(
+        names_of(&edit),
+        [
+            ("Total".into(), Scope::Sheet(0), "3".into()),
+            ("Other".into(), Scope::Book, "5".into()),
+        ]
+    );
+    assert_eq!(
+        edit.state.removed_names.iter().copied().collect::<Vec<_>>(),
+        [0, 1, 3]
+    );
+}
+
+#[test]
+fn a_name_a_table_has_is_refused_when_the_table_writes_it_with_an_escape() {
+    let table = format!(r#"<table xmlns="{NS}" name="T_x0062_l" displayName="Sh_x006F_w"/>"#);
+    let package = &mut package(
+        "",
+        &[("A", "")],
+        "",
+        &[("xl/tables/table1.xml", TABLE, &table)],
+    );
+    let mut diagnostics = Diagnostics::new();
+    let mut edit = StructureEdit::open(package, &WriteLimits::default(), &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    for (name, table) in [("tbl", "Tbl"), ("show", "Show")] {
+        assert_eq!(
+            edit.set_defined_name(name, None, "1"),
+            Err(StructureError::DefinedNameTable {
+                name: name.into(),
+                table: table.into()
+            })
+        );
+    }
 }
 
 #[test]
@@ -162,6 +257,7 @@ fn the_name_that_would_be_the_65537th_is_refused_and_a_replacement_is_not() {
     let mut edit = open(&["A"], &names);
     let entry = || NameEntry {
         written: "Filler".into(),
+        folded: "filler".into(),
         scope: Scope::Book,
         text: Text::Changed("1".into()),
         origin: None,
@@ -181,7 +277,7 @@ fn the_name_that_would_be_the_65537th_is_refused_and_a_replacement_is_not() {
 }
 
 #[test]
-fn a_name_is_removed_by_its_scope_and_spelling_letter_case_aside() {
+fn a_name_is_removed_by_its_name_and_scope_letter_case_aside() {
     let names = defined(&[
         ("Total", "", "A!$A$1"),
         ("Total", "1", "B!$A$1"),
