@@ -206,6 +206,11 @@ describe('each function of Cell', () => {
       ['TypeError', '`options` is not an object'],
     ],
     [
+      'options that are a Map',
+      () => Cell.string('a', new Map([['style', 'x']]) as never),
+      ['TypeError', '`options` is a Map instance, not a plain object'],
+    ],
+    [
       'the index Array.map gives as options',
       () => ['a'].map(Cell.string as never),
       ['TypeError', '`options` is not an object'],

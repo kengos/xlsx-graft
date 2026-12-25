@@ -29,9 +29,9 @@ export interface TaggedCell {
 }
 
 /**
- * The value of one cell; `null` is an empty cell. A `Date` is written as the
- * wall-clock time in the session's time zone. No method takes one in this
- * version, and `rawOp` converts no cell value.
+ * The value of one cell, as `cell` and a row method take it; `null` is an empty
+ * cell. A `Date` is written as the wall-clock time in the session's time zone.
+ * `rawOp` converts no cell value.
  */
 export type CellValue =
   | null
@@ -45,9 +45,9 @@ export type CellValue =
   | TaggedCell;
 
 /**
- * One row to write: its cells from column A, or an object that also gives the
- * row's number, from 1, or its height in points. No method takes one in this
- * version, and `rawOp` converts no cell value.
+ * One row that a row method writes: its cells from column A, or an object that
+ * also gives the row's number, from 1, or its height in points. `rawOp`
+ * converts no cell value.
  */
 export type WriteRow =
   | readonly CellValue[]

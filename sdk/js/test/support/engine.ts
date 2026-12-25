@@ -13,8 +13,16 @@ export const PACKAGE_ROOT = fileURLToPath(new URL('../../', import.meta.url));
  * link to the engine, so the folder is found from the link's target.
  */
 export function fixture(name: string): string {
-  const engine = realpathSync(join(PACKAGE_ROOT, '..', '..', 'engine'));
-  return join(engine, '..', 'fixtures', name);
+  return join(engineRoot(), '..', 'fixtures', name);
+}
+
+/** The JSON Schema of the ops of a write session, from the engine's reference pages. */
+export function opSchema(): string {
+  return join(engineRoot(), 'reference', 'pages', 'write-ops-schema.json');
+}
+
+function engineRoot(): string {
+  return realpathSync(join(PACKAGE_ROOT, '..', '..', 'engine'));
 }
 
 /** The addon `make engine:napi` built; the gate points XLSX_GRAFT_ADDON at it. */

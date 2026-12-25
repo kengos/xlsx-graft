@@ -5,6 +5,7 @@
 
 import type { AddonWrite } from './addon.js';
 import { AsyncWriteSession } from './asyncWriteSession.js';
+import { OpSender } from './opSender.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 import * as writeBuild from './writeBuild.js';
@@ -12,11 +13,14 @@ import { WriteHandle } from './writeHandle.js';
 import type { WriteOutput } from './writeOutput.js';
 import * as writeReport from './writeReport.js';
 import { WriteSession } from './writeSession.js';
+import type { Zone } from './zone.js';
 
 /** A session ready to start, every argument of the call checked. */
 export interface Plan {
   entry: writeBuild.Entry;
   start: () => AddonWrite;
+  /** The zone in which a `Date` of a cell is written. */
+  zone: Zone;
   /** The `create` or `open` line. */
   first: string;
   /** The `save` line. */
@@ -34,7 +38,11 @@ export function sync(plan: Plan, build: (session: WriteSession) => unknown): Res
     return handle;
   }
   try {
-    writeBuild.checkSynchronous(build(new WriteSession(handle)), plan.entry);
+    const waited =
+      'which a synchronous `build` cannot wait for: read it in the async `build` of ' +
+      `\`${plan.entry}Async\``;
+    const session = new WriteSession(new OpSender(handle, plan.zone, waited));
+    writeBuild.checkSynchronous(build(session), plan.entry);
     return end(handle, plan);
   } finally {
     handle.close();
@@ -51,7 +59,8 @@ export async function awaited(
     return handle;
   }
   try {
-    const returned = build(new AsyncWriteSession(handle));
+    const refused = 'which this version does not take: collect its rows in an array first';
+    const returned = build(new AsyncWriteSession(new OpSender(handle, plan.zone, refused)));
     writeBuild.checkPromise(returned, plan.entry);
     await returned;
     return end(handle, plan);

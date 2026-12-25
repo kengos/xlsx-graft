@@ -61,7 +61,8 @@ import * as writerSetup from './writerSetup.js';
  * ```ts
  * const writer = new Writer();
  * const result = writer.create('out.xlsx', { created: new Date() }, (book) => {
- *   book.rawOp({ op: 'addSheet', name: 'Sheet1' });
+ *   book.addSheet('Sheet1');
+ *   book.rows('Sheet1', [['Item', 'Count'], ['tea', 3]]);
  * });
  * for (const d of result.diagnostics) console.error(`${d.severity} ${d.code}: ${d.message}`);
  * if (result.error) console.error(result.error.message);

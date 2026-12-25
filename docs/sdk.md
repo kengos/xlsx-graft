@@ -1546,31 +1546,33 @@ are sent in chunks.
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
   method (.NET) or `stopped()` (Java) is asked, or when a row method is called
-  and each time it completes an op line, or when the block ends, so an op the
-  block writes may reach the engine only then. The session has a lock of its
-  own, since a write handle takes one call at a time, and ends when the SDK
-  starts to save: an op line another thread writes either is sent before the
-  `save` op or raises the SDK's closed error (a row method that raises it
-  between two lines has sent the lines before, whose rows are saved). In Ruby
-  the lock is a Mutex, which a signal `trap` handler cannot take: an op written
-  in one raises `ThreadError`, which can interrupt the session (below) when the
-  handler does not rescue it. In Python a signal handler runs on the main
-  thread, in the middle of whatever the thread runs: the lock is reentrant, and
-  an op written in a handler that runs while the session holds or sends an op
-  raises `RuntimeError`. When the handler catches it, the call the handler ran
-  in goes on. When it does not, the error leaves that call and interrupts the
-  session (below). JavaScript's session has no lock: it is used on one thread,
-  and no other task runs during a call of it. `raw_op(op)` (Ruby: an op Hash,
-  Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
-  `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript: an op object)
-  write the op as one line with the engine's names; its keys are not renamed.
-  JavaScript's session has no other op method in this version.
+  and each time it completes an op line (JavaScript, in this version, holds
+  the line of a row method's op as it holds another op's line), or when the
+  block ends, so an op the block writes may reach the engine only then. The
+  session has a lock of its own, since a write handle takes one call at a
+  time, and ends when the SDK starts to save: an op line another thread writes
+  either is sent before the `save` op or raises the SDK's closed error (a row
+  method that raises it between two lines has sent the lines before, whose
+  rows are saved). In Ruby the lock is a Mutex, which a signal `trap` handler
+  cannot take: an op written in one raises `ThreadError`, which can interrupt
+  the session (below) when the handler does not rescue it. In Python a signal
+  handler runs on the main thread, in the middle of whatever the thread runs:
+  the lock is reentrant, and an op written in a handler that runs while the
+  session holds or sends an op raises `RuntimeError`. When the handler catches
+  it, the call the handler ran in goes on. When it does not, the error leaves
+  that call and interrupts the session (below). JavaScript's session has no
+  lock: it is used on one thread, and no other task runs during a call of it.
+  `raw_op(op)` (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject
+  op)` (.NET), `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript:
+  an op object) write the op as one line with the engine's names; its keys are
+  not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET: PascalCase,
-    `SetSheetState`; Java: the op's own camelCase name, `setSheetState`).
+    `SetSheetState`; Java and JavaScript: the op's own camelCase name,
+    `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
     table in the engine's reference pages `write-ops-workbook` and
     `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first when the
@@ -1587,6 +1589,10 @@ are sent in chunks.
     `StyleFormat` and a `ProtectOptions` are immutable: each of their methods
     returns a new object, and a null argument leaves that method's key out of
     the op. A null `format` or `options` throws `NullPointerException`.
+    JavaScript has no keyword arguments either: the optional keys are the keys
+    of an options object, the last argument (`addSheet(name, { position })`,
+    `merge(sheet, range, { clearValues })`; those of `style` and
+    `protectSheet` are the keys of a `StyleFormat` and a `ProtectOptions`).
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
     `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B", None)`;
@@ -1595,24 +1601,40 @@ are sent in chunks.
     for an optional parameter is not sent, and `null` for a required one is
     sent as `null`. In Java too, a null optional argument is not sent and a
     null required argument is sent as `null` (`columnWidth(sheet, "B", null)`).
+    In JavaScript, a key of the options that is `null` or `undefined` is not
+    sent, and options that are `null` or `undefined` give no key. A required
+    argument that is `null` is sent as `null`, and one that is `undefined`
+    throws `TypeError`, as do a key the options do not have and options that
+    are not a plain object.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
     alone (the op is `cell`). Java's `cell` always takes a value too, and
     `styleCell(sheet, at, style)` and
     `styleCell(sheet, at, style, replaceFormat)` write the style alone.
+    JavaScript's `cell` always takes a value, and one that is `undefined`
+    throws `TypeError`; `styleCell(sheet, at, style, { replaceFormat })` writes
+    the style alone, and a `style` of it that is `null` or `undefined` throws
+    `TypeError`.
   - In .NET, the cell `JsonObject` given to `Cell` must not have the keys `op`,
     `sheet` or `at`, which the method sets (`ArgumentException`). Its
     `replaceFormat` key and the `replaceFormat` argument are both sent, and the
     argument wins, as in Ruby and Python. In Java, the `Map` given to `cell`
     must not have the keys `op`, `sheet` or `at` (`IllegalArgumentException`),
     and a `replaceFormat` argument that is not null is sent in place of the
-    `Map`'s key, so the key is sent once.
+    `Map`'s key, so the key is sent once. In JavaScript, the cell object given
+    to `cell` must not have the keys `op`, `sheet` or `at` (`TypeError`), and a
+    `replaceFormat` of the options that is not `null` is sent in place of the
+    object's key, so the key is sent once.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
     (`font:`, `allow:`, and the Hashes inside) may be snake_case or camelCase,
     and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
     the maps given to the methods of `StyleFormat` and `ProtectOptions`, the
     `Map` given to `cell` and each `Map` of `columns`). `rawOp` renames no key.
+    JavaScript renames no key either: the keys inside a value (`font`, `allow`,
+    the objects inside, each of `columns`, a tagged cell and a row object) are
+    the engine's camelCase names only, and the engine refuses another spelling
+    (`unknown_key`).
   - The SDK does not check the content of a value: a value the engine
     does not take ends the session with an `op_invalid` or `op_refused`
     diagnostic.
@@ -1627,6 +1649,7 @@ are sent in chunks.
   | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
   | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)` |
   | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
+  | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
   row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
@@ -1657,7 +1680,12 @@ are sent in chunks.
   reader gives) is refused with `IllegalArgumentException`. When `array` is an
   `Object[]`, `Arrays.asList(array)` and `Stream.of(array)` make each element
   of the array a row, not the array one row; `Stream.<Object[]>of(array)` makes
-  the array one row.
+  the array one row. In JavaScript the rows are an iterable other than a
+  string, and a row is an array of cells or a plain object
+  (`{row, height, cells}`, its keys unchanged, `cells` an array or `null`; a
+  `row` or a `height` that is `undefined` is left out). Any other element (a
+  string, a number, `null`, the `Row` a reader gives) throws `TypeError`.
+  `columns` is an array of `{type, style}` objects.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
@@ -1679,26 +1707,39 @@ are sent in chunks.
   are empty then remove all of them); a later call on the same sheet writes
   after the last row the `replaceRows` op before it on the same sheet wrote.
 
+  JavaScript does not split the rows in this version: it reads them with
+  `for...of` and sends all rows of a call as the line of one op, which it holds
+  as it holds the line of another op. The policy's `maxOpsLineBytes` therefore
+  limits the size of the rows of one call, and the memory used grows with their
+  number.
+
   A row method first sends the ops the SDK holds, and reads no rows when the
-  session has stopped. It sends each op line once the line is complete, and
-  when the engine stops the session at that line it reads no more rows (the row
-  that closed the line has been read and is not sent). .NET does not call
-  `GetEnumerator` when the session has stopped, and Java does not call
-  `iterator()`.
+  session has stopped. It sends each op line once the line is complete (in
+  this version JavaScript holds the line of a row method's op and sends it
+  with the other lines it holds), and when the engine stops the session at
+  that line it reads no more rows (the row that closed the line has been read
+  and is not sent). .NET does not call `GetEnumerator` when the session has
+  stopped, Java does not call `iterator()` and JavaScript does not call
+  `[Symbol.iterator]()`.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
   such as `None`; .NET and Java: `null`) is sent as the value of `rows` (.NET
   and Java: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
   `bytes` and `bytearray` raise `TypeError` instead (when the session has not
-  stopped). A cell the SDK refuses in the middle of the rows raises as for any
-  value, and so does an exception raised by the caller's own `each` (Python and
-  Java: iterator; .NET: enumerator): the op lines completed before that row have
-  been sent; a block that rescues the exception (Python, .NET and Java: a
-  `build` that catches it) and goes on saves those rows, and the rows read after
-  the last completed line are not sent; when the exception leaves the block
-  (Python, .NET and Java: `build`), nothing is saved. Where the engine stopped,
-  counted in the elements of the rows the caller gave, is `stop.item` (below).
+  stopped). JavaScript sends `null` as `"rows":null` too, and throws
+  `TypeError` for every other value that is not an iterable, and for a string
+  and an async iterable, which this version does not take; it throws also when
+  the session has stopped. A cell the SDK refuses in the middle of the rows
+  raises as for any value, and so does an exception raised by the caller's own
+  `each` (Python, Java and JavaScript: iterator; .NET: enumerator): the op
+  lines completed before that row have been sent; a block that rescues the
+  exception (Python, .NET, Java and JavaScript: a `build` that catches it) and
+  goes on saves those rows, and the rows read after the last completed line
+  are not sent (JavaScript sends nothing of the call, whose rows are one
+  line); when the exception leaves the block (Python, .NET, Java and
+  JavaScript: `build`), nothing is saved. Where the engine stopped, counted in
+  the elements of the rows the caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1737,9 +1778,9 @@ are sent in chunks.
   | Java | `Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Java | `CellError` | `{"error":"#N/A"}` |
   | Java | `Map` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the maps inside it (in a `List` too), snake_case or camelCase; its other values are not converted (a `LocalDate` inside it is refused) |
-  | JavaScript | `null` | `null`, an empty cell |
+  | JavaScript | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
   | JavaScript | `undefined`, also a hole of an array | not sent: `TypeError`. An empty cell is `null` |
-  | JavaScript | `string`, `boolean`, a finite `number` | the value as it is, read by the column's type |
+  | JavaScript | `string`, `boolean`, a finite `number` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | JavaScript | `CalendarDate` | `{"date":"YYYY-MM-DD"}` |
   | JavaScript | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
   | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 0 to 9999, is a `RangeError` |
@@ -1748,10 +1789,6 @@ are sent in chunks.
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
-
-  The JavaScript rows say how a cell value is converted, and in this version no
-  method of JavaScript takes one (see the paragraph on JavaScript's `Cell`
-  below).
 
   In Python, a value of a subclass of a type of the table is sent as that type.
 
@@ -1814,10 +1851,10 @@ are sent in chunks.
   milliseconds (one that is still negative after the truncation is sent with
   `-`, which the engine refuses). A number alone is refused by
   `Cell.duration`, as it does not say its unit. The keys of a tagged cell are
-  sent unchanged. In this version, no method of JavaScript takes a cell value:
-  `rawOp` takes what `Cell` returns, but converts no cell value (a `Date`
-  given to `rawOp` is refused), and a row given to `rawOp` is an object with
-  `cells`, as `rows-json` describes it.
+  sent unchanged. `cell` and the row methods take what `Cell` returns;
+  `rawOp` takes it too, but converts no cell value (a `Date` given to `rawOp`
+  is refused), and a row given to `rawOp` is an object with `cells`, as
+  `rows-json` describes it.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
@@ -1835,19 +1872,20 @@ are sent in chunks.
   `result.value?.stop`, a `WriteOutputStop` with `call` and `item`) says which
   call of the block the engine stopped the session at: `call` counts the op
   methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
-  and Java's and JavaScript's `rawOp`; .NET's `StyleCell` and Java's
-  `styleCell` count as one call; in Java and JavaScript, a call that threw is
-  counted too); `item` says which element of the rows given to a row method the
-  engine stopped at, from 0 (Ruby: an Integer; Python: an `int`; .NET: an
-  `int?`; Java: an `Integer`; JavaScript: a `number | null`, always `null` in
-  this version, whose session object has no row method): when the diagnostic's
-  `location.line` is a line of a row method's ops and its `location.pointer` is
-  `/rows/N` or a pointer under it (`/rows/N/cells/0`), `item` is the number of
-  the element the line starts at plus N. It is nil when the pointer is neither
-  `/rows/N` nor a pointer under it (`/sheet`, `/columns/0/type`, none for
-  `too_large`) and for a call that is not a row method. It is set only when the
-  engine stopped the session at the send of an op a call of the block wrote. It
-  is nil when the session stopped at the `create`, `open` or `save` line, at a
+  and Java's and JavaScript's `rawOp`; .NET's `StyleCell` and Java's and
+  JavaScript's `styleCell` count as one call; in Java and JavaScript, a call
+  that threw is counted too); `item` says which element of the rows given to a
+  row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
+  `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`,
+  always `null` in this version, which sends all rows of a call as one op and
+  records no position of a row in it): when the diagnostic's `location.line`
+  is a line of a row method's ops and its `location.pointer` is `/rows/N` or a
+  pointer under it (`/rows/N/cells/0`), `item` is the number of the element
+  the line starts at plus N. It is nil when the pointer is neither `/rows/N`
+  nor a pointer under it (`/sheet`, `/columns/0/type`, none for `too_large`)
+  and for a call that is not a row method. It is set only when the engine
+  stopped the session at the send of an op a call of the block wrote. It is
+  nil when the session stopped at the `create`, `open` or `save` line, at a
   fault the engine finds when the session ends after the last chunk is sent
   (not at a send; the `location.line` of its diagnostic is the line of the op,
   which may be in any chunk), when the engine stopped the session for a fault
@@ -2032,30 +2070,44 @@ are sent in chunks.
   policy or a rule that holds a `BigInt` or an object that contains itself, a
   `build` that is not a function, a `build` of `create`, `createBytes`, `open`
   or `openBytes` that returns a promise or a generator, a `build` of an `Async`
-  method that returns no promise, options or `rules` that are not an object, a
-  key they do not have (for example `created` or `default` for an `open`
-  method, or a rule such as `targets` given as an option instead of inside
-  `rules`), a date that is not a `Date`, `data` that is not a `Uint8Array`, a
-  path that is not a string or a `file:` URL, and in an op or `default` a value
-  of a type JSON does not have: a `BigInt`, a function, a symbol, an object of
-  a class such as a `Date` or a `Map`, an object that contains itself, and
-  `undefined`, except that a key inside `default` whose value is `undefined` is
-  left out), `RangeError` (an input or output path that holds a lone surrogate,
-  a `Date` that is invalid or whose year cannot be written with four digits, a
+  method that returns no promise, options or `rules` that are not a plain
+  object (an instance of a class such as a `Map`, or an object that inherits
+  from another object), a key they do not have (for example `created` or
+  `default` for an `open` method, or a rule such as `targets` given as an
+  option instead of inside `rules`), a date that is not a `Date`, `data` that
+  is not a `Uint8Array`, a path that is not a string or a `file:` URL, and in
+  an op or `default` a value of a type JSON does not have: a `BigInt`, a
+  function, a symbol, an object of a class such as a `Date` or a `Map`, an
+  object that contains itself, and `undefined`, except that a key whose value
+  is `undefined` is left out inside `default`, inside a value of an options
+  object of an op method, for `row` and `height` in a row object and, for
+  `style`, `result` and `array`, in a tagged cell; of the op methods, a
+  required argument that is `undefined`, a `value` of `cell` that is
+  `undefined`, a `style` of `styleCell` that is `null` or `undefined`, options
+  that are not a plain object or have a key the method does not have, rows
+  that are not an iterable or `null`, a string or an async iterable given as
+  the rows, an element of the rows that is neither an array nor a plain
+  object, `cells` of a row object that are not an array or `null`, a cell of a
+  type the table of Cell values does not list, a style given both in a cell
+  object and in the options, and a cell object with the key `op`, `sheet` or
+  `at`), `RangeError` (an input or output path that holds a lone surrogate, a
+  `Date` that is invalid or whose year cannot be written with four digits, a
   `timezone` that `Intl` does not take, and in an op or `default` a NaN, an
   infinity or a string that holds a lone surrogate) and `ClosedError` (a
-  session used after its `build` ended, and an interrupted session, above). The
-  errors for the arguments are thrown before the session starts, so `build` is
-  not called. A lone surrogate in a string of `rules` is sent as U+FFFD, as for
-  a verifier. As in Java, the SDK does not refuse large rules: a `create` or
-  `open` line longer than the policy's `maxOpsLineBytes` is an `op_invalid`
-  diagnostic of the result. A setup with no engine addon, or with one that
-  cannot be loaded or exports no `Write` or `checkPolicy`, throws
-  `LibraryNotFoundError`, and the C ABI's INVALID_ARG throws `XlsxGraftError`.
-  The functions of `Cell` throw `TypeError` (a value that is `undefined`; a
-  value or an option that is a `BigInt`, a function, a symbol or an object,
-  other than the `{ milliseconds: v }` of `Cell.duration`; options that are
-  not an object; an option the function does not have; and for
-  `Cell.duration` a number, an object whose keys are not `milliseconds` alone
-  and a `milliseconds` that is not a number) and `RangeError` (NaN, an
-  infinity or a string that holds a lone surrogate).
+  session used after its `build` ended, and an interrupted session, above).
+  The errors for the arguments of a `Writer`'s method are thrown before the
+  session starts, so `build` is not called; those of an op method are thrown
+  to `build`, also once the session has stopped, except for the rows and their
+  cells: a row method reads no rows then. A lone surrogate in a string of
+  `rules` is sent as U+FFFD, as for a verifier. As in Java, the SDK does not
+  refuse large rules: a `create` or `open` line longer than the policy's
+  `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A setup with
+  no engine addon, or with one that cannot be loaded or exports no `Write` or
+  `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's INVALID_ARG
+  throws `XlsxGraftError`. The functions of `Cell` throw `TypeError` (a value
+  that is `undefined`; a value or an option that is a `BigInt`, a function, a
+  symbol or an object, other than the `{ milliseconds: v }` of
+  `Cell.duration`; options that are not a plain object; an option the function
+  does not have; and for `Cell.duration` a number, an object whose keys are
+  not `milliseconds` alone and a `milliseconds` that is not a number) and
+  `RangeError` (NaN, an infinity or a string that holds a lone surrogate).

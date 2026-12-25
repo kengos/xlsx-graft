@@ -63,7 +63,10 @@ function isLastPrototype(prototype: object | null): boolean {
 
 /**
  * What `value` is, as the message of an error names it: `undefined`, `null`,
- * `a bigint`, `an array`, `an object` for a plain object, `a Date instance`.
+ * `a bigint`, `an array`, `an object` for a plain object, `a Date instance`,
+ * `an Error instance` (`an` before the name of a class that starts with A, E,
+ * I or O; a name that starts with U, such as `Uint8Array` or `URL`, is mostly
+ * read with a consonant first).
  */
 export function kind(value: unknown): string {
   if (value === undefined || value === null) {
@@ -79,7 +82,8 @@ export function kind(value: unknown): string {
     return 'an object';
   }
   // The constructor of a generator object has an empty name.
-  return `a ${Object.getPrototypeOf(value).constructor?.name || 'class'} instance`;
+  const name: string = Object.getPrototypeOf(value).constructor?.name || 'class';
+  return `${/^[aeio]/i.test(name) ? 'an' : 'a'} ${name} instance`;
 }
 
 /** `key` of an object as a JSON pointer writes it. */

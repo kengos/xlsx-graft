@@ -68,13 +68,15 @@ export class WriteOutputStylesPart {
 export class WriteOutputStop {
   /**
    * Which call of the op methods in `build` wrote the op the session stopped
-   * at, counted from 0; a call of `rawOp` and a call that threw count too.
+   * at, counted from 0; a call of `rawOp` or `styleCell` counts as one, and a
+   * call that threw is counted too.
    */
   readonly call: number;
   /**
    * Which element of the rows given to a row method the session stopped at,
    * counted from 0; `null` for any other call. It is always `null` in this
-   * version, whose session has no row method.
+   * version: a row method sends all rows of a call as one op and records no
+   * position of a row in it.
    */
   readonly item: number | null;
 
