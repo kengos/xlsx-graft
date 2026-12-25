@@ -68,11 +68,16 @@ export class WriteHandle {
     this.#hold(first, null);
   }
 
+  /** Whether the session has ended: it was closed, or the `save` line was asked for. */
+  get ended(): boolean {
+    return this.#closed || this.#finished;
+  }
+
   /**
    * Throws a {@link ClosedError} once the session has ended or was interrupted.
    */
   check(): void {
-    if (this.#closed || this.#finished) {
+    if (this.ended) {
       throw new ClosedError('the write session has ended');
     }
     if (this.#running) {
@@ -121,7 +126,7 @@ export class WriteHandle {
    * Throws a {@link ClosedError} once the session has ended.
    */
   get stopped(): boolean {
-    if (this.#running && !this.#closed && !this.#finished) {
+    if (this.#running && !this.ended) {
       return true;
     }
     return this.#run(() => {

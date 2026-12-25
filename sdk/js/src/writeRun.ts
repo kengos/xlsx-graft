@@ -4,6 +4,7 @@
  */
 
 import type { AddonWrite } from './addon.js';
+import { AsyncOpSender } from './asyncOpSender.js';
 import { AsyncWriteSession } from './asyncWriteSession.js';
 import { OpSender } from './opSender.js';
 import { Result } from './result.js';
@@ -40,10 +41,9 @@ export function sync(plan: Plan, build: (session: WriteSession) => unknown): Res
     return handle;
   }
   try {
-    const waited =
-      'which a synchronous `build` cannot wait for: read it in the async `build` of ' +
-      `\`${plan.entry}Async\``;
-    const session = new WriteSession(new OpSender(handle, plan.zone, waited, plan.lineBytes));
+    const session = new WriteSession(
+      new OpSender(handle, plan.zone, refusedAsyncRows(plan.entry), plan.lineBytes),
+    );
     writeBuild.checkSynchronous(build(session), plan.entry);
     return end(handle, plan);
   } finally {
@@ -61,16 +61,25 @@ export async function awaited(
     return handle;
   }
   try {
-    const refused = 'which this version does not take: collect its rows in an array first';
-    const returned = build(
-      new AsyncWriteSession(new OpSender(handle, plan.zone, refused, plan.lineBytes)),
-    );
+    const refused = refusedAsyncRows(plan.entry);
+    const ops = new AsyncOpSender(handle, plan.zone, refused, plan.lineBytes);
+    const returned = build(new AsyncWriteSession(ops));
     writeBuild.checkPromise(returned, plan.entry);
     await returned;
+    ops.checkRowsRead();
     return end(handle, plan);
   } finally {
     handle.close();
   }
+}
+
+// The end of the TypeError a synchronous session of `entry` throws for an async
+// iterable of rows. An async session reads such rows instead.
+function refusedAsyncRows(entry: writeBuild.Entry): string {
+  return (
+    'which a synchronous `build` cannot wait for: read it in the async `build` of ' +
+    `\`${entry}Async\``
+  );
 }
 
 function begin(plan: Plan): WriteHandle | Result<WriteOutput> {

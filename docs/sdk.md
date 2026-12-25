@@ -1535,13 +1535,34 @@ are sent in chunks.
   promise, nothing is saved and it is rejected with a `TypeError`. While the
   promise of `build` is not settled, neither is the method's: there is no time
   limit and no way to cancel, so a `build` puts a time limit on what it waits
-  for. `Async` means that the method waits for `build`: each send to the
-  engine, and the save and the verification, block the JavaScript thread in
-  these methods too. A synchronous `build` that starts asynchronous work and
-  returns neither a promise nor a generator
-  (`(session) => { void fill(session); }`) is not detected: the workbook is
-  saved when `build` returns, and an op written later throws `ClosedError` to
-  that work.
+  for. In these methods, `rows`, `appendRows` and `replaceRows` of the session
+  also take an async iterable, and then return a promise, which `build` must
+  `await`; a synchronous iterable, and a value with both iterators, is taken as
+  by `create`, and the row method returns nothing. Until that promise settles,
+  no other op is sent: an op method, `rawOp` and a row method given a
+  synchronous iterable throw `TypeError`, another row method given an async
+  iterable rejects with one, and `stopped` still answers. One exception: when
+  the iterator of a synchronous iterable, while a row method reads that
+  iterable, calls a row method given an async iterable, the first row method
+  sends all its rows before the second one sends any. Every exception of a row
+  method given an async iterable rejects its promise, also one for a wrong
+  argument, and a session in which such a promise was rejected is not saved:
+  when `build` catches the exception and its promise is fulfilled, the `Async`
+  method's promise is rejected with the first such exception. When the promise
+  of `build` is fulfilled while a row method is still reading, nothing is saved
+  and the `Async` method's promise is rejected with a `TypeError`, without
+  waiting for the row method or its iterator; the row method rejects with
+  `ClosedError` when the iterator then gives a row or ends. A row method that
+  was not awaited, and that ended without an exception before the next op and
+  before the promise of `build` was fulfilled, is not detected: its rows are
+  written. A row method called after `build` ended rejects with `ClosedError`,
+  and a call that is not awaited leaves that rejection unhandled. `Async` means
+  that the method waits for `build`: each send to the engine, and the save and
+  the verification, block the JavaScript thread in these methods too. A
+  synchronous `build` that starts asynchronous work and returns neither a
+  promise nor a generator (`(session) => { void fill(session); }`) is not
+  detected: the workbook is saved when `build` returns, and an op written later
+  throws `ClosedError` to that work.
 
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
@@ -1560,10 +1581,12 @@ are sent in chunks.
   or sends an op raises `RuntimeError`. When the handler catches it, the call
   the handler ran in goes on. When it does not, the error leaves that call and
   interrupts the session (below). JavaScript's session has no lock: it is used
-  on one thread, and no other task runs during a call of it. `raw_op(op)`
-  (Ruby: an op Hash, Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
-  `rawOp(Map<String, ?> op)` (Java) and `rawOp(op)` (JavaScript: an op object)
-  write the op as one line with the engine's names; its keys are not renamed.
+  on one thread, and no other task runs during a call of it, except while a row
+  method waits for the next row of an async iterable, when the session refuses
+  every other op (above). `raw_op(op)` (Ruby: an op Hash, Python: an op
+  `Mapping`), `RawOp(JsonObject op)` (.NET), `rawOp(Map<String, ?> op)` (Java)
+  and `rawOp(op)` (JavaScript: an op object) write the op as one line with the
+  engine's names; its keys are not renamed.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1682,13 +1705,15 @@ are sent in chunks.
   string, and a row is an array of cells or a plain object
   (`{row, height, cells}`, its keys unchanged, `cells` an array or `null`; a
   `row` or a `height` that is `undefined` is left out). Any other element (a
-  string, a number, `null`, the `Row` a reader gives) throws `TypeError`.
+  string, a number, `null`, the `Row` a reader gives) throws `TypeError`. The
+  session of an `Async` method also takes an async iterable as the rows.
   `columns` is an array of `{type, style}` objects.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
-  the SDK stops reading the rows; JavaScript: with `for...of`, which calls the
-  iterator's `return()` when the SDK stops reading the rows) and sends them as
+  the SDK stops reading the rows; JavaScript: with `for...of`, or with
+  `for await...of` for an async iterable, which call the iterator's `return()`
+  when the SDK stops reading the rows) and sends them as
   the lines of one or more ops of the same name on the same sheet, each with
   the `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
   size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
@@ -1711,9 +1736,13 @@ are sent in chunks.
   when the engine stops the session at that line it reads no more rows (the
   row that closed the line has been read and is not sent). .NET does not call
   `GetEnumerator` when the session has stopped, Java does not call `iterator()`
-  and JavaScript does not call `[Symbol.iterator]()`. In JavaScript, an op that
-  the iterator of the rows writes on the same session is written after the op
-  lines already sent and before the line not yet sent.
+  and JavaScript does not call `[Symbol.iterator]()` or
+  `[Symbol.asyncIterator]()`. In JavaScript, an op that the iterator of the rows
+  writes on the same session is written after the op lines already sent and
+  before the line not yet sent; an op that the iterator of an async iterable
+  writes throws `TypeError` and is not sent. When the iterator of a synchronous
+  iterable calls a row method given an async iterable, all the lines of the rows
+  of that synchronous iterable are sent before those of the async one.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
@@ -1721,17 +1750,20 @@ are sent in chunks.
   and Java: `"rows":null`), and the engine refuses it (`wrong_type`). Python's
   `bytes` and `bytearray` raise `TypeError` instead (when the session has not
   stopped). JavaScript sends `null` as `"rows":null` too, and throws
-  `TypeError` for every other value that is not an iterable, and for a string
-  and an async iterable, which this version does not take; it throws also when
-  the session has stopped. A cell the SDK refuses in the middle of the rows
-  raises as for any value, and so does an exception raised by the caller's own
-  `each` (Python, Java and JavaScript: iterator; .NET: enumerator): the op
-  lines completed before that row have been sent; a block that rescues the
-  exception (Python, .NET, Java and JavaScript: a `build` that catches it) and
-  goes on saves those rows, and the rows read after the last completed line
-  are not sent; when the exception leaves the block (Python, .NET, Java and
-  JavaScript: `build`), nothing is saved. Where the engine stopped, counted in
-  the elements of the rows the caller gave, is `stop.item` (below).
+  `TypeError` for every other value that is not an iterable, and for a string,
+  and also for an async iterable given to the session of a synchronous method;
+  it throws also when the session has stopped. A cell the SDK refuses in the
+  middle of the rows raises as for any value, and so does an exception raised by
+  the caller's own `each` (Python, Java and JavaScript: iterator; .NET:
+  enumerator): the op lines completed before that row have been sent; a block
+  that rescues the exception (Python, .NET, Java and JavaScript: a `build` that
+  catches it) and goes on saves those rows, and the rows read after the last
+  completed line are not sent; when the exception leaves the block (Python,
+  .NET, Java and JavaScript: `build`), nothing is saved. In JavaScript, saving
+  those rows holds for a synchronous iterable only: for an async iterable the
+  row method rejects, and nothing is saved, also when `build` catches the
+  exception. Where the engine stopped, counted in the elements of the rows the
+  caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 
@@ -1975,7 +2007,8 @@ are sent in chunks.
   on, each op after that sends nothing and throws `ClosedError`, whose `cause` is
   the `RangeError`; `stopped` is true; and the `Writer`'s method throws the same
   when `build` returns (an `Async` method's promise is rejected with it when the
-  promise of `build` is fulfilled). A `ClosedError` for a session used after its
+  promise of `build` is fulfilled, also when a row method given an async iterable
+  was rejected or is still reading). A `ClosedError` for a session used after its
   `build` ended has no `cause`.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
@@ -2076,29 +2109,32 @@ are sent in chunks.
   required argument that is `undefined`, a `value` of `cell` that is
   `undefined`, a `style` of `styleCell` that is `null` or `undefined`, options
   that are not a plain object or have a key the method does not have, rows
-  that are not an iterable or `null`, a string or an async iterable given as
-  the rows, an element of the rows that is neither an array nor a plain
-  object, `cells` of a row object that are not an array or `null`, a cell of a
-  type the table of Cell values does not list, a style given both in a cell
-  object and in the options, and a cell object with the key `op`, `sheet` or
-  `at`), `RangeError` (an input or output path that holds a lone surrogate, a
-  `Date` that is invalid or whose year cannot be written with four digits, a
-  `timezone` that `Intl` does not take, and in an op or `default` a NaN, an
-  infinity or a string that holds a lone surrogate) and `ClosedError` (a
-  session used after its `build` ended, and an interrupted session, above).
-  The errors for the arguments of a `Writer`'s method are thrown before the
-  session starts, so `build` is not called; those of an op method are thrown
-  to `build`, also once the session has stopped, except for the rows and their
-  cells: a row method reads no rows then. A lone surrogate in a string of
-  `rules` is sent as U+FFFD, as for a verifier. As in Java, the SDK does not
-  refuse large rules: a `create` or `open` line longer than the policy's
-  `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A setup with
-  no engine addon, or with one that cannot be loaded or exports no `Write` or
-  `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's INVALID_ARG
-  throws `XlsxGraftError`. The functions of `Cell` throw `TypeError` (a value
-  that is `undefined`; a value or an option that is a `BigInt`, a function, a
-  symbol or an object, other than the `{ milliseconds: v }` of
+  that are not an iterable or `null`, a string given as the rows, an async
+  iterable given as the rows to the session of a synchronous method, an op while
+  a row method is reading an async iterable (a row method given an async
+  iterable rejects with it), a `build` of an `Async` method whose promise is
+  fulfilled while a row method is reading, an element of the rows that is
+  neither an array nor a plain object, `cells` of a row object that are not an
+  array or `null`, a cell of a type the table of Cell values does not list, a
+  style given both in a cell object and in the options, and a cell object with
+  the key `op`, `sheet` or `at`), `RangeError` (an input or output path that
+  holds a lone surrogate, a `Date` that is invalid or whose year cannot be
+  written with four digits, a `timezone` that `Intl` does not take, and in an op
+  or `default` a NaN, an infinity or a string that holds a lone surrogate) and
+  `ClosedError` (a session used after its `build` ended, and an interrupted
+  session, above). The errors for the arguments of a `Writer`'s method are
+  thrown before the session starts, so `build` is not called; those of an op
+  method are thrown to `build`, also once the session has stopped, except for
+  the rows and their cells: a row method reads no rows then. A lone surrogate in
+  a string of `rules` is sent as U+FFFD, as for a verifier. As in Java, the SDK
+  does not refuse large rules: a `create` or `open` line longer than the
+  policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A
+  setup with no engine addon, or with one that cannot be loaded or exports no
+  `Write` or `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's
+  INVALID_ARG throws `XlsxGraftError`. The functions of `Cell` throw `TypeError`
+  (a value that is `undefined`; a value or an option that is a `BigInt`, a
+  function, a symbol or an object, other than the `{ milliseconds: v }` of
   `Cell.duration`; options that are not a plain object; an option the function
-  does not have; and for `Cell.duration` a number, an object whose keys are
-  not `milliseconds` alone and a `milliseconds` that is not a number) and
+  does not have; and for `Cell.duration` a number, an object whose keys are not
+  `milliseconds` alone and a `milliseconds` that is not a number) and
   `RangeError` (NaN, an infinity or a string that holds a lone surrogate).

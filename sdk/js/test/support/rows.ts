@@ -119,3 +119,39 @@ export const noName = (line: number): Diagnostic =>
     { reason: 'required', op: 'addSheet', hint: 'name' },
     { line, pointer: '' },
   );
+
+/** `source` as an async iterable. */
+export async function* asAsync(source: Iterable<unknown>): AsyncGenerator<WriteRow> {
+  yield* source as Iterable<WriteRow>;
+}
+
+/**
+ * `source` as an async iterable, with how many elements were read and how often
+ * its iterator was made and `return` was called.
+ */
+export function asyncTracked(source: Iterable<unknown>) {
+  const log = {
+    opened: 0,
+    read: 0,
+    returned: 0,
+    rows: {
+      [Symbol.asyncIterator](): AsyncIterator<WriteRow> {
+        log.opened += 1;
+        const iterator = source[Symbol.iterator]();
+        return {
+          async next() {
+            const result = iterator.next();
+            log.read += result.done ? 0 : 1;
+            return result as IteratorResult<WriteRow>;
+          },
+          async return() {
+            log.returned += 1;
+            iterator.return?.();
+            return { done: true, value: undefined };
+          },
+        };
+      },
+    } satisfies AsyncIterable<WriteRow>,
+  };
+  return log;
+}

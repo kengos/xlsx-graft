@@ -18,6 +18,18 @@ export function head(op: string, sheet: unknown, options: unknown): string {
 }
 
 /**
+ * Whether `rows` is read as an async iterable: it has an async iterator and no
+ * synchronous one.
+ */
+export function isAsync(rows: unknown): rows is AsyncIterable<unknown> {
+  const iterable = rows as Partial<Iterable<unknown> & AsyncIterable<unknown>> | null | undefined;
+  return (
+    typeof iterable?.[Symbol.iterator] !== 'function' &&
+    typeof iterable?.[Symbol.asyncIterator] === 'function'
+  );
+}
+
+/**
  * Checks that `rows` is what a row method takes: an iterable that is not a
  * string, or `null`. A value with both iterators is read as a synchronous one.
  * Nothing of `rows` is read.
@@ -35,11 +47,11 @@ export function checkRows(
   // A string is iterable, but its characters are no rows, and an empty one
   // would be read as no row.
   if (typeof rows !== 'string') {
-    const iterable = rows as Partial<Iterable<unknown> & AsyncIterable<unknown>> | undefined;
+    const iterable = rows as Partial<Iterable<unknown>> | undefined;
     if (typeof iterable?.[Symbol.iterator] === 'function') {
       return;
     }
-    if (typeof iterable?.[Symbol.asyncIterator] === 'function') {
+    if (isAsync(rows)) {
       throw new TypeError(`\`rows\` is an async iterable, ${asyncRows}`);
     }
   }
