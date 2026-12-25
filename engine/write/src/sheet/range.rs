@@ -77,6 +77,11 @@ impl CellRange {
         )
     }
 
+    /// Whether every cell of `other` is in the range.
+    pub(crate) fn holds(self, other: Self) -> bool {
+        self.contains(other.first) && self.contains(other.last)
+    }
+
     /// Whether `cell` is in the range.
     pub(crate) fn contains(self, cell: CellRef) -> bool {
         (self.first.column()..=self.last.column()).contains(&cell.column())

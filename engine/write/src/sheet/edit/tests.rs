@@ -11,7 +11,10 @@
 //! (exact XML), `order` the order of the root's children, the prefix of the
 //! root and what is written as it was, `refuse` a part whose edited element is
 //! out of order or wrapped, `wrapped` the look-ahead into an
-//! `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
+//! `mc:AlternateContent`, `chain` the use after `StructureEdit`, and
+//! `validations`, `validations_x14`, `validations_remove`,
+//! `validations_limits` and `validations_wrapped` the data validations added
+//! and removed.
 
 mod append;
 mod append_heights;
@@ -34,6 +37,11 @@ mod protection;
 mod refuse;
 mod replace;
 mod rows;
+mod validations;
+mod validations_limits;
+mod validations_remove;
+mod validations_wrapped;
+mod validations_x14;
 mod views;
 mod wrapped;
 

@@ -26,15 +26,15 @@
 //!   written. Tests that read the written XML back (verify, read) belong to
 //!   the pull requests that call these writers.
 //!
-//! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads
-//!   a worksheet part once, checks each call (merge and unmerge cells, set
-//!   column widths and row heights, freeze panes, protect) against what it
-//!   read and the calls before, and writes the changes as one
-//!   [`PartRewriter`](crate::PartRewriter) given to
-//!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the
-//!   part, writes the elements a call changed with the writers above, places
-//!   the kinds the part lacks with the same [`ChildPlacer`], and writes every
-//!   other byte as it was. Call
+//! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads a
+//!   worksheet part once, checks each call (merge and unmerge cells, set column
+//!   widths and row heights, freeze panes, protect, add and remove data
+//!   validations) against what it read and the calls before, and writes the
+//!   changes as one [`PartRewriter`](crate::PartRewriter) given to
+//!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the part,
+//!   writes the elements a call changed with the writers above, places the kinds
+//!   the part lacks with the same [`ChildPlacer`], and writes every other byte
+//!   as it was. Call
 //!   [`StructureEdit::apply`](crate::structure::StructureEdit::apply) before
 //!   [`SheetEdit::apply`].
 //!
@@ -48,11 +48,12 @@
 //!   [`ChildPlacer`] gives it, the x14 data validations in an `extLst`.
 //!
 //! - **Data validations** (`validation.rs`, `comparison.rs`, `sqref.rs`,
-//!   `element_spool.rs`): [`DataValidation::new`] checks a
+//!   `element_spool.rs`, `rule_ranges.rs`): [`DataValidation::new`] checks a
 //!   [`ValidationRule`] (its [`Sqref`], its [`Bound`]s and [`Comparison`],
 //!   its formulas and texts) and says whether it goes into SpreadsheetML
 //!   itself or the x14 extension, and a [`DataValidationsWriter`] holds the
-//!   rules of a sheet as XML, in memory or a spool.
+//!   rules of a sheet as XML, in memory or a spool, and refuses a rule that
+//!   shares a cell with an earlier one.
 //!
 //! # Examples
 //!
@@ -117,8 +118,10 @@ mod placer;
 mod protection;
 mod range;
 mod rows;
+mod rule_ranges;
 mod sqref;
 mod validation;
+mod x14;
 
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;

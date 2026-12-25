@@ -32,6 +32,11 @@ impl ElementSpool {
         self.count
     }
 
+    /// How many bytes the elements added take.
+    pub(crate) fn len(&self) -> u64 {
+        self.buffer.len()
+    }
+
     /// Adds the XML of one element.
     ///
     /// # Errors
@@ -61,10 +66,32 @@ impl ElementSpool {
     /// [`WriteError::Spool`] when the scratch storage cannot be read, and
     /// [`WriteError::Io`] when writing to `out` fails.
     pub(crate) fn write_to(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
+        let length = self.buffer.len();
+        self.write_range(out, 0, length)
+    }
+
+    /// Writes the `length` bytes of the elements that start at the byte
+    /// `from`, in reads of at most 8 KiB.
+    ///
+    /// # Errors
+    ///
+    /// As [`write_to`](Self::write_to).
+    pub(crate) fn write_range(
+        &mut self,
+        out: &mut dyn Write,
+        from: u64,
+        length: u64,
+    ) -> Result<(), WriteError> {
         let mut chunk = vec![0; SPILL_BUFFER];
-        let mut offset = 0_u64;
+        let end = from.saturating_add(length);
+        let mut offset = from;
+        // At `end`, and past the bytes stored, the read is of no byte.
         loop {
-            let read = self.buffer.read_at(offset, &mut chunk)?;
+            let most = usize::try_from(end.saturating_sub(offset))
+                .map_or(SPILL_BUFFER, |left| left.min(SPILL_BUFFER));
+            let read = self
+                .buffer
+                .read_at(offset, chunk.get_mut(..most).unwrap_or_default())?;
             if read == 0 {
                 return Ok(());
             }

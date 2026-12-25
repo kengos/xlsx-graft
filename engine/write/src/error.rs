@@ -3,7 +3,7 @@
 
 mod from;
 
-use crate::sheet::CellRange;
+use crate::sheet::{CellRange, SheetError};
 use std::fmt;
 use std::io;
 use thiserror::Error;
@@ -254,11 +254,21 @@ pub enum WriteError {
         /// The part's name, or the `Target` of the external relationship.
         name: String,
     },
+    /// A data validation that a sheet cannot take beside the ones it has:
+    /// [`SheetEdit::add_data_validation`](crate::sheet::SheetEdit::add_data_validation)
+    /// or
     /// [`DataValidationsWriter::push`](crate::sheet::DataValidationsWriter::push)
+    /// refused it. Nothing was changed. The caller made a mistake, except for
+    /// a [`SheetError::RuleRangesTooMany`] of a part whose own list already
+    /// has more ranges than are held.
+    #[error(transparent)]
+    Sheet(#[from] SheetError),
+    /// [`DataValidationsWriter::push`](crate::sheet::DataValidationsWriter::push)
+    /// or [`SheetEdit::add_data_validation`](crate::sheet::SheetEdit::add_data_validation)
     /// was given more rules for `dataValidations`, or for the x14 extension,
     /// than a sheet holds ([MS-OI29500] §2.1.614, [MS-XLSX] §2.6.3). Nothing
-    /// was written, and the writer is as it was before the call. The caller
-    /// made a mistake.
+    /// was written, and the writer or the edit is as it was before the call.
+    /// The caller made a mistake.
     #[error(
         "a sheet holds at most {limit} data validations in `dataValidations`, and as many in the x14 extension"
     )]
