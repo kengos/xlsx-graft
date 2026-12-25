@@ -13,7 +13,7 @@ import type { CellValue, WriteRow } from './writeValues.js';
 
 type ColumnType = 'auto' | 'string' | 'number' | 'bool' | 'date' | 'time' | 'datetime' | 'duration';
 
-interface RowsOptions {
+export interface RowsOptions {
   columns?:
     | readonly { type?: ColumnType | undefined; style?: string | undefined }[]
     | null

@@ -8,15 +8,31 @@ import { existsSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   ClosedError,
-  Diagnostic,
   WriteOutputSheet,
   WriteOutputStop,
   type WriteRow,
   Writer,
   type WriteSession,
-  XlsxReader,
 } from '../src/index.js';
 import { fixture } from './support/engine.js';
+import {
+  ADD,
+  added,
+  cells,
+  firstCellsAndSizes,
+  type Line,
+  limited,
+  noName,
+  numbered,
+  numbers,
+  op,
+  opLines,
+  range,
+  readBack,
+  refused,
+  tracked,
+  unknownKey,
+} from './support/rows.js';
 import { failed, lines, output, saved } from './support/session.js';
 import { thrown } from './support/thrown.js';
 import { type Spy, spyOnWrite } from './support/writeSpy.js';
@@ -33,115 +49,6 @@ afterEach(() => {
   spy.restore();
 });
 
-const ADD = '{"op":"addSheet","name":"S"}';
-const op = (rows: string, sheet = 'S'): string =>
-  `{"op":"rows","sheet":"${sheet}","rows":[${rows}]}`;
-const cells = (...values: number[]): string =>
-  values.map((value) => `{"cells":[${value}]}`).join(',');
-const added = (first: number, last: number, name = 'S') =>
-  new WriteOutputSheet(name, true, first, last, null);
-
-/** A writer whose op lines of rows are at most `maxOpsLineBytes` bytes. */
-const limited = (maxOpsLineBytes: number): Writer => new Writer({ policy: { maxOpsLineBytes } });
-
-/** The rows `[from]`, `[from + 1]`, and so on, `count` of them. */
-function* numbers(count: number, from = 0): Generator<WriteRow> {
-  for (let number = from; number < from + count; number++) {
-    yield [number];
-  }
-}
-
-/** `source`, with how many elements were read and how often `return` was called. */
-function tracked(source: Iterable<unknown>) {
-  const log = {
-    read: 0,
-    returned: 0,
-    rows: {
-      [Symbol.iterator](): Iterator<WriteRow> {
-        const iterator = source[Symbol.iterator]();
-        return {
-          next() {
-            const result = iterator.next();
-            log.read += result.done ? 0 : 1;
-            return result as IteratorResult<WriteRow>;
-          },
-          return() {
-            log.returned += 1;
-            iterator.return?.();
-            return { done: true, value: undefined };
-          },
-        };
-      },
-    } satisfies Iterable<WriteRow>,
-  };
-  return log;
-}
-
-interface Line {
-  op: string;
-  sheet: string;
-  rows: { row?: number; cells: unknown[] }[];
-}
-
-/** The lines of the ops named `name` that were sent. */
-function opLines(name = 'rows'): string[] {
-  return spy
-    .sent()
-    .split('\n')
-    .filter((line) => line.startsWith(`{"op":"${name}"`));
-}
-
-/** For each op line: the first cell of its first row, and how many rows it holds. */
-function firstCellsAndSizes(found: string[]): [unknown, number][] {
-  return found.map((line) => {
-    const { rows } = JSON.parse(line) as Line;
-    return [rows[0]?.cells[0], rows.length];
-  });
-}
-
-/** The number and the values of each row of `sheet` of the workbook at `path`. */
-function readBack(path: string, sheet = 'S'): [number, unknown[]][] | null {
-  return XlsxReader.open(path, (book) =>
-    [...book.sheet(sheet).rows()].map((row): [number, unknown[]] => [row.number, [...row.values]]),
-  ).value;
-}
-
-/** The rows numbered from 1, the row `i` holding the number `values[i - 1]`. */
-const numbered = (values: number[]): [number, unknown[]][] =>
-  values.map((value, index) => [index + 1, [value]]);
-
-const range = (count: number): number[] => Array.from({ length: count }, (_, index) => index);
-
-function refused(
-  message: string,
-  args: { reason: string; op: string; hint: string },
-  location: { line: number; pointer?: string },
-): Diagnostic {
-  return new Diagnostic({
-    code: 'op_invalid',
-    severity: 'error',
-    message,
-    args,
-    location,
-    decidedBy: null,
-    fix: null,
-  });
-}
-
-const unknownKey = (line: number, pointer: string): Diagnostic =>
-  refused(
-    'the op has a key it does not take',
-    { reason: 'unknown_key', op: 'rows', hint: '' },
-    { line, pointer },
-  );
-
-const noName = (line: number): Diagnostic =>
-  refused(
-    'the op has no `name`',
-    { reason: 'required', op: 'addSheet', hint: 'name' },
-    { line, pointer: '' },
-  );
-
 describe('100,000 rows', () => {
   it('are sent in op lines of at most 65,536 bytes, each row once, and all are saved', () => {
     const path = output();
@@ -150,7 +57,7 @@ describe('100,000 rows', () => {
       book.rows('Sheet1', numbers(100_000), { columns: [{ type: 'number' }] });
     });
     expect(result).toStrictEqual(saved([added(1, 100_000, 'Sheet1')]));
-    const found = opLines();
+    const found = opLines(spy);
     const head = '{"op":"rows","sheet":"Sheet1","columns":[{"type":"number"}],"rows":[';
     expect(found).toHaveLength(28);
     expect(Math.max(...found.map((line) => Buffer.byteLength(line)))).toBe(65_536);
@@ -263,7 +170,7 @@ describe("the policy's maxOpsLineBytes", () => {
         book.rows('Sheet1', numbers(10_000));
       });
       expect(result).toStrictEqual(saved([added(1, 10_000, 'Sheet1')]));
-      expect(firstCellsAndSizes(opLines())).toEqual([
+      expect(firstCellsAndSizes(opLines(spy))).toEqual([
         [0, 3918],
         [3918, 3852],
         [7770, 2230],
@@ -619,7 +526,7 @@ describe('an interrupted session', () => {
       outcome = (error as Error).constructor;
     }
     expect([true, ClosedError]).toContain(outcome);
-    const sent = opLines().flatMap((line) =>
+    const sent = opLines(spy).flatMap((line) =>
       (JSON.parse(line) as Line).rows.map((row) => row.cells[0]),
     );
     expect(sent).toEqual([...new Set(sent)]);
