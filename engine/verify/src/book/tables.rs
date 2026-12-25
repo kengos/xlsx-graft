@@ -3,6 +3,9 @@
 //! what [`Structure`] checks of them, put in its order once the sheets'
 //! parts are read ([`Book::structure`]).
 //!
+//! A table's `name` and `displayName` are kept with their `_xHHHH_` escapes
+//! undone (`S_x0061_les` is `Sales`).
+//!
 //! A table's sheet is the one whose part relates to its part, unless none
 //! or two do, whether or not the sheet's `tableParts` names it: whether
 //! Excel reads a table it does not name was not tried. Its `id`,
@@ -17,6 +20,7 @@ use crate::worksheets::Worksheets;
 use crate::{Names, Structure, TableEntry};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
+use xlsx_graft_cell::unescaped;
 use xlsx_graft_package::{Package, Target};
 
 /// The media type of a table part (ECMA-376-1:2016 §12.3.21).
@@ -132,13 +136,15 @@ impl FormulaSink for Tables {
         let Some((index, sheet)) = self.open.take() else {
             return;
         };
-        for name in [&table.name, &table.display_name].into_iter().flatten() {
+        let name = table.name.as_deref().map(unescaped);
+        let display_name = table.display_name.as_deref().map(unescaped);
+        for name in [&name, &display_name].into_iter().flatten() {
             self.names = std::mem::take(&mut self.names).table(name);
         }
         let id = (table.id.as_deref()).and_then(Unsigned::parse);
         let (Some(id), Some(display_name), Some(range)) = (
             id.and_then(|id| u32::try_from(id).ok()),
-            table.display_name.clone(),
+            display_name,
             table.range.clone(),
         ) else {
             return;

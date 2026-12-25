@@ -3,7 +3,7 @@
 
 mod properties;
 
-use super::{Xstring, escape, unescape};
+use super::{Xstring, escape, unescape, unescaped};
 use std::convert::Infallible;
 
 /// The value of `text` handed in whole.
@@ -202,4 +202,12 @@ fn a_failing_output_stops_the_writing() {
     assert_eq!((result, calls), (Err(()), 2));
     // `out` fails at the last piece.
     assert_eq!(escape("a", |_| Err(())), Err(()));
+}
+
+#[test]
+fn a_whole_value_has_its_escapes_undone_once() {
+    assert_eq!(unescaped("R_x0061_te"), "Rate");
+    assert_eq!(unescaped("a_x005F_x0041_"), "a_x0041_");
+    assert_eq!(unescaped("_xZZZZ_"), "_xZZZZ_");
+    assert_eq!(unescaped(""), "");
 }

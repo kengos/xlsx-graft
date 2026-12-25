@@ -15,7 +15,7 @@ use xlsx_graft_xml::{XmlStreamError, XmlStreamReader, XmlVersion};
 /// source in the same workbook as the pivot cache (it has no `r:id`).
 #[derive(Debug, Default)]
 pub(super) struct Source {
-    /// The `name` of a table or defined name.
+    /// The `name` of a table or defined name, `_xHHHH_` escapes as written.
     pub(super) name: Option<String>,
     /// The `sheet`, `_xHHHH_` escapes as written.
     pub(super) sheet: Option<String>,
