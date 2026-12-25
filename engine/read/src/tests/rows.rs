@@ -4,6 +4,7 @@
 mod choice;
 mod extent;
 mod failures;
+mod formulas;
 mod order;
 mod reading;
 mod schema;

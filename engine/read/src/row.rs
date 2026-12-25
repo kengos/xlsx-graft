@@ -1,16 +1,19 @@
 //! [`Row`]: one row of a sheet as [`SheetRows`](crate::SheetRows) reads
 //! it, in a buffer the caller keeps and hands back for the next row.
 
-use crate::Value;
+use crate::{CellFormula, Value};
 
-/// One row of a sheet: its number and the value of each column from A to
-/// the last cell written in it, a column with no cell written being
-/// [`Value::Empty`].
+/// One row of a sheet: its number, the value of each column from A to the
+/// last cell written in it, a column with no cell written being
+/// [`Value::Empty`], and, when they are asked for, the formulas of its
+/// cells ([`formulas`](Self::formulas)).
 ///
 /// It is a buffer: [`SheetRows::next_row`](crate::SheetRows::next_row)
-/// fills it in place of the row it held, so reading a sheet allocates no
-/// more than its longest row takes. The text of every string and error
-/// value of the row is one run of text the values point into.
+/// fills it in place of the row it held, so the values of a sheet's rows
+/// are read into no more memory than the values of its longest row take.
+/// The text of every string and error value of the row is one run of text
+/// the values point into. The text of each formula is a `String` of its
+/// own, freed when the next row is read into the buffer.
 #[derive(Debug, Clone, Default)]
 pub struct Row {
     number: u32,
@@ -18,6 +21,8 @@ pub struct Row {
     text: String,
     /// Each column's value, from A.
     cells: Vec<Slot>,
+    /// The formulas of the row's cells, when they are asked for.
+    formulas: Vec<CellFormula>,
 }
 
 /// One column's value, its text, if any, in [`Row::text`].
@@ -36,6 +41,15 @@ impl Row {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// The formulas of the row's cells, in the order of the cells, when
+    /// [`SheetRows::with_formulas`](crate::SheetRows::with_formulas) asked
+    /// for them: each cell of the row written with an `f` has one here, with
+    /// or without a value. Empty when they are not asked for.
+    #[must_use]
+    pub fn formulas(&self) -> &[CellFormula] {
+        &self.formulas
     }
 
     /// The row's number, from 1.
@@ -83,11 +97,17 @@ impl Row {
         self.number = number;
         self.text.clear();
         self.cells.clear();
+        self.formulas.clear();
     }
 
     /// The text the row's values point into, to add a cell's text to.
     pub(crate) fn text(&mut self) -> &mut String {
         &mut self.text
+    }
+
+    /// Adds the formula of a cell past the cells of those added.
+    pub(crate) fn push_formula(&mut self, formula: CellFormula) {
+        self.formulas.push(formula);
     }
 
     /// Sets the value of `column`, from 1, past the last column set: the

@@ -87,6 +87,8 @@ pub(super) enum Child {
     Dimension,
     /// `mergeCells`, skipped but for the `ref` of its `mergeCell` children.
     Merges,
+    /// `f`, skipped but for the cell's formula, when it is asked for.
+    Formula,
 }
 
 /// What the element `local` at `offset` is as a child of `parent`, moving
@@ -130,7 +132,7 @@ pub(super) fn child(parent: &mut Frame, local: &str, offset: u64) -> Option<Chil
         (Frame::Row { stage: at }, "extLst") => (at, 2, false, Child::Skip),
         (Frame::Cell { stage: at, inline }, _) => {
             let (stage, child) = match local {
-                "f" => (1, Child::Skip),
+                "f" => (1, Child::Formula),
                 "v" if !*inline => (2, Child::Read(Frame::Value)),
                 "v" => (2, Child::Skip),
                 "is" if *inline => (3, Child::Read(Frame::Rst(rst::Frame::Rst { stage: 0 }))),

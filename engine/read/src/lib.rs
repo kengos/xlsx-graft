@@ -13,6 +13,9 @@
 //! [`SheetLookup`]), and
 //! [`Book::rows`] reads a worksheet's rows: a [`SheetRows`] the caller
 //! pulls one [`Row`] at a time from, into a buffer it hands back each time.
+//! A row has the values of its cells, and, when
+//! [`SheetRows::with_formulas`] asks for them, the formulas written in them
+//! ([`Row::formulas`], each a [`CellFormula`]).
 //! A host chooses the sheet with [`Book::choose`] ([`SheetChoice`]) and
 //! opens it with [`Book::open_rows`], each saying why not as a
 //! [`Refusal`], so every host refuses alike.
@@ -24,7 +27,8 @@
 //! only cut the list kept, and [`SheetRows::push_merge_limit`] reports it.
 //! Reading stops at the first problem, with its one diagnostic: the rows
 //! before it have come, and none comes after. One event of the XML is held
-//! at a time, under `maxXmlEventBytes`, and one row, under `maxRowBytes`, so
+//! at a time, under `maxXmlEventBytes`, and one row, under `maxRowBytes` (the
+//! texts of its formulas, when asked for, under as many bytes again), so
 //! what a reader holds does not grow with the sheet's rows.
 //!
 //! # Finding a part
@@ -224,7 +228,7 @@ pub use limits::ReadLimits;
 pub use range::CellRange;
 pub use row::Row;
 pub use shared_strings::{Lookup, SHARED_STRINGS, SharedStrings, StringTable};
-pub use sheet_rows::SheetRows;
+pub use sheet_rows::{CellFormula, FormulaKind, SheetRows};
 pub use styles::{FormatKind, STYLES, Styles};
 pub use value::{Date, DateTime, Elapsed, Time, Value, ValueError};
 pub use workbook::Workbook;
