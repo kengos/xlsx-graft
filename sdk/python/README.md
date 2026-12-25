@@ -202,11 +202,16 @@ Editing a workbook that exists writes the changed workbook to another file:
 
 ```python
 def edit(book):
-    book.cell("Data", "B2", 42)
+    book.style("Total", number_format="#,##0")
+    book.cell("Report", "B2", 4200)
+    book.cell("Report", "B4", style="Total")
 
 
-result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone.utc))
+edited = writer.open("out.xlsx", "edited.xlsx", edit, modified=datetime.now(timezone.utc))
 ```
+
+`cell` with a value writes the value; with `style=` alone it writes the style
+and keeps the cell's value, in this example the formula in B4.
 
 - `Writer(policy=None, *, library=None)` takes the host's policy, as
   `Verifier` does; a policy the engine does not take raises
@@ -282,13 +287,14 @@ result = writer.open("in.xlsx", "out.xlsx", edit, modified=datetime.now(timezone
   `cell_behind_rows`); `append_rows` and `replace_rows` write to a sheet the
   opened workbook had. A style is declared with `style` before a cell or
   column uses it.
-- A cell is `None` (a row writes no cell; `cell` empties the cell), a `str`,
-  an `int`, a `float` or a `bool` (read by the column's type), a
-  `datetime.date`, a `datetime.time` or a `datetime.datetime` (a `time` or a
-  `datetime` is written as its own wall-clock time, its time zone left out,
-  truncated to the millisecond), a `datetime.timedelta` (an elapsed time,
-  `h:mm:ss.sss`, truncated), an
-  `xlsx_graft.CellError`, or a mapping with a tag
+- A cell is `None` (a row writes no cell; `cell` empties the cell of a sheet
+  the opened workbook had, and on a sheet the session added the engine refuses
+  it without a `style=`: `required`), a `str`, an `int`, a `float` or a
+  `bool` (read by the column's type), a `datetime.date`, a
+  `datetime.time` or a `datetime.datetime` (a `time` or a `datetime` is written
+  as its own wall-clock time, its time zone left out, truncated to the
+  millisecond), a `datetime.timedelta` (an elapsed time, `h:mm:ss.sss`,
+  truncated), an `xlsx_graft.CellError`, or a mapping with a tag
   (`{"formula": "SUM(B2:B3)", "result": 3}`). The static methods of
   `xlsx_graft.Cell` build the mapping: `Cell.string`, `number`, `bool`,
   `date`, `time`, `datetime`, `duration`, `error`, `value` and `formula`.

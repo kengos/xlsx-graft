@@ -136,6 +136,15 @@ narrow them.
   (a binary linked against glibc runs on the same or a newer one, as a
   library loads), and JavaScript's image is node's bookworm one, PHP's is
   php's and Go's is golang's.
+- **The README's examples of writing are run.** `sdk:verify:<lang>` of an SDK
+  that writes runs the code blocks of its README's § Writing a workbook that are
+  marked with its language (`ruby`, `python`, `csharp`) against the installed
+  package, in a temporary directory, and fails unless each one saves its
+  workbook with no diagnostics. Ruby and Python read the blocks from the README,
+  and fail when the section has a code block marked any other way; .NET, which
+  compiles the blocks, holds a copy in `ReadmeWriting.cs`, and a test fails when
+  the copy and the README differ. An SDK that gains writing either runs the blocks
+  read from its README, or runs a copy that a test compares with the README.
 
 A language's make file, `mk/sdk/<lang>.mk`, is included by the `Makefile`
 after `mk/sdk.mk`. It sets its values under fixed names (`<LANG>_LINES`,
@@ -1602,14 +1611,14 @@ are sent in chunks.
 
   | SDK | Value | Sent |
   | --- | --- | --- |
-  | Ruby | nil | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Ruby | nil | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
   | Ruby | String, Integer, Float, true, false | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | Ruby | Date | `{"date":"YYYY-MM-DD"}` |
   | Ruby | Time | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the Time's own wall-clock time, not converted to UTC |
   | Ruby | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
   | Ruby | `CellError` | `{"error":"#N/A"}` |
   | Ruby | Hash | a tagged cell of the reference page `rows-json`, its keys snake_case or camelCase |
-  | Python | `None` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | Python | `None` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
   | Python | `str`, `int`, `float`, `bool` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | Python | `datetime.datetime` (sent as a `datetime`, not as a `date`, although a `datetime` is a `date`) | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the `tzinfo` is left out, not converted to UTC), truncated to milliseconds |
   | Python | `datetime.date` | `{"date":"YYYY-MM-DD"}` |
@@ -1617,7 +1626,7 @@ are sent in chunks.
   | Python | `datetime.timedelta` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation to milliseconds is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Python | `CellError` | `{"error":"#N/A"}` |
   | Python | `Mapping` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the mappings inside it (in a list too, not in a tuple), snake_case or camelCase; its other values are not converted (a `date` inside it stays a `date`) |
-  | .NET | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell |
+  | .NET | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
   | .NET | `string`, `bool`, an integer from `sbyte` to `ulong`, `double`, `float` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | .NET | `DateOnly` | `{"date":"YYYY-MM-DD"}` |
   | .NET | `DateTime`, `DateTimeOffset` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the `Kind` or the offset is left out, not converted to UTC), truncated to milliseconds |
@@ -1627,6 +1636,9 @@ are sent in chunks.
   | .NET | `JsonObject` | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, snake_case or camelCase |
   | .NET | `JsonValue` | the JSON value it holds, read by the column's type; `cell` sends it as `{"value":...}` |
   | .NET | `JsonArray` | the JSON it holds, the keys of the objects inside it sent as camelCase; `cell` sends it as `{"value":[...]}`. The engine refuses an array as a cell, in a row and in `cell` (`wrong_type`) |
+
+  On a sheet the session added there is no cell to empty: the engine refuses
+  a `cell` whose value is null and that has no style (`required`).
 
   In Python, a value of a subclass of a type of the table is sent as that type.
 

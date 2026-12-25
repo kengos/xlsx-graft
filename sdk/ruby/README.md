@@ -171,10 +171,15 @@ warn "#{result.error.code}: #{result.error.message}" if result.error
 Editing a workbook that exists writes the changed workbook to another file:
 
 ```ruby
-result = writer.open("in.xlsx", "out.xlsx", modified: Time.now) do |book|
-  book.cell("Data", "B2", 42)
+edited = writer.open("out.xlsx", "edited.xlsx", modified: Time.now) do |book|
+  book.style("Total", number_format: "#,##0")
+  book.cell("Report", "B2", 4200)
+  book.cell("Report", "B4", style: "Total")
 end
 ```
+
+`cell` with a value writes the value; with `style:` alone it writes the style
+and keeps the cell's value, in this example the formula in B4.
 
 - `Writer.new(policy:, library:)` takes the host's policy, as `Verifier.new`
   does; a policy the engine does not take raises `XlsxGraft::PolicyInvalid`.
@@ -240,10 +245,12 @@ end
   `row_out_of_order` or `cell_behind_rows`); `append_rows` and `replace_rows`
   write to a sheet the opened workbook had. A style is declared with `style`
   before a cell or column uses it.
-- A cell is nil (a row writes no cell; `cell` empties the cell), a String,
-  an Integer, a Float, true or false (read by the column's type), a Date, a
-  Time (written as its own wall-clock time, not converted to UTC), an
-  `XlsxGraft::TimeOfDay`, an `XlsxGraft::CellError`, or a Hash with a tag
+- A cell is nil (a row writes no cell; `cell` empties the cell of a sheet the
+  opened workbook had, and on a sheet the session added the engine refuses it
+  without a `style:`: `required`), a String, an Integer, a Float, true or
+  false (read by the column's type), a Date, a Time (written as its
+  own wall-clock time, not converted to UTC), an `XlsxGraft::TimeOfDay`,
+  an `XlsxGraft::CellError`, or a Hash with a tag
   (`{ formula: "SUM(B2:B3)", result: 3 }`). The functions of `XlsxGraft::Cell`
   build the Hash: `Cell.string`, `number`, `bool`, `date`, `time`,
   `datetime`, `duration`, `error`, `value` and `formula`. `cell(sheet, at,
