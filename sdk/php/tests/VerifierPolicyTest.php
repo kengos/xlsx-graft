@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace XlsxGraft\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Tests\Support\Engine;
 use XlsxGraft\Verifier;
 use XlsxGraft\VerifierPolicy;
+use XlsxGraft\Writer;
 
 /**
  * How the policy a Verifier is given is written as JSON (docs/sdk.md §
@@ -58,6 +60,29 @@ final class VerifierPolicyTest extends TestCase
             } catch (\InvalidArgumentException $e) {
                 self::assertStringStartsWith('the policy cannot be written as JSON: ', $e->getMessage());
                 self::assertInstanceOf(\JsonException::class, $e->getPrevious());
+            }
+        }
+    }
+
+    /** @return iterable<string, array{array<mixed>, string}> */
+    public static function twoKeysThatAreOne(): iterable
+    {
+        yield 'the first value is null' => [['max_entries' => null, 'maxEntries' => 5], 'maxEntries'];
+        yield 'the first key is in camelCase' => [['failOn' => 'error', 'fail_on' => 'warn'], 'failOn'];
+        yield 'in an array inside it' => [['forbid' => ['parts' => [['a_b' => 1, 'aB' => 1]]]], 'aB'];
+    }
+
+    /** @param array<mixed> $policy */
+    #[DataProvider('twoKeysThatAreOne')]
+    public function testTwoKeysThatAreTheSameInCamelCaseAreInvalidArgument(array $policy, string $key): void
+    {
+        Engine::cli();
+        foreach ([Verifier::class, Writer::class] as $class) {
+            try {
+                new $class($policy);
+                self::fail('the policy was written');
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame("the policy has two keys that are both {$key} in camelCase", $e->getMessage());
             }
         }
     }
