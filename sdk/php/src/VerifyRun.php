@@ -27,8 +27,9 @@ final class VerifyRun
      */
     public static function path(string $cli, ?string $policy, string $path, array $rules, string $dir): Result
     {
-        if (str_contains($path, "\0")) {
-            return Result::failure([], CliDiagnostic::nulIn('a path'));
+        $problem = CliPath::problem($path);
+        if ($problem !== null) {
+            return Result::failure([], $problem);
         }
 
         return self::run($cli, $policy, $rules, $dir, $path, null);

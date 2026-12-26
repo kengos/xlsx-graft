@@ -50,8 +50,9 @@ final class XlsxReader
     public static function open(string $path, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
         $zone = self::zone($timezone);
-        if (str_contains($path, "\0")) {
-            return Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL'));
+        $problem = CliPath::problem($path);
+        if ($problem !== null) {
+            return Result::failure([], $problem);
         }
 
         return self::reading(new BookCore(Cli::find($cli, Cli::environment()), $path, $zone), $read);

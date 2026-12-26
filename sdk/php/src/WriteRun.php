@@ -58,8 +58,11 @@ final class WriteRun
      */
     public static function call(WritePlan $plan, callable $build): Result
     {
-        if (str_contains($plan->input.$plan->output, "\0")) {
-            return Result::failure([], CliDiagnostic::nulIn('a path'));
+        foreach ([$plan->input, $plan->output] as $path) {
+            $problem = $path === null ? null : CliPath::problem($path);
+            if ($problem !== null) {
+                return Result::failure([], $problem);
+            }
         }
         $run = new self($plan);
         try {
