@@ -8,7 +8,8 @@
  */
 
 import type { AddonCell } from './addon.js';
-import { CalendarDate, CellError, TimeOfDay, type Value } from './values.js';
+import { CalendarDate, CellError, TimeOfDay } from './cellClasses.js';
+import type { Value } from './values.js';
 import type { WallClock, Zone } from './zone.js';
 
 /**

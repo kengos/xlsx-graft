@@ -4,9 +4,9 @@
  */
 
 import { types } from 'node:util';
+import { CalendarDate, CellError, TimeOfDay } from './cellClasses.js';
 import * as instant from './instant.js';
 import * as opJson from './opJson.js';
-import { CalendarDate, CellError, TimeOfDay } from './values.js';
 import type { Zone } from './zone.js';
 
 /** What the message of the error for a BigInt given as a value says to do. */
