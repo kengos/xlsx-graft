@@ -2089,7 +2089,7 @@ are sent in chunks.
   a null `options` of `protectSheet`), `IllegalArgumentException` (an input or
   output path that cannot be encoded as UTF-8 (it holds an unpaired surrogate),
   a rule or a font name that cannot be encoded as UTF-8, a date whose year
-  cannot be written with four digits, a number of `defaultFont` or
+  in UTC is not from 1 to 9999, a number of `defaultFont` or
   `defaultRowHeight` that is NaN, infinite or not a `Byte`, `Short`, `Integer`,
   `Long`, `Float` or `Double`, a policy or an op that JSON cannot write, a
   number of `Cell.number` that is NaN, infinite or not one of those six number
