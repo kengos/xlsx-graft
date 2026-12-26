@@ -31,14 +31,21 @@ export interface VerifyRules {
   failOn?: string | null;
 }
 
+/**
+ * Each rule, in the order the JSON writes them: for the value of the rule, its
+ * function returns the key and value the JSON holds. A rule of
+ * {@link VerifyRules} missing from this table fails the type check.
+ */
+const WRITTEN: Readonly<Record<keyof VerifyRules, (value: unknown) => [string, unknown]>> = {
+  targets: (value) => ['targets', value],
+  bestEffort: (value) => ['bestEffort', value],
+  allowFunctions: (allow) => ['functions', { allow }],
+  allowParts: (allow) => ['parts', { allow }],
+  failOn: (value) => ['failOn', value],
+};
+
 /** The keys of {@link VerifyRules}. */
-export const KEYS: readonly string[] = [
-  'targets',
-  'bestEffort',
-  'allowFunctions',
-  'allowParts',
-  'failOn',
-];
+export const KEYS: readonly string[] = Object.keys(WRITTEN);
 
 /**
  * Throws a TypeError for `rules` that are not a plain object, and for a key
@@ -58,14 +65,9 @@ export function check(rules: unknown): void {
  * Throws a TypeError for a rule JSON cannot write.
  */
 export function json(rules: VerifyRules): string {
-  const { targets, bestEffort, allowFunctions, allowParts, failOn } = rules;
-  const wanted = {
-    targets,
-    bestEffort,
-    functions: allowFunctions == null ? null : { allow: allowFunctions },
-    parts: allowParts == null ? null : { allow: allowParts },
-    failOn,
-  };
-  const given = Object.fromEntries(Object.entries(wanted).filter(([, value]) => value != null));
-  return wellFormedJson.call(given);
+  const given = Object.entries(WRITTEN).flatMap(([rule, written]) => {
+    const value = rules[rule as keyof VerifyRules];
+    return value == null ? [] : [written(value)];
+  });
+  return wellFormedJson.call(Object.fromEntries(given));
 }
