@@ -63,7 +63,7 @@ impl StatedFormula {
     pub(crate) fn of(text: FormulaText) -> Self {
         match text {
             FormulaText::TooLong => Self::Omitted(FormulaOmitted::TooLong),
-            FormulaText::Whole(text) if text.encode_utf16().count() > MAX_FORMULA_UNITS => {
+            FormulaText::Whole(text) if is_too_long(&text) => {
                 Self::Omitted(FormulaOmitted::TooLong)
             }
             FormulaText::Whole(text) if text.chars().any(is_unsafe_in_text) => {
@@ -103,4 +103,9 @@ impl StatedFormula {
             Self::Omitted(reason) => write!(out, "({})", reason.as_str()),
         }
     }
+}
+
+/// Whether `text` is longer than [`MAX_FORMULA_UNITS`] UTF-16 code units.
+pub(crate) fn is_too_long(text: &str) -> bool {
+    text.encode_utf16().count() > MAX_FORMULA_UNITS
 }
