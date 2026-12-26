@@ -103,9 +103,10 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   (`target` for `targets`), and so do rules that are not a plain object (a
   `Map`), before the workbook is opened. `verify` takes a path or a `file:` URL.
   `verifyBytes` reads the array in place for the call, not copied.
-- The result is successful when the engine's `ok` is true: no error
-  diagnostic, and with `failOn: 'warn'` (the call's or the policy's) no
-  warning either, so such a result can fail with no error diagnostic.
+- The result is successful when the engine's `ok` is true and its `error` is
+  null: no error diagnostic, and with `failOn: 'warn'` (the call's or the
+  policy's) no warning either, so such a result can fail with no error
+  diagnostic.
   `result.value` is always `null`; `result.diagnostics` has what was found.
   `result.error` is set when the file cannot be read (`io`) or the call
   itself failed (`panic`, `null_arg`, `unknown_status`,
@@ -174,8 +175,9 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   error. Names and text are made for display (control characters removed, long
   text cut), so they are not exact; read the rows with `XlsxReader` for exact
   values.
-- The result is successful when the engine's `ok` is true, and its `value` is
-  set also when it is not: a workbook with errors gives what could be read, a
+- The result is successful when the engine's `ok` is true and its `error` is
+  null. `result.value` is set also when it is not: a workbook with errors gives
+  what could be read, a
   sheet that is not found (`error.code` `sheet_not_found`) gives a `Grid`
   whose `sheet` is `null`. `value` is `null` only when the call itself failed
   (`panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`, or `io`
@@ -597,7 +599,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   any other method, and when the diagnostic points at none of the rows given to
   the call (a fault in `columns`, for example). As 0 is a row too, compare
   `item` with `null`.
-- The result is successful when the engine's `ok` is true. A session that
+- The result is successful when the engine's `ok` is true and its `error` is
+  null. A session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`, so look at `result.success`, not at `result.error` alone.
   `result.error` is set when the host or the engine failed (`io`, `panic`,

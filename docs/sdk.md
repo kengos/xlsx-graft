@@ -1001,7 +1001,7 @@ and Go SDKs take the same shape in each language's idiom.
 - **The result is a Result with no value.** It is successful when the
   engine's `ok` is true. The SDK uses the result's `error` only when `ok` is
   false. In JavaScript an `error` that is not null is a failure whatever `ok`
-  is. It is `io` when the file cannot be read, and the SDK adds what the
+  is. The `error` is `io` when the file cannot be read, and the SDK adds what the
   engine keeps none of (`panic`, `null_arg`, `unknown_status`,
   `diagnostics_unreadable`, and the `io` of a path the SDK could not read,
   below). `diagnostics` are the engine's, as for reading,
