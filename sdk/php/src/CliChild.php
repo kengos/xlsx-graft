@@ -6,8 +6,10 @@ namespace XlsxGraft;
 
 /**
  * Starts the engine's CLI as a child process and waits for it to end
- * (docs/sdk.md § Running the CLI). Its stdin and stdout are pipes, which the
- * caller writes, reads and closes; its stderr is read when it has ended.
+ * (docs/sdk.md § Running the CLI). Its stdin is a pipe, which the caller writes
+ * and closes. Its stdout is a pipe the caller reads while the CLI runs, or a
+ * temporary file the caller reads once the CLI has ended. Its stderr is read
+ * when it has ended.
  *
  * The command is an array, so `proc_open` starts the CLI itself and no shell
  * reads the arguments. stderr goes to a temporary file rather than a second
@@ -21,6 +23,9 @@ namespace XlsxGraft;
  */
 final class CliChild
 {
+    /** @var array{int, int|null, string}|null what {@see self::wait()} returns, once the CLI has ended */
+    private ?array $ended = null;
+
     /**
      * @param resource $process
      * @param resource $stdin
@@ -36,21 +41,25 @@ final class CliChild
 
     /**
      * @param list<string> $args
+     * @param bool $stdoutToFile whether stdout goes to a temporary file rather than a pipe. A caller that writes
+     *                           stdin needs the file: a CLI that fills a pipe nobody reads stops reading its
+     *                           stdin, and each would wait for the other
      *
      * @throws CliNotFoundException when the CLI cannot be run, or no
-     *                              temporary file can take its stderr
+     *                              temporary file can take its stderr or stdout
      */
-    public static function start(string $cli, array $args): self
+    public static function start(string $cli, array $args, bool $stdoutToFile = false): self
     {
         // A disabled function does not exist in PHP 8, so calling it would
-        // throw an Error. Neither throw can happen in the suite's own PHP, so
-        // each sits on its condition's line and a test runs it in a child PHP
-        // set up to fail it.
+        // throw an Error. The PHP that runs the suite has proc_open, so this
+        // throw sits on its condition's line and a test runs it in a child PHP
+        // that disables the function.
         function_exists('proc_open') || throw new CliNotFoundException('this PHP cannot run the CLI: proc_open() is disabled (disable_functions)');
-        $stderr = @tmpfile() ?: throw new CliNotFoundException('this PHP cannot run the CLI: no temporary file can take its stderr (sys_temp_dir: '.sys_get_temp_dir().')');
+        $stderr = self::temporaryFile('stderr');
+        $file = $stdoutToFile ? self::temporaryFile('stdout') : null;
         $pipes = [];
         error_clear_last();
-        $process = @proc_open([$cli, ...$args], [['pipe', 'r'], ['pipe', 'w'], $stderr], $pipes);
+        $process = @proc_open([$cli, ...$args], [['pipe', 'r'], $file ?? ['pipe', 'w'], $stderr], $pipes);
         if ($process === false) {
             $why = error_get_last()['message'] ?? 'proc_open() failed';
             fclose($stderr);
@@ -58,28 +67,50 @@ final class CliChild
             throw new CliNotFoundException(Cli::installHint("{$cli} could not be run ({$why})"));
         }
 
-        return new self($process, $pipes[0], $pipes[1], $stderr);
+        return new self($process, $pipes[0], $file ?? $pipes[1], $stderr);
     }
 
     /**
-     * Waits for the CLI to end and frees the process and its stderr. It is
-     * called once, after the caller has closed both pipes.
+     * Waits for the CLI to end and frees the process and its stderr. It first
+     * closes stdin when the caller left it open: `xlsx-graft write` reads its
+     * input to the end before it ends, so the wait would never be over. A
+     * caller that reads stdout from a pipe closes that pipe before.
+     *
+     * It can be called again, also after an exception of a signal handler left
+     * it before it returned: it goes on where that call stopped, and returns
+     * the same once the CLI has ended.
      *
      * @return array{int, int|null, string} the exit status (-1 when killed by a signal), the
      *                                      signal that killed it, and stderr
      */
     public function wait(): array
     {
-        // stdout closes before the CLI exits, so its status may not be in yet.
-        while (($state = proc_get_status($this->process))['running']) {
-            usleep(1000);
+        is_resource($this->stdin) && fclose($this->stdin);
+        if ($this->ended === null) {
+            // stdout closes before the CLI exits, so its status may not be in yet.
+            while (($state = proc_get_status($this->process))['running']) {
+                usleep(1000);
+            }
+            rewind($this->stderr);
+            // Kept before the process and the file are freed, as neither can be read after that.
+            $this->ended = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null, (string) stream_get_contents($this->stderr)];
         }
-        proc_close($this->process);
+        is_resource($this->process) && proc_close($this->process);
+        is_resource($this->stderr) && fclose($this->stderr);
 
-        rewind($this->stderr);
-        $errors = (string) stream_get_contents($this->stderr);
-        fclose($this->stderr);
+        return $this->ended;
+    }
 
-        return [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null, $errors];
+    /**
+     * A temporary file that PHP removes when it is closed.
+     *
+     * @return resource
+     */
+    private static function temporaryFile(string $output)
+    {
+        // The PHP that runs the suite can make the file, so the throw sits on
+        // its condition's line and a test runs it in a child PHP whose
+        // temporary directory does not exist.
+        return @tmpfile() ?: throw new CliNotFoundException("this PHP cannot run the CLI: no temporary file can take its {$output} (sys_temp_dir: ".sys_get_temp_dir().')');
     }
 }

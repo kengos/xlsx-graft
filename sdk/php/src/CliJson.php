@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * Reads the JSON `xlsx-graft sheets`, `xlsx-graft read`, `xlsx-graft verify`,
- * `xlsx-graft tree` and `xlsx-graft describe-sheet` print, a line at a time,
- * holding each line to its contract (docs/sdk.md § Listing sheets, § Reading
- * rows, § Verifying (`verify`), § Listing parts (`tree`) and § Describing a
- * sheet (`describe-sheet`)): a key missing or of another type throws an
- * \UnexpectedValueException, which the caller turns into `invalid_output`.
+ * Reads the JSON the CLI's commands print with `--format json`, holding it to
+ * its contract in docs/sdk.md: a key missing or of another type throws an
+ * \UnexpectedValueException, which the caller turns into `invalid_output` or
+ * `exit_status`.
  *
  * @internal
  */

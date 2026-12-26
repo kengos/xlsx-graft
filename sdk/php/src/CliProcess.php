@@ -80,7 +80,8 @@ final class CliProcess
 
     /**
      * Closes stdout, waits for the CLI to end and frees the run; a second
-     * call returns what the first did. A CLI still writing stops at the next
+     * call returns what the first did, or goes on where an exception of a
+     * signal handler left the first. A CLI still writing stops at the next
      * output it flushes, finding stdout closed.
      *
      * @return array{int, int|null, string} the exit status (-1 when killed by a signal), the
@@ -92,7 +93,7 @@ final class CliProcess
             return $this->ended;
         }
         $this->closed = true;
-        fclose($this->child->stdout);
+        is_resource($this->child->stdout) && fclose($this->child->stdout);
 
         return $this->ended = $this->child->wait();
     }

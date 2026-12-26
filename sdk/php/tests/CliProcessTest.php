@@ -7,6 +7,7 @@ namespace XlsxGraft\Tests;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\CliNotFoundException;
 use XlsxGraft\CliProcess;
+use XlsxGraft\Tests\Support\ChildPhp;
 use XlsxGraft\Tests\Support\Engine;
 
 final class CliProcessTest extends TestCase
@@ -38,6 +39,32 @@ final class CliProcessTest extends TestCase
         self::assertSame([4, null, "err\n"], $process->finish());
         self::assertNull($process->line());
         self::assertSame([4, null, "err\n"], $process->finish());
+    }
+
+    public function testFinishCanBeCalledAgainAfterAnExceptionLeftIt(): void
+    {
+        // The CLI sends the signal again and again, as one sent before finish() is called does not throw.
+        $cli = Engine::fakeCli($this->dir, 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do sleep 0.02; kill -USR1 $PPID; done; exit 4');
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $throws = false;
+            pcntl_async_signals(true);
+            pcntl_signal(SIGUSR1, function () use (&$throws) {
+                if ($throws) {
+                    $throws = false;
+                    throw new DomainException('of a signal handler');
+                }
+            });
+            $process = XlsxGraft\CliProcess::start($argv[1], []);
+            try {
+                $throws = true;
+                $process->finish();
+            } catch (DomainException $e) {
+                echo $e->getMessage(), ' ';
+            }
+            echo json_encode($process->finish());
+            PHP, [$cli]);
+
+        self::assertSame([0, 'of a signal handler [4,null,""]', ''], [$status, $stdout, $stderr]);
     }
 
     public function testClosesStdin(): void

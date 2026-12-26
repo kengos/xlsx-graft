@@ -14,13 +14,15 @@ namespace XlsxGraft;
 final class CliReport
 {
     /**
-     * A signal, or an exit status outside 0 to `$last`, is `exit_status`. Exit
-     * 0 to `$last` print the JSON object of the result: it is the result,
-     * successful when its `ok` is true, its `error` only when `ok` is false.
-     * Its value is set also when `ok` is false. Output that is no such object
-     * is `invalid_output` with exit 0 and `exit_status` with any other (the CLI
-     * ending with no result, or the CLI's command-line parser refusing an
-     * argument this package built, with nothing on stdout).
+     * A run that a signal killed, or whose exit status is not from 0 to
+     * `$last`, fails with `exit_status`. With any other exit status the CLI
+     * prints the JSON object of the result: the result is successful when the
+     * object's `ok` is true, and has the object's `error` only when `ok` is
+     * false. Its value is set also when `ok` is false. Output that is not such
+     * an object fails with `invalid_output` when the exit status is 0, and with
+     * `exit_status` when it is another (the CLI ended with no result, or its
+     * command-line parser refused an argument this package built and printed
+     * nothing to stdout).
      *
      * @template V
      *

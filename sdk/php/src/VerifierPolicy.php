@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * Writes the policy a {@see Verifier} is given as the JSON the CLI's
- * `--policy` file holds, whose keys are camelCase (docs/sdk.md § Verifying in
- * an SDK). {@see CamelCase} writes each key.
+ * Writes the policy a {@see Verifier} or a {@see Writer} is given as the JSON
+ * the CLI's `--policy` file holds, whose keys are camelCase (docs/sdk.md §
+ * Verifying in an SDK). {@see CamelCase} writes each key.
  *
  * @internal
  */

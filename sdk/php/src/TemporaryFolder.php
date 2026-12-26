@@ -16,7 +16,7 @@ final class TemporaryFolder
     /**
      * Makes the directory `xlsx-graft-<random>` in `$dir` and returns its path.
      *
-     * @throws \RuntimeException when it cannot be made, its message the path and the reason
+     * @throws FileNotWrittenException when it cannot be made, its message the path and the reason
      */
     public static function make(string $dir): string
     {
@@ -33,7 +33,7 @@ final class TemporaryFolder
         // Windows mkdir ignores the mode, and the directory takes the access
         // list of `$dir`.
         if (!@mkdir($folder, 0o700)) {
-            throw new \RuntimeException("{$folder}: ".(error_get_last()['message'] ?? 'mkdir failed'));
+            throw new FileNotWrittenException("{$folder}: ".(error_get_last()['message'] ?? 'mkdir failed'));
         }
 
         return $folder;
@@ -44,20 +44,20 @@ final class TemporaryFolder
      * returned it, and returns the file's path. When the write fails, it
      * removes the file if it opened it; the folder stays.
      *
-     * @throws \RuntimeException when the file cannot be written, its message the reason
+     * @throws FileNotWrittenException when the file cannot be written, its message the reason
      */
     public static function write(string $folder, string $name, string $data): string
     {
         $path = $folder.DIRECTORY_SEPARATOR.$name;
         error_clear_last();
         $file = @fopen($path, 'x');
-        $written = $file !== false && fwrite($file, $data) === strlen($data);
+        $written = $file !== false && @fwrite($file, $data) === strlen($data);
         $file === false || fclose($file);
         if (!$written) {
             $why = error_get_last()['message'] ?? 'a short write';
             $file === false || @unlink($path);
 
-            throw new \RuntimeException($why);
+            throw new FileNotWrittenException($why);
         }
 
         return $path;

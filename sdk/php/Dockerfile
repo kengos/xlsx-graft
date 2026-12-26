@@ -1,8 +1,8 @@
 # The PHP SDK's gate environment: `make sdk:*:php` builds and runs this image,
 # so nobody needs PHP installed. The build context is sdk/php.
 #
-# The image holds PHP (with the zip extension), Composer, pcov and the locked
-# tools, and nothing else.
+# The image holds PHP (with the zip and pcntl extensions), Composer, pcov and
+# the locked tools, and nothing else.
 # The engine is NOT copied in: the gate mounts the repository at /repo and
 # points XLSX_GRAFT_CLI at the CLI `make engine:cli-bin` built there, so
 # changing the engine never rebuilds this image. That CLI is built on
@@ -34,6 +34,10 @@ ENV COMPOSER_ALLOW_SUPERUSER=1 \
     COMPOSER_HOME=/opt/composer
 
 FROM tools
+
+# The tests set signal handlers and fork with pcntl. The package does not need
+# it, so composer.json does not require it.
+RUN docker-php-ext-install pcntl
 
 # pcov is the coverage driver: PHPUnit writes the clover report the 100% bar
 # is read from (script/coverage-gate.php). Built from the upstream tag's
