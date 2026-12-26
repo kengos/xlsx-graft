@@ -1,17 +1,18 @@
 /**
  * The JSON of an op, or of a value inside one, throwing for a value that
  * JSON.stringify would leave out, or write as another value, without an error
- * (`undefined`, NaN, a `Date`). A symbol key is left out, and -0 is written as
- * 0. The values of the policy and of the rules are checked here too
- * ({@link checked}). Not exported from the package.
+ * (`undefined`, NaN, a `Date`), and for an enumerable symbol key of an
+ * object, which it would leave out. -0 is written as 0. The values of the policy
+ * and of the rules are checked here too ({@link checked}). Not exported from the
+ * package.
  */
 
 /**
  * `op` as one line of JSON. Throws a TypeError for `undefined` anywhere, for a
  * value of a type JSON does not have (a BigInt, a function, a symbol, an
- * instance of a class such as a `Date` or a `Map`) and for an object that
- * contains itself, and a RangeError for NaN, an infinity or a string (a key
- * too) with a lone surrogate.
+ * instance of a class such as a `Date` or a `Map`), for an object that contains
+ * itself and for an enumerable symbol key of an object, and a RangeError for
+ * NaN, an infinity or a string (a key too) with a lone surrogate.
  */
 export function line(op: unknown): string {
   check(op, '');
@@ -213,6 +214,10 @@ function walkArray(
 function walkObject(value: object, pointer: string, allowed: Allowed, seen: Set<object>): object {
   if (!isPlainObject(value)) {
     throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
+  }
+  const symbol = symbolKey(value);
+  if (symbol !== undefined) {
+    throw new TypeError(`${at(pointer)} has the symbol key ${String(symbol)}`);
   }
   // With no prototype, so a key named `__proto__` is a key as any other.
   const copy: Record<string, unknown> = Object.create(null);

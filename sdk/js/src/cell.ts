@@ -184,7 +184,7 @@ function elapsed(value: unknown): unknown {
     const what = opJson.kind(value).replace(/^an? /, '');
     throw new TypeError(`Cell.duration takes no ${what}; ${FORMS}`);
   }
-  if (Object.keys(value).join() !== 'milliseconds') {
+  if (Object.keys(value).join() !== 'milliseconds' || opJson.symbolKey(value) !== undefined) {
     throw new TypeError(
       `the keys of the object given to Cell.duration are not \`milliseconds\` alone; ${FORMS}`,
     );

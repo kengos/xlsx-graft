@@ -32,9 +32,10 @@ export class Diagnostic {
    * copied.
    */
   constructor(fields: DiagnosticFields) {
-    // `null` and `undefined` have no key and pass this check; the destructuring
-    // throws for them.
-    optionKeys.checkKeys(fields, KEYS, 'fields');
+    // For `null` and `undefined` the destructuring throws.
+    if (fields !== null && fields !== undefined) {
+      optionKeys.checkKeys(fields, KEYS, 'fields');
+    }
     const {
       code,
       severity,
