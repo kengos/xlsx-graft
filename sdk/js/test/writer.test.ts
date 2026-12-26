@@ -488,6 +488,27 @@ describe('the arguments of an entry', () => {
     expect([spy.made, build.mock.calls]).toEqual([[], []]);
   });
 
+  it('reports the options, then the zone, then the path or the data, then the values of the options', () => {
+    const web = new URL('https://example.com/out.xlsx');
+    const values = { rules: { targets: [1n] }, default: { rowHeight: 1n } } as never;
+    const rules = { rules: { targets: [1n] } } as never;
+    const zone = { timezone: 'Nowhere', rules: { targets: [1n] } } as never;
+    expect(() => writer.create(web, { ...(zone as object), key: 1 } as never, build)).toThrow(
+      '`options` has no key `key`',
+    );
+    expect(() => writer.create(web, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.openBytes(null as never, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.create(web, values, build)).toThrow('must be of scheme file');
+    expect(() => writer.create('\uD800.xlsx', values, build)).toThrow('`output`');
+    expect(() => writer.open(web, path, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.open(TABLE, web, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.openBytes(null as never, rules, build)).toThrow(
+      '`data` is not a Uint8Array',
+    );
+    expect(() => writer.create(path, values, build)).toThrow('/default/rowHeight');
+    expect([spy.made, build.mock.calls]).toEqual([[], []]);
+  });
+
   it('refuses data that is not bytes, and a build that is not a function', () => {
     expect(() => writer.openBytes('PK' as never, build)).toThrow('`data` is not a Uint8Array');
     for (const call of [

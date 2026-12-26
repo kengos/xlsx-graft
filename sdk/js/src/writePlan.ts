@@ -3,7 +3,6 @@
  * started and `build` is called. Not exported from the package.
  */
 
-import { types } from 'node:util';
 import type { Addon, AddonWrite } from './addon.js';
 import * as bytes from './bytes.js';
 import * as fileName from './fileName.js';
@@ -99,9 +98,6 @@ export function newMemory(): Source {
 /** The source of a session that opens the workbook in `data` and writes one in memory. */
 export function memory(data: Uint8Array): Source {
   return ({ addon, options }) => {
-    if (!types.isUint8Array(data)) {
-      throw new TypeError('`data` is not a Uint8Array');
-    }
     const buffer = bytes.view(data);
     return () => addon.Write.bytes(buffer, options);
   };

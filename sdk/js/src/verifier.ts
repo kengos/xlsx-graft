@@ -129,7 +129,8 @@ export class Verifier {
    * `data` does not change during it. A `SharedArrayBuffer` another thread
    * writes during the call is the caller's to prevent.
    *
-   * Throws as {@link Verifier.verify} does.
+   * Throws as {@link Verifier.verify} does, and a TypeError for `data` that is
+   * not a Uint8Array, once it has checked `rules`.
    */
   verifyBytes(data: Uint8Array, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);

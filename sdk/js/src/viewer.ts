@@ -103,6 +103,8 @@ export class Viewer {
    * place for the call and not copied: JavaScript waits on the call, so `data`
    * does not change during it. A `SharedArrayBuffer` another thread writes
    * during the call is the caller's to prevent.
+   *
+   * Throws a TypeError for `data` that is not a Uint8Array.
    */
   treeBytes(data: Uint8Array): Result<Tree> {
     return viewReport.call(this.#addon.treeBytes(bytes.view(data), ''), viewContent.tree);
@@ -139,7 +141,8 @@ export class Viewer {
    * As {@link Viewer.describeSheet}, the workbook being the bytes of `data`,
    * read in place as {@link Viewer.treeBytes} reads it.
    *
-   * Throws as {@link Viewer.describeSheet} does.
+   * Throws as {@link Viewer.describeSheet} does, and a TypeError for `data` that
+   * is not a Uint8Array, once it has checked `request`.
    */
   describeSheetBytes(data: Uint8Array, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);

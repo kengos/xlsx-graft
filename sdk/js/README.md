@@ -643,14 +643,15 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   or that holds a value JSON does not have, NaN, an infinity, an object with an
   enumerable key that is a symbol or an object that contains itself
 - in reading: no callback, one that returns a promise, options that are not a
-  plain object, a key that is not an option, a zone `Intl` does not take, a
-  sheet that is neither a name nor an index
+  plain object, a key that is not an option, a zone `Intl` does not take, `data`
+  that is not a `Uint8Array`, a sheet that is neither a name nor an index
 - in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
-  not a plain object, a key that is not a rule
+  not a plain object, a key that is not a rule, `data` that is not a
+  `Uint8Array`
 - in viewing: a sheet request that is not a plain object, a key a request does
   not have, a value of one the engine refuses, a value that is not a string, a
   number or a boolean, NaN, an infinity, a string with a lone surrogate, options
-  of more than 2 MiB
+  of more than 2 MiB, `data` that is not a `Uint8Array`
 - in writing: a `build` that is not a function, or that returns a promise to a
   synchronous method or none to an `Async` one, options or rules that are not a
   plain object, a key the options or the rules do not have, `data` that is not a

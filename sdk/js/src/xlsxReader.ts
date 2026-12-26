@@ -73,7 +73,8 @@ function open<T>(
 
 /**
  * As {@link open}, the workbook being the bytes of `data`, which the engine
- * copies. It looks at `data` where `open` looks at `path`.
+ * copies. It throws a TypeError for `data` that is not a Uint8Array, checked
+ * where `open` checks `path`.
  */
 function openBytes<T>(data: Uint8Array, read: Read<T>): Result<T>;
 function openBytes<T>(
