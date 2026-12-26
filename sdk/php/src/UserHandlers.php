@@ -40,6 +40,9 @@ namespace XlsxGraft;
  */
 final class UserHandlers
 {
+    /** Whether `$body` of {@see self::aside()} runs now, with the application's error handler set aside. */
+    private static bool $inside = false;
+
     /**
      * Calls `$body` with PHP's own error handling and the signals held, and
      * gives both back to the application however `$body` ends. PHP's own error
@@ -54,6 +57,10 @@ final class UserHandlers
      */
     public static function aside(callable $body): mixed
     {
+        if (self::$inside) {
+            // An aside() inside another: the outer one set the handlers aside, and gives them back.
+            return $body();
+        }
         if (!self::signalsRunAtOnce()) {
             return self::withoutErrorHandler($body);
         }
@@ -83,9 +90,11 @@ final class UserHandlers
             // handler right after it still restores the application's handler.
             // A handler that returns false passes the error to PHP's own one.
             set_error_handler(static fn(): bool => false);
+            self::$inside = true;
 
             return $body();
         } finally {
+            self::$inside = false;
             restore_error_handler();
         }
     }
@@ -93,8 +102,8 @@ final class UserHandlers
     /**
      * Whether PHP runs the signal handlers between any two statements now.
      * False for an application that calls pcntl_signal_dispatch() itself or
-     * declares ticks, in an aside() inside another, and where PHP lacks one of
-     * the two functions (no pcntl extension, or disable_functions).
+     * declares ticks, and where PHP lacks one of the two functions (no pcntl
+     * extension, or disable_functions).
      */
     private static function signalsRunAtOnce(): bool
     {
