@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace XlsxGraft\Tests;
 
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\CliNotFoundException;
 use XlsxGraft\CliProcess;
@@ -39,6 +40,26 @@ final class CliProcessTest extends TestCase
         self::assertSame([4, null, "err\n"], $process->finish());
         self::assertNull($process->line());
         self::assertSame([4, null, "err\n"], $process->finish());
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function testALineIsWholeWhenSignalsCutItsReadShort(): void
+    {
+        $asyncSignals = pcntl_async_signals(true);
+        pcntl_signal(SIGUSR1, static fn() => null, false);
+        $process = null;
+        try {
+            $process = CliProcess::start(Engine::fakeCli($this->dir, 'printf one; for n in 1 2 3 4 5 6 7 8 9 10; do sleep 0.05; kill -USR1 $PPID; done; echo " line"; printf two'), []);
+            // A warning of the application between two reads is not a failure of the next read.
+            @unlink('/nonexistent/file');
+
+            self::assertSame(["one line\n", 'two', null], [$process->line(), $process->line(), $process->line()]);
+        } finally {
+            // First, as the CLI sends its signals until it ends and one would end this PHP once the handler is gone.
+            $process?->finish();
+            pcntl_signal(SIGUSR1, SIG_DFL);
+            pcntl_async_signals($asyncSignals);
+        }
     }
 
     public function testFinishCanBeCalledAgainAfterAnExceptionLeftIt(): void
@@ -148,5 +169,15 @@ final class CliProcessTest extends TestCase
                 self::assertStringContainsString('set XLSX_GRAFT_CLI', $e->getMessage());
             }
         }
+    }
+
+    public function testStopEndsTheCliAndGivesNoMoreLines(): void
+    {
+        $process = CliProcess::start(Engine::fakeCli($this->dir, 'echo one; echo two; exec sleep 5'), []);
+        self::assertSame("one\n", $process->line());
+        $process->stop();
+        $process->stop();
+
+        self::assertNull($process->line());
     }
 }

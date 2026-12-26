@@ -6,11 +6,12 @@ namespace XlsxGraft\Tests;
 
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\CliChild;
+use XlsxGraft\Tests\Support\ChildPhp;
 use XlsxGraft\Tests\Support\Engine;
 
 /**
  * CliChild::wait(): it closes the standard input that the caller left open, and
- * it can be called again.
+ * it can be called again. CliChild::kill(): it ends a CLI that still runs.
  */
 final class CliChildTest extends TestCase
 {
@@ -42,5 +43,30 @@ final class CliChildTest extends TestCase
         fclose($child->stdin);
 
         self::assertSame([-1, 9, ''], $child->wait());
+    }
+
+    public function testKillEndsACliThatRunsAndDoesNothingOnceItHasEnded(): void
+    {
+        $sleeps = CliChild::start(Engine::fakeCli($this->dir, 'exec sleep 10'), [], true);
+        $sleeps->kill();
+        self::assertSame([-1, 9, ''], $sleeps->wait());
+        $sleeps->kill();
+        self::assertSame([-1, 9, ''], $sleeps->wait());
+
+        $exited = CliChild::start(Engine::fakeCli($this->dir, 'exit 3', 'exits-3'), [], true);
+        $exited->wait();
+        $exited->kill();
+        self::assertSame([3, null, ''], $exited->wait());
+    }
+
+    public function testKillWaitsWhereProcTerminateIsDisabled(): void
+    {
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $child = XlsxGraft\CliChild::start($argv[1], [], true);
+            $child->kill();
+            echo json_encode($child->wait());
+            PHP, [Engine::fakeCli($this->dir, 'sleep 0.3; exit 4')], 'proc_terminate');
+
+        self::assertSame([0, '[4,null,""]', ''], [$status, $stdout, $stderr]);
     }
 }

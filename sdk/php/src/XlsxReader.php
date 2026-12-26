@@ -46,6 +46,7 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function open(string $path, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
@@ -72,32 +73,37 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function openBytes(string $data, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
         $zone = self::zone($timezone);
-        $cli = Cli::find($cli, Cli::environment());
-        $core = BookCore::ofBytes($cli, $data, $zone, sys_get_temp_dir());
 
-        return $core instanceof Diagnostic ? Result::failure([], $core) : self::reading($core, $read);
+        return self::reading(new BookCore(Cli::find($cli, Cli::environment()), '', $zone), $read, $data);
     }
 
     /**
      * @template T
      *
      * @param callable(Book): T $read
+     * @param string|null $data the workbook's bytes, for a book that has no path
      *
      * @return Result<T>
      */
-    private static function reading(BookCore $core, callable $read): Result
+    private static function reading(BookCore $core, callable $read, ?string $data = null): Result
     {
         try {
-            $value = $read(new Book($core));
-        } finally {
-            $core->close();
-        }
+            $problem = $data === null ? null : $core->stage($data, sys_get_temp_dir());
 
-        return $core->result($value);
+            return $problem === null ? $core->result($read(new Book($core))) : Result::failure([], $problem);
+        } finally {
+            try {
+                $core->close();
+            } finally {
+                // Again, for an exception of a signal handler that came before the first call held the signals.
+                $core->close();
+            }
+        }
     }
 
     private static function zone(string|\DateTimeZone $timezone): Zone

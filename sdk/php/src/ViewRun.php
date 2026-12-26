@@ -65,27 +65,29 @@ final class ViewRun
      */
     private static function run(string $cli, string $view, array $options, string $dir, string $path, ?string $data): Result
     {
-        foreach ($options as $option) {
-            if (str_contains($option, "\0")) {
-                return Result::failure([], CliDiagnostic::nulIn('an argument'));
-            }
-        }
-        $file = null;
-        try {
-            if ($data !== null) {
-                try {
-                    $file = $path = TemporaryFile::write($dir, '.xlsx', $data);
-                } catch (\RuntimeException $e) {
-                    return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
+        return UserHandlers::aside(static function () use ($cli, $view, $options, $dir, $path, $data): Result {
+            foreach ($options as $option) {
+                if (str_contains($option, "\0")) {
+                    return Result::failure([], CliDiagnostic::nulIn('an argument'));
                 }
             }
-            [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [$view, '--format', 'json', ...$options, '--', $path]);
+            $file = null;
+            try {
+                if ($data !== null) {
+                    try {
+                        $file = $path = TemporaryFile::write($dir, '.xlsx', $data);
+                    } catch (\RuntimeException $e) {
+                        return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
+                    }
+                }
+                [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [$view, '--format', 'json', ...$options, '--', $path]);
 
-            return $view === self::TREE
-                ? ViewReport::read($status, $signal, $stdout, $stderr, false, ViewContent::tree(...), 'a boolean "ok" and the parts of the workbook')
-                : ViewReport::read($status, $signal, $stdout, $stderr, true, ViewContent::grid(...), 'a boolean "ok" and the cells of the sheet');
-        } finally {
-            $file === null || TemporaryFile::remove($file);
-        }
+                return $view === self::TREE
+                    ? ViewReport::read($status, $signal, $stdout, $stderr, false, ViewContent::tree(...), 'a boolean "ok" and the parts of the workbook')
+                    : ViewReport::read($status, $signal, $stdout, $stderr, true, ViewContent::grid(...), 'a boolean "ok" and the cells of the sheet');
+            } finally {
+                $file === null || TemporaryFile::remove($file);
+            }
+        });
     }
 }

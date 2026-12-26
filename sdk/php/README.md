@@ -43,8 +43,8 @@ foreach ($result->diagnostics as $d) {
 - `rows()` is a generator that reads one row at a time, as the CLI prints
   it. Only the rows the sheet writes come, each with its number from 1 and
   its values from column A, `null` where a column has none. Stopping early
-  (a `break`) stops the CLI at the next output it flushes, waited for, and
-  is no failure; a run stopped early reports no diagnostics.
+  (a `break`) ends the CLI, and is no failure; a run stopped early reports
+  no diagnostics.
 - The book and its rows are closed when the callback returns, however it
   returns. Using them after throws a `ClosedException`. An exception your
   callback throws is yours: it comes out of `open`, the book closed first.
@@ -87,9 +87,9 @@ its ISO 8601 form (`2024-01-31`, `18:00:00.000`). An elapsed time is
 seconds rather than a `DateInterval`, which cannot be compared and leaves
 26 hours as 26 hours or as a day and 2 to the reader.
 
-There is no timeout: stop taking rows to stop a read, which takes effect
-at the next output the CLI flushes. PHP's `max_execution_time` does not count the time
-spent waiting for the CLI, but on Windows.
+There is no timeout: stop taking rows to stop a read, which ends the CLI.
+PHP's `max_execution_time` does not count the time spent waiting for the
+CLI, but on Windows.
 
 ## Verifying a workbook
 
