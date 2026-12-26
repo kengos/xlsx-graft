@@ -2049,9 +2049,10 @@ are sent in chunks.
   `build` that is not callable or that returns a coroutine, a generator, an
   async generator or another awaitable; a value JSON cannot write; a date
   that is neither a `datetime` nor a `str`), `ValueError` (an input or output
-  path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
-  surrogate in an op) and `ClosedError` (a session used after `build`
-  returned), each as the Ruby ones above. A cell value of a type the table
+  path that is not UTF-8, a naive `datetime`, a `datetime` whose year in UTC
+  is outside 1 to 9999, a NaN, an infinity or a lone surrogate in an op) and
+  `ClosedError` (a session used after `build` returned), each as the Ruby
+  ones above. A cell value of a type the table
   of Cell values does not list, and a cell `Mapping` with the key `style`
   (even when its value is `None`) while `style=` is given, raise `TypeError`.
   A cell `Mapping` with the key `op`, `sheet` or `at`, which the `cell` op
