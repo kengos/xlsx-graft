@@ -696,6 +696,9 @@ not (Go). It is never a result.
     book, and throws again for another signal as the SDK starts the close
     again, the CLI is left to end by itself, and the temporary file of
     `openBytes` stays.
+  - When a signal handler calls `pcntl_async_signals(true)` while the SDK waits
+    for the CLI, and the handlers of the next two signals throw at once, the
+    CLI and the temporary files may stay.
   - Where `proc_terminate` is disabled, the SDK waits for the CLI to end rather
     than kills it. When the CLI is a script that does not `exec` the engine,
     the script is killed and the engine goes on.
@@ -1464,9 +1467,10 @@ later SDK takes the same shape in its own language's idiom.
   PHP needs none of them either: it runs on one thread, raises nothing
   between two lines but running out of memory or time (both fatal, which
   end the process and the pipes with it) or what a signal handler throws
-  where a step waits for the CLI ([Running the CLI](#running-the-cli)), and
-  holds no handle a second free could harm: an exception between two lines leaves a run for the book's close
-  to stop at worst. Its rows are a generator, which stops its run in its
+  between two steps or where a step waits for the CLI
+  ([Running the CLI](#running-the-cli)), and holds no handle a second free
+  could harm: an exception between two lines leaves a run for the book's
+  close to stop at worst. Its rows are a generator, which stops its run in its
   `finally` (a `foreach` that ends or breaks, or the generator dropped,
   runs it) or at the book's close.
 
@@ -2142,12 +2146,13 @@ are sent in chunks.
   kept out of the steps of the SDK as [Running the CLI](#running-the-cli) says:
   a signal handler runs when the step has ended, and what it throws is thrown
   then (after a write to the CLI, it interrupts the session as above). While
-  the SDK waits for the CLI to save, a signal handler runs as PHP runs it. Once a call is ending after an
-  exception or `exit()`, the handlers run when the CLI has ended and the files
-  are removed. A session has no time limit: a signal handler that throws does
-  not end a CLI that does not end. An exception that comes once the `save` op is
-  sent, or while the SDK waits for the CLI to save, is thrown by the `Writer`'s
-  method after the CLI has ended; the workbook may then be saved, whole.
+  the SDK waits for the CLI to save, a signal handler runs as PHP runs it. Once
+  a call is ending after an exception or `exit()`, the handlers run when the CLI
+  has ended and the files are removed. A session has no time limit: a signal
+  handler that throws does not end a CLI that does not end. An exception that
+  comes once the `save` op is sent, or while the SDK waits for the CLI to save,
+  is thrown by the `Writer`'s method after the CLI has ended; the workbook may
+  then be saved, whole.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
   block missing, a path that is not UTF-8 (the engine takes no other, and unlike

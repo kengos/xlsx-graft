@@ -12,9 +12,9 @@ namespace XlsxGraft;
  * Every list of the sheets and every sheet's rows is a run of the CLI of
  * its own, which opens the workbook again. So each reports the problems of
  * opening it again; a diagnostic is kept as many times as one run gave it. PHP runs the
- * caller's code and this on one thread. A signal handler of the application
- * runs in it only where a step waits for the CLI ({@see UserHandlers}), so
- * nothing here takes a lock.
+ * caller's code and this on one thread. While a step runs, a signal handler of
+ * the application runs only where the step waits for the CLI
+ * ({@see UserHandlers}), so nothing here takes a lock.
  *
  * @internal
  */
