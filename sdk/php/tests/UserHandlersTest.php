@@ -251,6 +251,20 @@ final class UserHandlersTest extends TestCase
         self::assertSame([1, 1, 2], $this->signalsAroundASecondOneInTheBody());
     }
 
+    public function testAnAsideOfASignalHandlerInDispatchSetsTheErrorHandlerAside(): void
+    {
+        pcntl_signal(SIGUSR1, function (): void {
+            $this->signals++;
+            UserHandlers::aside(static fn() => @unlink('/nonexistent/file'));
+        });
+        UserHandlers::aside(static function (): void {
+            self::sendSignal();
+            UserHandlers::dispatch();
+        });
+
+        self::assertSame([1, []], [$this->signals, $this->messages]);
+    }
+
     public function testASignalHandlerThatTurnsAsyncSignalsOnInDispatchLeavesTheSignalsHeld(): void
     {
         pcntl_signal(SIGUSR1, function (): void {

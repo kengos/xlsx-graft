@@ -47,12 +47,16 @@ final class CliProcessTest extends TestCase
     {
         $asyncSignals = pcntl_async_signals(true);
         pcntl_signal(SIGUSR1, static fn() => null, false);
+        $process = null;
         try {
             $process = CliProcess::start(Engine::fakeCli($this->dir, 'printf one; for n in 1 2 3 4 5 6 7 8 9 10; do sleep 0.05; kill -USR1 $PPID; done; echo " line"; printf two'), []);
+            // A warning of the application between two reads is not a failure of the next read.
+            @unlink('/nonexistent/file');
 
             self::assertSame(["one line\n", 'two', null], [$process->line(), $process->line(), $process->line()]);
-            $process->finish();
         } finally {
+            // First, as the CLI sends its signals until it ends and one would end this PHP once the handler is gone.
+            $process?->finish();
             pcntl_signal(SIGUSR1, SIG_DFL);
             pcntl_async_signals($asyncSignals);
         }

@@ -312,17 +312,36 @@ final class ReadSignalTest extends TestCase
     {
         putenv(Cli::ENV_VAR.'='.SleepingCli::make($this->dir, 'echo \'{"row":7,"cells":[]}\';'));
         $started = hrtime(true);
-        $result = XlsxReader::open('book.xlsx', static function (Book $book): int {
+        $result = XlsxReader::open('book.xlsx', function (Book $book): int {
             foreach ($book->sheet()->rows() as $row) {
-                return $row->number;
+                break;
             }
+            self::assertFalse(SleepingCli::runs($this->dir), 'the CLI ends before the callback goes on');
 
-            return 0;
+            return $row->number ?? 0;
         });
 
         self::assertLessThan(5e9, hrtime(true) - $started);
         self::assertEquals(Result::ok(7), $result);
         self::assertFalse(SleepingCli::runs($this->dir));
+    }
+
+    public function testStoppingEarlyWhereProcTerminateIsDisabledEndsACliThatStillPrints(): void
+    {
+        // The CLI prints rows for 10 seconds, or until it cannot write one.
+        putenv(Cli::ENV_VAR.'='.Engine::fakeCli($this->dir, 'exec timeout 10 yes \'{"row":7,"cells":[]}\''));
+        $started = hrtime(true);
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $result = XlsxGraft\XlsxReader::open('book.xlsx', function ($book) {
+                foreach ($book->sheet()->rows() as $row) {
+                    return $row->number;
+                }
+            });
+            echo json_encode([$result->value, $result->error]);
+            PHP, disabled: 'proc_terminate');
+
+        self::assertLessThan(5e9, hrtime(true) - $started);
+        self::assertSame([0, '[7,null]', ''], [$status, $stdout, $stderr]);
     }
 
     /** PHP code that takes SIGUSR1 and has it cut a read short (`restart_syscalls` false). */
