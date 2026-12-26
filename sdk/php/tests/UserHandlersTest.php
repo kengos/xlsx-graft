@@ -162,6 +162,105 @@ final class UserHandlersTest extends TestCase
         self::assertSame([0, 1], [$afterInner, $this->signals]);
     }
 
+    public function testDispatchRunsASignalHandlerInTheBodyWithTheCallersErrorHandler(): void
+    {
+        pcntl_signal(SIGUSR1, function (): void {
+            $this->signals++;
+            trigger_error('of the signal handler', E_USER_WARNING);
+        });
+        [$before, $after, $why] = UserHandlers::aside(function (): array {
+            self::sendSignal();
+            $before = $this->signals;
+            UserHandlers::dispatch();
+            $after = $this->signals;
+            error_clear_last();
+            @unlink('/nonexistent/file');
+
+            return [$before, $after, error_get_last()['message'] ?? null];
+        });
+
+        self::assertSame([0, 1, 'unlink(/nonexistent/file): No such file or directory'], [$before, $after, $why]);
+        self::assertSame(['of the signal handler'], $this->messages);
+        self::assertTrue(pcntl_async_signals());
+    }
+
+    public function testAnExceptionOfASignalHandlerLeavesDispatchAndNoHandlerRunsInTheFinally(): void
+    {
+        $thrown = new \DomainException('of the first signal');
+        pcntl_signal(SIGUSR1, function () use ($thrown): void {
+            $this->signals++;
+            $this->signals === 1 && throw $thrown;
+        });
+        $steps = [];
+        $caught = null;
+        try {
+            UserHandlers::aside(function () use (&$steps): void {
+                try {
+                    self::sendSignal();
+                    UserHandlers::dispatch();
+                    $steps[] = 'dispatch returned';
+                } finally {
+                    self::sendSignal();
+                    $steps[] = $this->signals;
+                }
+            });
+        } catch (\DomainException $e) {
+            $caught = $e;
+        }
+
+        self::assertSame($thrown, $caught);
+        self::assertSame([[1], 2], [$steps, $this->signals]);
+        self::assertTrue(pcntl_async_signals());
+        trigger_error('after', E_USER_WARNING);
+        self::assertSame(['after'], $this->messages);
+    }
+
+    public function testDispatchDoesNothingOutsideAsideAndForAnApplicationThatDispatchesItself(): void
+    {
+        $this->countSignals();
+        pcntl_async_signals(false);
+        self::sendSignal();
+        UserHandlers::dispatch();
+        UserHandlers::aside(UserHandlers::dispatch(...));
+
+        self::assertSame(0, $this->signals);
+        pcntl_signal_dispatch();
+        self::assertSame(1, $this->signals);
+    }
+
+    public function testAnAsideInsideAnotherSetsTheErrorHandlerAsideOnce(): void
+    {
+        pcntl_signal(SIGUSR1, static fn() => trigger_error('of the signal handler', E_USER_WARNING));
+        $inBody = UserHandlers::aside(fn(): array => UserHandlers::aside(function (): array {
+            self::sendSignal();
+            UserHandlers::dispatch();
+
+            return $this->messages;
+        }));
+
+        self::assertSame(['of the signal handler'], $inBody);
+    }
+
+    public function testASignalHandlerThatUsesAsideInDispatchLeavesTheSignalsHeld(): void
+    {
+        pcntl_signal(SIGUSR1, function (): void {
+            $this->signals++;
+            UserHandlers::aside(UserHandlers::dispatch(...));
+        });
+
+        self::assertSame([1, 1, 2], $this->signalsAroundASecondOneInTheBody());
+    }
+
+    public function testASignalHandlerThatTurnsAsyncSignalsOnInDispatchLeavesTheSignalsHeld(): void
+    {
+        pcntl_signal(SIGUSR1, function (): void {
+            $this->signals++;
+            pcntl_async_signals(true);
+        });
+
+        self::assertSame([1, 1, 2], $this->signalsAroundASecondOneInTheBody());
+    }
+
     /** @return iterable<string, array{string, string}> the function disabled, and what pcntl_async_signals() returns after */
     public static function functionsThatHoldSignals(): iterable
     {
@@ -185,6 +284,28 @@ final class UserHandlersTest extends TestCase
     {
         pcntl_signal(SIGUSR1, function (): void {
             $this->signals++;
+        });
+    }
+
+    /**
+     * Calls aside() with a body that dispatches a signal, and then sends a
+     * second one and dispatches it.
+     *
+     * @return array{int, int, int} how many times the signal handler had run after the first dispatch(), after the
+     *                              second signal and after the second dispatch()
+     */
+    private function signalsAroundASecondOneInTheBody(): array
+    {
+        return UserHandlers::aside(function (): array {
+            self::sendSignal();
+            UserHandlers::dispatch();
+            $counts = [$this->signals];
+            self::sendSignal();
+            $counts[] = $this->signals;
+            UserHandlers::dispatch();
+            $counts[] = $this->signals;
+
+            return $counts;
         });
     }
 

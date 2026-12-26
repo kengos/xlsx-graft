@@ -43,6 +43,9 @@ final class UserHandlers
     /** Whether `$body` of {@see self::aside()} runs now, with the application's error handler set aside. */
     private static bool $inside = false;
 
+    /** Whether that aside() holds the signals too. */
+    private static bool $held = false;
+
     /**
      * Calls `$body` with PHP's own error handling and the signals held, and
      * gives both back to the application however `$body` ends. PHP's own error
@@ -67,12 +70,38 @@ final class UserHandlers
         try {
             // In the try: a signal handler can throw as this call returns, when the signals are held already.
             pcntl_async_signals(false);
+            self::$held = true;
 
             return self::withoutErrorHandler($body);
         } finally {
+            self::$held = false;
             // After the application's error handler is set again, which gets the warnings of a signal handler.
             pcntl_async_signals(true);
             pcntl_signal_dispatch();
+        }
+    }
+
+    /**
+     * Runs the signal handlers of the application whose signals wait, for
+     * `$body` to call where it waits for the CLI. The application's error
+     * handler is set again for them. What a handler throws leaves this method,
+     * and `$body` cleans up in a `finally`, in which no handler runs. Does
+     * nothing outside aside(), and where aside() does not hold the signals.
+     */
+    public static function dispatch(): void
+    {
+        if (!self::$held) {
+            return;
+        }
+        self::$inside = self::$held = false;
+        restore_error_handler();
+        try {
+            pcntl_signal_dispatch();
+        } finally {
+            set_error_handler(static fn(): bool => false);
+            self::$inside = self::$held = true;
+            // A signal handler may have turned them on.
+            pcntl_async_signals(false);
         }
     }
 
@@ -102,8 +131,9 @@ final class UserHandlers
     /**
      * Whether PHP runs the signal handlers between any two statements now.
      * False for an application that calls pcntl_signal_dispatch() itself or
-     * declares ticks, and where PHP lacks one of the two functions (no pcntl
-     * extension, or disable_functions).
+     * declares ticks, in a signal handler that {@see self::dispatch()} runs,
+     * and where PHP lacks one of the two functions (no pcntl extension, or
+     * disable_functions).
      */
     private static function signalsRunAtOnce(): bool
     {

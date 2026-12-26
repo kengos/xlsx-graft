@@ -28,21 +28,34 @@ final class CliProcess
     ) {}
 
     /**
+     * Runs the CLI to its end. Its stdout goes to a temporary file, read once
+     * the CLI has ended: a read of a pipe would keep the signal handlers of
+     * the application from running until then. When one of them throws, the CLI
+     * is killed first.
+     *
      * @param list<string> $args
      *
      * @return array{int, int|null, string, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                               signal that killed it, stdout and stderr
      *
      * @throws CliNotFoundException when the CLI cannot be run, or no
-     *                              temporary file can take its stderr
+     *                              temporary file can take its stderr or stdout
      */
     public static function run(string $cli, array $args): array
     {
-        $process = self::start($cli, $args);
-        $stdout = (string) stream_get_contents($process->child->stdout);
-        [$status, $signal, $stderr] = $process->finish();
+        return UserHandlers::aside(static function () use ($cli, $args): array {
+            $child = CliChild::start($cli, $args, true);
+            try {
+                [$status, $signal, $stderr] = $child->wait(true);
+                rewind($child->stdout);
 
-        return [$status, $signal, $stdout, $stderr];
+                return [$status, $signal, (string) stream_get_contents($child->stdout), $stderr];
+            } finally {
+                // Does nothing once the CLI was waited for.
+                $child->kill();
+                fclose($child->stdout);
+            }
+        });
     }
 
     /**
