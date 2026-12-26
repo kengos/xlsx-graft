@@ -126,6 +126,9 @@ function read(entry: Entry, json: unknown): Result<unknown> {
   return ENTRIES[entry](Buffer.from(JSON.stringify(json)));
 }
 
+/** The keys whose value the result does not give as it is in the JSON. */
+const CHANGED = new Set(['ok', 'has_errors', 'kind', 'state', 'line']);
+
 /** A copy of `whole` with `value` at `path`; `undefined` is a key that is not written. */
 function having(whole: unknown, path: Path, value: unknown): unknown {
   const copy = structuredClone(whole);
@@ -135,8 +138,8 @@ function having(whole: unknown, path: Path, value: unknown): unknown {
 }
 
 const VALUES = {
-  string: ['a'],
-  number: [7],
+  string: ['a', ''],
+  number: [7, 0, 1.5, 2 ** 60],
   boolean: [true, false],
   null: [null],
   absent: [undefined],
@@ -255,6 +258,13 @@ const KEYS: Keys[] = [
   ),
 ];
 
+/** The value `path` leads to in a result; undefined when the result has none there. */
+function valueAt(result: Result<unknown>, path: Path): unknown {
+  // The value of a `Tree`, a `Grid` or a `WriteOutput` has the keys of the JSON.
+  const from = path[0] === 'error' || path[0] === 'diagnostics' ? result : result.value;
+  return path.reduce<unknown>((at, key) => (at as Json | null)?.[key], from);
+}
+
 /** A result that could not be read, for the reason `why`. */
 function unreadable(result: Result<unknown>, why: string): void {
   const { success, value, diagnostics, error } = result;
@@ -274,7 +284,7 @@ describe('a value of the engine JSON', () => {
     expect([error?.code, diagnostics.length]).toEqual(['io', 1]);
   });
 
-  it.each(KEYS)('is read by %s only when it is of its type: %j is %j', (entry, path, kinds) => {
+  it.each(KEYS)('of %s is taken at %j only when it is %j', (entry, path, kinds) => {
     const key = path.at(-1) as string;
     const needed = NOT[kinds.filter((kind) => kind !== 'null' && kind !== 'absent').join(' ')];
     for (const [kind, values] of Object.entries(VALUES)) {
@@ -282,6 +292,10 @@ describe('a value of the engine JSON', () => {
         const result = read(entry, having(WHOLE[entry], path, value));
         if (kinds.includes(kind as Kind)) {
           expect(result.error?.code).not.toBe('diagnostics_unreadable');
+          if (!CHANGED.has(key)) {
+            // Only `truncated` of a cell may be left out: it is false then.
+            expect(valueAt(result, path)).toBe(kind === 'absent' ? false : value);
+          }
         } else {
           unreadable(result, kind === 'absent' ? `no \`${key}\`` : `\`${key}\` ${needed}`);
         }
@@ -302,13 +316,36 @@ describe('a value of the engine JSON', () => {
     }
   });
 
+  it.each(Object.keys(ENTRIES) as Entry[])(
+    'is the `error` of a failed result of %s, also when the JSON says that the call did not fail',
+    (entry) => {
+      const fine = { ...WHOLE[entry], diagnostics: [], ok: true, has_errors: false };
+      const of = (error: unknown) => read(entry, { ...fine, error });
+      expect(of(null)).toMatchObject({ success: true, error: null });
+      const failed = of({ code: 'io', message: 'm' });
+      expect(failed).toMatchObject({ success: false, error: { code: 'io', message: 'm' } });
+      // Only a view and a write session give a value when they fail.
+      expect(failed.value).toEqual(entry === 'XlsxReader.openBytes' ? null : of(null).value);
+      for (const error of ['io', '', 5, 0, true, false, []]) {
+        unreadable(of(error), '`error` is not an object');
+      }
+      unreadable(of(undefined), 'no `error`');
+      unreadable(of({}), 'no `code`');
+      unreadable(of({ code: 'io' }), 'no `message`');
+      unreadable(of({ code: 5, message: 'm' }), '`code` is not a string');
+    },
+  );
+
   it.each<[Entry, Path]>([
     ['Viewer.treeBytes', ['relationships', 0, 'target']],
     ['Viewer.treeBytes', [...PART, 'relationships', 0, 'target']],
   ])('is one of `part` and `external` in the target of a relationship: %s, %j', (entry, path) => {
     const target = (value: unknown) => read(entry, having(WHOLE[entry], path, value));
-    expect(target({ external: 'https://example.com' }).value).not.toBeNull();
-    expect(target({ part: '' }).value).not.toBeNull();
+    const taken = (value: unknown) => valueAt(target(value), path);
+    for (const text of ['https://example.com', '']) {
+      expect(taken({ external: text })).toEqual({ part: null, external: text });
+      expect(taken({ part: text })).toEqual({ part: text, external: null });
+    }
     const why = '`target` does not have exactly one of `part` and `external`';
     unreadable(target({}), why);
     unreadable(target({ part: '/a', external: 'b' }), why);
@@ -326,7 +363,11 @@ describe('a value of the engine JSON', () => {
         '`merges` has an element that is not a string',
       );
     }
-    expect(read('Viewer.describeSheetBytes', { ...GRID, merges: [] }).value).not.toBeNull();
+    for (const merges of [[], ['']]) {
+      expect(read('Viewer.describeSheetBytes', { ...GRID, merges }).value).toMatchObject({
+        merges,
+      });
+    }
   });
 
   it('is an object, or null, for the `sheet` of a grid and the `stylesPart` of a write', () => {

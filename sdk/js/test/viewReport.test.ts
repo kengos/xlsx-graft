@@ -37,10 +37,22 @@ describe('viewReport.call', () => {
     );
   });
 
-  it('is successful with the content and the diagnostics when ok is true, and ignores a broken error', () => {
-    const result = viewReport.call(json({ diagnostics: [RECORD], error: 'broken' }), read);
+  it('is successful with the content and the diagnostics when ok is true and error is null', () => {
+    const result = viewReport.call(json({ diagnostics: [RECORD] }), read);
     expect(result).toEqual(Result.ok('v', [new Diagnostic(RECORD)]));
     expect(result.success).toBe(true);
+  });
+
+  it('fails with the error, the diagnostics and the content when ok is true and error is not null', () => {
+    const error = { code: 'io', message: 'm' };
+    const result = viewReport.call(json({ error, diagnostics: [RECORD] }), read);
+    expect(result).toEqual(
+      Result.failure(
+        [new Diagnostic(RECORD)],
+        new Diagnostic({ ...error, severity: 'error' }),
+        'v',
+      ),
+    );
   });
 
   it('fails with the error, the diagnostics and the content when ok is false', () => {
@@ -82,6 +94,8 @@ describe('viewReport.call', () => {
       { status: 0, value: '[]' },
       json({ diagnostics: 'x' }),
       json({ ok: false, error: 'broken' }),
+      json({ error: 'broken' }),
+      json({ error: undefined }),
       { status: 0, value: JSON.stringify({ ok: false, diagnostics: [], value: 'v' }) },
       { status: 0, value: JSON.stringify({ ok: true, error: null, diagnostics: [] }) },
     ];

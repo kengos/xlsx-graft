@@ -4,10 +4,8 @@
  */
 
 import { Diagnostic } from './diagnostic.js';
-import { bool, field, list, object, orNull, parse, text } from './jsonRecord.js';
+import { bool, field, type JsonObject, list, object, orNull, parse, text } from './jsonRecord.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
-
-type Json = Record<string, unknown>;
 
 /**
  * What the book said: whether a diagnostic is an error, its first failure,
@@ -36,16 +34,16 @@ export function call(json: string): Report {
  * A {@link Diagnostic} from one record of a `diagnostics` array, which every
  * host prints in the same form. Throws a TypeError for a record that is not one.
  */
-export function diagnostic(record: Json): Diagnostic {
+export function diagnostic(record: JsonObject): Diagnostic {
   // Diagnostic checks the type of the last four.
   return new Diagnostic({
     code: text(record, 'code'),
     severity: text(record, 'severity'),
     message: text(record, 'message'),
-    args: field(record, 'args') as Json,
-    location: field(record, 'location') as Json,
-    decidedBy: field(record, 'decidedBy') as Json | null,
-    fix: field(record, 'fix') as Json | null,
+    args: field(record, 'args') as JsonObject,
+    location: field(record, 'location') as JsonObject,
+    decidedBy: field(record, 'decidedBy') as JsonObject | null,
+    fix: field(record, 'fix') as JsonObject | null,
   });
 }
 
@@ -53,7 +51,7 @@ export function diagnostic(record: Json): Diagnostic {
  * The `error` of `report`: null, or an object with a code and a message. Throws
  * a TypeError for a value that is not one.
  */
-export function failure(report: Json): Diagnostic | null {
+export function failure(report: JsonObject): Diagnostic | null {
   const error = orNull(report, 'error', object);
   return error && statusDiagnostic.of(text(error, 'code'), text(error, 'message'));
 }

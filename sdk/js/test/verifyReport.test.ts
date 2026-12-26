@@ -42,9 +42,12 @@ describe('verifyReport.call', () => {
     expect(result.success).toBe(true);
   });
 
-  it('is successful when ok is true even if error is broken, which only a failure reads', () => {
-    expect(verifyReport.call(json({ error: 'broken' })).success).toBe(true);
-    expect(verifyReport.call(json({ error: undefined })).success).toBe(true);
+  it('fails with the error and the diagnostics when ok is true and error is not null', () => {
+    const error = { code: 'io', message: 'm' };
+    const result = verifyReport.call(json({ error, diagnostics: [RECORD] }));
+    expect(result).toEqual(
+      Result.failure([new Diagnostic(RECORD)], new Diagnostic({ ...error, severity: 'error' })),
+    );
   });
 
   it('fails with the diagnostics and no error when ok is false and error is null', () => {
@@ -94,6 +97,9 @@ describe('verifyReport.call', () => {
     ['has diagnostics that are not an array', json({ diagnostics: {} })],
     ['has a diagnostic that is not an object', json({ diagnostics: [1] })],
     ['has a diagnostic with no code', json({ diagnostics: [{ ...RECORD, code: undefined }] })],
+    ['has no error and is ok', json({ error: undefined })],
+    ['has an error that is not null or an object, and is ok', json({ error: 'io' })],
+    ['has an error with no message, and is ok', json({ error: { code: 'io' } })],
     ['has no error and is not ok', json({ ok: false, error: undefined })],
     ['has an error that is not null or an object, and is not ok', json({ ok: false, error: 'io' })],
     ['has an error with no message, and is not ok', json({ ok: false, error: { code: 'io' } })],

@@ -8,7 +8,16 @@
 
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
-import { bool, list, number, object, optional, orNull, text } from './jsonRecord.js';
+import {
+  bool,
+  type JsonObject,
+  list,
+  number,
+  object,
+  optional,
+  orNull,
+  text,
+} from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -20,8 +29,6 @@ import {
   WriteOutputStop,
   WriteOutputStylesPart,
 } from './writeOutput.js';
-
-type Json = Record<string, unknown>;
 
 /** A pointer to a row of an op or to a value under it; the group is the row's number. */
 const ROWS_POINTER = /^\/rows\/([0-9]+)(?:\/.*)?$/s;
@@ -41,11 +48,13 @@ export function notStarted(status: number, message?: string | null): Result<Writ
 }
 
 /**
- * The result of a finished session: successful when the engine's `ok` is true,
- * with a {@link WriteOutput} whether it is or not. The value is `null` when the
- * status is not `XLSX_GRAFT_OK`, and when the result's JSON cannot be read (a
- * `diagnostics_unreadable` failure): JSON that lacks one of the keys this
- * function reads, or that has a value of another type for one.
+ * The result of a finished session: successful when the engine's `ok` is true and
+ * its `error` is null, with a {@link WriteOutput} whether it is or not. The value
+ * is `null` when the status is not `XLSX_GRAFT_OK`, and when the result's JSON
+ * cannot be read (a `diagnostics_unreadable` failure): JSON that lacks a key the
+ * engine always writes, or that has a value of another type for a key this
+ * function reads (a `pointer` that is not a string is taken as one that points at
+ * no row).
  *
  * Throws as {@link notStarted} does.
  */
@@ -69,7 +78,7 @@ export function call(finished: Finished): Result<WriteOutput> {
   );
 }
 
-function sheet(record: Json): WriteOutputSheet {
+function sheet(record: JsonObject): WriteOutputSheet {
   return new WriteOutputSheet(
     text(record, 'name'),
     bool(record, 'added'),
@@ -79,7 +88,7 @@ function sheet(record: Json): WriteOutputSheet {
   );
 }
 
-function stylesPart(record: Json | null): WriteOutputStylesPart | null {
+function stylesPart(record: JsonObject | null): WriteOutputStylesPart | null {
   if (record === null) {
     return null;
   }
@@ -92,7 +101,10 @@ function stylesPart(record: Json | null): WriteOutputStylesPart | null {
 // The call that wrote the line of the first error diagnostic, and the element of
 // its rows the diagnostic points at. `null` when there is no error diagnostic,
 // when it has no line, and when `callAt` knows no call for the line.
-function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutputStop | null {
+function stop(
+  diagnostics: JsonObject[],
+  { callAt, firstItemAt }: Finished,
+): WriteOutputStop | null {
   const error = diagnostics.find((record) => record.severity === 'error');
   if (error === undefined) {
     return null;
