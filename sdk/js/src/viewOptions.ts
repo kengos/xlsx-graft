@@ -5,7 +5,7 @@
  */
 
 import * as optionKeys from './optionKeys.js';
-import { MAX_OPTIONS_BYTES } from './verifier.js';
+import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 
 /**
  * Which sheet of a workbook `describeSheet` shows and how much of it, each key
