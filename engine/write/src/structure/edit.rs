@@ -21,6 +21,8 @@
 //! - **`names.rs`**: set and remove a defined name.
 //! - **`change.rs`**: a rename or a delete of a sheet, as it is applied to a
 //!   formula.
+//! - **`changes.rs`**: [`SheetChanges`], the renames and deletes given to
+//!   what writes the formulas added to worksheets.
 //! - **`formula.rs`**: the sheets a defined name's formula names, rewritten
 //!   when a sheet is renamed or deleted.
 //! - **`parts.rs`**: the formulas of the other parts of the package,
@@ -38,6 +40,7 @@
 mod app;
 mod apply;
 mod change;
+mod changes;
 mod cleanup;
 mod formula;
 mod names;
@@ -56,6 +59,7 @@ mod visibility;
 #[cfg(test)]
 mod tests;
 
+pub use changes::SheetChanges;
 pub use recalc::APPLICATION_NAME;
 
 use super::StructureError;
@@ -64,6 +68,7 @@ use crate::{PartWriter, WriteError, WriteLimits};
 use snapshot::Snapshot;
 use state::{Origin, State};
 use std::io::{Read, Seek};
+use std::rc::Rc;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::Package;
@@ -136,6 +141,29 @@ impl<'r> StructureEdit<'r> {
             Origin::Original { part, kind, .. } => Some((part, kind)),
             Origin::Added { .. } => None,
         }
+    }
+
+    /// How many renames and deletes the calls so far made.
+    /// The number is what
+    /// [`DataValidation::added_after`](crate::sheet::DataValidation::added_after)
+    /// takes: it records that a formula written now uses the sheet names as
+    /// they are after that many renames and deletes.
+    #[must_use]
+    pub fn change_count(&self) -> usize {
+        self.state.changes.len()
+    }
+
+    /// The renames and deletes the calls so far made, for the formulas added
+    /// to worksheets
+    /// ([`SheetEdit::follow_sheet_changes`](crate::sheet::SheetEdit::follow_sheet_changes),
+    /// [`DataValidations::follow_sheet_changes`](crate::sheet::DataValidations::follow_sheet_changes)).
+    /// Call it after the last rename and delete, and before
+    /// [`apply`](Self::apply), which takes the edit. Call it once and clone
+    /// the result for each sheet: each call builds an index of the changes.
+    #[must_use]
+    pub fn sheet_changes(&self) -> SheetChanges {
+        let changes = Rc::clone(&self.state.changes);
+        SheetChanges::new(changes, Rc::clone(&self.state.sheet_ids))
     }
 
     /// Adds a sheet named `name` at position `at` (after the last sheet when

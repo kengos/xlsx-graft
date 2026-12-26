@@ -181,6 +181,39 @@ fn a_sheet_name_is_followed_by_a_reference_a_name_or_ref() {
 }
 
 #[test]
+fn a_sheet_name_before_an_unclosed_call_or_a_prefixed_function_name_with_no_parenthesis_is_refused()
+{
+    refused(
+        &RuleFormulaError::StrayBang,
+        &[
+            "Beta!MyFn(1",
+            "Beta!_xlfn.X",
+            "Beta!_xlfn.X+1",
+            "Beta!_xlws.X",
+            "Beta!_xlfn.XLOOKUP",
+            "Beta!SUM(A1",
+            "1+Beta!MyFn(A1",
+            "SUM(Beta!A1:Beta!MyFn(1",
+            "SUM(Beta!MyFn(Gamma!A1",
+        ],
+    );
+    // A closed call, a name, and an unclosed call with no sheet name in
+    // front of it are taken.
+    for (formula, written) in [
+        ("Beta!SUM(A1)", "Beta!SUM(Orders!A1)"),
+        ("SUM(Beta!MyFn(1)", "SUM(Beta!MyFn(1)"),
+        ("SUM(Beta!A1", "SUM(Beta!A1"),
+        ("Beta!MyName", "Beta!MyName"),
+    ] {
+        assert_eq!(
+            prepare_rule(formula, "Orders", RuleUse::ValidationFormula),
+            extension(written),
+            "{formula}"
+        );
+    }
+}
+
+#[test]
 fn a_formula_with_two_faults_gets_the_error_of_the_earlier_check() {
     for (formula, error) in [
         (

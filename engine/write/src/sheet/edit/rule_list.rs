@@ -9,8 +9,10 @@ pub(super) use stream::{AddedForm, leave_out};
 
 use crate::error::WriteError;
 use crate::sheet::element_spool::ElementSpool;
+use crate::sheet::follow::Follower;
 use crate::sheet::rule_ranges::RuleRanges;
 use crate::sheet::{CellRange, Sqref};
+use crate::structure::SheetChanges;
 use std::io::Write;
 use xlsx_graft_spool::SpoolFactory;
 
@@ -29,6 +31,9 @@ pub(super) struct RuleList {
     spool: ElementSpool,
     /// The element of each rule of `added`, removed ones included.
     places: Vec<Place>,
+    /// The renames and deletes to apply to the marked formulas of the rules
+    /// added. `None` when the caller gave none.
+    changes: Option<SheetChanges>,
 }
 
 /// The positions of the rules of a list that a range holds, in the part and in
@@ -53,7 +58,14 @@ impl RuleList {
             added: RuleRanges::default(),
             spool: ElementSpool::new(),
             places: Vec::new(),
+            changes: None,
         }
+    }
+
+    /// Has [`write_added`](Self::write_added) apply `changes` to the marked
+    /// formulas.
+    pub(super) fn follow(&mut self, changes: SheetChanges) {
+        self.changes = Some(changes);
     }
 
     /// How many rules the list holds now.
@@ -123,12 +135,14 @@ impl RuleList {
     }
 
     /// Writes the elements of the rules added, each with the declarations of
-    /// `form` after its name.
+    /// `form` after its name, and each marked formula as a [`Follower`]
+    /// writes it.
     ///
     /// # Errors
     ///
-    /// [`WriteError::Spool`] when the scratch storage cannot be read, and
-    /// [`WriteError::Io`] when writing to `out` fails.
+    /// [`WriteError::Spool`] when the scratch storage cannot be read,
+    /// [`WriteError::Io`] when writing to `out` fails, and the errors of
+    /// [`Follower::finish`].
     pub(super) fn write_added(
         &mut self,
         out: &mut dyn Write,
@@ -136,14 +150,18 @@ impl RuleList {
     ) -> Result<(), WriteError> {
         // `<` and the name.
         let head = form.name_length as u64 + 1;
+        let mut follower = Follower::new(out, self.changes.as_ref());
         let places = &self.places;
-        let live = self.added.live();
-        for &Place { offset, length } in live.filter_map(|(position, _)| places.get(position)) {
-            self.spool.write_range(out, offset, head)?;
-            out.write_all(form.declarations.as_bytes())?;
-            self.spool
-                .write_range(out, offset + head, length.saturating_sub(head))?;
-        }
-        Ok(())
+        let mut live = self
+            .added
+            .live()
+            .filter_map(|(position, _)| places.get(position));
+        let spool = &mut self.spool;
+        let written = live.try_for_each(|&Place { offset, length }| {
+            spool.write_range(&mut follower, offset, head)?;
+            follower.write_all(form.declarations.as_bytes())?;
+            spool.write_range(&mut follower, offset + head, length.saturating_sub(head))
+        });
+        follower.finish(written)
     }
 }

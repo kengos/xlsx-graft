@@ -2,6 +2,7 @@
 //! SpreadsheetML itself or of the x14 extension.
 
 use super::{Alert, AlertStyle, ValidationRule};
+use crate::sheet::follow::{Mark, close_mark, open_mark};
 use crate::sheet::write_attributes;
 use crate::xstring::{escaped, escaped_attribute};
 use std::io::{self, Write};
@@ -76,19 +77,23 @@ pub(super) fn write_plain(
     write!(out, "</{prefix}dataValidation>")
 }
 
-/// Writes `<x14:dataValidation>` with its `xm:f` formulas and `xm:sqref`.
+/// Writes `<x14:dataValidation>` with its `xm:f` formulas, between the marks
+/// of `mark`, and `xm:sqref`.
 pub(super) fn write_extension(
     out: &mut dyn Write,
     attributes: &[(&str, String)],
     sqref: &str,
     formulas: &[String],
+    mark: Option<Mark>,
 ) -> io::Result<()> {
     out.write_all(b"<x14:dataValidation")?;
     write_attributes(out, attributes)?;
     out.write_all(b">")?;
     for (number, formula) in (1..).zip(formulas) {
         write!(out, "<x14:formula{number}><xm:f>")?;
+        open_mark(out, mark)?;
         write_text(out, formula)?;
+        close_mark(out, mark)?;
         write!(out, "</xm:f></x14:formula{number}>")?;
     }
     write!(out, "<xm:sqref>{sqref}</xm:sqref></x14:dataValidation>")

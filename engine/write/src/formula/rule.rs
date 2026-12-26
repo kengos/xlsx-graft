@@ -21,7 +21,10 @@
 //! 8. the intersection operator, whitespace between two values;
 //! 9. a `!` that ends no sheet name, has whitespace directly before it, or
 //!    is not followed directly by a reference, a name or `#REF!` (`!A1`,
-//!    `Sheet1 !A1`, `Sheet1! A1`, `Sheet1!(A1)`);
+//!    `Sheet1 !A1`, `Sheet1! A1`, `Sheet1!(A1)`). A call right after the
+//!    sheet name whose `(` is never closed (`Sheet1!SUM(A1`) and a name with
+//!    a function prefix and no `(` after it (`Sheet1!_xlfn.X`) are refused
+//!    here too; no other unclosed parenthesis is;
 //! 10. a sheet name in a threshold ([`RuleUse::FormatThreshold`]).
 //!
 //! When no formula of the rule names a sheet, the answer is
@@ -41,7 +44,13 @@
 //!     that is, parentheses around it aside, a range of cells, columns or
 //!     rows with a sheet name in front and nothing else, the rule's sheet
 //!     named where the formula names none;
-//! 15. the length, past [`MAX_FORMULA_UNITS`](super::MAX_FORMULA_UNITS)
+//! 15. a sheet name, the rule's sheet added, that would be read otherwise
+//!     when written without quotes: a `:` in front of it then joins it into
+//!     a range of sheets (`Items:'Beta'!A1`, `Items:A1` of a rule that names
+//!     another sheet; [`RuleFormulaError::RangeOperator`]), or it is read as
+//!     one word or number with the name or number directly before it
+//!     (`X'Beta'!A1`; [`RuleFormulaError::StrayBang`]);
+//! 16. the length, past [`MAX_FORMULA_UNITS`](super::MAX_FORMULA_UNITS)
 //!     UTF-16 code units once the rule's sheet is named
 //!     ([`FormulaError::TooLong`](super::FormulaError::TooLong)).
 //!
@@ -117,7 +126,7 @@ pub struct RuleFormulaRefused {
 /// # Errors
 ///
 /// A [`RuleFormulaRefused`]: checks 1 to 10 of the module's list are made on
-/// each formula in turn, then, when a formula names a sheet, checks 11 to 15
+/// each formula in turn, then, when a formula names a sheet, checks 11 to 16
 /// on each formula in turn, and the first refusal is returned.
 pub fn prepare_rule(
     formulas: &[&str],
@@ -175,10 +184,11 @@ impl Checked {
         !self.read.facts.sheet_prefixes.is_empty()
     }
 
-    /// Makes checks 11 to 15 of the module's list and returns the text written
+    /// Makes checks 11 to 16 of the module's list and returns the text written
     /// in the x14 extension.
     fn extend(&self, sheet: &str, used: RuleUse) -> Result<String, RuleFormulaError> {
         extension::refuse_extension(&self.read, &self.refs, used)?;
+        extension::probe::refuse_unstable(&self.read, &self.refs)?;
         let text = extension::with_sheet(&self.read, &self.refs, sheet, used);
         extension::refuse_length(&text)?;
         Ok(text)

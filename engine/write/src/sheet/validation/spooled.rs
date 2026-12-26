@@ -7,8 +7,10 @@ use crate::deflate::Spools;
 use crate::error::WriteError;
 use crate::sheet::SheetError;
 use crate::sheet::element_spool::ElementSpool;
+use crate::sheet::follow::Follower;
 use crate::sheet::rule_ranges::RuleRanges;
 use crate::sheet::x14::open_ext;
+use crate::structure::SheetChanges;
 use std::io::Write;
 use xlsx_graft_spool::SpoolFactory;
 
@@ -138,7 +140,7 @@ impl<'a> DataValidationsWriter<'a> {
             return Err(SheetError::DataValidationOverlap { range, other }.into());
         }
         let mut element = Vec::new();
-        validation.write(&mut element, "")?;
+        validation.write_held(&mut element, "")?;
         list.push(&element, self.spools.factory(), self.spill_at)?;
         held.push(validation.sqref());
         Ok(())
@@ -150,6 +152,7 @@ impl<'a> DataValidationsWriter<'a> {
         DataValidations {
             plain: self.plain,
             extension: self.extension,
+            changes: None,
         }
     }
 }
@@ -159,9 +162,21 @@ impl<'a> DataValidationsWriter<'a> {
 pub struct DataValidations {
     plain: ElementSpool,
     extension: ElementSpool,
+    changes: Option<SheetChanges>,
 }
 
 impl DataValidations {
+    /// Has [`write_extension`](Self::write_extension) write each formula
+    /// with the renames and deletes of `changes` that were made after its
+    /// rule was added ([`DataValidation::added_after`]): a rename writes the
+    /// new name, a delete `#REF!`, as
+    /// [`StructureEdit::apply`](crate::structure::StructureEdit::apply) does
+    /// for the formulas of the workbook. A rule given no `added_after` is
+    /// written as it is. A `#REF!` written into a rule asks for no recalculation.
+    pub fn follow_sheet_changes(&mut self, changes: SheetChanges) {
+        self.changes = Some(changes);
+    }
+
     /// Writes `<dataValidations count="n">` with the rules of SpreadsheetML
     /// itself, in the order added and with no prefix; nothing when there is
     /// none. Every call writes the same bytes.
@@ -181,13 +196,18 @@ impl DataValidations {
     ///
     /// # Errors
     ///
-    /// As [`write`](Self::write).
+    /// As [`write`](Self::write), and [`WriteError::RuleFormulaTooLong`] when
+    /// a formula with the renames and deletes of
+    /// [`follow_sheet_changes`](Self::follow_sheet_changes) applied is longer
+    /// than 8,192 UTF-16 code units.
     pub fn write_extension(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
         if self.extension.count() == 0 {
             return Ok(());
         }
         open_ext(out, "", URI)?;
-        write_list(&mut self.extension, out, "x14:")?;
+        let mut follower = Follower::new(out, self.changes.as_ref());
+        let written = write_list(&mut self.extension, &mut follower, "x14:");
+        follower.finish(written)?;
         out.write_all(b"</ext>")?;
         Ok(())
     }

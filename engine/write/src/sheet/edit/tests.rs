@@ -38,6 +38,7 @@ mod refuse;
 mod replace;
 mod rows;
 mod validations;
+mod validations_follow;
 mod validations_limits;
 mod validations_remove;
 mod validations_wrapped;

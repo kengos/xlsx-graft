@@ -43,9 +43,13 @@ pub enum RuleFormulaError {
     IntersectionOperator,
     /// The formula holds a `!` that ends no sheet name, has whitespace
     /// directly before it, or is not followed directly by a reference, a name
-    /// or `#REF!`.
+    /// or `#REF!`. It is also this error when a call right after a sheet name
+    /// has a `(` that is never closed (`Sheet1!SUM(A1`; no other unclosed
+    /// parenthesis is), when a name with a function prefix after a sheet name
+    /// has no `(` (`Sheet1!_xlfn.X`), and when a sheet name directly follows
+    /// a name or a number (`X'Sheet1'!A1`).
     #[error(
-        "the formula holds a '!' that ends no sheet name, has whitespace directly before it, or is not followed directly by a reference, a name or #REF!"
+        "the formula holds a '!' that ends no sheet name, has whitespace directly before it, or is not followed directly by a reference, a name or #REF!, or is followed by a function call that is never closed or a prefixed function name with no '('; and a sheet name must not directly follow a name or a number"
     )]
     StrayBang,
     /// A threshold of a color scale, data bar or icon set has a formula that
@@ -64,9 +68,11 @@ pub enum RuleFormulaError {
     /// sheet included, columns or rows are written with whitespace around
     /// their `:`, or a `:` outside the arguments of a function does not join,
     /// with no whitespace around it, the two cells of one range or two columns
-    /// or rows.
+    /// or rows; or a `:` right before a sheet name, the rule's own added
+    /// included, follows a name or a cell that has no sheet name directly
+    /// before it (`Items:'Sheet1'!A1`).
     #[error(
-        "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows"
+        "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows; and a ':' right before a sheet name cannot follow a name or a cell that has no sheet name directly before it"
     )]
     RangeOperator,
     /// The formula of a list uses cells and is not one reference alone, and a
