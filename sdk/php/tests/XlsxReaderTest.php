@@ -16,6 +16,7 @@ use XlsxGraft\Row;
 use XlsxGraft\SheetInfo;
 use XlsxGraft\SheetKind;
 use XlsxGraft\SheetState;
+use XlsxGraft\Tests\Support\ChildPhp;
 use XlsxGraft\Tests\Support\Engine;
 use XlsxGraft\Tests\Support\Workbook;
 use XlsxGraft\TimeOfDay;
@@ -265,8 +266,8 @@ final class XlsxReaderTest extends TestCase
 
     public function testBytesGoToAFileInADirectoryOnlyTheUserMayEnterRemovedAtTheClose(): void
     {
-        $core = BookCore::ofBytes(Engine::cli(), 'bytes', new Zone(new \DateTimeZone('UTC')), $this->dir);
-        self::assertInstanceOf(BookCore::class, $core);
+        $core = new BookCore(Engine::cli(), '', new Zone(new \DateTimeZone('UTC')));
+        self::assertNull($core->stage('bytes', $this->dir));
         $files = glob("{$this->dir}/xlsx-graft-*/xlsx-graft.xlsx") ?: [];
 
         self::assertCount(1, $files);
@@ -278,11 +279,22 @@ final class XlsxReaderTest extends TestCase
 
     public function testBytesThatCannotBeWrittenAreIo(): void
     {
-        $diagnostic = BookCore::ofBytes(Engine::cli(), 'x', new Zone(new \DateTimeZone('UTC')), "{$this->dir}/none");
+        $core = new BookCore(Engine::cli(), '', new Zone(new \DateTimeZone('UTC')));
+        $diagnostic = $core->stage('x', "{$this->dir}/none");
 
         self::assertInstanceOf(Diagnostic::class, $diagnostic);
         self::assertSame('io', $diagnostic->code);
         self::assertStringStartsWith("the workbook could not be written to a temporary file ({$this->dir}/none/xlsx-graft-", $diagnostic->message);
+    }
+
+    public function testTheCallbackIsNotCalledWhenBytesCannotBeWritten(): void
+    {
+        [$status, $stdout, $stderr] = ChildPhp::run("{$this->dir}/none", <<<'PHP'
+            $result = XlsxGraft\XlsxReader::openBytes('x', function () { echo 'the callback ran '; });
+            echo json_encode([$result->error?->code, $result->diagnostics]);
+            PHP);
+
+        self::assertSame([0, '["io",[]]', ''], [$status, $stdout, $stderr]);
     }
 
     public function testTheCallersExceptionPropagatesTheBookClosedFirst(): void

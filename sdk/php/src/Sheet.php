@@ -25,10 +25,9 @@ final class Sheet
      * Reading stops at the first problem in the sheet, the rows before it
      * having come, and gives nothing when the engine refuses the sheet;
      * either way the result fails, saying why. Stopping early (a `break`,
-     * or dropping the generator) closes the CLI's stdout and waits for it
-     * to stop, at the next output it flushes; that is no failure. A
-     * generator neither read to its end nor dropped runs until the book's
-     * callback returns.
+     * or dropping the generator) closes the CLI's stdout and ends the CLI;
+     * that is no failure. A generator neither read to its end nor dropped
+     * runs until the book's callback returns.
      *
      * @return \Generator<int, Row, mixed, void>
      *

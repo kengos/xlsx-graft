@@ -12,8 +12,9 @@ namespace XlsxGraft;
  * Every list of the sheets and every sheet's rows is a run of the CLI of
  * its own, which opens the workbook again. So each reports the problems of
  * opening it again; a diagnostic is kept as many times as one run gave it. PHP runs the
- * caller's code and this on one thread, and raises nothing between two of
- * its lines but running out of memory, so nothing here takes a lock.
+ * caller's code and this on one thread. A signal handler of the application
+ * runs in it only where a step waits for the CLI ({@see UserHandlers}), so
+ * nothing here takes a lock.
  *
  * @internal
  */
@@ -23,6 +24,9 @@ final class BookCore
 
     /** @var array<int, ReadRun> the runs open, by object id: each is stopped by its sheet's read or by the book's close */
     private array $runs = [];
+
+    /** A file of this book's own, removed when it closes. */
+    private ?string $temporary = null;
 
     /** The first thing that stopped a call short. */
     private ?Diagnostic $error = null;
@@ -38,30 +42,30 @@ final class BookCore
 
     private bool $closed = false;
 
-    /**
-     * @param string|null $temporary a file of this book's own, removed when it closes
-     */
+    /** @param string $path the workbook's path, or '' when {@see self::stage()} writes it */
     public function __construct(
         private readonly string $cli,
-        private readonly string $path,
+        private string $path,
         private readonly Zone $zone,
-        private readonly ?string $temporary = null,
     ) {}
 
     /**
-     * The book of the workbook `$data` holds, written to a file of its own
-     * (the CLI reads a path) in a directory of its own in `$dir` that only
-     * this user may enter; or why it cannot be written.
+     * Writes the workbook `$data` holds to a file of the book's own (the CLI
+     * reads a path) in a directory of its own in `$dir` that only this user
+     * may enter, and reads that file from then on; or says why it cannot be
+     * written.
      */
-    public static function ofBytes(string $cli, string $data, Zone $zone, string $dir): self|Diagnostic
+    public function stage(string $data, string $dir): ?Diagnostic
     {
-        try {
-            $path = TemporaryFile::write($dir, '.xlsx', $data);
-        } catch (\RuntimeException $e) {
-            return CliDiagnostic::notWritten('the workbook', $e);
-        }
+        return UserHandlers::aside(function () use ($data, $dir): ?Diagnostic {
+            try {
+                $this->temporary = $this->path = TemporaryFile::write($dir, '.xlsx', $data);
+            } catch (\RuntimeException $e) {
+                return CliDiagnostic::notWritten('the workbook', $e);
+            }
 
-        return new self($cli, $path, $zone, $path);
+            return null;
+        });
     }
 
     /** @throws ClosedException once the book is closed */
@@ -80,7 +84,7 @@ final class BookCore
     {
         $this->check();
 
-        return $this->sheets ??= $this->listSheets();
+        return $this->sheets ??= UserHandlers::aside($this->listSheets(...));
     }
 
     /**
@@ -95,19 +99,31 @@ final class BookCore
 
             return null;
         }
-        $run = ReadRun::start($this->cli, $this->path, $which);
-        $this->runs[spl_object_id($run)] = $run;
 
-        return $run;
+        return UserHandlers::aside(function () use ($which): ReadRun {
+            $run = ReadRun::start($this->cli, $this->path, $which);
+            // Kept before aside() ends, where an exception of a signal handler drops what it returns.
+            $this->runs[spl_object_id($run)] = $run;
+
+            return $run;
+        });
     }
 
     /**
      * The next row of `$run`; null at the end of the sheet, or when reading
-     * it stopped short, which the result says.
+     * it stopped short, which the result says. A run read to its end is kept
+     * until {@see self::closeRows()} or {@see self::close()}, which end its CLI
+     * when an exception of a signal handler leaves the wait for it.
      */
     public function nextRow(ReadRun $run): ?Row
     {
         $this->check();
+
+        return UserHandlers::aside(fn(): ?Row => $this->advance($run));
+    }
+
+    private function advance(ReadRun $run): ?Row
+    {
         $next = $run->next($this->zone);
         if ($next instanceof Row) {
             return $next;
@@ -118,7 +134,6 @@ final class BookCore
 
             return null;
         }
-        unset($this->runs[spl_object_id($run)]);
         $this->record($run->outcome());
 
         return null;
@@ -127,23 +142,31 @@ final class BookCore
     /** Stops `$run`, unless its end or the book's close did. */
     public function closeRows(ReadRun $run): void
     {
-        if (isset($this->runs[spl_object_id($run)])) {
-            unset($this->runs[spl_object_id($run)]);
-            $run->stop();
-        }
+        UserHandlers::aside(function () use ($run): void {
+            if (isset($this->runs[spl_object_id($run)])) {
+                unset($this->runs[spl_object_id($run)]);
+                $run->stop();
+            }
+        });
     }
 
-    /** Stops every run still open and removes the book's own file. */
+    /**
+     * Stops every run still open and removes the book's own file. It can be
+     * called again, after an exception of a signal handler that came before
+     * aside() held the signals left it with nothing done.
+     */
     public function close(): void
     {
-        $this->closed = true;
-        foreach ($this->runs as $run) {
-            $run->stop();
-        }
-        $this->runs = [];
-        if ($this->temporary !== null) {
-            TemporaryFile::remove($this->temporary);
-        }
+        UserHandlers::aside(function (): void {
+            $this->closed = true;
+            foreach ($this->runs as $run) {
+                $run->stop();
+            }
+            $this->runs = [];
+            if ($this->temporary !== null) {
+                TemporaryFile::remove($this->temporary);
+            }
+        });
     }
 
     /**

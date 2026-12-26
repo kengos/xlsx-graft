@@ -17,10 +17,10 @@ namespace XlsxGraft;
  */
 final class CliProcess
 {
-    /** Whether stdout is closed, as {@see self::finish()} closes it. */
+    /** Whether stdout is closed, as {@see self::finish()} and {@see self::stop()} close it. */
     private bool $closed = false;
 
-    /** @var array{int, int|null, string}|null what {@see self::finish()} returned */
+    /** @var array{int, int|null, string}|null what {@see self::finish()} returns, once the CLI has ended */
     private ?array $ended = null;
 
     private function __construct(
@@ -76,13 +76,30 @@ final class CliProcess
 
     /**
      * The next line of stdout, its line feed kept; null at its end, or once
-     * {@see self::finish()} closed it.
+     * {@see self::finish()} or {@see self::stop()} closed it.
      */
     public function line(): ?string
     {
-        $line = $this->closed ? false : fgets($this->child->stdout);
+        if ($this->closed) {
+            return null;
+        }
+        // A signal can cut a read short (pcntl_signal() with restart_syscalls
+        // false): fgets() then returns the start of a line, or false with no
+        // error and stdout not at its end. The line is whole once it ends with
+        // a line feed or stdout is at its end.
+        for ($line = ''; !str_ends_with($line, "\n");) {
+            error_clear_last();
+            $part = @fgets($this->child->stdout);
+            if ($part !== false) {
+                $line .= $part;
+            } elseif (feof($this->child->stdout) || error_get_last() !== null) {
+                break;
+            } else {
+                UserHandlers::dispatch();
+            }
+        }
 
-        return $line === false ? null : $line;
+        return $line === '' ? null : $line;
     }
 
     /** Reads stdout to its end, each line dropped. */
@@ -108,6 +125,21 @@ final class CliProcess
         $this->closed = true;
         is_resource($this->child->stdout) && fclose($this->child->stdout);
 
-        return $this->ended = $this->child->wait();
+        return $this->ended = $this->child->wait(true);
+    }
+
+    /**
+     * Closes stdout and ends the CLI, for a caller that takes no more rows and
+     * does not read what the run comes to. Does nothing once the run has
+     * ended.
+     */
+    public function stop(): void
+    {
+        if ($this->ended === null) {
+            $this->closed = true;
+            is_resource($this->child->stdout) && fclose($this->child->stdout);
+            $this->child->kill();
+            $this->ended = $this->child->wait();
+        }
     }
 }
