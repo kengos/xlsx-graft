@@ -49,7 +49,12 @@ fi
 split=$(git subtree split --quiet --prefix=sdk/php HEAD)
 echo "split-php: sdk/php at $(git rev-parse --short HEAD) is $split"
 
-remote_tag=$(git ls-remote "$destination" "refs/tags/$tag^{}" "refs/tags/$tag" | tail -n 1 | cut -f1)
+# The output of git ls-remote is not piped into tail: the exit status of a pipe is
+# that of its last command, so a failure to read the split repository would be
+# treated as "the repository does not have the tag".
+refs=$(git ls-remote "$destination" "refs/tags/$tag^{}" "refs/tags/$tag") \
+    || { echo "split-php: the split repository cannot be read; it must exist, and be public for a dry run (docs/release.md)" >&2; exit 1; }
+remote_tag=$(printf '%s\n' "$refs" | tail -n 1 | cut -f1)
 if [ -n "$remote_tag" ]; then
     if [ "$remote_tag" != "$split" ]; then
         echo "split-php: the split repository has $tag at $remote_tag, not $split" >&2
