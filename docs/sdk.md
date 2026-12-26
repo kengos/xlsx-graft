@@ -230,9 +230,9 @@ no engine of its own. Nothing downloads anything, at install time or at run
 time ([Finding the engine library](#finding-the-engine-library)); the packages
 carry it. `scripts/release/platforms.tsv` is the one list of platforms the
 packages are built for (every other file reads it): Linux x64 and arm64 on
-glibc, macOS arm64 and x64, and Windows x64, each built **natively on its own
-runner** (never cross-compiled). Alpine (musl) and Windows arm64 are not built;
-they are added when somebody asks.
+glibc 2.36 or newer, macOS arm64 and x64, and Windows x64, each built **natively
+on its own runner** (never cross-compiled). Alpine (musl) and Windows arm64 are
+not built; they are added when somebody asks.
 
 | Target | What it does |
 | --- | --- |

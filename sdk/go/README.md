@@ -138,6 +138,9 @@ A name with no directory in it, in `XLSX_GRAFT_CLI` or passed, is looked up
 on `PATH` by `os/exec`. On Windows the CLI is an `.exe`: one with no
 extension, set or passed, gets `.exe` added.
 
+On Linux the CLI of a release needs glibc 2.36 or newer; it does not run on
+Alpine (musl).
+
 ## Verifying a workbook
 
 ```go

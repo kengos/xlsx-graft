@@ -338,6 +338,9 @@ engine of its own on Linux (glibc), macOS and Windows x64. On any other
 platform RubyGems installs the gem with no engine, and loading it raises an
 error that names the three ways above.
 
+On Linux the engine needs glibc 2.36 or newer. An older one is not checked at
+install time, and the engine may fail to load.
+
 Ruby 3.4 or newer.
 
 ## Development

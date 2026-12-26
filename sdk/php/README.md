@@ -246,6 +246,9 @@ The package never downloads anything. It runs the first of:
 A name with no directory in it, in `XLSX_GRAFT_CLI` or passed, is looked up
 on `PATH` by the system.
 
+On Linux the CLI of a release needs glibc 2.36 or newer; it does not run on
+Alpine (musl).
+
 Under PHP-FPM, whose pools clear the environment by default
 (`clear_env = yes`), set `env[XLSX_GRAFT_CLI]` or `env[PATH]` in the pool, or
 pass the path.
