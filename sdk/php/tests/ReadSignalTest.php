@@ -24,6 +24,9 @@ final class ReadSignalTest extends TestCase
     private const TREE_BYTES = '(new XlsxGraft\Viewer())->treeBytes("bytes")';
     private const SHEETS = 'XlsxGraft\XlsxReader::openBytes("bytes", fn($book) => $book->sheets())';
 
+    /** A call with the workbook at `$argv[1]`, as PHP code. */
+    private const VERIFY = '(new XlsxGraft\Verifier())->verify($argv[1])';
+
     /** PHP code that sets an error handler that throws for every warning, one that `@` suppresses too. */
     private const THROWING_ERROR_HANDLER = 'set_error_handler(fn($level, $message) => throw new ErrorException($message));';
 
@@ -83,10 +86,87 @@ final class ReadSignalTest extends TestCase
         self::assertSame([0, '["XlsxGraft\\\\CliNotFoundException",[]]', ''], [$status, $stdout, $stderr]);
     }
 
+    /** @return iterable<string, array{string}> */
+    public static function callsThatStartTheCli(): iterable
+    {
+        yield 'verify' => [self::VERIFY];
+    }
+
+    #[DataProvider('callsThatStartTheCli')]
+    public function testASignalWhileTheCliIsStartedEndsTheCli(string $call): void
+    {
+        putenv(Cli::ENV_VAR.'='.SleepingCli::make($this->dir, ''));
+
+        $this->assertThrowsTheExceptionOfTheHandlerAndLeavesNothing($call, self::signalWhenLoaded('CliChild'));
+    }
+
+    /** @return iterable<string, array{string, string, string}> the call, the class that signals when it is loaded, and the exception of the handler */
+    public static function exceptionsThatThePackageCatchesAsItsOwn(): iterable
+    {
+        yield 'verifyBytes, writing the workbook' => [self::VERIFY_BYTES, 'TemporaryFolder', 'RuntimeException'];
+        yield 'treeBytes, writing the workbook' => [self::TREE_BYTES, 'TemporaryFolder', 'RuntimeException'];
+        yield 'verify, reading the result' => [self::VERIFY, 'CliJson', 'UnexpectedValueException'];
+    }
+
+    #[DataProvider('exceptionsThatThePackageCatchesAsItsOwn')]
+    public function testAnExceptionOfASignalHandlerIsNotReadAsAFailureOfThePackage(string $call, string $class, string $exception): void
+    {
+        $this->assertThrowsTheExceptionOfTheHandlerAndLeavesNothing(
+            $call,
+            "\$thrown = new {$exception}('time limit'); ".self::signalWhenLoaded($class),
+        );
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function callsThatWriteAFile(): iterable
+    {
+        yield 'verifyBytes' => [self::VERIFY_BYTES];
+        yield 'treeBytes' => [self::TREE_BYTES];
+    }
+
+    #[DataProvider('callsThatWriteAFile')]
+    public function testAnErrorHandlerThatThrowsDoesNotStopTheRemovalOfTheFiles(string $call): void
+    {
+        // The CLI removes the workbook, so the package fails to remove it, which raises a warning.
+        // Its result holds what verify and tree print.
+        $result = '{"ok":true,"error":null,"diagnostics":[],"complete":true,"relationshipsKnown":true,"relationships":[],"parts":[]}';
+        putenv(Cli::ENV_VAR.'='.Engine::fakeCli($this->dir, 'for path; do :; done; rm "$path" && echo '.escapeshellarg($result)));
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, self::THROWING_ERROR_HANDLER.<<<PHP
+            \$result = {$call};
+            echo json_encode([\$result->success, \$result->error, glob(sys_get_temp_dir().'/xlsx-graft-*')]);
+            PHP);
+
+        self::assertSame([0, '[true,null,[]]', ''], [$status, $stdout, $stderr]);
+    }
+
+    public function testAnErrorHandlerThatThrowsDoesNotRunForADirectoryOfPathOutsideOpenBasedir(): void
+    {
+        putenv(Cli::ENV_VAR);
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, self::THROWING_ERROR_HANDLER.<<<'PHP'
+            putenv('PATH=/usr/bin');
+            ini_set('open_basedir', $argv[1].PATH_SEPARATOR.sys_get_temp_dir());
+            try {
+                new XlsxGraft\Verifier();
+                echo 'no exception';
+            } catch (Exception $e) {
+                echo get_class($e);
+            }
+            PHP, [Engine::PACKAGE_ROOT]);
+
+        self::assertSame([0, 'XlsxGraft\CliNotFoundException', ''], [$status, $stdout, $stderr]);
+    }
+
+    /** PHP code that sends SIGALRM to its own process while the class `$class` of the package is loaded. */
+    private static function signalWhenLoaded(string $class): string
+    {
+        return "spl_autoload_register(function (\$name) { \$name === 'XlsxGraft\\{$class}' && posix_kill(getmypid(), SIGALRM); }, prepend: true);";
+    }
+
     /**
      * Asserts that `$call` throws, before the CLI would end by itself, the
      * exception that the handler of SIGALRM throws, and that no CLI runs and
-     * no temporary file is left then. The PHP code `$before` runs first.
+     * no temporary file is left then. The PHP code `$before` runs first, and
+     * may set `$thrown`, that exception, to another one.
      */
     private function assertThrowsTheExceptionOfTheHandlerAndLeavesNothing(string $call, string $before = ''): void
     {
@@ -95,7 +175,7 @@ final class ReadSignalTest extends TestCase
             ini_set('zend.exception_ignore_args', '0');
             \$thrown = new DomainException('time limit');
             pcntl_async_signals(true);
-            pcntl_signal(SIGALRM, fn() => throw \$thrown);
+            pcntl_signal(SIGALRM, function () use (&\$thrown) { throw \$thrown; });
             {$before}
             \$started = hrtime(true);
             try {
@@ -109,7 +189,7 @@ final class ReadSignalTest extends TestCase
                     'folders' => count(glob(sys_get_temp_dir().'/xlsx-graft-*')),
                 ]);
             }
-            PHP);
+            PHP, [Engine::fixture('table.xlsx')]);
 
         self::assertSame(
             [0, '{"the exception of the handler":true,"under 5 seconds":true,"the CLI runs":false,"folders":0}', ''],

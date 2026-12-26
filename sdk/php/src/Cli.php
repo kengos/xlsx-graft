@@ -45,7 +45,7 @@ final class Cli
             }
         }
 
-        return self::onPath($env['PATH'] ?? '')
+        return UserHandlers::aside(static fn(): ?string => self::onPath($env['PATH'] ?? ''))
             ?? throw new CliNotFoundException(self::installHint('no xlsx-graft CLI was found'));
     }
 
