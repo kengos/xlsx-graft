@@ -2148,11 +2148,18 @@ are sent in chunks.
   then (after a write to the CLI, it interrupts the session as above). While
   the SDK waits for the CLI to save, a signal handler runs as PHP runs it. Once
   a call is ending after an exception or `exit()`, the handlers run when the CLI
-  has ended and the files are removed. A session has no time limit: a signal
-  handler that throws does not end a CLI that does not end. An exception that
-  comes once the `save` op is sent, or while the SDK waits for the CLI to save,
-  is thrown by the `Writer`'s method after the CLI has ended; the workbook may
-  then be saved, whole.
+  has ended and the files are removed. This cleanup has a limit: when a signal
+  handler throws as the SDK starts to end the CLI and remove the temporary
+  folder, and throws again for another signal as the SDK starts that again, the
+  CLI and the folder may stay while the application holds the exception. The SDK
+  starts that twice more when the exception is dropped, and the folder stays
+  when the handler throws both times. After `exit()`, the folder stays when the
+  handler throws both times too. In both cases, one `exit()` of the handler as
+  the SDK starts that is enough for the folder to stay. A session has no time
+  limit: a signal handler that throws does not end a CLI that does not end. An
+  exception that comes once the `save` op is sent, or while the SDK waits for
+  the CLI to save, is thrown by the `Writer`'s method after the CLI has ended;
+  the workbook may then be saved, whole.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
   block missing, a path that is not UTF-8 (the engine takes no other, and unlike

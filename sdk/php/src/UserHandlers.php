@@ -43,9 +43,13 @@ namespace XlsxGraft;
  * - What `$body` returns is a value, or is kept before `$body` returns by the
  *   object that cleans up: an exception of a signal handler at the end of
  *   aside() drops what `$body` returned.
- * - An exception of a signal handler can also leave aside() before `$body`
- *   starts. So an aside() that only cleans up has a second call that cleans up
- *   then, as {@see XlsxReader} calls {@see BookCore::close()} twice.
+ *
+ * An exception of a signal handler can also leave aside() before `$body`
+ * starts. So, in the code that writes and in the code that reads, an aside()
+ * that only cleans up has a second call that cleans up then:
+ * {@see XlsxReader} calls {@see BookCore::close()} twice, and
+ * {@see WriteRun::call()} and the destructor of the run call the close() of the
+ * run twice.
  *
  * Code of the application that runs in `$body` all the same: a class that
  * extends DateTimeZone, an autoloader, and a stream wrapper registered for
