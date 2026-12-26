@@ -74,7 +74,7 @@ Writes rows in place of the rows of a sheet the workbook had.
 | `rows` | array, required | As for `rows` |
 
 - The first row of the first `replaceRows` op that leaves out `row` is row 1, and the rows of a later `replaceRows` op follow the last row of the one before it.
-- After it, `cell`, `rowHeight`, `appendRows` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `protectSheet` and `unprotectSheet` are accepted.
+- After it, `cell`, `rowHeight`, `appendRows` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `protectSheet`, `unprotectSheet`, `dataValidation`, `conditionalFormat`, `removeDataValidation` and `removeConditionalFormat` are accepted.
 - Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row, which the rows would replace; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`.
 
 ## cell

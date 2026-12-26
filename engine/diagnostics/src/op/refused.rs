@@ -155,7 +155,10 @@ pub(crate) fn refused_message(
         | OpRefusal::RemoveDataValidationOnAddedSheet
         | OpRefusal::RemoveConditionalFormatOnAddedSheet
         | OpRefusal::DataValidationMissing
-        | OpRefusal::ConditionalFormatMissing => rule_message(reason, hint, max),
+        | OpRefusal::ConditionalFormatMissing
+        | OpRefusal::DataValidationOverlap
+        | OpRefusal::RuleRangesTooMany
+        | OpRefusal::FormulaTooLong => rule_message(reason, hint, max),
     }
 }
 
@@ -186,7 +189,7 @@ pub(super) fn rows_message(
 }
 
 /// The message of the refusals of the data validation and conditional format
-/// ops; empty for another reason (`refused_message` calls it with these nine
+/// ops; empty for another reason (`refused_message` calls it with these twelve
 /// reasons only).
 pub(super) fn rule_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
     match reason {
@@ -196,9 +199,15 @@ pub(super) fn rule_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) 
         OpRefusal::StyleNotDifferential => {
             format!("the style has `{hint}`, which a conditional format cannot hold")
         }
-        OpRefusal::DataValidationsTooMany => {
-            format!("the sheets of the session would hold more than {max} data validations in all")
-        }
+        OpRefusal::DataValidationsTooMany => format!(
+            "the sheets of the session, or a list of one sheet, would hold more than {max} data validations"
+        ),
+        OpRefusal::DataValidationOverlap => format!(
+            "the range shares a cell with the range `{hint}` of a data validation, and a cell can have only one"
+        ),
+        OpRefusal::RuleRangesTooMany => format!(
+            "the rules of a list of the sheet would have, or already have, more than {max} cell ranges"
+        ),
         OpRefusal::ConditionalFormatsTooMany => format!(
             "the sheets of the session would hold more than {max} conditional format rules in all"
         ),
@@ -216,6 +225,9 @@ pub(super) fn rule_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) 
         ),
         OpRefusal::ConditionalFormatMissing => String::from(
             "the sheet has no conditional format rule whose range is inside the range, so there is nothing to remove",
+        ),
+        OpRefusal::FormulaTooLong => format!(
+            "a formula of the rule is longer than the {max} UTF-16 code units Excel allows once the sheets it names are renamed or deleted by later ops"
         ),
         _ => String::new(),
     }

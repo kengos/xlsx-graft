@@ -13,23 +13,24 @@ mod validation;
 
 use super::text;
 use crate::write::fields::{Object, OpFault};
-use bound::Bound;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::CellRange;
 
+pub(in crate::write) use bound::Bound;
 pub(in crate::write) use conditional::{CONDITIONAL_FORMAT_KEYS, FormatOp};
-pub(in crate::write) use validation::{DATA_VALIDATION_KEYS, ValidationOp};
+pub(in crate::write) use messages::{Alert, AlertStyle};
+pub(in crate::write) use validation::{
+    DATA_VALIDATION_KEYS, ListSource, ValidationKind, ValidationOp,
+};
 
 // What the tests of the sheets and of the JSON Schema of the ops build or
 // compare with.
 #[cfg(test)]
 pub(in crate::write) use conditional::FormatRule;
 #[cfg(test)]
-pub(in crate::write) use messages::{ALERT_KEYS, Alert, AlertStyle, PROMPT_KEYS};
+pub(in crate::write) use messages::{ALERT_KEYS, PROMPT_KEYS};
 #[cfg(test)]
 pub(in crate::write) use points::POINT_KEYS;
-#[cfg(test)]
-pub(in crate::write) use validation::ValidationKind;
 
 /// The keys a `removeDataValidation` and a `removeConditionalFormat` op take.
 pub(in crate::write) const REMOVE_KEYS: &[&str] = &["op", "sheet", "range"];

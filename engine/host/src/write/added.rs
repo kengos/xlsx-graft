@@ -1,5 +1,6 @@
 //! [`AddedSheet`]: a sheet the session added, which the `rows`, `cell`,
-//! `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops write to.
+//! `merge`, `columnWidth`, `freezePanes`, `protectSheet`, `dataValidation` and
+//! `conditionalFormat` ops write to.
 //!
 //! The rows are pushed to a [`RowsWriter`](xlsx_graft_write::RowsWriter) as
 //! the ops give them, by `row_stream`, and the rest of the layout is held in
@@ -7,12 +8,12 @@
 //! into the [`NewWorksheet`](xlsx_graft_write::sheet::NewWorksheet) that was given to the workbook when the sheet
 //! was added, which the session shares with the sheet through [`Shared`].
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-//! write to the sheet they name as `sheet` (letter case aside) when the
-//! session added it with `addSheet` and has not deleted it; a `renameSheet`
-//! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
-//! before the session is refused as `rows_on_existing_sheet`; the other five
-//! write to such a sheet too, as
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `protectSheet`,
+//! `dataValidation` and `conditionalFormat` write to the sheet they name as
+//! `sheet` (letter case aside) when the session added it with `addSheet` and
+//! has not deleted it; a `renameSheet` keeps what the sheet holds. A `rows` op
+//! that names a sheet the workbook had before the session is refused as
+//! `rows_on_existing_sheet`; the other seven write to such a sheet too, as
 //! [`ExistingSheet`](super::existing::ExistingSheet) says. A name that is no
 //! sheet of the workbook is `sheet_missing`. A sheet the session added holds
 //! no value, width, merge, row height or protection to change, so
@@ -20,21 +21,27 @@
 //! `clear_on_added_sheet`, `width_reset_on_added_sheet` and
 //! `format_replace_on_added_sheet`, and
 //! `unmerge`, `rowHeight` and `unprotectSheet` as `unmerge_on_added_sheet`,
-//! `row_height_on_added_sheet` and `unprotect_on_added_sheet`.
+//! `row_height_on_added_sheet` and `unprotect_on_added_sheet`, and
+//! `removeDataValidation` and `removeConditionalFormat` as
+//! `remove_data_validation_on_added_sheet` and
+//! `remove_conditional_format_on_added_sheet`.
 
 mod cells;
 mod layout;
 mod refusal;
 mod shared;
+mod validations;
 
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
-use super::rules::{HeldFormats, HeldValidations};
+use super::rules::HeldFormats;
 use super::stop::Stop;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
+use validations::Validations;
 use xlsx_graft_write::sheet::CellRange;
+use xlsx_graft_write::structure::SheetChanges;
 
 pub(super) use refusal::{AddedOp, accepted};
 pub(super) use shared::{Shared, SharedSheet};
@@ -48,7 +55,7 @@ pub(super) struct AddedSheet<'s> {
     /// The writer of the rows, made by the first `rows` or `cell`.
     stream: Option<Stream<'s>>,
     layout: Layout,
-    validations: HeldValidations,
+    validations: Validations<'s>,
     formats_held: HeldFormats,
 }
 
@@ -61,7 +68,7 @@ impl<'s> AddedSheet<'s> {
             maker,
             stream: None,
             layout: Layout::default(),
-            validations: HeldValidations::default(),
+            validations: Validations::default(),
             formats_held: HeldFormats::default(),
         }
     }
@@ -146,7 +153,10 @@ impl<'s> AddedSheet<'s> {
                 self.layout.protect(protection);
                 Ok(())
             }
-            AddedOp::DataValidation(rule) => self.validations.add(run, rule, totals),
+            AddedOp::DataValidation(rule) => {
+                let target = (self.name.as_str(), &self.maker);
+                self.validations.add(run, &rule, target, totals)
+            }
             AddedOp::ConditionalFormat(rule) => self.formats_held.add(run, rule, totals),
         }
     }
@@ -154,13 +164,17 @@ impl<'s> AddedSheet<'s> {
     /// Finishes the sheet when the session saves: the open row is pushed and
     /// the rows and the layout go into the worksheet. Returns the first and
     /// last row written, a row with only a height included, and `None` when
-    /// the sheet has no row.
+    /// the sheet has no row. The formulas of the data validations follow
+    /// `changes`, the renames and deletes of the session.
     ///
     /// # Errors
     ///
     /// The `Stop` of the writer failing, and `merge_overlap` at the line of
     /// the op whose range overlaps one before it.
-    pub(super) fn finish(mut self) -> Result<Option<(u32, u32)>, Stop> {
+    pub(super) fn finish(
+        mut self,
+        changes: Option<&SheetChanges>,
+    ) -> Result<Option<(u32, u32)>, Stop> {
         let mut rows = None;
         if let Some(stream) = self.stream.take() {
             let spooled = stream.finish().map_err(Stop::from)?;
@@ -168,6 +182,7 @@ impl<'s> AddedSheet<'s> {
             self.shared.borrow_mut().rows = Some(spooled);
         }
         self.layout.apply(&mut self.shared.borrow_mut())?;
+        self.shared.borrow_mut().validations = self.validations.finish(changes);
         Ok(rows)
     }
 }

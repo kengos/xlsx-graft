@@ -162,7 +162,7 @@ fn list_of(cell: &str, source: &str) -> DataValidation {
 /// The `x14:dataValidation` of [`list_of`].
 fn list_item(cell: &str, formula: &str) -> String {
     format!(
-        r#"<x14:dataValidation type="list" showDropDown="1"><x14:formula1><xm:f>{formula}</xm:f></x14:formula1><xm:sqref>{cell}</xm:sqref></x14:dataValidation>"#
+        r#"<x14:dataValidation type="list"><x14:formula1><xm:f>{formula}</xm:f></x14:formula1><xm:sqref>{cell}</xm:sqref></x14:dataValidation>"#
     )
 }
 

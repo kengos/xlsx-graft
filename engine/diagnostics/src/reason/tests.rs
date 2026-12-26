@@ -263,7 +263,8 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""conditional_formats_too_many","rule_partly_in_range","#,
             r#""remove_data_validation_on_added_sheet","#,
             r#""remove_conditional_format_on_added_sheet","data_validation_missing","#,
-            r#""conditional_format_missing"]"#
+            r#""conditional_format_missing","data_validation_overlap","#,
+            r#""rule_ranges_too_many","formula_too_long"]"#
         ),
     );
 }

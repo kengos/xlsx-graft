@@ -1,6 +1,6 @@
-//! Sessions that hold data validations and conditional formats: a created
-//! and an opened workbook are written as they are without the ops, and the
-//! ops that a sheet cannot take are refused.
+//! Sessions that hold conditional formats: a created and an opened workbook
+//! are written as they are without the ops. Also the rule ops that a sheet
+//! cannot take.
 
 use super::{ADD, CREATE, OPEN, SAVE, found, report, run, workbook};
 
@@ -11,13 +11,10 @@ const STYLES: [&str; 3] = [
     r#"{"op":"style","name":"Bold","font":{"bold":true}}"#,
 ];
 
-/// Ten ops, one or more of each kind of rule, for the sheet `sheet`.
+/// Six ops, one of each of six conditional format rules, for the sheet
+/// `sheet`.
 fn examples(sheet: &str) -> Vec<String> {
     let lines = [
-        r#"{"op":"dataValidation","sheet":"@","range":"C2:C500","type":"list","values":["Open","Shipped","Closed"],"alert":{"message":"Pick a status"}}"#,
-        r#"{"op":"dataValidation","sheet":"@","range":"D2:D500","type":"list","formula":"Lists!$A$1:$A$20"}"#,
-        r#"{"op":"dataValidation","sheet":"@","range":"E2:E500","type":"date","operator":"between","min":{"date":"2026-01-01"},"max":{"date":"2026-12-31"},"prompt":{"message":"Order date (2026)"}}"#,
-        r#"{"op":"dataValidation","sheet":"@","range":"F2:F500","type":"whole","operator":"between","min":1,"max":{"formula":"Settings!$B$1"}}"#,
         r#"{"op":"conditionalFormat","sheet":"@","range":"G2:G500","rule":"cellIs","operator":"greaterThan","value":1000,"style":"Red"}"#,
         r#"{"op":"conditionalFormat","sheet":"@","range":"A2:H500","rule":"expression","formula":"$H2=\"Closed\"","style":"Grey"}"#,
         r##"{"op":"conditionalFormat","sheet":"@","range":"I2:I500","rule":"colorScale","points":[{"type":"min","color":"#F8696B"},{"type":"percentile","value":50,"color":"#FFEB84"},{"type":"max","color":"#63BE7B"}]}"##,
@@ -29,7 +26,7 @@ fn examples(sheet: &str) -> Vec<String> {
 }
 
 #[test]
-fn a_created_workbook_with_rules_is_the_workbook_without_them() {
+fn a_created_workbook_with_conditional_formats_is_the_workbook_without_them() {
     let ops = examples("S");
     let mut with: Vec<&str> = vec![CREATE, ADD];
     with.extend(STYLES);
@@ -46,17 +43,14 @@ fn a_created_workbook_with_rules_is_the_workbook_without_them() {
 }
 
 #[test]
-fn an_opened_workbook_with_rules_is_the_workbook_without_them() {
+fn an_opened_workbook_with_conditional_formats_is_the_workbook_without_them() {
     let input = workbook();
     let ops = examples("Data");
-    let removes = [
-        r#"{"op":"removeDataValidation","sheet":"Data","range":"A1:B2"}"#,
-        r#"{"op":"removeConditionalFormat","sheet":"data","range":"C3"}"#,
-    ];
+    let remove = r#"{"op":"removeConditionalFormat","sheet":"data","range":"C3"}"#;
     let mut with: Vec<&str> = vec![OPEN];
     with.extend(STYLES);
     with.extend(ops.iter().map(String::as_str));
-    with.extend(removes);
+    with.push(remove);
     with.push(MODIFIED);
     let (report, bytes) = run(&with, Some(&input));
     assert_eq!(report["ok"], true, "{report}");
@@ -69,7 +63,7 @@ fn an_opened_workbook_with_rules_is_the_workbook_without_them() {
 }
 
 #[test]
-fn a_rule_op_is_applied_to_a_sheet_added_in_an_opened_workbook_too() {
+fn a_conditional_format_is_taken_by_a_sheet_added_in_an_opened_workbook_too() {
     let add = r#"{"op":"addSheet","name":"New"}"#;
     let ops = examples("New");
     let mut with: Vec<&str> = vec![OPEN, add];

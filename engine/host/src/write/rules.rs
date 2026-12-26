@@ -1,8 +1,9 @@
 //! [`HeldFormats`]: the conditional format rules the ops of a session added
-//! to a sheet, and the ranges its `removeConditionalFormat` ops name. A sheet
-//! holds them until the session saves and writes none of them yet: the
-//! worksheet a session saves is the one it would save without these ops. The
-//! data validations of a sheet are in `validation.rs`.
+//! to a sheet. A sheet holds them until the session saves and writes none of
+//! them yet: the worksheet a session saves is the one it would save without
+//! the conditional format ops. A `removeConditionalFormat` op holds and
+//! removes nothing. `validation.rs` makes the engine's `DataValidation` from a
+//! `dataValidation` op.
 
 mod validation;
 
@@ -12,7 +13,7 @@ use super::stop::Stop;
 use super::totals::Totals;
 use xlsx_graft_write::sheet::CellRange;
 
-pub(super) use validation::HeldValidations;
+pub(super) use validation::{of_sheet, of_write, prepared};
 
 /// What the conditional format ops of a session did to one sheet.
 #[derive(Default)]

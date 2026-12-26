@@ -3,6 +3,7 @@
 
 use crate::write::fields::{Object, OpFault};
 use serde_json::Value;
+use xlsx_graft_cell::{Date, DateTime, Time};
 use xlsx_graft_diagnostics::OpReason;
 
 mod form;
@@ -13,9 +14,9 @@ pub(super) use form::{
     WHOLE,
 };
 
-/// What a tag of a bound says its text is. The text is kept as written.
+/// What a tag of a bound says its text is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::write) enum TagKind {
+pub(super) enum TagKind {
     Date,
     Time,
     DateTime,
@@ -26,11 +27,26 @@ pub(in crate::write) enum TagKind {
 /// A bound.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::write) enum Bound {
-    /// A number: a JSON number, or the `number` tag.
+    /// A number written as an integer, of at most 2^53 in absolute value: a
+    /// JSON number, or the `number` tag.
+    Integer(i64),
+    /// Any other number.
     Number(f64),
-    /// A tag other than `number`, with its text.
-    Tag(TagKind, String),
+    /// The `date` tag.
+    Date(Date),
+    /// The `time` tag.
+    Time(Time),
+    /// The `datetime` tag.
+    DateTime(DateTime),
+    /// The `formula` tag, with its text as written.
+    Formula(String),
+    /// The `string` tag, with its text as written.
+    Text(String),
 }
+
+/// 2^53: an `f64` holds every integer from -2^53 to 2^53 exactly, and not
+/// every integer past it.
+const EXACT: u64 = 1 << 53;
 
 /// What a tag of a bound is.
 #[derive(Clone, Copy)]
@@ -65,7 +81,7 @@ pub(super) fn read(parent: &Object<'_>, key: &str, form: &Form) -> Result<Option
             .transpose(),
         Some(value) => {
             let rule = form.number.ok_or_else(|| wrong_type(&at, form.hint))?;
-            number(rule, value, &at, form.hint).map(|found| Some(Bound::Number(found)))
+            number(rule, value, &at, form.hint).map(Some)
         }
     }
 }
@@ -87,30 +103,60 @@ fn tagged(object: &Object<'_>, at: &str, form: &Form) -> Result<Bound, OpFault> 
     match tag {
         Tag::Number => {
             let rule = form.number.ok_or_else(|| wrong_type(at, form.hint))?;
-            number(rule, value, &inside, rule.hint()).map(Bound::Number)
+            number(rule, value, &inside, rule.hint())
         }
         Tag::Kind(kind) if form.tags.contains(&kind) => value
             .as_str()
-            .map(|text| Bound::Tag(kind, text.to_owned()))
-            .ok_or_else(|| wrong_type(&inside, "a string")),
+            .ok_or_else(|| wrong_type(&inside, "a string"))
+            .and_then(|text| written(kind, text, &inside)),
         Tag::Kind(_) => Err(wrong_type(at, form.hint)),
     }
 }
 
-/// The number `value`, at `at`, is under `rule`: `wrong_type` with `hint` when
-/// it is not a number of that kind, and `out_of_range` when it is outside the
-/// range of the rule.
-fn number(rule: Number, value: &Value, at: &str, hint: &str) -> Result<f64, OpFault> {
-    let whole = value.is_i64() || value.is_u64();
+/// The bound that the tag `kind` with the text `text`, at `at`, is:
+/// `value_text_invalid`, with the form the text has to be written in as the
+/// hint, when the text of a date, a time or a date-time is none.
+fn written(kind: TagKind, text: &str, at: &str) -> Result<Bound, OpFault> {
+    let invalid = |form| OpFault::at(OpReason::ValueTextInvalid, at, form);
+    match kind {
+        TagKind::Date => Date::from_iso(text)
+            .map(Bound::Date)
+            .map_err(|_| invalid("YYYY-MM-DD")),
+        TagKind::Time => Time::from_iso(text)
+            .map(Bound::Time)
+            .map_err(|_| invalid("hh:mm:ss")),
+        TagKind::DateTime => DateTime::from_iso(text)
+            .map(Bound::DateTime)
+            .map_err(|_| invalid("YYYY-MM-DDThh:mm:ss")),
+        TagKind::Formula => Ok(Bound::Formula(text.to_owned())),
+        TagKind::String => Ok(Bound::Text(text.to_owned())),
+    }
+}
+
+/// The bound that the number `value`, at `at`, is under `rule`: `wrong_type`
+/// with `hint` when it is not a number of that kind, `out_of_range` when it is
+/// outside the range of the rule, and `inexact_integer` when it is written as
+/// an integer past 2^53 in absolute value. A number written with a fraction or
+/// an exponent, and an integer past the `u64` range, which `serde_json` reads
+/// as an `f64`, is not such an integer.
+fn number(rule: Number, value: &Value, at: &str, hint: &str) -> Result<Bound, OpFault> {
+    let integer = value.is_i64() || value.is_u64();
     let found = match rule {
-        Number::Integer | Number::Length if !whole => None,
+        Number::Integer | Number::Length if !integer => None,
         _ => value.as_f64(),
     };
     let found = found.ok_or_else(|| wrong_type(at, hint))?;
-    let range = match rule {
-        Number::Length if found < 0.0 => "0 or more",
-        Number::Percent if !(0.0..=100.0).contains(&found) => "0 to 100",
-        _ => return Ok(found),
-    };
-    Err(OpFault::at(OpReason::OutOfRange, at, range))
+    let out = |range| Err(OpFault::at(OpReason::OutOfRange, at, range));
+    match rule {
+        Number::Length if found < 0.0 => return out("0 or more"),
+        Number::Percent if !(0.0..=100.0).contains(&found) => return out("0 to 100"),
+        _ => {}
+    }
+    if !integer {
+        return Ok(Bound::Number(found));
+    }
+    let exact = value.as_i64().filter(|found| found.unsigned_abs() <= EXACT);
+    exact
+        .map(Bound::Integer)
+        .ok_or_else(|| OpFault::at(OpReason::InexactInteger, at, ""))
 }

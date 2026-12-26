@@ -42,7 +42,7 @@ The result has `ok`; `diagnostics`, with the faults of the policy, of the ops an
 ## Check what you wrote
 
 1. Call the MCP tool `verify` (CLI: `xlsx-graft verify`) on the written file. The policy of the server applies to the call.
-2. Call `describe_sheet` (CLI: `xlsx-graft describe-sheet`) on the range you wrote. The write session does not calculate formulas, so the cached value of a formula, such as a total, can be the value from before the write. An unchanged total does not mean that the write failed. `describe_sheet` does not list a cell that has no value.
+2. Call `describe_sheet` (CLI: `xlsx-graft describe-sheet`) on the range you wrote. The write session does not calculate formulas, so the cached value of a formula, such as a total, can be the value from before the write. An unchanged total does not mean that the write failed. `describe_sheet` does not list a cell that has no value. It returns no data validations and no conditional formats either, so it cannot check the rules you added or removed.
 
 `xlsx-graft write` without `--policy` uses the default policy. No MCP tool returns the policy of the server. When the user gives you the policy file, pass the file with `--policy`. When the user does not, treat the result of the MCP tool `verify` as the verdict.
 

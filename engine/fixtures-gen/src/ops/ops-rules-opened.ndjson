@@ -1,0 +1,8 @@
+{"op":"open"}
+{"op":"addSheet","name":"RuleLists"}
+{"op":"rows","sheet":"RuleLists","rows":[{"cells":["Open"]},{"cells":["Shipped"]},{"cells":["Closed"]}]}
+{"op":"dataValidation","sheet":"{{SHEET}}","range":"AA2000","type":"whole","operator":"between","min":1,"max":10,"prompt":{"title":"Quantity","message":"A whole number from 1 to 10"},"alert":{"style":"stop","title":"Quantity","message":"Enter 1 to 10"}}
+{"op":"dataValidation","sheet":"{{SHEET}}","range":"AB2000","type":"list","formula":"RuleLists!$A$1:$A$3","prompt":{"message":"Pick a status"},"alert":{"style":"warning","message":"Not a status"}}
+{"op":"dataValidation","sheet":"{{SHEET}}","range":"AC2000","type":"list","values":["Removed"]}
+{"op":"removeDataValidation","sheet":"{{SHEET}}","range":"AC2000"}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

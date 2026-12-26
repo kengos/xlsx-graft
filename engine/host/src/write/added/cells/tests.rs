@@ -8,8 +8,7 @@ use crate::write::added::{AddedSheet, SharedSheet};
 use crate::write::op_run::{Cut, Run};
 use crate::write::row_stream::Maker;
 use crate::write::session::Sink;
-use crate::write::spools::Spools;
-use crate::write::spools::split;
+use crate::write::spools::{SharedSpools, Spools, split};
 use crate::write::stop::Stop;
 use crate::write::totals::Totals;
 use serde_json::{Value, json};
@@ -26,7 +25,12 @@ type Shared = Rc<RefCell<NewWorksheet>>;
 
 fn sheet() -> (AddedSheet<'static>, Shared) {
     let shared = Rc::new(RefCell::new(NewWorksheet::new(false)));
-    let maker = Maker::new(Spools::Files, 1 << 20, DateSystem::Base1900);
+    let maker = Maker::new(
+        Spools::Files,
+        SharedSpools::new(Spools::Files),
+        1 << 20,
+        DateSystem::Base1900,
+    );
     (AddedSheet::new("S", Rc::clone(&shared), maker), shared)
 }
 
@@ -36,6 +40,7 @@ fn run(op: &str) -> Run<'_> {
         op,
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 
@@ -55,7 +60,7 @@ fn at(text: &str) -> CellRef {
 
 /// The `<sheetData>` the sheet is written with once it is finished.
 fn written(sheet: AddedSheet<'_>, shared: &Shared) -> (Option<(u32, u32)>, String) {
-    let rows = sheet.finish().ok().unwrap();
+    let rows = sheet.finish(None).ok().unwrap();
     let mut out = Vec::new();
     SharedSheet(Rc::clone(shared)).write(&mut out).unwrap();
     (rows, String::from_utf8(out).unwrap())
@@ -358,7 +363,12 @@ fn the_cells_of_an_open_row_are_deflated_as_they_are_given_and_not_held_until_th
     let made = Cell::new(0);
     let mut factory = Counting(&made);
     let (spools, _) = split(Sink::Bytes(&mut factory));
-    let maker = Maker::new(spools, 1 << 16, DateSystem::Base1900);
+    let maker = Maker::new(
+        spools.clone(),
+        SharedSpools::new(spools),
+        1 << 16,
+        DateSystem::Base1900,
+    );
     let shared = Rc::new(RefCell::new(NewWorksheet::new(false)));
     let mut sheet = AddedSheet::new("S", shared, maker);
     let mut run = run("cell");

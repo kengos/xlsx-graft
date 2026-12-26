@@ -1,7 +1,8 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet` ops
-//! change.
+//! `rowHeight`, `freezePanes`, `protectSheet`, `unprotectSheet`,
+//! `dataValidation`, `conditionalFormat`, `removeDataValidation` and
+//! `removeConditionalFormat` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
 //! and each op other than `appendRows`, `replaceRows` and a `merge` without
@@ -21,14 +22,20 @@
 //! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
 //! its range and clears the values of the range's cells other than its top-left
 //! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
-//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]).
+//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]). A
+//! `dataValidation` op adds a rule to the `SheetEdit`, and a
+//! `removeDataValidation` op removes the rules inside its range
+//! (`validations.rs`). The rules of the `conditionalFormat` ops are held, and
+//! the worksheet saved does not hold them yet; `removeConditionalFormat`
+//! removes none.
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
 //! `clearValues` not yet merged, and those with `clearValues`, merged when
 //! the op is applied), the runs of columns an op gave a width (a `null` width
-//! is a run too), the rows an op gave a height (a `null` height too), and the
-//! sheets the session writes rows to.
+//! is a run too), the rows an op gave a height (a `null` height too), the
+//! sheets the session writes rows to, and the data validations and the
+//! conditional format rules the ops added.
 
 mod accepted;
 mod cells;
@@ -38,6 +45,7 @@ mod headers;
 mod layout;
 mod merges;
 mod rows;
+mod validations;
 
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
@@ -45,7 +53,7 @@ use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
-use super::rules::{HeldFormats, HeldValidations};
+use super::rules::HeldFormats;
 use super::stop::Stop;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
@@ -92,8 +100,8 @@ pub(super) struct ExistingSheet<'s> {
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     clears: Vec<(CellRange, u64)>,
-    /// The data validations the ops gave.
-    validations: HeldValidations,
+    /// How many data validations the ops added.
+    validations_added: usize,
     /// The conditional format rules the ops gave.
     formats_held: HeldFormats,
 }
@@ -125,7 +133,7 @@ impl<'s> ExistingSheet<'s> {
             rows: SheetRows::new(),
             edited: false,
             clears: Vec::new(),
-            validations: HeldValidations::default(),
+            validations_added: 0,
             formats_held: HeldFormats::default(),
         }
     }
@@ -150,14 +158,21 @@ impl<'s> ExistingSheet<'s> {
         let part = package.parts().get(index).map(|part| part.name().clone());
         let missing = Stop::io(format!("the part {index} of the package is missing"));
         let part = part.ok_or(missing)?;
-        let opened = SheetEdit::open(package, &part, limits, diagnostics);
+        // The only bytes a `SheetEdit` spills at `part_spill_bytes` are those
+        // of its rules.
+        let limits = WriteLimits {
+            part_spill_bytes: maker.rule_spill_at(),
+            ..*limits
+        };
+        let opened = SheetEdit::open(package, &part, &limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
         Ok(Self::new(opened, part, system, maker))
     }
 
     /// Applies the op `op` of `run`. `reading` is what a `cell` op is read with
     /// (see [`cells`]): the lookups of the style names, and the style the op
-    /// lays over its cell's format.
+    /// lays over its cell's format. `name` gives the name of the sheet as the
+    /// workbook spells it, which a `dataValidation` op needs.
     ///
     /// # Errors
     ///
@@ -168,6 +183,7 @@ impl<'s> ExistingSheet<'s> {
         run: &mut Run<'_>,
         op: ExistingOp,
         reading: (&Lookups<'_>, Option<&Style>),
+        name: &dyn Fn() -> String,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         match op {
@@ -190,12 +206,9 @@ impl<'s> ExistingSheet<'s> {
                 self.edit.unprotect();
                 Ok(())
             }
-            ExistingOp::DataValidation(rule) => self.validations.add(run, rule, totals),
+            ExistingOp::DataValidation(rule) => self.add_validation(run, &rule, &name(), totals),
             ExistingOp::ConditionalFormat(rule) => self.formats_held.add(run, rule, totals),
-            ExistingOp::RemoveDataValidation(range) => {
-                self.validations.remove(range);
-                Ok(())
-            }
+            ExistingOp::RemoveDataValidation(range) => self.remove_validations(run, range),
             ExistingOp::RemoveConditionalFormat(range) => {
                 self.formats_held.remove(range);
                 Ok(())
@@ -245,7 +258,7 @@ impl<'s> ExistingSheet<'s> {
             column_runs: self.widths.len(),
             sheets_with_rows: self.rows.held(),
             row_heights: self.heights.len(),
-            validations: self.validations.count(),
+            validations: self.validations_added,
             conditional_formats: self.formats_held.count(),
         }
     }

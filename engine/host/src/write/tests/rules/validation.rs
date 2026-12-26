@@ -574,7 +574,7 @@ fn the_title_and_the_message_of_a_prompt_are_counted_in_utf_16_code_units() {
 fn the_alert_has_a_style_a_title_and_a_message_and_show_false_takes_none_of_them() {
     let on = |alert: &str| format!(r#","type":"custom","formula":"1","alert":{alert}"#);
     let title = format!(r#"{{"title":"{}"}}"#, "t".repeat(33));
-    let message = format!(r#"{{"message":"{}"}}"#, "m".repeat(256));
+    let message = format!(r#"{{"message":"{}"}}"#, "m".repeat(225));
     let cases = [
         fault(
             &on("true"),
@@ -623,11 +623,11 @@ fn the_alert_has_a_style_a_title_and_a_message_and_show_false_takes_none_of_them
         ),
         fault(
             &on(r#"{"message":""}"#),
-            r#"{"ok":false,"diagnostics":[{"code":"op_invalid","args":{"reason":"out_of_range","op":"dataValidation","hint":"1 to 255"},"location":{"line":3,"pointer":"/alert/message"}}]}"#,
+            r#"{"ok":false,"diagnostics":[{"code":"op_invalid","args":{"reason":"out_of_range","op":"dataValidation","hint":"1 to 224"},"location":{"line":3,"pointer":"/alert/message"}}]}"#,
         ),
         fault(
             &on(&message),
-            r#"{"ok":false,"diagnostics":[{"code":"op_invalid","args":{"reason":"out_of_range","op":"dataValidation","hint":"1 to 255"},"location":{"line":3,"pointer":"/alert/message"}}]}"#,
+            r#"{"ok":false,"diagnostics":[{"code":"op_invalid","args":{"reason":"out_of_range","op":"dataValidation","hint":"1 to 224"},"location":{"line":3,"pointer":"/alert/message"}}]}"#,
         ),
         // The prompt is read before the alert.
         fault(
@@ -643,4 +643,6 @@ fn the_alert_has_a_style_a_title_and_a_message_and_show_false_takes_none_of_them
     ] {
         assert!(accepted(&dv(&on(alert))), "{alert}");
     }
+    let longest = format!(r#"{{"message":"{}"}}"#, "m".repeat(224));
+    assert!(accepted(&dv(&on(&longest))));
 }

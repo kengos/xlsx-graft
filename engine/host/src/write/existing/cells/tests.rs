@@ -66,6 +66,7 @@ fn an_error_of_the_engine_that_is_not_a_date_out_of_range_is_a_failure_of_the_en
         op: "cell",
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     };
     let at = CellRef::parse("B3").unwrap();
     let date = SheetError::CellValue {

@@ -283,7 +283,7 @@ fn a_list_formula_with_no_sheet_is_written_in_the_element() {
 }
 
 #[test]
-fn a_list_of_a_named_sheet_is_written_in_the_extension_where_show_drop_down_shows_the_arrow() {
+fn a_list_of_a_named_sheet_is_written_in_the_extension_and_a_hidden_arrow_is_show_drop_down() {
     let mut stated = rule(list_of("Lists!$A$1:$A$20", true));
     stated.sqref = Sqref::from(range("G2"));
     stated.allow_blank = true;
@@ -295,7 +295,7 @@ fn a_list_of_a_named_sheet_is_written_in_the_extension_where_show_drop_down_show
     let validation = made(&stated);
     assert!(validation.is_extension());
     let expected = concat!(
-        r#"<x14:dataValidation type="list" allowBlank="1" showDropDown="1" showErrorMessage="1">"#,
+        r#"<x14:dataValidation type="list" allowBlank="1" showErrorMessage="1">"#,
         r#"<x14:formula1><xm:f>Lists!$A$1:$A$20</xm:f></x14:formula1>"#,
         r#"<xm:sqref>G2</xm:sqref></x14:dataValidation>"#
     );
@@ -305,7 +305,7 @@ fn a_list_of_a_named_sheet_is_written_in_the_extension_where_show_drop_down_show
     assert_eq!(
         element(list_of("Lists!$A$1:$A$20", false)),
         concat!(
-            r#"<x14:dataValidation type="list"><x14:formula1><xm:f>Lists!$A$1:$A$20</xm:f>"#,
+            r#"<x14:dataValidation type="list" showDropDown="1"><x14:formula1><xm:f>Lists!$A$1:$A$20</xm:f>"#,
             r#"</x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation>"#
         )
     );
