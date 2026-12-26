@@ -7,8 +7,17 @@
  */
 
 import * as engineDiagnostics from './engineDiagnostics.js';
-import { get, list, nullable, object } from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import {
+  bool,
+  type JsonObject,
+  list,
+  number,
+  object,
+  optional,
+  orNull,
+  text,
+} from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -20,8 +29,6 @@ import {
   WriteOutputStop,
   WriteOutputStylesPart,
 } from './writeOutput.js';
-
-type Json = Record<string, unknown>;
 
 /** A pointer to a row of an op or to a value under it; the group is the row's number. */
 const ROWS_POINTER = /^\/rows\/([0-9]+)(?:\/.*)?$/s;
@@ -41,11 +48,13 @@ export function notStarted(status: number, message?: string | null): Result<Writ
 }
 
 /**
- * The result of a finished session: successful when the engine's `ok` is true,
- * with a {@link WriteOutput} whether it is or not. The value is `null` when the
- * status is not `XLSX_GRAFT_OK`, and when the result's JSON cannot be read (a
- * `diagnostics_unreadable` failure): JSON that lacks one of the keys this
- * function reads, or whose value has the wrong type for what is done with it.
+ * The result of a finished session: successful when the engine's `ok` is true and
+ * its `error` is null, with a {@link WriteOutput} whether it is or not. The value
+ * is `null` when the status is not `XLSX_GRAFT_OK`, and when the result's JSON
+ * cannot be read (a `diagnostics_unreadable` failure): JSON that lacks a key the
+ * engine always writes, or that has a value of another type for a key this
+ * function reads (a `pointer` that is not a string is taken as one that points at
+ * no row).
  *
  * Throws as {@link notStarted} does.
  */
@@ -62,43 +71,49 @@ export function call(finished: Finished): Result<WriteOutput> {
         // The addon sets `workbook` only for an ok result of a session in memory.
         workbook ?? null,
         list(report, 'sheets').map(sheet),
-        stylesPart(nullable(report, 'stylesPart')),
+        stylesPart(orNull(report, 'stylesPart', object)),
         list(report, 'carriedDiagnostics').map(engineDiagnostics.diagnostic),
         stop(list(report, 'diagnostics'), finished),
       ),
   );
 }
 
-function sheet(record: Json): WriteOutputSheet {
+function sheet(record: JsonObject): WriteOutputSheet {
   return new WriteOutputSheet(
-    get(record, 'name'),
-    get(record, 'added'),
-    get(record, 'firstRow'),
-    get(record, 'lastRow'),
-    get(record, 'rowsOp'),
+    text(record, 'name'),
+    bool(record, 'added'),
+    orNull(record, 'firstRow', number),
+    orNull(record, 'lastRow', number),
+    orNull(record, 'rowsOp', text),
   );
 }
 
-function stylesPart(record: Json | null): WriteOutputStylesPart | null {
+function stylesPart(record: JsonObject | null): WriteOutputStylesPart | null {
   if (record === null) {
     return null;
   }
-  return new WriteOutputStylesPart(get(record, 'cellFormats'), get(record, 'cellFormatsAdded'));
+  return new WriteOutputStylesPart(
+    number(record, 'cellFormats'),
+    number(record, 'cellFormatsAdded'),
+  );
 }
 
 // The call that wrote the line of the first error diagnostic, and the element of
 // its rows the diagnostic points at. `null` when there is no error diagnostic,
 // when it has no line, and when `callAt` knows no call for the line.
-function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutputStop | null {
+function stop(
+  diagnostics: JsonObject[],
+  { callAt, firstItemAt }: Finished,
+): WriteOutputStop | null {
   const error = diagnostics.find((record) => record.severity === 'error');
   if (error === undefined) {
     return null;
   }
   const location = object(error, 'location');
-  if (!Object.hasOwn(location, 'line')) {
+  const line = optional(location, 'line', number);
+  if (line === undefined) {
     return null;
   }
-  const line = location.line as number;
   const call = callAt(line);
   return call === null
     ? null

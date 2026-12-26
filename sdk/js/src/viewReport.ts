@@ -9,6 +9,7 @@
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import * as jsonRecord from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -16,22 +17,19 @@ import * as statusDiagnostic from './statusDiagnostic.js';
 const NO_REASON = `the engine refused a value of the options (status ${statusDiagnostic.REQUEST_INVALID}) and gave no reason`;
 
 /**
- * A successful result when the engine's `ok` is true. It holds the value
- * whether `ok` is true or not; the value is `null` only when the package
- * failed to get one (a status other than `XLSX_GRAFT_OK`, or JSON it cannot
- * read: a failure whose `error` is `diagnostics_unreadable`). `content` reads
- * the other keys into the value: `viewContent.tree`, `viewContent.grid` or the
- * function `writeReport` gives.
+ * A successful result when the engine's `ok` is true and its `error` is null. It
+ * holds the value whether it is successful or not; the value is `null` only when
+ * the package failed to get one (a status other than `XLSX_GRAFT_OK`, or JSON it
+ * cannot read: a failure whose `error` is `diagnostics_unreadable`). `content`
+ * reads the other keys into the value: `viewContent.tree`, `viewContent.grid` or
+ * the function `writeReport` gives.
  *
  * Throws a RangeError, with the engine's message, for
  * `XLSX_GRAFT_ERR_REQUEST_INVALID`, and an {@link XlsxGraftError} for
  * `XLSX_GRAFT_ERR_INVALID_ARG`, which only a call this package built wrongly
  * gets.
  */
-export function call<T>(
-  outcome: Outcome,
-  content: (view: Record<string, unknown>) => T,
-): Result<T> {
+export function call<T>(outcome: Outcome, content: (view: jsonRecord.JsonObject) => T): Result<T> {
   if (outcome.status === statusDiagnostic.OK) {
     // The addon sets `value` whenever the status is OK (engine/napi/src/call.rs).
     return parsed(outcome.value as string, content);
@@ -45,17 +43,16 @@ export function call<T>(
   return Result.failure([], statusDiagnostic.call(outcome.status));
 }
 
-function parsed<T>(json: string, content: (view: Record<string, unknown>) => T): Result<T> {
+function parsed<T>(json: string, content: (view: jsonRecord.JsonObject) => T): Result<T> {
   try {
-    const view = engineDiagnostics.parse(json);
+    const view = jsonRecord.parse(json);
     const value = content(view);
-    const diagnostics = engineDiagnostics
-      .list(view, 'diagnostics')
-      .map(engineDiagnostics.diagnostic);
-    if (engineDiagnostics.field(view, 'ok')) {
+    const diagnostics = jsonRecord.list(view, 'diagnostics').map(engineDiagnostics.diagnostic);
+    const ok = jsonRecord.bool(view, 'ok');
+    const error = engineDiagnostics.failure(view);
+    if (ok && error === null) {
       return Result.ok(value, diagnostics);
     }
-    const error = engineDiagnostics.failure(view);
     return Result.failure(diagnostics, error, value);
   } catch (error) {
     return Result.failure([], reportErrors.unreadable(error));

@@ -70,14 +70,14 @@ export class Viewer {
    * The parts of the workbook at `path`, a path or a `file:` URL, and the
    * relationships between them.
    *
-   * The result is successful when the engine's `ok` is true. Its `value` is a
-   * {@link Tree} also when it is not (a workbook that is broken, or a file
-   * that cannot be opened, gives a tree with the parts that were read, perhaps
-   * none); it is `null` only when this package failed to get one (`panic`,
-   * `null_arg`, `unknown_status`, `diagnostics_unreadable`, or `io` for a path
-   * that is not well-formed UTF-16 whose file this package cannot read). A
-   * file that cannot be opened is an `io` `error`. For a path with a lone
-   * surrogate the engine cannot be given the name, so this package reads the
+   * The result is successful when the engine's `ok` is true and its `error` is
+   * null. Its `value` is a {@link Tree} also when it is not (a workbook that is
+   * broken, or a file that cannot be opened, gives a tree with the parts that
+   * were read, perhaps none); it is `null` only when this package failed to get
+   * one (`panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`, or `io`
+   * for a path that is not well-formed UTF-16 whose file this package cannot
+   * read). A file that cannot be opened is an `io` `error`. For a path with a
+   * lone surrogate the engine cannot be given the name, so this package reads the
    * file and shows its bytes.
    *
    * Throws a TypeError for a `path` that is neither a string nor a URL that
@@ -107,9 +107,9 @@ export class Viewer {
    * The cells of one sheet of the workbook at `path`, a path or a `file:` URL;
    * the first sheet when `request` names none.
    *
-   * The result is successful when the engine's `ok` is true. Its `value` is a
-   * {@link Grid} also when it is not: a sheet that is not found
-   * (`sheet_not_found`) gives a grid whose `sheet` is `null`. It is `null`
+   * The result is successful when the engine's `ok` is true and its `error` is
+   * null. Its `value` is a {@link Grid} also when it is not: a sheet that is not
+   * found (`sheet_not_found`) gives a grid whose `sheet` is `null`. It is `null`
    * only when this package failed to get one, as for {@link Viewer.tree}.
    *
    * Throws a RangeError for a value the engine refuses (`range: 'nope'`,

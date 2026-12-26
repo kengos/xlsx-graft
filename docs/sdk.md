@@ -1000,7 +1000,8 @@ and Go SDKs take the same shape in each language's idiom.
   directory (`sys_get_temp_dir()`, the user's `%TEMP%` by default).
 - **The result is a Result with no value.** It is successful when the
   engine's `ok` is true. The SDK uses the result's `error` only when `ok` is
-  false. It is `io` when the file cannot be read, and the SDK adds what the
+  false. In JavaScript an `error` that is not null is a failure whatever `ok`
+  is. The `error` is `io` when the file cannot be read, and the SDK adds what the
   engine keeps none of (`panic`, `null_arg`, `unknown_status`,
   `diagnostics_unreadable`, and the `io` of a path the SDK could not read,
   below). `diagnostics` are the engine's, as for reading,
@@ -1197,14 +1198,14 @@ in the same shape, in its idiom.
   the SDK reads it by its keys and does not check the type of every value.
   JSON that cannot be parsed, or that lacks a key the SDK reads, makes a
   `diagnostics_unreadable` failure with no value. In JavaScript, so does JSON
-  that has another value where the SDK reads an array or an object (it does not
-  look at the elements of `merges`). PHP and Go read the CLI's output, each key
-  as the type the contract gives it: output whose keys are missing or of another
-  type is `invalid_output` (exit 0) or `exit_status` (exit 1), with no value, as
-  for verify.
+  that has a value of another type for a key the SDK reads. PHP and Go read the
+  CLI's output, each key as the type the contract gives it: output whose keys
+  are missing or of another type is `invalid_output` (exit 0) or `exit_status`
+  (exit 1), with no value, as for verify.
 - **The result is a Result with a value, also when it fails.** It is
   successful when the engine's `ok` is true; its `error` and `diagnostics`
-  are the engine's (`origin` aside). Its value is the `Tree` or `Grid` the
+  are the engine's (`origin` aside). In JavaScript an `error` that is not null
+  is a failure whatever `ok` is. Its value is the `Tree` or `Grid` the
   engine made even when `ok` is false: a workbook with errors gives what could
   be read, a sheet that is not found gives a `Grid` whose `sheet` is null, and
   a file that does not exist gives a `Tree` with no parts. The value is null
@@ -1954,7 +1955,8 @@ are sent in chunks.
   SDK's own `null_arg`, `unknown_status` and `diagnostics_unreadable`, as for
   [a verifier](#verifying-in-an-sdk)), and `diagnostics` are the
   engine's, `origin` aside. A session that stopped, or whose workbook
-  did not verify, fails with the engine's diagnostics and no `error`.
+  did not verify, fails with the engine's diagnostics and no `error`. In
+  JavaScript an `error` that is not null is a failure whatever `ok` is.
 
   Its value is a `WriteOutput`, also for a result that failed. It is nil
   (Python `None`; .NET, Java and JavaScript `null`) only when the SDK got no

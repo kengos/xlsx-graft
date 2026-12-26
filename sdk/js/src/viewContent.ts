@@ -1,93 +1,115 @@
 /**
  * Reads the keys of the `tree` and `describe_sheet` JSON, after `ok`, `error`
  * and `diagnostics`, into a {@link Tree} or a {@link Grid}. A key it does not
- * know is ignored, and the type of a string, a number or a boolean is not
- * checked. JSON that lacks a key, or that has another value where an array or an
- * object is read, throws a TypeError.
+ * know is ignored. JSON that lacks a key the engine always writes, that has a
+ * value of another type for a key read here, or that has a `target` without
+ * exactly one of `part` and `external`, throws a TypeError that names the key.
  */
 
-import { array, get, list, nullable, object } from './engineDiagnostics.js';
 import { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
+import {
+  bool,
+  field,
+  type JsonObject,
+  list,
+  number,
+  object,
+  optional,
+  orNull,
+  text,
+  texts,
+} from './jsonRecord.js';
 import { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 import { SheetInfo, sheetKind, sheetState } from './values.js';
 
-type Record_ = Record<string, unknown>;
-
 /** The tree the parsed JSON `view` holds. */
-export function tree(view: Record_): Tree {
+export function tree(view: JsonObject): Tree {
   return new Tree(
-    get(view, 'complete'),
-    get(view, 'relationshipsKnown'),
+    bool(view, 'complete'),
+    bool(view, 'relationshipsKnown'),
     list(view, 'relationships').map(relationship),
     list(view, 'parts').map(part),
   );
 }
 
 /** The grid the parsed JSON `view` holds. */
-export function grid(view: Record_): Grid {
+export function grid(view: JsonObject): Grid {
   return new Grid(
-    sheet(nullable(view, 'sheet')),
-    get(view, 'dimension'),
-    get(view, 'used'),
-    get(view, 'shown'),
+    sheet(orNull(view, 'sheet', object)),
+    orNull(view, 'dimension', text),
+    orNull(view, 'used', text),
+    orNull(view, 'shown', text),
     truncated(object(view, 'truncated')),
-    get(view, 'complete'),
+    bool(view, 'complete'),
     list(view, 'rows').map(row),
-    array(view, 'merges') as string[],
+    texts(view, 'merges'),
   );
 }
 
-function part(record: Record_): TreePart {
+function part(record: JsonObject): TreePart {
   return new TreePart(
-    get(record, 'name'),
-    get(record, 'contentType'),
-    get(record, 'contentTypeKnown'),
-    get(record, 'size'),
-    get(record, 'compressedSize'),
-    get(record, 'readable'),
-    get(record, 'referenced'),
-    get(record, 'relationshipsKnown'),
+    text(record, 'name'),
+    orNull(record, 'contentType', text),
+    bool(record, 'contentTypeKnown'),
+    number(record, 'size'),
+    number(record, 'compressedSize'),
+    bool(record, 'readable'),
+    orNull(record, 'referenced', bool),
+    bool(record, 'relationshipsKnown'),
     list(record, 'relationships').map(relationship),
   );
 }
 
-function relationship(record: Record_): TreeRelationship {
-  const target = object(record, 'target');
+function relationship(record: JsonObject): TreeRelationship {
   return new TreeRelationship(
-    get(record, 'id'),
-    get(record, 'type'),
-    new TreeTarget(
-      Object.hasOwn(target, 'part') ? (target.part as string) : null,
-      Object.hasOwn(target, 'external') ? (target.external as string) : null,
-    ),
+    text(record, 'id'),
+    text(record, 'type'),
+    target(object(record, 'target')),
   );
 }
 
-function sheet(value: Record_ | null): SheetInfo | null {
+function target(record: JsonObject): TreeTarget {
+  const part = optional(record, 'part', text) ?? null;
+  const external = optional(record, 'external', text) ?? null;
+  if ((part === null) === (external === null)) {
+    throw new TypeError('`target` does not have exactly one of `part` and `external`');
+  }
+  return new TreeTarget(part, external);
+}
+
+function sheet(value: JsonObject | null): SheetInfo | null {
   if (value === null) {
     return null;
   }
   return new SheetInfo(
-    get(value, 'index'),
-    get(value, 'name'),
-    sheetKind(get(value, 'kind')),
-    sheetState(get(value, 'state')),
+    number(value, 'index'),
+    text(value, 'name'),
+    sheetKind(text(value, 'kind')),
+    sheetState(text(value, 'state')),
   );
 }
 
-function truncated(record: Record_): GridTruncated {
-  return new GridTruncated(get(record, 'rows'), get(record, 'columns'), get(record, 'merges'));
+function truncated(record: JsonObject): GridTruncated {
+  return new GridTruncated(bool(record, 'rows'), bool(record, 'columns'), bool(record, 'merges'));
 }
 
-function row(record: Record_): GridRow {
-  return new GridRow(get(record, 'row'), list(record, 'cells').map(cell));
+function row(record: JsonObject): GridRow {
+  return new GridRow(number(record, 'row'), list(record, 'cells').map(cell));
 }
 
-function cell(record: Record_): GridCell {
+function cell(record: JsonObject): GridCell {
   return new GridCell(
-    get(record, 'ref'),
-    get(record, 'type'),
-    get(record, 'value'),
-    Object.hasOwn(record, 'truncated') ? (record.truncated as boolean) : false,
+    text(record, 'ref'),
+    text(record, 'type'),
+    cellValue(record),
+    optional(record, 'truncated', bool) ?? false,
   );
+}
+
+function cellValue(record: JsonObject): string | number | boolean {
+  const value = field(record, 'value');
+  if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+    throw new TypeError('`value` is not a string, a number or a boolean');
+  }
+  return value;
 }

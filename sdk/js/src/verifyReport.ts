@@ -7,16 +7,17 @@
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import * as jsonRecord from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
 /**
- * A successful result with no value when the engine's `ok` is true. `counts`
- * and `failOn` are not kept: the counts are those of `diagnostics` by
- * severity. A status other than `XLSX_GRAFT_OK` is a failure whose `error`
- * names it, and a result JSON that is not of the documented shape is a failure
- * whose `error` is `diagnostics_unreadable`.
+ * A successful result with no value when the engine's `ok` is true and its
+ * `error` is null. `counts` and `failOn` are not kept: the counts are those of
+ * `diagnostics` by severity. A status other than `XLSX_GRAFT_OK` is a failure
+ * whose `error` names it, and a result JSON that is not of the documented shape
+ * is a failure whose `error` is `diagnostics_unreadable`.
  *
  * Throws an {@link XlsxGraftError} for `XLSX_GRAFT_ERR_INVALID_ARG`, which only
  * a call this package built wrongly gets.
@@ -34,17 +35,15 @@ export function call(outcome: Outcome): Result<null> {
 
 function parsed(json: string): Result<null> {
   try {
-    const report = engineDiagnostics.parse(json);
-    const records = engineDiagnostics.list(report, 'diagnostics');
-    const ok = engineDiagnostics.field(report, 'ok');
-    if (typeof ok !== 'boolean') {
-      throw new TypeError('`ok` is not a boolean');
-    }
+    const report = jsonRecord.parse(json);
+    const records = jsonRecord.list(report, 'diagnostics');
+    const ok = jsonRecord.bool(report, 'ok');
     const diagnostics = records.map(engineDiagnostics.diagnostic);
-    if (ok) {
+    const error = engineDiagnostics.failure(report);
+    if (ok && error === null) {
       return Result.ok(null, diagnostics);
     }
-    return Result.failure(diagnostics, engineDiagnostics.failure(report));
+    return Result.failure(diagnostics, error);
   } catch (error) {
     return Result.failure([], reportErrors.unreadable(error));
   }
