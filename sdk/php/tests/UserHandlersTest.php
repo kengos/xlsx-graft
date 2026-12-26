@@ -261,6 +261,58 @@ final class UserHandlersTest extends TestCase
         self::assertSame([1, 1, 2], $this->signalsAroundASecondOneInTheBody());
     }
 
+    public function testAsyncSignalsThatASignalHandlerTurnsOnAsAsideTurnsThemOffAreTurnedOffAgain(): void
+    {
+        // No test can time a signal for the moment when the call returns. So a function that the package calls in place
+        // of PHP's own one leaves the setting as such a signal handler does, once.
+        [$status, $stdout, $stderr] = ChildPhp::run(sys_get_temp_dir(), <<<'PHP'
+            eval('namespace XlsxGraft; function pcntl_async_signals(?bool $on = null): bool {
+                static $handlers = 1;
+                $before = \pcntl_async_signals($on);
+                $on === false && $handlers-- > 0 && \pcntl_async_signals(true);
+
+                return $before;
+            }');
+            pcntl_async_signals(true);
+            echo json_encode([XlsxGraft\UserHandlers::aside(pcntl_async_signals(...)), pcntl_async_signals()]);
+            PHP);
+
+        self::assertSame([0, '[false,true]', ''], [$status, $stdout, $stderr]);
+    }
+
+    public function testAnExceptionOfASecondSignalHandlerAsDispatchEndsKeepsTheCallersErrorHandler(): void
+    {
+        // As above, a function in place of PHP's own one: it throws as a handler that runs before the call does, which
+        // PHP runs only with async signals on. The first call is that of aside(), the second one that of dispatch().
+        [$status, $stdout, $stderr] = ChildPhp::run(sys_get_temp_dir(), <<<'PHP'
+            eval('namespace XlsxGraft; function set_error_handler(callable $handler): ?callable {
+                static $calls = 0;
+                ++$calls === 2 && \pcntl_async_signals() && throw new \DomainException("of the second signal handler");
+
+                return \set_error_handler($handler);
+            }');
+            set_error_handler(function (int $level, string $message): bool {
+                echo $message, ' ';
+
+                return true;
+            });
+            pcntl_async_signals(true);
+            pcntl_signal(SIGUSR1, fn() => pcntl_async_signals(true));
+            try {
+                XlsxGraft\UserHandlers::aside(function (): void {
+                    posix_kill(getmypid(), SIGUSR1);
+                    XlsxGraft\UserHandlers::dispatch();
+                    trigger_error('of the body', E_USER_WARNING);
+                });
+            } catch (DomainException) {
+            }
+            trigger_error('after', E_USER_WARNING);
+            PHP);
+
+        self::assertSame([0, 'after '], [$status, $stdout]);
+        self::assertStringContainsString('of the body', $stderr);
+    }
+
     /** @return iterable<string, array{string, string}> the function disabled, and what pcntl_async_signals() returns after */
     public static function functionsThatHoldSignals(): iterable
     {

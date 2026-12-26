@@ -129,6 +129,17 @@ final class ReadSignalTest extends TestCase
         $this->assertThrowsTheExceptionOfTheHandlerAndLeavesNothing(self::ROWS);
     }
 
+    public function testAnExceptionOfASignalHandlerWhileTheRowsAfterALineThatIsNoJsonAreReadEndsTheCli(): void
+    {
+        // The package reads the output to its end after such a line. The CLI prints rows for 10 seconds.
+        $row = '{"row":1,"cells":[]}';
+        $first = 'echo starting; sleep 0.1; '.SleepingCli::SIGNAL." exec timeout 10 yes '{$row}';";
+        putenv(Cli::ENV_VAR.'='.SleepingCli::make($this->dir, $first));
+
+        // An exception of the type that the package catches for such a line.
+        $this->assertThrowsTheExceptionOfTheHandlerAndLeavesNothing(self::ROWS, "\$thrown = new UnexpectedValueException('time limit');");
+    }
+
     public function testAnExceptionOfASignalHandlerThatCutsTheReadOfARowShortEndsTheCli(): void
     {
         $first = 'printf "{"; for n in 1 2 3 4 5 6 7 8 9 10; do '.SleepingCli::SIGNAL.' sleep 0.1; done;';

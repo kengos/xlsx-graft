@@ -36,10 +36,10 @@ namespace XlsxGraft;
  *
  * - Each step runs in one `$body`, whole: writing the temporary files, starting
  *   the CLI, waiting for it, reading its output, and the cleanup.
- * - Where `$body` waits for the CLI ({@see CliChild::wait()} with true, and
- *   {@see CliProcess::line()} for a read that a signal cut short), it calls
- *   {@see self::dispatch()}. No `catch` of the package is around such a call,
- *   only a `finally`.
+ * - Where `$body` waits for the CLI ({@see CliChild::wait()} with true,
+ *   {@see CliProcess::drain()}, and {@see CliProcess::line()} for a read that
+ *   a signal cut short), it calls {@see self::dispatch()}. No `catch` of the
+ *   package is around such a call, only a `finally`.
  * - What `$body` returns is a value, or is kept before `$body` returns by the
  *   object that cleans up: an exception of a signal handler at the end of
  *   aside() drops what `$body` returned.
@@ -54,7 +54,11 @@ namespace XlsxGraft;
  * Not kept from running: a signal handler where pcntl_signal_dispatch() alone
  * is disabled, a destructor of the application that PHP's garbage collector
  * calls, and a handler of sapi_windows_set_ctrl_handler(). When two signals
- * wait and the handler of the first throws, PHP drops the second.
+ * wait and the handler of the first throws, PHP drops the second. When a
+ * signal handler calls pcntl_async_signals(true) in {@see self::dispatch()},
+ * and the handler of a second signal does so too and throws as dispatch()
+ * turns them off again, the handler of a third signal runs in the cleanup of
+ * `$body`: what it throws may leave the CLI and the temporary files.
  *
  * @internal
  */
@@ -89,7 +93,8 @@ final class UserHandlers
         }
         try {
             // In the try: a signal handler can throw as this call returns, when the signals are held already.
-            pcntl_async_signals(false);
+            // Again when a signal handler that runs as this call returns turned them on.
+            while (pcntl_async_signals(false));
             self::$held = true;
 
             return self::withoutErrorHandler($body);
@@ -118,10 +123,13 @@ final class UserHandlers
         try {
             pcntl_signal_dispatch();
         } finally {
-            set_error_handler(static fn(): bool => false);
-            self::$inside = self::$held = true;
-            // A signal handler may have turned them on.
-            pcntl_async_signals(false);
+            try {
+                // A signal handler may have turned them on, also one that runs as this call returns.
+                while (pcntl_async_signals(false));
+            } finally {
+                set_error_handler(static fn(): bool => false);
+                self::$inside = self::$held = true;
+            }
         }
     }
 

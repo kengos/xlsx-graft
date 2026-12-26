@@ -102,10 +102,12 @@ final class CliProcess
         return $line === '' ? null : $line;
     }
 
-    /** Reads stdout to its end, each line dropped. */
+    /** Reads stdout to its end, each line dropped. The signal handlers of the application run after each line. */
     public function drain(): void
     {
-        while ($this->line() !== null);
+        while ($this->line() !== null) {
+            UserHandlers::dispatch();
+        }
     }
 
     /**
@@ -135,11 +137,9 @@ final class CliProcess
      */
     public function stop(): void
     {
-        if ($this->ended === null) {
-            $this->closed = true;
-            is_resource($this->child->stdout) && fclose($this->child->stdout);
-            $this->child->kill();
-            $this->ended = $this->child->wait();
-        }
+        $this->closed = true;
+        is_resource($this->child->stdout) && fclose($this->child->stdout);
+        $this->child->kill();
+        $this->ended = $this->child->wait();
     }
 }
