@@ -12,7 +12,8 @@
  * more than 2 MiB of JSON given to a `Verifier`, a RangeError too for a value
  * of a sheet request that the engine refuses (`maxRows: 0`), a sheet or range
  * with a lone surrogate or sheet request options of more than 2 MiB, and a
- * TypeError for a value JSON cannot write or a URL that is not a `file:` URL.
+ * TypeError for the other mistakes, such as a value JSON cannot write, a URL that
+ * is not a `file:` URL, or a key that the object given does not take.
  * {@link Writer} lists what its calls throw.
  */
 

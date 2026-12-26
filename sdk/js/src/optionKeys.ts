@@ -1,6 +1,6 @@
 /**
- * Refuses an options object that is not a plain object, or that has a key that
- * is not an option. Not exported from the package.
+ * Refuses an object of named values that has a key it does not take, or, for
+ * options, that is not a plain object. Not exported from the package.
  */
 
 import * as opJson from './opJson.js';
@@ -17,20 +17,34 @@ export function check(
   given: unknown,
   allowed: readonly string[],
   what: string,
-  hint: (key: string) => string = () => '',
+  hint?: (key: string) => string,
 ): void {
   if (typeof given !== 'object' || given === null || Array.isArray(given)) {
     throw new TypeError(`\`${what}\` is not an object`);
   }
-  for (const key in given) {
-    if (!allowed.includes(key)) {
-      throw new TypeError(`\`${what}\` has no key \`${key}\`${hint(key)}`);
-    }
-  }
+  checkKeys(given, allowed, what, hint);
   // An instance of a class, such as a Map, can have no key of its own and be
   // taken as no options at all.
   if (!opJson.isPlainObject(given)) {
     throw new TypeError(`\`${what}\` is ${opJson.kind(given)}, not a plain object`);
+  }
+}
+
+/**
+ * Checks that every key of `given` is one of `allowed`, the keys it inherits
+ * too. Throws a TypeError when one is not, with `what` and `hint` as for
+ * {@link check}. Whether `given` is a plain object is not looked at.
+ */
+export function checkKeys(
+  given: object,
+  allowed: readonly string[],
+  what: string,
+  hint: (key: string) => string = () => '',
+): void {
+  for (const key in given) {
+    if (!allowed.includes(key)) {
+      throw new TypeError(`\`${what}\` has no key \`${key}\`${hint(key)}`);
+    }
   }
 }
 

@@ -1,3 +1,6 @@
+import * as opJson from './opJson.js';
+import * as optionKeys from './optionKeys.js';
+
 /**
  * One thing the engine reported about a call.
  *
@@ -22,15 +25,30 @@ export class Diagnostic {
   /** How to resolve it, when the caller can. */
   readonly fix: Readonly<Record<string, unknown>> | null;
 
-  constructor({
-    code,
-    severity,
-    message,
-    args = {},
-    location = {},
-    decidedBy = null,
-    fix = null,
-  }: DiagnosticFields) {
+  /**
+   * Throws a TypeError for a key of `fields` that is not one of
+   * {@link DiagnosticFields}, for a `code`, `severity` or `message` that is not
+   * a string, and for `null` or no argument. A Diagnostic given as `fields` is
+   * copied.
+   */
+  constructor(fields: DiagnosticFields) {
+    // `null` and `undefined` have no key and pass this check; the destructuring
+    // throws for them.
+    optionKeys.checkKeys(fields, KEYS, 'fields');
+    const {
+      code,
+      severity,
+      message,
+      args = {},
+      location = {},
+      decidedBy = null,
+      fix = null,
+    } = fields;
+    for (const [name, value] of Object.entries({ code, severity, message })) {
+      if (typeof value !== 'string') {
+        throw new TypeError(`\`${name}\` is ${opJson.kind(value)}, not a string`);
+      }
+    }
     this.code = code;
     this.severity = severity;
     this.message = message;
@@ -52,3 +70,14 @@ export interface DiagnosticFields {
   decidedBy?: Record<string, unknown> | null;
   fix?: Record<string, unknown> | null;
 }
+
+/** The keys of {@link DiagnosticFields}. */
+const KEYS: readonly (keyof DiagnosticFields)[] = [
+  'code',
+  'severity',
+  'message',
+  'args',
+  'location',
+  'decidedBy',
+  'fix',
+];

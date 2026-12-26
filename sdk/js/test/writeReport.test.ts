@@ -47,8 +47,8 @@ function finished(
 }
 
 /** A failed result with no diagnostic and no value, whose error has `code` and `message`. */
-function noValue(code: string, message: unknown): Result<WriteOutput> {
-  const error = new Diagnostic({ code, severity: 'error', message: message as string });
+function noValue(code: string, message: string): Result<WriteOutput> {
+  const error = new Diagnostic({ code, severity: 'error', message });
   return new Result<WriteOutput>(false, null, [], error);
 }
 
@@ -237,9 +237,8 @@ describe('writeReport.call', () => {
       callAt: () => null,
       firstItemAt: () => null,
     });
-    const message = expect.stringMatching(
-      new RegExp(`^the engine's result could not be read: .*${why.source}`),
-    );
+    const message = read.error?.message ?? '';
+    expect(message).toMatch(new RegExp(`^the engine's result could not be read: .*${why.source}`));
     expect(read).toStrictEqual(noValue('diagnostics_unreadable', message));
   });
 });

@@ -617,6 +617,8 @@ a call made wrongly (a `TypeError` or a `RangeError`):
 - in `version`, `new Verifier`, `new Viewer` and `new Writer`: options that are
   not a plain object, a key that is not an option, a policy that is not a plain
   object
+- in `new Diagnostic`: a key that a diagnostic does not have, a `code`,
+  `severity` or `message` that is not a string
 - in reading: no callback, one that returns a promise, options that are not a
   plain object, a key that is not an option, a zone `Intl` does not take, a
   sheet that is neither a name nor an index
