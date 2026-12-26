@@ -8,6 +8,7 @@ import {
   inheriting,
   rawJson,
   withHidden,
+  withReadOnlyPrototype,
 } from './support/objects.js';
 import { thrown } from './support/thrown.js';
 
@@ -71,17 +72,36 @@ describe('opJson.omitting', () => {
   });
 });
 
-describe('opJson.check', () => {
+describe('opJson.copy', () => {
   it('lets the keys listed be undefined, at any depth, and no other', () => {
-    expect(() => opJson.check({ a: undefined, b: { a: undefined } }, '', ['a'])).not.toThrow();
-    expect(thrown(() => opJson.check({ a: undefined, c: undefined }, '/x', ['a']))).toEqual([
+    const value = { a: undefined, b: { a: undefined } };
+    expect(JSON.stringify(opJson.copy(value, '', ['a']))).toBe('{"b":{}}');
+    expect(thrown(() => opJson.copy({ a: undefined, c: undefined }, '/x', ['a']))).toEqual([
       'TypeError',
       'the value at "/x/c" is undefined, which is no JSON value',
     ]);
-    expect(thrown(() => opJson.check({ a: undefined }, ''))).toEqual([
+    expect(thrown(() => opJson.copy({ a: undefined }, ''))).toEqual([
       'TypeError',
       'the value at "/a" is undefined, which is no JSON value',
     ]);
+  });
+
+  it('has the keys in the order of the value, one named `__proto__` too', () => {
+    const value = JSON.parse('{"b":1,"__proto__":{"c":[2]},"a":3}');
+    expect(JSON.stringify(opJson.copy(value, ''))).toBe('{"b":1,"__proto__":{"c":[2]},"a":3}');
+  });
+
+  it('inherits no key, and calls no setter of `__proto__`', () => {
+    const copy = opJson.copy(JSON.parse('{"__proto__":{"c":2}}'), '') as Record<string, unknown>;
+    expect(Object.keys(copy)).toEqual(['__proto__']);
+    expect(['toString' in copy, 'constructor' in copy, 'c' in copy]).toEqual([false, false, false]);
+  });
+
+  it('may have a key of an Object.prototype that is frozen', () => {
+    const value = { toString: 1, constructor: { valueOf: 'a' } };
+    expect(withReadOnlyPrototype(() => JSON.stringify(opJson.copy(value, '')))).toBe(
+      '{"toString":1,"constructor":{"valueOf":"a"}}',
+    );
   });
 });
 
@@ -100,6 +120,8 @@ describe('opJson.checked', () => {
   it('leaves out a key that is undefined, and writes a lone surrogate as U+FFFD, a key too', () => {
     const value = { a: undefined, b: [{ c: undefined }], '\uD800': '\uDC00' };
     expect(JSON.stringify(opJson.checked(value, ''))).toBe('{"b":[{}],"\uFFFD":"\uFFFD"}');
+    const same = { '\uD800': 1, '\uFFFD': undefined };
+    expect(JSON.stringify(opJson.checked(same, ''))).toBe('{"\uFFFD":1}');
   });
 
   it('reads an element of an array once', () => {

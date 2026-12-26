@@ -49,8 +49,7 @@ export function of(value: unknown, parent: string, key: string | number, zone: Z
   }
   if (value instanceof CellError) {
     // A text that is undefined would be left out: `{}` is an empty cell.
-    opJson.check(value.text, `${pointer}/error`);
-    return { error: value.text };
+    return { error: opJson.copy(value.text, `${pointer}/error`) };
   }
   if (types.isDate(value)) {
     return { datetime: datetime(value, pointer, zone) };
@@ -93,11 +92,11 @@ function datetime(date: Date, pointer: string, zone: Zone): string {
   return `${new CalendarDate(year, month, day)}T${new TimeOfDay(hour, minute, second, ms)}`;
 }
 
-// A shallow copy of a tagged cell, without the keys that may be left out and
-// are undefined.
+// A copy of a tagged cell, without the keys that may be left out and are
+// undefined.
 function tagged(cell: Record<string, unknown>, pointer: string): Record<string, unknown> {
-  const copy = { ...cell };
-  for (const [key, member] of Object.entries(copy)) {
+  const read = opJson.shallowCopy(cell, pointer);
+  for (const [key, member] of Object.entries(read)) {
     if (isConverted(member)) {
       const where = `${pointer}/${opJson.escapeKey(key)}`;
       throw new TypeError(
@@ -108,7 +107,7 @@ function tagged(cell: Record<string, unknown>, pointer: string): Record<string, 
     }
   }
   const omitted = ['style', 'result', 'array'];
-  opJson.check(copy, pointer, omitted);
+  const copy = opJson.copy(read, pointer, omitted) as Record<string, unknown>;
   for (const key of omitted) {
     if (copy[key] === undefined) {
       delete copy[key];

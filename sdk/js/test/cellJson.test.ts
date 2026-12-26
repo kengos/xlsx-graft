@@ -134,6 +134,11 @@ describe('cellJson.of', () => {
       ['TypeError', 'the value at "/rows/0/cells/2/error" is undefined, which is no JSON value'],
     ],
     [
+      'a CellError whose text is an object with a key that is undefined',
+      new CellError({ a: undefined } as never),
+      ['TypeError', 'the value at "/rows/0/cells/2/error/a" is undefined, which is no JSON value'],
+    ],
+    [
       'a tag that is undefined',
       { string: undefined },
       ['TypeError', 'the value at "/rows/0/cells/2/string" is undefined, which is no JSON value'],

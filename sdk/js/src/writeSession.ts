@@ -58,7 +58,8 @@ export class WriteSession extends ContentOps {
 
   /**
    * Writes one op, an object by the engine's names, as one line; no key is
-   * renamed and no value is changed. Once the engine has stopped the session,
+   * renamed and no value is changed. Each value is read once, and a `toJSON`
+   * method is not called. Once the engine has stopped the session,
    * the op is still checked, and counted, but not sent.
    *
    * Throws a TypeError for `undefined` anywhere and for a value of a type JSON

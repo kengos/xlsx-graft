@@ -422,7 +422,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   Give a row of an added sheet its height with the key `height` of a row object
   given to `rows`.
 - The package does not check the content of a value; the engine does, and stops
-  the session for one it does not take.
+  the session for one it does not take. The package reads each value once and
+  writes what it read; a `toJSON` method is not called.
 - `style(name, format)` declares a style, once and before a cell or a column
   uses its name. The name is for this session only: a session that opens the
   workbook later declares its styles again. The `format` has the keys `font`,

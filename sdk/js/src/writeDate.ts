@@ -17,9 +17,12 @@ export function text(value: unknown, name: string): string | null {
   if (!types.isDate(value)) {
     throw new TypeError(`\`${name}\` is not a Date`);
   }
-  const year = value.getUTCFullYear();
+  // The instant alone: a class derived from Date, such as one that has a time
+  // zone, may have a toISOString that does not write UTC.
+  const instant = new Date(value);
+  const year = instant.getUTCFullYear();
   if (!(year >= 0 && year <= 9999)) {
     throw new RangeError(`\`${name}\` is an invalid Date or its year is not from 0 to 9999`);
   }
-  return `${value.toISOString().slice(0, 19)}Z`;
+  return `${instant.toISOString().slice(0, 19)}Z`;
 }

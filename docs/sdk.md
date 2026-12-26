@@ -1613,7 +1613,9 @@ are sent in chunks.
   every other op (above). `raw_op(op)` (Ruby: an op Hash, Python: an op
   `Mapping`), `RawOp(JsonObject op)` (.NET), `rawOp(Map<String, ?> op)` (Java)
   and `rawOp(op)` (JavaScript: an op object) write the op as one line with the
-  engine's names; its keys are not renamed.
+  engine's names; its keys are not renamed. JavaScript reads each value of an op,
+  of `rawOp` and of the op methods below, once, writes what it read and checked,
+  and calls no `toJSON`.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
