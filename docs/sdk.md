@@ -1194,8 +1194,8 @@ in the same shape, in its idiom.
   exact; to read exact values an SDK reads the rows
   ([Reading rows in an SDK](#reading-rows-in-an-sdk)). A key the SDK does not
   know is ignored. The JSON comes from the engine library the SDK loaded, so
-  the SDK reads it by its keys and does not check its shape. JSON that cannot
-  be parsed, or that lacks a key the SDK reads, makes a
+  the SDK reads it by its keys and does not check the type of every value.
+  JSON that cannot be parsed, or that lacks a key the SDK reads, makes a
   `diagnostics_unreadable` failure with no value. In JavaScript, so does JSON
   that has another value where the SDK reads an array or an object (it does not
   look at the elements of `merges`). PHP and Go read the CLI's output, each key

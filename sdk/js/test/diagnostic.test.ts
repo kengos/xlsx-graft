@@ -223,9 +223,11 @@ describe.each(OBJECTS)('the `%s` of a Diagnostic', (key) => {
     expect([given, given.a, list, list[0]].some(Object.isFrozen)).toBe(false);
   });
 
-  it('leaves out a key that is undefined, at any depth, and holds null', () => {
-    expect(kept(key, { a: undefined, b: { c: undefined, d: null } })).toStrictEqual({
-      b: { d: null },
+  it('leaves out a key that is undefined, at any depth, and holds null, false and an empty string', () => {
+    expect(
+      kept(key, { a: undefined, b: { c: undefined, d: null, e: false, f: '' } }),
+    ).toStrictEqual({
+      b: { d: null, e: false, f: '' },
     });
   });
 
