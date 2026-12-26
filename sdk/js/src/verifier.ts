@@ -5,7 +5,6 @@
 
 import { type Addon, open as openAddon } from './addon.js';
 import * as bytes from './bytes.js';
-import { LibraryNotFoundError } from './errors.js';
 import * as optionKeys from './optionKeys.js';
 import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 import * as pathInput from './pathInput.js';
@@ -58,8 +57,8 @@ export class Verifier {
 
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
-   * policy, a {@link LibraryNotFoundError} when no engine addon is found or the
-   * addon of an older engine lacks the verify functions, and a TypeError for
+   * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
+   * cannot be loaded, or it lacks a function this class calls, and a TypeError for
    * `options` or a policy that is not a plain object (for example a `Map`), for
    * a key of `options` that is not an option and for a policy that holds a
    * value of a type JSON does not have (a function, a BigInt, an instance of a
@@ -74,18 +73,9 @@ export class Verifier {
     optionKeys.check(options, KEYS, 'options');
     const { policy, addon } = options;
     const json = policyJson.json(policy);
-    const loaded = openAddon({ path: addon }).addon;
-    if (
-      typeof loaded.verifyPath !== 'function' ||
-      typeof loaded.verifyBytes !== 'function' ||
-      typeof loaded.checkPolicy !== 'function'
-    ) {
-      throw new LibraryNotFoundError(
-        'the engine addon exports no `verifyPath`, `verifyBytes` or `checkPolicy`',
-      );
-    }
-    this.#addon = loaded;
-    this.#policy = policyJson.checked(loaded, json);
+    const loaded = openAddon({ path: addon, calls: ['verifyPath', 'verifyBytes', 'checkPolicy'] });
+    this.#addon = loaded.addon;
+    this.#policy = policyJson.checked(loaded.addon, json);
     Object.freeze(this);
   }
 

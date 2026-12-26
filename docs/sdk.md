@@ -2169,8 +2169,8 @@ are sent in chunks.
   in Java, the SDK does not refuse large rules: a `create` or `open` line longer
   than the policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the
   result. A
-  setup with no engine addon, or with one that cannot be loaded or exports no
-  `Write` or `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's
+  setup with no engine addon, or with one that cannot be loaded or lacks a
+  function a `Writer` calls, throws `LibraryNotFoundError`, and the C ABI's
   INVALID_ARG throws `XlsxGraftError`. The functions of `Cell` throw `TypeError`
   (a value that is `undefined`; a value or an option that is a `BigInt`, a
   function, a symbol or an object, other than the `{ milliseconds: v }` of

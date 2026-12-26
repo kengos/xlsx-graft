@@ -4,7 +4,6 @@ import { type Addon, type AddonBook, open as openAddon } from './addon.js';
 import { Book } from './book.js';
 import { BookCore } from './bookCore.js';
 import * as bytes from './bytes.js';
-import { LibraryNotFoundError } from './errors.js';
 import * as fileName from './fileName.js';
 import * as optionKeys from './optionKeys.js';
 import { Result } from './result.js';
@@ -39,15 +38,15 @@ export type Read<T> = (book: Book) => T;
  * workbook or a sheet asked for is refused, or the engine fails; and
  * without, when a problem stopped a sheet's rows, its diagnostic an error.
  *
- * Throws a `LibraryNotFoundError` when no engine addon is found, a
- * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
- * not a function or returns a promise, when `options` are not a plain object
- * (for example a `Map`), for a key of `options` that is not an option, for a
- * `timezone` or an `addon` that is not a string and for a `path` that is neither a
- * string nor a URL that Node.js makes a path of (one that is not a `file:` URL is
- * not). It checks `read`, then `options` and `timezone`, then `path`,
- * then the type of `addon`, all before it looks for the addon and opens the
- * workbook.
+ * Throws a `LibraryNotFoundError` when no engine addon is found, it cannot be
+ * loaded, or it lacks a function this package calls, a RangeError for a zone
+ * `Intl` does not take, and a TypeError when `read` is not a function or returns a
+ * promise, when `options` are not a plain object (for example a `Map`), for a key
+ * of `options` that is not an option, for a `timezone` or an `addon` that is not a
+ * string and for a `path` that is neither a string nor a URL that Node.js makes a
+ * path of (one that is not a `file:` URL is not). It checks `read`, then `options`
+ * and `timezone`, then `path`, then the type of `addon`, all before it looks for
+ * the addon and opens the workbook.
  *
  * @example
  * ```ts
@@ -121,11 +120,8 @@ function call<T>(
   const { timezone = 'UTC', addon } = options;
   const zone = new Zone(timezone);
   const how = source();
-  const loaded = openAddon({ path: addon }).addon;
-  if (typeof loaded.Book?.openPath !== 'function' || typeof loaded.Book.openBytes !== 'function') {
-    throw new LibraryNotFoundError('the engine addon exports no `Book`');
-  }
-  return reading(how(loaded), zone, read);
+  const loaded = openAddon({ path: addon, calls: ['Book.openPath', 'Book.openBytes'] });
+  return reading(how(loaded.addon), zone, read);
 }
 
 /**

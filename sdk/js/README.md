@@ -694,6 +694,11 @@ The package never downloads anything. It loads the first of:
    which npm installs with this package (as an optional dependency) on Linux
    (glibc) x64 and arm64, macOS x64 and arm64, and Windows x64
 
+It loads only the first one set: when `XLSX_GRAFT_ADDON` is set, the `addon`
+option is not used, also when the addon the variable names cannot be loaded or
+lacks a function this package calls. The message of the `LibraryNotFoundError`
+then says which of the three named the addon, and how to set that right.
+
 Node.js 24 or newer. No dependencies.
 
 ## Development

@@ -7,7 +7,6 @@
 
 import { type Addon, open as openAddon } from './addon.js';
 import * as bytes from './bytes.js';
-import { LibraryNotFoundError } from './errors.js';
 import type { Grid } from './grid.js';
 import * as optionKeys from './optionKeys.js';
 import * as pathInput from './pathInput.js';
@@ -51,27 +50,19 @@ export class Viewer {
   readonly #addon: Addon;
 
   /**
-   * Throws a {@link LibraryNotFoundError} when no engine addon is found or the
-   * addon of an older engine lacks the view functions, and, before it looks for
-   * the addon, a TypeError for `options` that are not a plain object (for
-   * example a `Map`), for a key of `options` that is not an option and for an
-   * `addon` that is not a string.
+   * Throws a {@link LibraryNotFoundError} when no engine addon is found, it
+   * cannot be loaded, or it lacks a function this class calls, and, before it
+   * looks for the addon, a TypeError for `options` that are not a plain object
+   * (for example a `Map`), for a key of `options` that is not an option and for
+   * an `addon` that is not a string.
    */
   constructor(options: ViewerOptions = {}) {
     optionKeys.check(options, KEYS, 'options');
     const { addon } = options;
-    const loaded = openAddon({ path: addon }).addon;
-    if (
-      typeof loaded.treePath !== 'function' ||
-      typeof loaded.treeBytes !== 'function' ||
-      typeof loaded.describeSheetPath !== 'function' ||
-      typeof loaded.describeSheetBytes !== 'function'
-    ) {
-      throw new LibraryNotFoundError(
-        'the engine addon exports no `treePath`, `treeBytes`, `describeSheetPath` or `describeSheetBytes`',
-      );
-    }
-    this.#addon = loaded;
+    this.#addon = openAddon({
+      path: addon,
+      calls: ['treePath', 'treeBytes', 'describeSheetPath', 'describeSheetBytes'],
+    }).addon;
     Object.freeze(this);
   }
 

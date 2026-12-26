@@ -433,6 +433,8 @@ describe('new Verifier', () => {
   it('throws LibraryNotFoundError for an addon with no verify functions', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Verifier()).toThrow(LibraryNotFoundError);
-    expect(() => new Verifier()).toThrow(/exports no `verifyPath`/);
+    expect(() => new Verifier()).toThrow(
+      /exports no `verifyPath`, `verifyBytes`, or `checkPolicy`; /,
+    );
   });
 });

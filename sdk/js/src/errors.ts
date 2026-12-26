@@ -27,7 +27,8 @@ export class XlsxGraftError extends Error {
 }
 
 /**
- * No engine addon could be found or loaded.
+ * No engine addon could be found or loaded, or the one found lacks a function
+ * this package calls.
  *
  * A configuration mistake, not a failed call, so it is thrown rather than
  * returned as a `Result`.

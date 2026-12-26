@@ -80,7 +80,7 @@ export class Writer {
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
    * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
-   * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
+   * cannot be loaded, or it lacks a function this class calls, and a
    * TypeError for `options` or a policy that is not a plain object (for example
    * a `Map`), for a key of `options` that is not an option and for a policy
    * that holds a value of a type JSON does not have (a function, a BigInt, an

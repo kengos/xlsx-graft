@@ -133,6 +133,13 @@ describe('a path that gives no file name', () => {
     });
   });
 
+  it('names the reason for a URL object that is not of the URL class of Node.js', () => {
+    const url = { href: 'https://example.com/a.xlsx', protocol: 'https:' };
+    expect(() => viewer.tree(url as never)).toThrow(
+      /^`path` is a URL that Node\.js makes no path of/,
+    );
+  });
+
   it('is not a URL that pathToFileURL makes', () => {
     expect(viewer.tree(pathToFileURL('/nowhere/100%.xlsx')).error?.message).toContain(
       '/nowhere/100%.xlsx',

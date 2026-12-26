@@ -788,6 +788,8 @@ describe('new Writer', () => {
   it('throws a LibraryNotFoundError for an addon with no write sessions', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Writer()).toThrow(LibraryNotFoundError);
-    expect(() => new Writer()).toThrow('the engine addon exports no `Write` or `checkPolicy`');
+    expect(() => new Writer()).toThrow(
+      'version-only.cjs exports no `Write.path`, `Write.bytes`, or `checkPolicy`; ',
+    );
   });
 });

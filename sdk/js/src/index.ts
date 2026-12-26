@@ -86,10 +86,10 @@ const VERSION_KEYS: readonly (keyof VersionOptions)[] = ['addon'];
 /**
  * The engine's version, such as `"0.0.0"`, on success.
  *
- * Throws a {@link LibraryNotFoundError} when no engine addon is found, and,
- * before it looks for one, a TypeError for `options` that are not a plain object
- * (for example a `Map`), for a key of `options` that is not an option and for an
- * `addon` that is not a string.
+ * Throws a {@link LibraryNotFoundError} when no engine addon is found, it cannot
+ * be loaded, or it exports no `version`, and, before it looks for one, a TypeError
+ * for `options` that are not a plain object (for example a `Map`), for a key of
+ * `options` that is not an option and for an `addon` that is not a string.
  */
 export function version(options: VersionOptions = {}): Result<string> {
   optionKeys.check(options, VERSION_KEYS, 'options');
