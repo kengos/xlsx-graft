@@ -6,6 +6,7 @@
  */
 
 import { type Addon, open as openAddon } from './addon.js';
+import * as bytes from './bytes.js';
 import { LibraryNotFoundError } from './errors.js';
 import type { Grid } from './grid.js';
 import * as optionKeys from './optionKeys.js';
@@ -104,7 +105,7 @@ export class Viewer {
    * during the call is the caller's to prevent.
    */
   treeBytes(data: Uint8Array): Result<Tree> {
-    return viewReport.call(this.#addon.treeBytes(view(data), ''), viewContent.tree);
+    return viewReport.call(this.#addon.treeBytes(bytes.view(data), ''), viewContent.tree);
   }
 
   /**
@@ -142,11 +143,9 @@ export class Viewer {
    */
   describeSheetBytes(data: Uint8Array, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);
-    return viewReport.call(this.#addon.describeSheetBytes(view(data), options), viewContent.grid);
+    return viewReport.call(
+      this.#addon.describeSheetBytes(bytes.view(data), options),
+      viewContent.grid,
+    );
   }
-}
-
-// A view of the same memory, as the addon takes a Buffer.
-function view(data: Uint8Array): Buffer {
-  return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 }

@@ -1,10 +1,11 @@
 /** Opens a workbook to read its sheets' rows, through the engine addon. */
 
-import { fileURLToPath } from 'node:url';
 import { type Addon, type AddonBook, open as openAddon } from './addon.js';
 import { Book } from './book.js';
 import { BookCore } from './bookCore.js';
+import * as bytes from './bytes.js';
 import { LibraryNotFoundError } from './errors.js';
+import * as fileName from './fileName.js';
 import * as optionKeys from './optionKeys.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -65,7 +66,7 @@ function open<T>(
 ): Result<T> {
   const [options, read] = split(rest);
   return call(options, read, () => {
-    const name = typeof path === 'string' ? path : fileURLToPath(path);
+    const name = fileName.of(path);
     return (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null);
   });
 }
@@ -86,8 +87,7 @@ function openBytes<T>(
 ): Result<T> {
   const [options, read] = split(rest);
   return call(options, read, () => {
-    // A view of the same memory, as the addon takes a Buffer.
-    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    const buffer = bytes.view(data);
     return (addon) => addon.Book.openBytes(buffer);
   });
 }

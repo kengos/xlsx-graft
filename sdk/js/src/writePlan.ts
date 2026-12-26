@@ -3,9 +3,10 @@
  * started and `build` is called. Not exported from the package.
  */
 
-import { fileURLToPath } from 'node:url';
 import { types } from 'node:util';
 import type { Addon, AddonWrite } from './addon.js';
+import * as bytes from './bytes.js';
+import * as fileName from './fileName.js';
 import * as sessionLines from './sessionLines.js';
 import * as writeBuild from './writeBuild.js';
 import type { WriteCreateOptions, WriteOpenOptions } from './writeOptions.js';
@@ -101,8 +102,7 @@ export function memory(data: Uint8Array): Source {
     if (!types.isUint8Array(data)) {
       throw new TypeError('`data` is not a Uint8Array');
     }
-    // A view of the same memory, as the addon takes a Buffer.
-    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    const buffer = bytes.view(data);
     return () => addon.Write.bytes(buffer, options);
   };
 }
@@ -116,7 +116,7 @@ function zoneOf({ timezone }: WriteOpenOptions): Zone {
 
 // The name of a path or a `file:` URL, which the engine must take as UTF-8.
 function pathName(path: string | URL, what: string): string {
-  const name = typeof path === 'string' ? path : fileURLToPath(path);
+  const name = fileName.of(path);
   if (!name.isWellFormed()) {
     throw new RangeError(`\`${what}\` holds a lone surrogate, which the engine takes in no path`);
   }

@@ -4,6 +4,7 @@
  */
 
 import { type Addon, open as openAddon } from './addon.js';
+import * as bytes from './bytes.js';
 import { LibraryNotFoundError } from './errors.js';
 import * as optionKeys from './optionKeys.js';
 import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
@@ -132,9 +133,7 @@ export class Verifier {
    */
   verifyBytes(data: Uint8Array, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);
-    // A view of the same memory, as the addon takes a Buffer.
-    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-    return verifyReport.call(this.#addon.verifyBytes(buffer, options));
+    return verifyReport.call(this.#addon.verifyBytes(bytes.view(data), options));
   }
 
   // The options JSON: the policy and the rules the caller gave, by the

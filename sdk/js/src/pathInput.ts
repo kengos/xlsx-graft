@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import * as fileName from './fileName.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
@@ -23,7 +23,7 @@ export function call<T>(
   byPath: (name: string) => Result<T>,
   byBytes: (data: Buffer) => Result<T>,
 ): Result<T> {
-  const name = typeof path === 'string' ? path : fileURLToPath(path);
+  const name = fileName.of(path);
   if (name.isWellFormed()) {
     return byPath(name);
   }
