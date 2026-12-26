@@ -5,6 +5,7 @@
 
 import { type Addon, open as openAddon } from './addon.js';
 import { LibraryNotFoundError } from './errors.js';
+import * as optionKeys from './optionKeys.js';
 import * as pathInput from './pathInput.js';
 import * as policyJson from './policyJson.js';
 import type { Result } from './result.js';
@@ -29,6 +30,9 @@ export interface VerifierOptions {
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
   addon?: string;
 }
+
+/** The keys of {@link VerifierOptions}. */
+const KEYS: readonly (keyof VerifierOptions)[] = ['policy', 'addon'];
 
 /**
  * Verifies workbooks under the host's policy (given to the constructor, which
@@ -55,9 +59,15 @@ export class Verifier {
    * Throws a {@link PolicyInvalidError} when the engine does not take the
    * policy, a {@link LibraryNotFoundError} when no engine addon is found or
    * the addon of an older engine lacks the verify functions, and a TypeError
-   * for a policy that holds a value JSON cannot write (a BigInt, a cycle).
+   * for `options` or a policy that is not a plain object (for example a `Map`),
+   * for a key of `options` that is not an option and for a policy that holds a
+   * value JSON cannot write (a BigInt, a cycle). It looks for the addon after
+   * it has checked the keys of `options` and that both are plain objects.
    */
-  constructor({ policy, addon }: VerifierOptions = {}) {
+  constructor(options: VerifierOptions = {}) {
+    optionKeys.check(options, KEYS, 'options');
+    const { policy, addon } = options;
+    policyJson.check(policy);
     const loaded = openAddon({ path: addon }).addon;
     if (
       typeof loaded.verifyPath !== 'function' ||

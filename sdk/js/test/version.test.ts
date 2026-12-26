@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Result, version } from '../src/index.js';
+import { Result, type VersionOptions, version } from '../src/index.js';
 import { engineAddon, engineVersion, PACKAGE_ROOT } from './support/engine.js';
+import { REFUSED_ADDON_OPTIONS } from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 
 function packageJson(): Record<string, unknown> {
   return JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'));
@@ -13,6 +15,15 @@ afterEach(() => {
 });
 
 describe('version', () => {
+  it.each(REFUSED_ADDON_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => version(options as VersionOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
   it('returns the engine version from the addon', () => {
     const result = version();
     expect(result).toEqual(Result.ok(engineVersion()));

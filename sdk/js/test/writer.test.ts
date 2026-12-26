@@ -17,11 +17,14 @@ import {
   WriteOutputStop,
   WriteOutputStylesPart,
   Writer,
+  type WriterOptions,
   type WriteSession,
   XlsxGraftError,
   XlsxReader,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { REFUSED_POLICY_OPTIONS } from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 import { type Spy, spyOnWrite } from './support/writeSpy.js';
 
 const TABLE = fixture('table.xlsx');
@@ -640,6 +643,15 @@ describe('a session interrupted while it sends', () => {
 });
 
 describe('new Writer', () => {
+  it.each(REFUSED_POLICY_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Writer(options as WriterOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
   it('is frozen, and takes a null policy', () => {
     const writer = new Writer({ policy: null });
     expect(Object.isFrozen(writer)).toBe(true);

@@ -9,9 +9,11 @@ import {
   PolicyInvalidError,
   type Result,
   Verifier,
+  type VerifierOptions,
   type VerifyRules,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { REFUSED_POLICY_OPTIONS } from './support/refusedOptions.js';
 import { thrown } from './support/thrown.js';
 
 const MACRO = fixture('macro.xlsm');
@@ -215,6 +217,15 @@ describe('Verifier#verifyBytes', () => {
 });
 
 describe('new Verifier', () => {
+  it.each(REFUSED_POLICY_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Verifier(options as VerifierOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
   it('is frozen, and verifies under the engine defaults for a null policy', () => {
     const verifier = new Verifier({ policy: null });
     expect(Object.isFrozen(verifier)).toBe(true);

@@ -5,6 +5,7 @@ import { type Addon, type AddonBook, open as openAddon } from './addon.js';
 import { Book } from './book.js';
 import { BookCore } from './bookCore.js';
 import { LibraryNotFoundError } from './errors.js';
+import * as optionKeys from './optionKeys.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 import { Zone } from './zone.js';
@@ -19,6 +20,9 @@ export interface ReaderOptions {
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
   addon?: string;
 }
+
+/** The keys of {@link ReaderOptions}. */
+const KEYS: readonly (keyof ReaderOptions)[] = ['timezone', 'addon'];
 
 /** What the callback is handed the book in. */
 export type Read<T> = (book: Book) => T;
@@ -36,7 +40,10 @@ export type Read<T> = (book: Book) => T;
  *
  * Throws a `LibraryNotFoundError` when no engine addon is found, a
  * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
- * not a function or returns a promise.
+ * not a function or returns a promise, when `options` are not a plain object
+ * (for example a `Map`) and for a key of `options` that is not an option. It
+ * checks `read` and `options` before it looks for the addon and opens the
+ * workbook.
  *
  * @example
  * ```ts
@@ -89,13 +96,15 @@ function split<T>(
 
 /** Opens the book `how` opens, from the addon `options` names, and reads it with `read`. */
 function call<T>(
-  { timezone = 'UTC', addon }: ReaderOptions,
+  options: ReaderOptions,
   read: Read<T>,
   how: (addon: Addon) => AddonBook | null,
 ): Result<T> {
   if (typeof read !== 'function') {
     throw new TypeError('a callback is required: the book is closed when it returns');
   }
+  optionKeys.check(options, KEYS, 'options');
+  const { timezone = 'UTC', addon } = options;
   const zone = new Zone(timezone);
   const loaded = openAddon({ path: addon }).addon;
   if (typeof loaded.Book?.openPath !== 'function' || typeof loaded.Book.openBytes !== 'function') {

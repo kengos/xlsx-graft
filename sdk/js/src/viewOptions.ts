@@ -1,11 +1,32 @@
 /**
- * Writes the options JSON of a view call, `{"sheet", "sheetIndex", "range",
- * "maxRows", "maxColumns"}`, from a {@link SheetRequest}. Not exported from the
- * package.
+ * The request of `describeSheet`, the check of its keys, and the options JSON of
+ * a view call written from it, `{"sheet", "sheetIndex", "range", "maxRows",
+ * "maxColumns"}`.
  */
 
+import * as optionKeys from './optionKeys.js';
 import { MAX_OPTIONS_BYTES } from './verifier.js';
-import type { SheetRequest } from './viewer.js';
+
+/**
+ * Which sheet of a workbook `describeSheet` shows and how much of it, each key
+ * optional; `null` is the same as left out. The call throws a TypeError for a
+ * request that is not a plain object and for a key that is not a property of
+ * this interface. The engine checks the values: for one it refuses, the call
+ * throws a RangeError with the engine's message.
+ */
+export interface SheetRequest {
+  /** The sheet's name, or its index from 0 when a number; the first sheet when left out. */
+  sheet?: string | number | null;
+  /** The range to show, in A1 form (`"A1:H50"`): the cells shown start at its top left cell and never go past it. Left out, the cells shown start at A1 and run to `maxRows` rows and `maxColumns` columns. */
+  range?: string | null;
+  /** The most rows to show, 1 to 10000; 100 when left out. */
+  maxRows?: number | null;
+  /** The most columns to show, 1 to 1000; 30 when left out. */
+  maxColumns?: number | null;
+}
+
+/** The keys of {@link SheetRequest}. */
+const KEYS: readonly (keyof SheetRequest)[] = ['sheet', 'range', 'maxRows', 'maxColumns'];
 
 /**
  * The options JSON of `request`: the keys that have a value, `sheet` as
@@ -14,9 +35,11 @@ import type { SheetRequest } from './viewer.js';
  *
  * Throws a RangeError for a `sheet` or a `range` that holds a lone surrogate
  * (written as U+FFFD it would name another sheet or range) and for options of
- * more than 2 MiB, and a TypeError for a value JSON cannot write.
+ * more than 2 MiB, and a TypeError for a `request` that is not a plain object,
+ * for a key that a request does not have and for a value JSON cannot write.
  */
 export function build(request: SheetRequest): string {
+  optionKeys.check(request, KEYS, 'request');
   const { sheet, range, maxRows, maxColumns } = request;
   for (const text of [sheet, range]) {
     if (typeof text === 'string' && !text.isWellFormed()) {
