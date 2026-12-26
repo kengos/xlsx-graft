@@ -947,10 +947,11 @@ and Go SDKs take the same shape in each language's idiom.
   rule (`target`) and rules that are not a plain object (a `Map`) throw
   `TypeError`, as the `rules` of a `Writer` do. A rule that holds a value JSON
   does not have throws there too, as such a value in the policy does (below); a
-  value JSON has is left to the engine, whatever its type. It checks the options
-  of a constructor (`new Verifier({ polcy })`), of `version` and of `XlsxReader`
-  as it checks the keys of the rules, before it looks for the addon, and the
-  request of `describeSheet`, before the workbook is opened.
+  value JSON has is left to the engine, whatever its type, unless the rules are
+  nested too deep (below). It checks the options of a constructor
+  (`new Verifier({ polcy })`), of `version` and of `XlsxReader` as it checks the
+  keys of the rules, before it looks for the addon, and the request of
+  `describeSheet`, before the workbook is opened.
 - **The policy** is given as the language's map: a Hash (Ruby), a `dict`
   (Python), a `System.Text.Json.Nodes.JsonObject` (.NET), a `Map` (Java), an
   object (JavaScript), an array (PHP) or a `map[string]any` (Go). Ruby, Python
@@ -968,12 +969,13 @@ and Go SDKs take the same shape in each language's idiom.
   (`/policy/maxEntries`): `TypeError` for a function, a symbol, a `BigInt`, an
   instance of a class (a `Map`, a `Date`), a value of `JSON.rawJSON`, an
   `undefined` or a hole in an array and an object that contains itself,
-  `RangeError` for NaN and an infinity. An enumerable key that is a symbol, of
-  the policy or of an object inside it, throws `TypeError` too, as it does in
-  the options, the rules and a request. An object that inherits an enumerable
-  key is not a plain object. An object whose prototype has no prototype of its
-  own and no enumerable key is a plain object. The SDK reads each value once
-  and writes what it read and checked; it calls no
+  `RangeError` for NaN and an infinity. A policy or rules nested more than 100
+  objects and arrays deep throw `RangeError`. An enumerable key that is a
+  symbol, of the policy or of an object inside it, throws `TypeError` too, as it
+  does in the options, the rules and a request. An object that inherits an
+  enumerable key is not a plain object. An object whose prototype has no
+  prototype of its own and no enumerable key is a plain object. The SDK reads
+  each value once and writes what it read and checked; it calls no
   `toJSON`, and leaves out a key whose value is `undefined`. An SDK over the C
   ABI or the addon checks the policy in the constructor with
   `xlsx_graft_policy_check` (the addon's `checkPolicy`) and raises when the
@@ -1021,7 +1023,7 @@ and Go SDKs take the same shape in each language's idiom.
   | Python | `PolicyInvalidError` | `ValueError` (more than 2 MiB, NaN or Infinity, text that cannot be encoded as UTF-8: an unpaired surrogate), `TypeError` (a policy that is not a mapping, a value of a type JSON cannot write, a path or data of the wrong kind), `RecursionError` (dicts and lists nested past Python's recursion limit) | `Error` |
   | .NET | `PolicyInvalidException` | `ArgumentException` (more than 2 MiB; a policy `JsonObject` that cannot be written as JSON: NaN, a `Type` value, nesting too deep; the SDK wraps the writer's exception in it) | `XlsxGraftException` |
   | Java | `PolicyInvalidException` | `IllegalArgumentException` (more than 2 MiB, NaN or Infinity, a value of an unknown type, nesting too deep, text that cannot be encoded as UTF-8: an unpaired surrogate); `NullPointerException` for a null `path`, `data` or `rules` | `XlsxGraftException` |
-  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, an object that contains itself, or an object with an enumerable key that is a symbol, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
+  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity, a policy or rules nested more than 100 deep), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, an object that contains itself, or an object with an enumerable key that is a symbol, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
   | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
   | Go | — (the policy is not checked by `NewVerifier`) | `NewVerifier` returns an error for a policy that cannot be written as JSON (NaN, an infinity, a channel, a function); `Verify` and `VerifyBytes` return the context's error when it ended the run | — (no C ABI) |
 
@@ -2152,8 +2154,9 @@ are sent in chunks.
   the key `op`, `sheet` or `at`), `RangeError` (an input or output path that
   holds a lone surrogate, a `Date` that is invalid or whose year cannot be
   written with four digits, a `timezone` that `Intl` does not take, in the
-  policy, the `rules`, an op or `default` a NaN or an infinity, and in an op or
-  `default` a string that holds a lone surrogate) and `ClosedError` (a session
+  policy, the `rules`, an op or `default` a NaN or an infinity, a policy or
+  `rules` nested more than 100 deep, and in an op or `default` a string that
+  holds a lone surrogate) and `ClosedError` (a session
   used after its `build` ended, and an interrupted session, above). The errors
   for the arguments of a `Writer`'s method are
   thrown before the session starts, so `build` is not called; those of an op

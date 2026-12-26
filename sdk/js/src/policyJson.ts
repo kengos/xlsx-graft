@@ -12,10 +12,10 @@ import * as verifyReport from './verifyReport.js';
  * The JSON of `policy`, and the string `null` when no policy is given (`null`
  * or `undefined`). The policy is read once. A key whose value is `undefined` is
  * left out, and a lone surrogate in a string (a key too) is written as U+FFFD.
- * The keys, and the values JSON has, are left for the engine to check.
  *
  * Throws a TypeError for a `policy` that is not a plain object, and as
- * {@link opJson.checked} does for a value in it that JSON does not have.
+ * {@link opJson.checked} does. The keys and any other value are left for the
+ * engine to check.
  */
 export function json(policy: unknown): string {
   if (policy === null || policy === undefined) {

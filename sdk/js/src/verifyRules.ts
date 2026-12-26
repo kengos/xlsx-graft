@@ -9,11 +9,12 @@ import * as optionKeys from './optionKeys.js';
 /**
  * The rules of one call, each optional; `null` is the same as left out.
  * `Verifier` and `Writer` throw a TypeError for a key that is not a property of
- * this interface, and a TypeError or a RangeError for a value JSON does not have
- * (a function, a `Set`, NaN). They do not throw for any other value the engine
- * does not accept (a target it cannot parse, a `failOn` it does not know): the
- * engine reports it as a `rules_invalid` or `target_invalid` diagnostic and does
- * not open the workbook.
+ * this interface, a TypeError or a RangeError for a value JSON does not have (a
+ * function, a `Set`, NaN), and a RangeError for rules nested more than 100
+ * objects and arrays deep. They do not throw for any other value the engine does
+ * not accept (a target it cannot parse, a `failOn` it does not know): the engine
+ * reports it as a `rules_invalid` or `target_invalid` diagnostic and does not
+ * open the workbook.
  */
 export interface VerifyRules {
   /** The versions the workbook must run in (`"excel >= 2016"`); a problem with one is an error. */
@@ -65,11 +66,10 @@ export function check(rules: unknown): void {
  * not written (`{}` when no rule is given). Each rule is read once, by its name.
  * A lone surrogate in a string is written as U+FFFD. The caller passes `rules`
  * to {@link check} first: this function does not throw for a key that is not a
- * rule, and leaves it out. A value that JSON has is left for the engine to
- * check.
+ * rule, and leaves it out.
  *
- * Throws as {@link opJson.checked} does for a rule that holds a value JSON does
- * not have.
+ * Throws as {@link opJson.checked} does. Any other value is left for the engine
+ * to check.
  */
 export function json(rules: VerifyRules): string {
   const given = Object.fromEntries(KEYS.map((rule) => [rule, rules[rule as keyof VerifyRules]]));

@@ -123,7 +123,9 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   refused: a rule or an option is read by its name all the same, and such a key
   inside the policy or a value is not written. An object that inherits a key that
   is enumerable is not a plain object.
-- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`.
+- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`, and
+  so do a policy or rules nested more than 100 objects and arrays deep, the
+  policy or the rules themselves being the first.
 - For a path with a lone surrogate, the package reads the file itself (Node.js
   opens the name with U+FFFD in place of the lone surrogate): if it cannot, the
   result is the `io` error and the engine does not check the rules.
@@ -657,8 +659,9 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   surrogate in a path, in `default` or in a string given to a method of the
   session
 - in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
-  value JSON does not have, such as a function, a `Map` or NaN, and an object
-  with an enumerable key that is a symbol
+  value JSON does not have, such as a function, a `Map` or NaN, an object with an
+  enumerable key that is a symbol, and a policy or rules nested more than 100
+  objects and arrays deep
 - in all of them: a URL that is not a `file:` URL
 
 `new Writer` throws its own, for options, a policy or an addon it cannot use, and

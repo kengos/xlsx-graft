@@ -15,7 +15,8 @@
  * for the other mistakes, such as a value of a type JSON does not have, a URL that
  * is not a `file:` URL, or a key that the object given does not take.
  * {@link Writer} lists what its calls throw.
- * NaN or an infinity in a policy, in rules or in a sheet request is a RangeError.
+ * NaN or an infinity in a policy, in rules or in a sheet request is a RangeError,
+ * and so are a policy and rules nested more than 100 objects and arrays deep.
  */
 
 import type { Diagnostic } from './diagnostic.js';
