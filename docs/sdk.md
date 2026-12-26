@@ -1836,7 +1836,7 @@ are sent in chunks.
   | JavaScript | `string`, `boolean`, a finite `number` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | JavaScript | `CalendarDate` | `{"date":"YYYY-MM-DD"}` |
   | JavaScript | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
-  | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 0 to 9999, is a `RangeError` |
+  | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 0 to 9999, is a `RangeError`. An instance of a class derived from `Date` is written as the instant it holds, here and in `created` and `modified`: its own methods are not called |
   | JavaScript | `CellError` | `{"error":"#N/A"}` |
   | JavaScript | a plain object | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, unchanged; its other values are not converted (a `Date` inside it is refused). A `style`, `result` or `array` that is `undefined` is left out |
 

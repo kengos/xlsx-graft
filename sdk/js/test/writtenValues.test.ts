@@ -171,24 +171,24 @@ describe('a value that is another one each time it is read', () => {
   });
 });
 
-describe('a date of the workbook whose class has methods of its own', () => {
-  /** A `Date` whose methods give the time as it is in the zone +09:00. */
-  class Tokyo extends Date {
-    override getTime(): number {
-      return super.getTime() + 9 * 3_600_000;
-    }
-    override valueOf(): number {
-      return this.getTime();
-    }
-    override getUTCFullYear(): number {
-      return new Date(this.getTime()).getUTCFullYear();
-    }
-    override toISOString(): string {
-      return new Date(this.getTime()).toISOString().replace('Z', '+09:00');
-    }
+/** A `Date` whose methods give the time as it is in the zone +09:00. */
+class Tokyo extends Date {
+  override getTime(): number {
+    return super.getTime() + 9 * 3_600_000;
   }
-  const date = new Tokyo('2026-12-15T00:30:05.678Z');
+  override valueOf(): number {
+    return this.getTime();
+  }
+  override getUTCFullYear(): number {
+    return new Date(this.getTime()).getUTCFullYear();
+  }
+  override toISOString(): string {
+    return new Date(this.getTime()).toISOString().replace('Z', '+09:00');
+  }
+}
+const date = new Tokyo('2026-12-15T00:30:05.678Z');
 
+describe('a date of the workbook whose class has methods of its own', () => {
   it('is written in UTC: `created` and `modified`', () => {
     writer.create(output(), { created: date, modified: date }, () => {});
     writer.open(fixture('table.xlsx'), output(), { modified: date }, () => {});
@@ -213,6 +213,84 @@ describe('a date of the workbook whose class has methods of its own', () => {
         `\`${key}\` is an invalid Date or its year is not from 0 to 9999`,
       ]);
     }
+  });
+});
+
+describe('a Date of a cell whose class has methods of its own', () => {
+  const zoned = { timezone: 'Asia/Tokyo' };
+  const row = (json: string): string => `{"op":"rows","sheet":"S","rows":[{"cells":[${json}]}]}`;
+  const cell = (json: string): string => `{"op":"cell","sheet":"S","at":"A1",${json}}`;
+
+  it.each([
+    [{}, '"datetime":"2026-12-15T00:30:05.678"'],
+    [zoned, '"datetime":"2026-12-15T09:30:05.678"'],
+  ])('is written as the instant it holds, with the options %o', (options, json) => {
+    writer.create(output(), options, (book) => book.rows('S', [[date]]));
+    writer.create(output(), options, (book) => book.cell('S', 'A1', date));
+    expect(ops()).toEqual([row(`{${json}}`), cell(json)]);
+  });
+
+  it('is written as the instant it holds, by an async session', async () => {
+    async function* rows(): AsyncGenerator<WriteRow> {
+      yield [date];
+    }
+    await writer.createAsync(output(), async (book) => book.rows('S', rows()));
+    expect(ops()).toEqual([row('{"datetime":"2026-12-15T00:30:05.678"}')]);
+  });
+
+  it('is written, or refused, for its year in the zone', () => {
+    const last = new Tokyo('9999-12-31T23:00:00Z');
+    expect(sent((book) => book.rows('S', [[last]]))).toEqual([
+      row('{"datetime":"9999-12-31T23:00:00.000"}'),
+    ]);
+    writer.create(output(), zoned, (book) => {
+      expect(thrown(() => book.rows('S', [[last]]))).toEqual([
+        'RangeError',
+        'the value at "/rows/0/cells/0" is a Date whose year in the zone "Asia/Tokyo" is not ' +
+          'from 0 to 9999',
+      ]);
+    });
+  });
+
+  it('is refused when it is invalid, whatever its getTime returns', () => {
+    class Zero extends Date {
+      override getTime(): number {
+        return 0;
+      }
+    }
+    writer.create(output(), (book) => {
+      expect(thrown(() => book.rows('S', [[new Zero(Number.NaN)]]))).toEqual([
+        'RangeError',
+        'the value at "/rows/0/cells/0" is an invalid Date',
+      ]);
+    });
+  });
+});
+
+describe('a Date whose own methods all throw', () => {
+  const refuse = (): never => {
+    throw new Error('a method of the Date was called');
+  };
+  class Throwing extends Date {}
+  const keys = Reflect.ownKeys(Date.prototype).filter((key) => key !== 'constructor');
+  for (const key of keys) {
+    Object.defineProperty(Throwing.prototype, key, { value: refuse });
+  }
+  const at = new Throwing('2026-12-15T00:30:05.678Z');
+
+  it('is written as the instant it holds: a cell, `created` and `modified`', () => {
+    expect(() => at.getTime()).toThrow('a method of the Date was called');
+    writer.create(output(), { created: at, modified: at }, (book) => {
+      book.addSheet('S');
+      book.rows('S', [[at]]);
+      book.cell('S', 'B1', at);
+    });
+    expect(spy.sent().split('\n').slice(2)).toEqual([
+      '{"op":"rows","sheet":"S","rows":[{"cells":[{"datetime":"2026-12-15T00:30:05.678"}]}]}',
+      '{"op":"cell","sheet":"S","at":"B1","datetime":"2026-12-15T00:30:05.678"}',
+      '{"op":"save","properties":{"created":"2026-12-15T00:30:05Z","modified":"2026-12-15T00:30:05Z"}}',
+      '',
+    ]);
   });
 });
 

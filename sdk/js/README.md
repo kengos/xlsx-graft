@@ -534,6 +534,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `XlsxReader` read with a `timezone`, give the same one here. For a day alone,
   write a `CalendarDate` (its month is from 1), and for a time alone
   `new TimeOfDay(18, 30, 0, 0)` (hour, minute, second, millisecond).
+- An instance of a class derived from `Date` is written as the instant it holds:
+  its own methods are not called. The same goes for `created` and `modified`.
 - A JavaScript number does not hold every integer past 2^53 (`2 ** 53`). The
   engine refuses such an integer (`inexact_integer`) between -2^63 and 2^64, and
   writes one outside that range, or at an end of it, rounded, with no

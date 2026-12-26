@@ -4,6 +4,7 @@
  */
 
 import { types } from 'node:util';
+import * as instant from './instant.js';
 import * as opJson from './opJson.js';
 import { CalendarDate, CellError, TimeOfDay } from './values.js';
 import type { Zone } from './zone.js';
@@ -52,7 +53,7 @@ export function of(value: unknown, parent: string, key: string | number, zone: Z
     return { error: opJson.copy(value.text, `${pointer}/error`) };
   }
   if (types.isDate(value)) {
-    return { datetime: datetime(value, pointer, zone) };
+    return { datetime: datetime(instant.of(value), pointer, zone) };
   }
   if (opJson.isPlainObject(value)) {
     return tagged(value, pointer);
@@ -78,11 +79,12 @@ export function isConverted(value: unknown): boolean {
   );
 }
 
-function datetime(date: Date, pointer: string, zone: Zone): string {
-  if (Number.isNaN(date.getTime())) {
+// The wall-clock time in `zone` at the time value `at`.
+function datetime(at: number, pointer: string, zone: Zone): string {
+  if (Number.isNaN(at)) {
     throw new RangeError(`${opJson.at(pointer)} is an invalid Date`);
   }
-  const [year, month, day, hour, minute, second, ms] = zone.wall(date) as number[];
+  const [year, month, day, hour, minute, second, ms] = zone.wall(at) as number[];
   if (!(year >= 0 && year <= 9999)) {
     throw new RangeError(
       `${opJson.at(pointer)} is a Date whose year in the zone ${JSON.stringify(zone.name)} ` +
