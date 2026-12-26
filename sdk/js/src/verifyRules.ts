@@ -1,15 +1,19 @@
-/** The rules of a call, the check of their keys, and the JSON the engine takes them in. */
+/**
+ * The rules of a call, the check of their keys, and the JSON the engine takes
+ * them in, which checks their values.
+ */
 
+import * as opJson from './opJson.js';
 import * as optionKeys from './optionKeys.js';
-import * as wellFormedJson from './wellFormedJson.js';
 
 /**
  * The rules of one call, each optional; `null` is the same as left out.
  * `Verifier` and `Writer` throw a TypeError for a key that is not a property of
- * this interface. They do not throw for a value the engine does not accept (a
- * target it cannot parse, a `failOn` it does not know): the engine reports it
- * as a `rules_invalid` or `target_invalid` diagnostic and does not open the
- * workbook.
+ * this interface, and a TypeError or a RangeError for a value JSON does not have
+ * (a function, a `Set`, NaN). They do not throw for any other value the engine
+ * does not accept (a target it cannot parse, a `failOn` it does not know): the
+ * engine reports it as a `rules_invalid` or `target_invalid` diagnostic and does
+ * not open the workbook.
  */
 export interface VerifyRules {
   /** The versions the workbook must run in (`"excel >= 2016"`); a problem with one is an error. */
@@ -49,8 +53,8 @@ export const KEYS: readonly string[] = Object.keys(WRITTEN);
 
 /**
  * Throws a TypeError for `rules` that are not a plain object, and for a key
- * that is not a rule. This function does not check the value of a rule: the
- * engine does.
+ * that is not a rule. This function does not read the value of a rule:
+ * {@link json} does.
  */
 export function check(rules: unknown): void {
   optionKeys.check(rules, KEYS, 'rules');
@@ -58,16 +62,20 @@ export function check(rules: unknown): void {
 
 /**
  * The JSON of `rules` by the engine's names, a rule that is `null` or left out
- * not written (`{}` when no rule is given). A lone surrogate in a string is
- * written as U+FFFD. The caller passes `rules` to {@link check} first: this
- * function does not throw for a key that is not a rule, and leaves it out.
+ * not written (`{}` when no rule is given). Each rule is read once, by its name.
+ * A lone surrogate in a string is written as U+FFFD. The caller passes `rules`
+ * to {@link check} first: this function does not throw for a key that is not a
+ * rule, and leaves it out. A value that JSON has is left for the engine to
+ * check.
  *
- * Throws a TypeError for a rule JSON cannot write.
+ * Throws as {@link opJson.checked} does for a rule that holds a value JSON does
+ * not have.
  */
 export function json(rules: VerifyRules): string {
-  const given = Object.entries(WRITTEN).flatMap(([rule, written]) => {
-    const value = rules[rule as keyof VerifyRules];
-    return value == null ? [] : [written(value)];
-  });
-  return wellFormedJson.call(Object.fromEntries(given));
+  const given = Object.fromEntries(KEYS.map((rule) => [rule, rules[rule as keyof VerifyRules]]));
+  const read = opJson.checked(given, '/rules') as Readonly<Record<string, unknown>>;
+  const written = Object.entries(WRITTEN).flatMap(([rule, write]) =>
+    read[rule] == null ? [] : [write(read[rule])],
+  );
+  return JSON.stringify(Object.fromEntries(written));
 }

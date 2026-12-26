@@ -945,10 +945,12 @@ and Go SDKs take the same shape in each language's idiom.
   where the rules are a plain object whose keys nothing else checks at run time,
   the SDK checks the keys before the workbook is opened: a key that is not a
   rule (`target`) and rules that are not a plain object (a `Map`) throw
-  `TypeError`, as the `rules` of a `Writer` do. It checks the options of a
-  constructor (`new Verifier({ polcy })`), of `version` and of `XlsxReader` in
-  the same way, before it looks for the addon, and the request of
-  `describeSheet`, before the workbook is opened.
+  `TypeError`, as the `rules` of a `Writer` do. A rule that holds a value JSON
+  does not have throws there too, as such a value in the policy does (below); a
+  value JSON has is left to the engine, whatever its type. It checks the options
+  of a constructor (`new Verifier({ polcy })`), of `version` and of `XlsxReader`
+  as it checks the keys of the rules, before it looks for the addon, and the
+  request of `describeSheet`, before the workbook is opened.
 - **The policy** is given as the language's map: a Hash (Ruby), a `dict`
   (Python), a `System.Text.Json.Nodes.JsonObject` (.NET), a `Map` (Java), an
   object (JavaScript), an array (PHP) or a `map[string]any` (Go). Ruby, Python
@@ -961,9 +963,16 @@ and Go SDKs take the same shape in each language's idiom.
   works once parsed (in Go, `json.Unmarshal` into a map). In JavaScript a policy
   that is not a plain object (a `Map`, which JSON would write as `{}`, an array,
   a string) throws `TypeError` before the SDK looks for the addon; `null` and
-  `undefined` are no policy. An SDK over the C ABI or the addon checks the
-  policy in the constructor with `xlsx_graft_policy_check` (the addon's
-  `checkPolicy`) and raises when the result is not `ok`, whether the engine
+  `undefined` are no policy. A value inside the policy that JSON does not have
+  throws there too, with a message that says where it is as a JSON pointer
+  (`/policy/maxEntries`): `TypeError` for a function, a symbol, a `BigInt`, an
+  instance of a class (a `Map`, a `Date`), an `undefined` or a hole in an array
+  and an object that contains itself, `RangeError` for NaN and an infinity. The
+  SDK reads each value once and writes what it read and checked; it calls no
+  `toJSON`, and leaves out a key whose value is `undefined`. An SDK over the C
+  ABI or the addon checks the policy in the constructor with
+  `xlsx_graft_policy_check` (the addon's `checkPolicy`) and raises when the
+  result is not `ok`, whether the engine
   found the policy invalid (`policy_invalid` diagnostics) or the check itself
   failed (`panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`): Ruby
   `PolicyInvalid`, Python `PolicyInvalidError`, .NET `PolicyInvalidException`,
@@ -1007,7 +1016,7 @@ and Go SDKs take the same shape in each language's idiom.
   | Python | `PolicyInvalidError` | `ValueError` (more than 2 MiB, NaN or Infinity, text that cannot be encoded as UTF-8: an unpaired surrogate), `TypeError` (a policy that is not a mapping, a value of a type JSON cannot write, a path or data of the wrong kind), `RecursionError` (dicts and lists nested past Python's recursion limit) | `Error` |
   | .NET | `PolicyInvalidException` | `ArgumentException` (more than 2 MiB; a policy `JsonObject` that cannot be written as JSON: NaN, a `Type` value, nesting too deep; the SDK wraps the writer's exception in it) | `XlsxGraftException` |
   | Java | `PolicyInvalidException` | `IllegalArgumentException` (more than 2 MiB, NaN or Infinity, a value of an unknown type, nesting too deep, text that cannot be encoded as UTF-8: an unpaired surrogate); `NullPointerException` for a null `path`, `data` or `rules` | `XlsxGraftException` |
-  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB), `TypeError` (a BigInt, a cycle, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
+  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, or an object that contains itself, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
   | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
   | Go | — (the policy is not checked by `NewVerifier`) | `NewVerifier` returns an error for a policy that cannot be written as JSON (NaN, an infinity, a channel, a function); `Verify` and `VerifyBytes` return the context's error when it ended the run | — (no C ABI) |
 
@@ -2104,7 +2113,6 @@ are sent in chunks.
   thrown as the same instance, not wrapped (above).
 
   JavaScript throws `PolicyInvalidError` (the constructor), `TypeError` (a
-  policy or a rule that holds a `BigInt` or an object that contains itself, a
   `build` that is not a function, a `build` of `create`, `createBytes`, `open`
   or `openBytes` that returns a promise or a generator, a `build` of an `Async`
   method that returns no promise, options (the constructor's too), `rules` or a
@@ -2113,12 +2121,13 @@ are sent in chunks.
   do not have (for example `created` or `default` for an `open` method, or a
   rule such as `targets` given as an option instead of inside `rules`), a date
   that is not a `Date`, `data` that is not a `Uint8Array`, a path that is not a
-  string or a `file:` URL, and in an op or `default` a value of a type JSON does
-  not have: a `BigInt`, a function, a symbol, an object of a class such as a
-  `Date` or a `Map`, an object that contains itself, and `undefined`, except that
-  a key whose value is `undefined` is left out inside `default`, inside a value of
-  an options object of an op method, for `row` and `height` in a row object and, for
-  `style`, `result` and `array`, in a tagged cell; of the op methods, a
+  string or a `file:` URL, and in the policy, the `rules`, an op or `default` a
+  value of a type JSON does not have: a `BigInt`, a function, a symbol, an object
+  of a class such as a `Date` or a `Map`, an object that contains itself, and
+  `undefined`, except that a key whose value is `undefined` is left out inside
+  the policy, the `rules` and `default`, inside a value of an options object of
+  an op method, for `row` and `height` in a row object and, for `style`,
+  `result` and `array`, in a tagged cell; of the op methods, a
   required argument that is `undefined`, a `value` of `cell` that is
   `undefined`, a `style` of `styleCell` that is `null` or `undefined`, options
   that are not a plain object or have a key the method does not have, rows
@@ -2132,16 +2141,18 @@ are sent in chunks.
   style given both in a cell object and in the options, and a cell object with
   the key `op`, `sheet` or `at`), `RangeError` (an input or output path that
   holds a lone surrogate, a `Date` that is invalid or whose year cannot be
-  written with four digits, a `timezone` that `Intl` does not take, and in an op
-  or `default` a NaN, an infinity or a string that holds a lone surrogate) and
-  `ClosedError` (a session used after its `build` ended, and an interrupted
-  session, above). The errors for the arguments of a `Writer`'s method are
+  written with four digits, a `timezone` that `Intl` does not take, in the
+  policy, the `rules`, an op or `default` a NaN or an infinity, and in an op or
+  `default` a string that holds a lone surrogate) and `ClosedError` (a session
+  used after its `build` ended, and an interrupted session, above). The errors
+  for the arguments of a `Writer`'s method are
   thrown before the session starts, so `build` is not called; those of an op
   method are thrown to `build`, also once the session has stopped, except for
   the rows and their cells: a row method reads no rows then. A lone surrogate in
-  a string of `rules` is sent as U+FFFD, as for a verifier. As in Java, the SDK
-  does not refuse large rules: a `create` or `open` line longer than the
-  policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the result. A
+  a string of the policy or the `rules` is sent as U+FFFD, as for a verifier. As
+  in Java, the SDK does not refuse large rules: a `create` or `open` line longer
+  than the policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the
+  result. A
   setup with no engine addon, or with one that cannot be loaded or exports no
   `Write` or `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's
   INVALID_ARG throws `XlsxGraftError`. The functions of `Cell` throw `TypeError`

@@ -14,6 +14,7 @@
  * with a lone surrogate or sheet request options of more than 2 MiB, and a
  * TypeError for a value JSON cannot write or a URL that is not a `file:` URL.
  * {@link Writer} lists what its calls throw.
+ * NaN or an infinity in a policy or in rules is a RangeError.
  */
 
 import type { Diagnostic } from './diagnostic.js';

@@ -23,7 +23,12 @@ import {
   XlsxReader,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
-import { REFUSED_POLICY_OPTIONS } from './support/refusedOptions.js';
+import { counting, writtenAsOne } from './support/objects.js';
+import {
+  REFUSED_POLICY_OPTIONS,
+  REFUSED_POLICY_VALUES,
+  REFUSED_RULE_VALUES,
+} from './support/refusedOptions.js';
 import { thrown } from './support/thrown.js';
 import { type Spy, spyOnWrite } from './support/writeSpy.js';
 
@@ -429,6 +434,15 @@ describe('the arguments of an entry', () => {
     expect([spy.made, build.mock.calls]).toEqual([[], []]);
   });
 
+  it.each(REFUSED_RULE_VALUES)(
+    'throws for rules that hold a value JSON does not have, before the session is started: %s',
+    (_, rules, type, message) => {
+      const call = () => writer.createBytes({ rules } as WriteCreateOptions, build);
+      expect(thrown(call)).toEqual([type, message]);
+      expect([spy.made, build.mock.calls]).toEqual([[], []]);
+    },
+  );
+
   it('refuses a key of the prototype of the options that is no option', () => {
     const options = Object.create({ create: 1 }) as WriteCreateOptions;
     expect(() => writer.create(path, options, build)).toThrow('`options` has no key `create`');
@@ -649,6 +663,38 @@ describe('new Writer', () => {
       vi.stubEnv('XLSX_GRAFT_ADDON', '');
       const call = () => new Writer(options as WriterOptions);
       expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it.each(REFUSED_POLICY_VALUES)(
+    'throws for a policy that holds a value JSON does not have, before it looks for the addon: %s',
+    (_, options, type, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Writer(options as WriterOptions);
+      expect(thrown(call)).toEqual([type, message]);
+    },
+  );
+
+  it('reads a value of the policy and of the rules once', () => {
+    const policy = counting('maxEntries', 1000);
+    const rules = counting('allowFunctions', ['SEQUENCE']);
+    const writer = new Writer({ policy: policy.object as Record<string, unknown> });
+    writer.createBytes({ rules: rules.object }, nothing);
+    expect(spy.sent()).toBe(
+      '{"op":"create","rules":{"functions":{"allow":["SEQUENCE"]}}}\n{"op":"save"}\n',
+    );
+    expect([policy.reads(), rules.reads()]).toEqual([1, 1]);
+  });
+
+  it.each(writtenAsOne(1))(
+    'gives the engine what a policy value that is %s holds, not what its toJSON returns',
+    (_, maxEntries) => {
+      const thrown = thrownBy(() => new Writer({ policy: { maxEntries } }));
+      expect(thrown).toBeInstanceOf(PolicyInvalidError);
+      const { diagnostics } = thrown as PolicyInvalidError;
+      expect(diagnostics.map((d) => [d.code, d.args.key])).toEqual([
+        ['policy_invalid', 'maxEntries'],
+      ]);
     },
   );
 

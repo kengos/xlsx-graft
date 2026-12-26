@@ -111,10 +111,16 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   itself failed (`panic`, `null_arg`, `unknown_status`,
   `diagnostics_unreadable`). A fault of the rules is a `rules_invalid` or
   `target_invalid` diagnostic, and the workbook is not opened.
-- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`;
-  a value JSON cannot write (a BigInt, a cycle) throws a `TypeError`. For a
-  path with a lone surrogate, the package reads the file itself (Node.js opens
-  the name with U+FFFD in place of the lone surrogate): if it cannot, the
+- The policy and the rules hold only the values JSON has, in plain objects and
+  arrays. Any other value throws an error whose message says where it is
+  (`"/policy/maxEntries"`): a `TypeError` for a function, a symbol, a BigInt, an
+  instance of a class (a `Map`, a `Set`, a `Date`), an `undefined` or a hole in an
+  array and an object that contains itself, and a `RangeError` for NaN and an
+  infinity. A key of an object whose value is `undefined` is as if it were left
+  out. A `toJSON` method is not called.
+- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`.
+- For a path with a lone surrogate, the package reads the file itself (Node.js
+  opens the name with U+FFFD in place of the lone surrogate): if it cannot, the
   result is the `io` error and the engine does not check the rules.
 - A lone surrogate in a string of the policy or the rules is written as
   U+FFFD, and the engine checks that string as it checks any other (a
@@ -635,7 +641,9 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   invalid `Date`, a zone `Intl` does not take, NaN, an infinity, a lone
   surrogate in a path, in `default` or in a string given to a method of the
   session
-- in verifying, viewing and writing: a value JSON cannot write
+- in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
+  value JSON does not have, such as a function, a `Map` or NaN
+- in viewing: a value JSON cannot write, such as a BigInt
 - in all of them: a URL that is not a `file:` URL
 
 `new Writer` throws its own, for options, a policy or an addon it cannot use, and

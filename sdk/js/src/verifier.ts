@@ -21,10 +21,12 @@ export interface VerifierOptions {
    * The host's policy: the engine's limits, `failOn`, `denyScheduled` and
    * `forbid` (`{ functions: [...], parts: [...] }`), written as the engine
    * names them (camelCase); no key is renamed and no value is changed. `null`
-   * or left out is the engine's defaults. The policy is copied as JSON when
-   * the verifier is made: changing `policy` after changes nothing. A lone
-   * surrogate in a string of the policy (a key too) is written as U+FFFD, and
-   * the engine checks that string as it checks any other.
+   * or left out is the engine's defaults, and a key whose value is `undefined`
+   * is as if it were left out. The policy is copied as JSON when the verifier is
+   * made: changing `policy` after changes nothing. It holds only the values JSON
+   * has, in plain objects and arrays. A lone surrogate in a string of the policy
+   * (a key too) is written as U+FFFD, and the engine checks that string as it
+   * checks any other.
    */
   policy?: Readonly<Record<string, unknown>> | null;
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
@@ -61,13 +63,16 @@ export class Verifier {
    * the addon of an older engine lacks the verify functions, and a TypeError
    * for `options` or a policy that is not a plain object (for example a `Map`),
    * for a key of `options` that is not an option and for a policy that holds a
-   * value JSON cannot write (a BigInt, a cycle). It looks for the addon after
-   * it has checked the keys of `options` and that both are plain objects.
+   * value of a type JSON does not have (a function, a BigInt, an instance of a
+   * class such as a `Map` or a `Date`, `undefined` in an array) or an object that
+   * contains itself, and a RangeError for a policy that holds NaN or an
+   * infinity. It looks for the addon after it has checked `options` and the
+   * values of the policy.
    */
   constructor(options: VerifierOptions = {}) {
     optionKeys.check(options, KEYS, 'options');
     const { policy, addon } = options;
-    policyJson.check(policy);
+    const json = policyJson.json(policy);
     const loaded = openAddon({ path: addon }).addon;
     if (
       typeof loaded.verifyPath !== 'function' ||
@@ -79,7 +84,7 @@ export class Verifier {
       );
     }
     this.#addon = loaded;
-    this.#policy = policyJson.checked(loaded, policy);
+    this.#policy = policyJson.checked(loaded, json);
     Object.freeze(this);
   }
 
@@ -101,10 +106,12 @@ export class Verifier {
    * engine checks that string as it checks any other.
    *
    * Throws a TypeError for `rules` that are not a plain object (for example a
-   * `Map`), for a key of `rules` that is not a rule, for a rule that JSON cannot
-   * write and for a URL that is not a `file:` URL, and a RangeError for a policy
-   * and rules that make more than 2 MiB of JSON. When it throws one of these
-   * errors, it has not opened the workbook.
+   * `Map`), for a key of `rules` that is not a rule, for a rule that holds a
+   * value of a type JSON does not have (as in the policy) or an object that
+   * contains itself and for a URL that is not a `file:` URL, and a RangeError for
+   * a rule that holds NaN or an infinity and for a policy and rules that make
+   * more than 2 MiB of JSON. When it throws one of these errors, it has not
+   * opened the workbook.
    */
   verify(path: string | URL, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);
@@ -131,9 +138,10 @@ export class Verifier {
   }
 
   // The options JSON: the policy and the rules the caller gave, by the
-  // engine's names. Throws a TypeError for rules that are not a plain object or
-  // have a key that is not a rule (verifyRules.check), and a RangeError for more
-  // than MAX_OPTIONS_BYTES of JSON.
+  // engine's names. Throws, in this order, a TypeError for rules that are not a
+  // plain object or have a key that is not a rule (verifyRules.check), what
+  // verifyRules.json throws for a value JSON does not have, and a RangeError for
+  // more than MAX_OPTIONS_BYTES of JSON.
   #options(rules: VerifyRules): string {
     verifyRules.check(rules);
     const options = `{"policy":${this.#policy},"rules":${verifyRules.json(rules)}}`;

@@ -51,15 +51,15 @@ import * as writerSetup from './writerSetup.js';
  * Every entry checks its arguments before it starts the session and calls
  * `build`. It throws a TypeError for a `build` that is not a function, options
  * that are not a plain object, options with a key that is not an option (the
- * rules go under `rules`), `rules` that are not a plain object, that have a key
- * that is not a rule, or that hold a BigInt or an object that contains itself, a
- * date that is not a `Date`, a path that is not a string or a `file:` URL,
- * `data` that is not a Uint8Array, or a `default` that holds a value of a type
- * JSON does not have (a BigInt, a `Date`) or an object that contains itself; a
- * RangeError for a `default` that holds NaN, an infinity or a string with a
- * lone surrogate, a path with a lone surrogate, an invalid `Date`, a year that
- * is not from 0 to 9999 or a zone `Intl` does not take. An async entry rejects
- * the promise it returns for each of these.
+ * rules go under `rules`), `rules` that are not a plain object or that have a
+ * key that is not a rule, a date that is not a `Date`, a path that is not a
+ * string or a `file:` URL, `data` that is not a Uint8Array, or `rules` or a
+ * `default` that hold a value of a type JSON does not have (a function, a
+ * BigInt, a `Map`, a `Date`) or an object that contains itself; a RangeError for
+ * `rules` or a `default` that hold NaN or an infinity, a `default` that holds a
+ * string with a lone surrogate, a path with a lone surrogate, an invalid
+ * `Date`, a year that is not from 0 to 9999 or a zone `Intl` does not take. An
+ * async entry rejects the promise it returns for each of these.
  *
  * @example
  * ```ts
@@ -80,9 +80,12 @@ export class Writer {
    * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
    * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
    * TypeError for `options` or a policy that is not a plain object (for example
-   * a `Map`), for a key of `options` that is not an option and for a BigInt or
-   * an object that contains itself in the policy. It looks for the addon after
-   * it has checked the keys of `options` and that both are plain objects.
+   * a `Map`), for a key of `options` that is not an option and for a policy that
+   * holds a value of a type JSON does not have (a function, a BigInt, an instance
+   * of a class such as a `Map` or a `Date`, `undefined` in an array) or an object
+   * that contains itself, and a RangeError for a policy that holds NaN or an
+   * infinity. It looks for the addon after it has checked `options` and the
+   * values of the policy.
    */
   constructor(options: WriterOptions = {}) {
     this.#engine = writerSetup.call(options);
