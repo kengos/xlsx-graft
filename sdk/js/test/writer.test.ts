@@ -344,6 +344,21 @@ describe('Writer#open and Writer#openBytes', () => {
     );
   });
 
+  it.each([
+    ['data', () => writer.openBytes(new Uint8Array(), nothing)],
+    ['path', () => writer.open('', output(), nothing)],
+  ])('fails for empty %s with a message that says it is empty', (_, call) => {
+    const result = call();
+    expect(result.success).toBe(false);
+    expect(result.diagnostics.map(({ code, args, message }) => [code, args, message])).toEqual([
+      [
+        'op_invalid',
+        { reason: 'input_missing', op: 'open', hint: '' },
+        '`open` edits an input workbook, but none was given, or the path or the data given is empty',
+      ],
+    ]);
+  });
+
   it('calls build and fails with an io error for an input that cannot be read', () => {
     const path = output();
     const build = vi.fn();
