@@ -170,4 +170,14 @@ final class CliProcessTest extends TestCase
             }
         }
     }
+
+    public function testStopEndsTheCliAndGivesNoMoreLines(): void
+    {
+        $process = CliProcess::start(Engine::fakeCli($this->dir, 'echo one; echo two; exec sleep 5'), []);
+        self::assertSame("one\n", $process->line());
+        $process->stop();
+        $process->stop();
+
+        self::assertNull($process->line());
+    }
 }

@@ -6,6 +6,7 @@ namespace XlsxGraft\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Tests\Support\ChildPhp;
 use XlsxGraft\UserHandlers;
@@ -325,6 +326,42 @@ final class UserHandlersTest extends TestCase
 
         self::assertSame([0, 'after '], [$status, $stdout]);
         self::assertStringContainsString('of the body', $stderr);
+    }
+
+    /** @param string $atReturn what a signal handler that runs as the call of dispatch() returns does */
+    #[TestWith(['\pcntl_async_signals(true);', '[false]of the application '])]
+    #[TestWith(['throw new \DomainException("of the second signal handler");', 'of the application '])]
+    public function testASecondSignalHandlerAsDispatchTurnsAsyncSignalsOffLeavesTheHandlersAsTheyWere(string $atReturn, string $expected): void
+    {
+        // As above, a function in place of PHP's own one. Async signals are on before a call that turns them off twice:
+        // in aside(), and in dispatch() after the handler of SIGUSR1 turned them on.
+        [$status, $stdout, $stderr] = ChildPhp::run(sys_get_temp_dir(), <<<PHP
+            eval('namespace XlsxGraft; function pcntl_async_signals(?bool \$on = null): bool {
+                static \$calls = 0;
+                \$before = \pcntl_async_signals(\$on);
+                if (\$on === false && \$before && ++\$calls === 2) { {$atReturn} }
+
+                return \$before;
+            }');
+            set_error_handler(function (int \$level, string \$message): bool {
+                echo \$message, ' ';
+
+                return true;
+            });
+            pcntl_async_signals(true);
+            pcntl_signal(SIGUSR1, fn() => pcntl_async_signals(true));
+            try {
+                XlsxGraft\UserHandlers::aside(function (): void {
+                    posix_kill(getmypid(), SIGUSR1);
+                    XlsxGraft\UserHandlers::dispatch();
+                    echo json_encode([pcntl_async_signals()]);
+                });
+            } catch (DomainException) {
+            }
+            trigger_error('of the application', E_USER_WARNING);
+            PHP);
+
+        self::assertSame([0, $expected, ''], [$status, $stdout, $stderr]);
     }
 
     /** @return iterable<string, array{string, string}> the function disabled, and what pcntl_async_signals() returns after */
