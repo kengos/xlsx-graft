@@ -56,10 +56,16 @@ describe('viewReport.call', () => {
     expect([result.success, result.value, result.error]).toEqual([false, 'v', null]);
   });
 
-  it('treats a truthy ok as a success and a falsy ok as a failure', () => {
-    expect(viewReport.call(json({ ok: 'yes' }), read).success).toBe(true);
-    expect(viewReport.call(json({ ok: 0 }), read).success).toBe(false);
-  });
+  it.each([['yes'], ['false'], [''], [1], [0], [null]])(
+    'says that the ok %j is not a boolean',
+    (ok) => {
+      const result = viewReport.call(json({ ok }), read);
+      expect([result.success, result.value]).toEqual([false, null]);
+      expect(result.error?.message).toBe(
+        "the engine's result could not be read: `ok` is not a boolean",
+      );
+    },
+  );
 
   it('ignores a key it does not know', () => {
     expect(viewReport.call(json({ extra: [1] }), read).success).toBe(true);

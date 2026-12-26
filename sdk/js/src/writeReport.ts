@@ -8,7 +8,7 @@
 
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
-import { get, list, nullable, object } from './jsonRecord.js';
+import { bool, list, number, object, optional, orNull, text } from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -45,7 +45,7 @@ export function notStarted(status: number, message?: string | null): Result<Writ
  * with a {@link WriteOutput} whether it is or not. The value is `null` when the
  * status is not `XLSX_GRAFT_OK`, and when the result's JSON cannot be read (a
  * `diagnostics_unreadable` failure): JSON that lacks one of the keys this
- * function reads, or whose value has the wrong type for what is done with it.
+ * function reads, or that has a value of another type for one.
  *
  * Throws as {@link notStarted} does.
  */
@@ -62,7 +62,7 @@ export function call(finished: Finished): Result<WriteOutput> {
         // The addon sets `workbook` only for an ok result of a session in memory.
         workbook ?? null,
         list(report, 'sheets').map(sheet),
-        stylesPart(nullable(report, 'stylesPart')),
+        stylesPart(orNull(report, 'stylesPart', object)),
         list(report, 'carriedDiagnostics').map(engineDiagnostics.diagnostic),
         stop(list(report, 'diagnostics'), finished),
       ),
@@ -71,11 +71,11 @@ export function call(finished: Finished): Result<WriteOutput> {
 
 function sheet(record: Json): WriteOutputSheet {
   return new WriteOutputSheet(
-    get(record, 'name'),
-    get(record, 'added'),
-    get(record, 'firstRow'),
-    get(record, 'lastRow'),
-    get(record, 'rowsOp'),
+    text(record, 'name'),
+    bool(record, 'added'),
+    orNull(record, 'firstRow', number),
+    orNull(record, 'lastRow', number),
+    orNull(record, 'rowsOp', text),
   );
 }
 
@@ -83,7 +83,10 @@ function stylesPart(record: Json | null): WriteOutputStylesPart | null {
   if (record === null) {
     return null;
   }
-  return new WriteOutputStylesPart(get(record, 'cellFormats'), get(record, 'cellFormatsAdded'));
+  return new WriteOutputStylesPart(
+    number(record, 'cellFormats'),
+    number(record, 'cellFormatsAdded'),
+  );
 }
 
 // The call that wrote the line of the first error diagnostic, and the element of
@@ -95,10 +98,10 @@ function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutp
     return null;
   }
   const location = object(error, 'location');
-  if (!Object.hasOwn(location, 'line')) {
+  const line = optional(location, 'line', number);
+  if (line === undefined) {
     return null;
   }
-  const line = location.line as number;
   const call = callAt(line);
   return call === null
     ? null

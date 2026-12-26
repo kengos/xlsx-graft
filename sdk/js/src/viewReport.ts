@@ -51,7 +51,7 @@ function parsed<T>(json: string, content: (view: Record<string, unknown>) => T):
     const view = jsonRecord.parse(json);
     const value = content(view);
     const diagnostics = jsonRecord.list(view, 'diagnostics').map(engineDiagnostics.diagnostic);
-    if (jsonRecord.field(view, 'ok')) {
+    if (jsonRecord.bool(view, 'ok')) {
       return Result.ok(value, diagnostics);
     }
     const error = engineDiagnostics.failure(view);

@@ -4,8 +4,10 @@
  */
 
 import { Diagnostic } from './diagnostic.js';
-import { field, get, list, nullable, parse, text } from './jsonRecord.js';
+import { bool, field, list, object, orNull, parse, text } from './jsonRecord.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
+
+type Json = Record<string, unknown>;
 
 /**
  * What the book said: whether a diagnostic is an error, its first failure,
@@ -24,7 +26,7 @@ export const UNREAD: Report = Object.freeze({ hasErrors: false, error: null, dia
 export function call(json: string): Report {
   const report = parse(json);
   return {
-    hasErrors: field(report, 'has_errors') === true,
+    hasErrors: bool(report, 'has_errors'),
     error: failure(report),
     diagnostics: list(report, 'diagnostics').map(diagnostic),
   };
@@ -34,15 +36,16 @@ export function call(json: string): Report {
  * A {@link Diagnostic} from one record of a `diagnostics` array, which every
  * host prints in the same form. Throws a TypeError for a record that is not one.
  */
-export function diagnostic(record: Record<string, unknown>): Diagnostic {
+export function diagnostic(record: Json): Diagnostic {
+  // Diagnostic checks the type of the last four.
   return new Diagnostic({
     code: text(record, 'code'),
     severity: text(record, 'severity'),
     message: text(record, 'message'),
-    args: get(record, 'args'),
-    location: get(record, 'location'),
-    decidedBy: get(record, 'decidedBy'),
-    fix: get(record, 'fix'),
+    args: field(record, 'args') as Json,
+    location: field(record, 'location') as Json,
+    decidedBy: field(record, 'decidedBy') as Json | null,
+    fix: field(record, 'fix') as Json | null,
   });
 }
 
@@ -50,7 +53,7 @@ export function diagnostic(record: Record<string, unknown>): Diagnostic {
  * The `error` of `report`: null, or an object with a code and a message. Throws
  * a TypeError for a value that is not one.
  */
-export function failure(report: Record<string, unknown>): Diagnostic | null {
-  const error = nullable(report, 'error');
+export function failure(report: Json): Diagnostic | null {
+  const error = orNull(report, 'error', object);
   return error && statusDiagnostic.of(text(error, 'code'), text(error, 'message'));
 }

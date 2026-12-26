@@ -37,10 +37,7 @@ function parsed(json: string): Result<null> {
   try {
     const report = jsonRecord.parse(json);
     const records = jsonRecord.list(report, 'diagnostics');
-    const ok = jsonRecord.field(report, 'ok');
-    if (typeof ok !== 'boolean') {
-      throw new TypeError('`ok` is not a boolean');
-    }
+    const ok = jsonRecord.bool(report, 'ok');
     const diagnostics = records.map(engineDiagnostics.diagnostic);
     if (ok) {
       return Result.ok(null, diagnostics);

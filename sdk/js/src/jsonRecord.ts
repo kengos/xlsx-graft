@@ -24,19 +24,8 @@ export function field(record: Record<string, unknown>, key: string): unknown {
   return record[key];
 }
 
-/**
- * The value of `key`, taken to be of the type the caller needs. Throws a
- * TypeError when `record` does not have the key.
- */
-export function get<T>(record: Record<string, unknown>, key: string): T {
-  return field(record, key) as T;
-}
-
-/**
- * The array at `key`; what it holds is not looked at. Throws a TypeError for a
- * value that is not an array.
- */
-export function array(record: Record<string, unknown>, key: string): unknown[] {
+/** The array at `key`, whose elements are not looked at. */
+function array(record: Record<string, unknown>, key: string): unknown[] {
   const value = field(record, key);
   if (!Array.isArray(value)) {
     throw new TypeError(`\`${key}\` is not an array`);
@@ -53,11 +42,38 @@ export function list(record: Record<string, unknown>, key: string): Record<strin
   return values;
 }
 
+/** The array of strings at `key`. Throws a TypeError for a value that is not one. */
+export function texts(record: Record<string, unknown>, key: string): string[] {
+  const values = array(record, key);
+  if (!values.every((value) => typeof value === 'string')) {
+    throw new TypeError(`\`${key}\` has an element that is not a string`);
+  }
+  return values;
+}
+
 /** The string at `key`. Throws a TypeError for a value that is not a string. */
 export function text(record: Record<string, unknown>, key: string): string {
   const value = field(record, key);
   if (typeof value !== 'string') {
     throw new TypeError(`\`${key}\` is not a string`);
+  }
+  return value;
+}
+
+/** The number at `key`. Throws a TypeError for a value that is not a number. */
+export function number(record: Record<string, unknown>, key: string): number {
+  const value = field(record, key);
+  if (typeof value !== 'number') {
+    throw new TypeError(`\`${key}\` is not a number`);
+  }
+  return value;
+}
+
+/** The boolean at `key`. Throws a TypeError for a value that is not a boolean. */
+export function bool(record: Record<string, unknown>, key: string): boolean {
+  const value = field(record, key);
+  if (typeof value !== 'boolean') {
+    throw new TypeError(`\`${key}\` is not a boolean`);
   }
   return value;
 }
@@ -71,12 +87,24 @@ export function object(record: Record<string, unknown>, key: string): Record<str
   return value;
 }
 
-/** The object or the null at `key`. Throws a TypeError for an array or a scalar. */
-export function nullable(
+/** Reads the value of a key, as {@link text}, {@link number}, {@link bool} and {@link object} do. */
+type Read<T> = (record: Record<string, unknown>, key: string) => T;
+
+/** What `read` gives for `key`, or the null there. Throws as `read` does otherwise. */
+export function orNull<T>(record: Record<string, unknown>, key: string, read: Read<T>): T | null {
+  return field(record, key) === null ? null : read(record, key);
+}
+
+/**
+ * What `read` gives for `key`, a key the engine may leave out; undefined when
+ * `record` does not have it. Throws as `read` does otherwise.
+ */
+export function optional<T>(
   record: Record<string, unknown>,
   key: string,
-): Record<string, unknown> | null {
-  return field(record, key) === null ? null : object(record, key);
+  read: Read<T>,
+): T | undefined {
+  return Object.hasOwn(record, key) ? read(record, key) : undefined;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {

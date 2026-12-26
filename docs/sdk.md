@@ -1197,11 +1197,10 @@ in the same shape, in its idiom.
   the SDK reads it by its keys and does not check the type of every value.
   JSON that cannot be parsed, or that lacks a key the SDK reads, makes a
   `diagnostics_unreadable` failure with no value. In JavaScript, so does JSON
-  that has another value where the SDK reads an array or an object (it does not
-  look at the elements of `merges`). PHP and Go read the CLI's output, each key
-  as the type the contract gives it: output whose keys are missing or of another
-  type is `invalid_output` (exit 0) or `exit_status` (exit 1), with no value, as
-  for verify.
+  that has a value of another type for a key the SDK reads. PHP and Go read the
+  CLI's output, each key as the type the contract gives it: output whose keys
+  are missing or of another type is `invalid_output` (exit 0) or `exit_status`
+  (exit 1), with no value, as for verify.
 - **The result is a Result with a value, also when it fails.** It is
   successful when the engine's `ok` is true; its `error` and `diagnostics`
   are the engine's (`origin` aside). Its value is the `Tree` or `Grid` the
