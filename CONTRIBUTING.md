@@ -17,6 +17,9 @@ Read [docs/guidelines.md](docs/guidelines.md) first: file length and how to
 split a module, where tests go, the coverage bar, and the rules for untrusted
 input. Most of it is enforced by the check below.
 
+[docs/code-map.md](docs/code-map.md) says where things are, and which places
+change together.
+
 ## Checking a change
 
 ```sh

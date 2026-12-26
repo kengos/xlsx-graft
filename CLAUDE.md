@@ -11,6 +11,7 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
 
 | You need | Read |
 | --- | --- |
+| where something is, and which places change together | [docs/code-map.md](docs/code-map.md) |
 | how to write and split Rust here: file length, module splits, test placement, coverage, errors, untrusted input, `unsafe` | [docs/guidelines.md](docs/guidelines.md) — read it before writing engine code |
 | adding or changing a language SDK: supported versions, the `sdk:*:<lang>` gates, finding the engine library, calling the C ABI | [docs/sdk.md](docs/sdk.md) |
 | making a release: what each registry needs, the order, recovering from a failed publish | [docs/release.md](docs/release.md) |
