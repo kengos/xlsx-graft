@@ -2,6 +2,7 @@
 
 import * as optionKeys from './optionKeys.js';
 import type { VerifyRules } from './verifyRules.js';
+import * as verifyRules from './verifyRules.js';
 
 /**
  * The options of a call that opens a workbook; `null` is the same as left out,
@@ -40,7 +41,6 @@ export interface WriteCreateOptions extends WriteOpenOptions {
   created?: Date | null | undefined;
 }
 
-const RULE_KEYS = ['targets', 'bestEffort', 'allowFunctions', 'allowParts', 'failOn'];
 const OPEN_KEYS = ['modified', 'timezone', 'rules'];
 const CREATE_KEYS = [...OPEN_KEYS, 'default', 'created'];
 
@@ -69,10 +69,10 @@ function check(
 ): void {
   optionKeys.check(options, keys, 'options', hint);
   if (options.rules !== null && options.rules !== undefined) {
-    optionKeys.check(options.rules, RULE_KEYS, 'rules');
+    verifyRules.check(options.rules);
   }
 }
 
 function ruleHint(key: string): string {
-  return RULE_KEYS.includes(key) ? ': write it under `rules`' : '';
+  return verifyRules.KEYS.includes(key) ? ': write it under `rules`' : '';
 }

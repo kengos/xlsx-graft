@@ -1,5 +1,6 @@
-/** The rules of a call, and the JSON the engine takes them in. */
+/** The rules of a call, the check of their keys, and the JSON the engine takes them in. */
 
+import * as optionKeys from './optionKeys.js';
 import * as wellFormedJson from './wellFormedJson.js';
 
 /**
@@ -25,6 +26,24 @@ export interface VerifyRules {
    * `failOn` counts.
    */
   failOn?: string | null;
+}
+
+/** The keys of {@link VerifyRules}. */
+export const KEYS: readonly string[] = [
+  'targets',
+  'bestEffort',
+  'allowFunctions',
+  'allowParts',
+  'failOn',
+];
+
+/**
+ * Throws a TypeError for `rules` that are not a plain object, and for a key
+ * that is not a rule. This function does not check the value of a rule: the
+ * engine does.
+ */
+export function check(rules: unknown): void {
+  optionKeys.check(rules, KEYS, 'rules');
 }
 
 /**
