@@ -2,7 +2,8 @@
  * The JSON of an op, or of a value inside one, throwing for a value that
  * JSON.stringify would leave out, or write as another value, without an error
  * (`undefined`, NaN, a `Date`). A symbol key is left out, and -0 is written as
- * 0. Not exported from the package.
+ * 0. The values of the policy and of the rules are checked here too
+ * ({@link checked}). Not exported from the package.
  */
 
 /**
@@ -39,7 +40,24 @@ export type Omitted = 'any' | readonly string[];
  * `value` is in the op.
  */
 export function check(value: unknown, pointer: string, omitted: Omitted = []): void {
-  walk(value, pointer, omitted, new Set());
+  walk(value, pointer, { undefinedKeys: omitted, loneSurrogates: false }, new Set());
+}
+
+/**
+ * A copy of `value` to write as JSON: `value` is read once, and the copy holds
+ * what was read and checked. A key of an object whose value is `undefined` is
+ * left out. A `toJSON` method is not called: in a plain object an own enumerable
+ * one is refused as any function is, and any other, one of an array included, is
+ * not read. A lone surrogate in a string (a key too) is U+FFFD in the copy: the
+ * engine's JSON parser refuses the escape JSON.stringify makes of one
+ * (`\ud800`), and a refusal of the options is the engine's INVALID_ARG, which is
+ * a bug of this package, not of the caller.
+ *
+ * Throws as {@link omitting} does for `value`, except for a lone surrogate.
+ * `pointer` is where the messages say `value` is.
+ */
+export function checked(value: unknown, pointer: string): unknown {
+  return walk(value, pointer, { undefinedKeys: 'any', loneSurrogates: true }, new Set());
 }
 
 /**
@@ -96,22 +114,30 @@ export function at(pointer: string): string {
   return `the value at "${pointer}"`;
 }
 
-// `seen` holds the objects and arrays that contain `value`.
-function walk(value: unknown, pointer: string, omitted: Omitted, seen: Set<object>): void {
+// What a walk lets through: the keys that may be `undefined`, and whether a
+// string or a key may hold a lone surrogate, which is then U+FFFD in the copy.
+interface Allowed {
+  readonly undefinedKeys: Omitted;
+  readonly loneSurrogates: boolean;
+}
+
+// Returns a copy of `value`, made of what the walk read and checked. `seen`
+// holds the objects and arrays that contain `value`.
+function walk(value: unknown, pointer: string, allowed: Allowed, seen: Set<object>): unknown {
   if (value === null || typeof value === 'boolean') {
-    return;
+    return value;
   }
   if (typeof value === 'string') {
-    if (!value.isWellFormed()) {
+    if (!allowed.loneSurrogates && !value.isWellFormed()) {
       throw new RangeError(`${at(pointer)} is a string with a lone surrogate`);
     }
-    return;
+    return value.toWellFormed();
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
       throw new RangeError(`${at(pointer)} is ${value}, which JSON has no number for`);
     }
-    return;
+    return value;
   }
   if (typeof value !== 'object') {
     throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
@@ -120,28 +146,46 @@ function walk(value: unknown, pointer: string, omitted: Omitted, seen: Set<objec
     throw new TypeError(`${at(pointer)} refers to an object that contains it`);
   }
   seen.add(value);
-  if (Array.isArray(value)) {
-    // By index, so a hole of the array is seen as `undefined`.
-    for (let i = 0; i < value.length; i++) {
-      walk(value[i], `${pointer}/${i}`, omitted, seen);
-    }
-  } else {
-    walkObject(value, pointer, omitted, seen);
-  }
+  const copy = Array.isArray(value)
+    ? walkArray(value, pointer, allowed, seen)
+    : walkObject(value, pointer, allowed, seen);
   seen.delete(value);
+  return copy;
 }
 
-function walkObject(value: object, pointer: string, omitted: Omitted, seen: Set<object>): void {
+function walkArray(
+  value: readonly unknown[],
+  pointer: string,
+  allowed: Allowed,
+  seen: Set<object>,
+): unknown[] {
+  const copy: unknown[] = [];
+  // By index, so a hole of the array is seen as `undefined`.
+  for (let i = 0; i < value.length; i++) {
+    copy.push(walk(value[i], `${pointer}/${i}`, allowed, seen));
+  }
+  return copy;
+}
+
+function walkObject(value: object, pointer: string, allowed: Allowed, seen: Set<object>): object {
   if (!isPlainObject(value)) {
     throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
   }
+  // With no prototype, so a key named `__proto__` is a key as any other.
+  const copy: Record<string, unknown> = Object.create(null);
   for (const key of Object.keys(value)) {
-    if (!key.isWellFormed()) {
+    if (!allowed.loneSurrogates && !key.isWellFormed()) {
       throw new RangeError(`${at(pointer)} has a key with a lone surrogate`);
     }
-    if (value[key] === undefined && (omitted === 'any' || omitted.includes(key))) {
+    const member = value[key];
+    if (member === undefined && mayBeUndefined(key, allowed)) {
       continue;
     }
-    walk(value[key], `${pointer}/${escapeKey(key)}`, omitted, seen);
+    copy[key.toWellFormed()] = walk(member, `${pointer}/${escapeKey(key)}`, allowed, seen);
   }
+  return copy;
+}
+
+function mayBeUndefined(key: string, { undefinedKeys }: Allowed): boolean {
+  return undefinedKeys === 'any' || undefinedKeys.includes(key);
 }

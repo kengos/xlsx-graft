@@ -77,6 +77,48 @@ describe('opJson.check', () => {
   });
 });
 
+describe('opJson.checked', () => {
+  it('returns a copy that JSON.stringify writes as it writes the value', () => {
+    const shared = { z: [null, true, -1.5, 'あ'] };
+    const value = { b: shared, 2: 'x', 1: [shared, []], bare: Object.create(null) };
+    const copy = opJson.checked(value, '');
+    shared.z.push('added later');
+    expect(JSON.stringify(copy)).toBe(
+      '{"1":[{"z":[null,true,-1.5,"あ"]},[]],"2":"x","b":{"z":[null,true,-1.5,"あ"]},"bare":{}}',
+    );
+    expect([opJson.checked(null, ''), opJson.checked('a', '')]).toEqual([null, 'a']);
+  });
+
+  it('leaves out a key that is undefined, and writes a lone surrogate as U+FFFD, a key too', () => {
+    const value = { a: undefined, b: [{ c: undefined }], '\uD800': '\uDC00' };
+    expect(JSON.stringify(opJson.checked(value, ''))).toBe('{"b":[{}],"\uFFFD":"\uFFFD"}');
+  });
+
+  it('reads an element of an array once', () => {
+    let reads = 0;
+    const list = Object.defineProperty([], 0, {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        return reads;
+      },
+    });
+    expect(JSON.stringify(opJson.checked(list, ''))).toBe('[1]');
+    expect(reads).toBe(1);
+  });
+
+  it('refuses the other values that opJson.omitting refuses, naming where they are', () => {
+    expect(thrown(() => opJson.checked({ a: [undefined] }, '/policy'))).toEqual([
+      'TypeError',
+      'the value at "/policy/a/0" is undefined, which is no JSON value',
+    ]);
+    expect(thrown(() => opJson.checked(Number.NaN, '/rules'))).toEqual([
+      'RangeError',
+      'the value at "/rules" is NaN, which JSON has no number for',
+    ]);
+  });
+});
+
 describe('opJson.isPlainObject', () => {
   it('is true for an object with no prototype or an Object.prototype, of any realm', () => {
     const values = [{}, Object.create(null), runInNewContext('({})')];
