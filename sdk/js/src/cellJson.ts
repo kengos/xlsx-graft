@@ -43,10 +43,10 @@ export function of(value: unknown, parent: string, key: string | number, zone: Z
     opJson.check(value, pointer);
   }
   if (value instanceof CalendarDate) {
-    return { date: String(value) };
+    return { date: text(value, `${pointer}/date`) };
   }
   if (value instanceof TimeOfDay) {
-    return { time: String(value) };
+    return { time: text(value, `${pointer}/time`) };
   }
   if (value instanceof CellError) {
     // A text that is undefined would be left out: `{}` is an empty cell.
@@ -77,6 +77,15 @@ export function isConverted(value: unknown): boolean {
     value instanceof TimeOfDay ||
     value instanceof CellError
   );
+}
+
+// The text of `value`, read once and checked as any string of an op is.
+function text(value: CalendarDate | TimeOfDay, pointer: string): string {
+  const read = String(value);
+  if (!read.isWellFormed()) {
+    opJson.check(read, pointer);
+  }
+  return read;
 }
 
 // The wall-clock time in `zone` at the time value `at`.

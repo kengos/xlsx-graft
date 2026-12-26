@@ -1,7 +1,14 @@
 /** The value a session writes is the value that was checked, at each place a caller gives one. */
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { CellError, type WriteRow, Writer, type WriteSession } from '../src/index.js';
+import {
+  CalendarDate,
+  CellError,
+  TimeOfDay,
+  type WriteRow,
+  Writer,
+  type WriteSession,
+} from '../src/index.js';
 import { fixture } from './support/engine.js';
 import { counting, writtenAsOne } from './support/objects.js';
 import { output } from './support/session.js';
@@ -310,5 +317,39 @@ describe('a key `style` that is undefined in an object inside a cell', () => {
         'the value at "/x/style" is undefined, which is no JSON value',
       ]);
     });
+  });
+});
+
+describe('the text of a CalendarDate or a TimeOfDay', () => {
+  const day = new CalendarDate('\uD800' as never, 1, 1);
+  const time = new TimeOfDay('\uD800' as never, 1, 1, 1);
+
+  it.each<[string, (book: WriteSession) => void, string]>([
+    ['a date in a row', (book) => book.rows('S', [[day]]), '/rows/0/cells/0/date'],
+    ['a time in a row', (book) => book.rows('S', [[time]]), '/rows/0/cells/0/time'],
+    ['a date given to `cell`', (book) => book.cell('S', 'A1', day), '/value/date'],
+    ['a time given to `cell`', (book) => book.cell('S', 'A1', time), '/value/time'],
+  ])('is refused for a lone surrogate: %s', (_, give, pointer) => {
+    writer.create(output(), (book) => {
+      expect(thrown(() => give(book))).toEqual([
+        'RangeError',
+        `the value at "${pointer}" is a string with a lone surrogate`,
+      ]);
+    });
+    expect(ops()).toEqual([]);
+  });
+
+  it('is read once', () => {
+    let reads = 0;
+    class Changing extends CalendarDate {
+      override toString(): string {
+        reads += 1;
+        return `2026-01-0${reads}`;
+      }
+    }
+    expect(sent((book) => book.rows('S', [[new Changing(2026, 1, 1)]]))).toEqual([
+      '{"op":"rows","sheet":"S","rows":[{"cells":[{"date":"2026-01-01"}]}]}',
+    ]);
+    expect(reads).toBe(1);
   });
 });
