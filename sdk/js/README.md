@@ -645,6 +645,8 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
   or that holds a value JSON does not have, NaN, an infinity, an object with an
   enumerable key that is a symbol or an object that contains itself
+- in `new CalendarDate`, `new TimeOfDay` and `new CellError`: a part that is not a
+  number, a number that no date or time has there, a `text` that is not a string
 - in reading: no callback, one that returns a promise, options that are not a
   plain object, a key that is not an option, a zone `Intl` does not take, `data`
   that is not a `Uint8Array`, a sheet that is neither a name nor an index
@@ -661,10 +663,10 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   `Uint8Array`, rows that are not an iterable, a row that is neither an array nor
   a row object, an `undefined` where a value is needed, a cell of a type that is
   not in the table of § Cells, a style given twice, an op while the rows of an
-  async iterable are read, a date of the options that is not a `Date`, an
-  invalid `Date`, a zone `Intl` does not take, NaN, an infinity, a lone
-  surrogate in a path, in `default` or in a string given to a method of the
-  session
+  async iterable are read, a date of the options that is not a `Date`, a `Date`
+  that is invalid or whose year is not from 1 to 9999, a zone `Intl` does not
+  take, NaN, an infinity, a lone surrogate in a path, in `default` or in a string
+  given to a method of the session
 - in `version`, the three constructors and `XlsxReader`: an `addon` that is not a
   string, also when `XLSX_GRAFT_ADDON` is set (`null` and an empty string are as
   if it were left out)

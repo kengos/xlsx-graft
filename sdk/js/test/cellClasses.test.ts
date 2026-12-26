@@ -55,6 +55,7 @@ describe('CalendarDate', () => {
     [[9999, 12, 31], '9999-12-31'],
     [[2024, 2, 29], '2024-02-29'],
     [[2000, 2, 29], '2000-02-29'],
+    [[2400, 2, 29], '2400-02-29'],
     [[1899, 12, 31], '1899-12-31'],
   ])('takes %j', (parts, text) => {
     const made = date(parts);
@@ -81,6 +82,7 @@ describe('CalendarDate', () => {
     [[2026, 13, 1], '`month` is 13, not a whole number from 1 to 12'],
     [[2026, 1, 0], '`day` is 0, not a whole number from 1 to 31 (2026-01)'],
     [[1900, 2, 29], '`day` is 29, not a whole number from 1 to 28 (1900-02)'],
+    [[2200, 2, 29], '`day` is 29, not a whole number from 1 to 28 (2200-02)'],
     [[2024, 2, 30], '`day` is 30, not a whole number from 1 to 29 (2024-02)'],
     [[5, 2, 29], '`day` is 29, not a whole number from 1 to 28 (0005-02)'],
     [[2026, 13, 1.5], '`month` is 13, not a whole number from 1 to 12'],
@@ -107,6 +109,8 @@ describe('TimeOfDay', () => {
     [[0, 0, 60, 0], '`second` is 60, not a whole number from 0 to 59'],
     [[0, 0, 0, 1000], '`millisecond` is 1000, not a whole number from 0 to 999'],
     [[24, 60, 60, 1000], '`hour` is 24, not a whole number from 0 to 23'],
+    [[0, 60, 60, 1000], '`minute` is 60, not a whole number from 0 to 59'],
+    [[0, 0, 60, 1000], '`second` is 60, not a whole number from 0 to 59'],
   ])('refuses %j', (parts, message) => {
     expect(thrown(() => time(parts))).toEqual(['RangeError', message]);
   });

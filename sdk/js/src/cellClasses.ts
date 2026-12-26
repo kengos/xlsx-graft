@@ -44,7 +44,8 @@ export class TimeOfDay {
 
   /**
    * Throws a TypeError for a part that is not a number, and a RangeError for one
-   * that is not a whole number from 0 to 23, 59, 59 and 999.
+   * that is not a whole number from 0 to 23 (the hour), 59 (the minute and the
+   * second) or 999 (the millisecond).
    */
   constructor(hour: number, minute: number, second: number, millisecond: number) {
     this.hour = whole('hour', hour, 0, 23);
