@@ -85,16 +85,6 @@ const PLACES: Place[] = [
     (book, value) => book.cell('S', 'A1', { string: value }),
     (json) => `{"op":"cell","sheet":"S","at":"A1","string":${json}}`,
   ],
-  [
-    'the text of a CellError of a row',
-    (book, value) => book.rows('S', [[new CellError(value)]]),
-    (json) => `{"op":"rows","sheet":"S","rows":[{"cells":[{"error":${json}}]}]}`,
-  ],
-  [
-    'the text of a CellError given to `cell`',
-    (book, value) => book.cell('S', 'A1', new CellError(value)),
-    (json) => `{"op":"cell","sheet":"S","at":"A1","error":${json}}`,
-  ],
 ];
 
 const HOLDERS: [string, string][] = [
@@ -213,11 +203,13 @@ describe('a date of the workbook whose class has methods of its own', () => {
     const last = new Tokyo('9999-12-31T23:00:00Z');
     writer.create(output(), { created: last }, () => {});
     expect(spy.sent()).toContain('{"created":"9999-12-31T23:00:00Z"}');
-    const before = new Tokyo('-000001-12-31T23:00:00Z');
+    writer.create(output(), { created: new Tokyo('0001-01-01T00:00:00Z') }, () => {});
+    expect(spy.sent()).toContain('{"created":"0001-01-01T00:00:00Z"}');
+    const before = new Tokyo('0000-12-31T23:00:00Z');
     for (const key of ['created', 'modified']) {
       expect(thrown(() => writer.create(output(), { [key]: before }, () => {}))).toEqual([
         'RangeError',
-        `\`${key}\` is an invalid Date or its year is not from 0 to 9999`,
+        `\`${key}\` is an invalid Date or its year is not from 1 to 9999`,
       ]);
     }
   });
@@ -254,7 +246,21 @@ describe('a Date of a cell whose class has methods of its own', () => {
       expect(thrown(() => book.rows('S', [[last]]))).toEqual([
         'RangeError',
         'the value at "/rows/0/cells/0" is a Date whose year in the zone "Asia/Tokyo" is not ' +
-          'from 0 to 9999',
+          'from 1 to 9999',
+      ]);
+    });
+  });
+
+  it('is written for the year 1, and refused for the year 0', () => {
+    const first = new Tokyo('0001-01-01T00:00:00Z');
+    const before = new Tokyo('0000-12-31T23:59:59.999Z');
+    const json = '"datetime":"0001-01-01T00:00:00.000"';
+    expect(sent((book) => book.rows('S', [[first]]))).toEqual([row(`{${json}}`)]);
+    writer.create(output(), (book) => {
+      expect(thrown(() => book.rows('S', [[before]]))).toEqual([
+        'RangeError',
+        'the value at "/rows/0/cells/0" is a Date whose year in the zone "UTC" is not ' +
+          'from 1 to 9999',
       ]);
     });
   });
@@ -320,15 +326,26 @@ describe('a key `style` that is undefined in an object inside a cell', () => {
   });
 });
 
-describe('the text of a CalendarDate or a TimeOfDay', () => {
-  const day = new CalendarDate('\uD800' as never, 1, 1);
-  const time = new TimeOfDay('\uD800' as never, 1, 1, 1);
+describe('the text of a CalendarDate, a TimeOfDay or a CellError', () => {
+  const day = new (class extends CalendarDate {
+    override toString(): string {
+      return '\uD800';
+    }
+  })(2026, 1, 1);
+  const time = new (class extends TimeOfDay {
+    override toString(): string {
+      return '\uD800';
+    }
+  })(1, 1, 1, 1);
+  const error = new CellError('\uD800');
 
   it.each<[string, (book: WriteSession) => void, string]>([
     ['a date in a row', (book) => book.rows('S', [[day]]), '/rows/0/cells/0/date'],
     ['a time in a row', (book) => book.rows('S', [[time]]), '/rows/0/cells/0/time'],
     ['a date given to `cell`', (book) => book.cell('S', 'A1', day), '/value/date'],
     ['a time given to `cell`', (book) => book.cell('S', 'A1', time), '/value/time'],
+    ['an error in a row', (book) => book.rows('S', [[error]]), '/rows/0/cells/0/error'],
+    ['an error given to `cell`', (book) => book.cell('S', 'A1', error), '/value/error'],
   ])('is refused for a lone surrogate: %s', (_, give, pointer) => {
     writer.create(output(), (book) => {
       expect(thrown(() => give(book))).toEqual([
