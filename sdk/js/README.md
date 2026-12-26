@@ -638,7 +638,10 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   not a plain object, a key that is not an option, a policy that is not a plain
   object
 - in `new Diagnostic`: a key that a diagnostic does not have, a `code`,
-  `severity` or `message` that is not a string
+  `severity` or `message` that is not a string, an `args`, `location`,
+  `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
+  or that holds a value JSON does not have, NaN, an infinity, an object with an
+  enumerable key that is a symbol or an object that contains itself
 - in reading: no callback, one that returns a promise, options that are not a
   plain object, a key that is not an option, a zone `Intl` does not take, a
   sheet that is neither a name nor an index

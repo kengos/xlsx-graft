@@ -4,8 +4,8 @@
  * (`undefined`, NaN, a `Date`), and for an enumerable symbol key of an
  * object, which it would leave out. -0 is written as 0. A value is read once,
  * and what is written is the copy that was checked. The values of the policy and
- * of the rules are copied here too ({@link checked}). Not exported from the
- * package.
+ * of the rules ({@link checked}) and of a diagnostic ({@link kept}) are copied
+ * here too. Not exported from the package.
  */
 
 /**
@@ -45,7 +45,7 @@ export type Omitted = 'any' | readonly string[];
  * written. `pointer` is where `value` is in the op.
  */
 export function copy(value: unknown, pointer: string, omitted: Omitted = []): unknown {
-  const allowed = { undefinedKeys: omitted, loneSurrogates: false, depth: Infinity };
+  const allowed = { undefinedKeys: omitted, loneSurrogates: 'refused', depth: Infinity } as const;
   return walk(value, pointer, allowed, new Set());
 }
 
@@ -75,7 +75,19 @@ const MAX_DEPTH = 100;
  * `pointer` is where the messages say `value` is.
  */
 export function checked(value: unknown, pointer: string): unknown {
-  const allowed: Allowed = { undefinedKeys: 'any', loneSurrogates: true, depth: MAX_DEPTH };
+  const allowed: Allowed = { undefinedKeys: 'any', loneSurrogates: 'replaced', depth: MAX_DEPTH };
+  return walk(value, pointer, allowed, new Set());
+}
+
+/**
+ * As {@link copy} with every key let be `undefined`, but a lone surrogate in a
+ * string (a key too) is in the copy as it is.
+ *
+ * Throws as {@link omitting} does for `value`, except for a lone surrogate.
+ * `pointer` is where the messages say `value` is.
+ */
+export function kept(value: unknown, pointer: string): unknown {
+  const allowed: Allowed = { undefinedKeys: 'any', loneSurrogates: 'kept', depth: Infinity };
   return walk(value, pointer, allowed, new Set());
 }
 
@@ -196,12 +208,12 @@ export function at(pointer: string): string {
   return `the value at "${pointer}"`;
 }
 
-// What a walk lets through: the keys that may be `undefined`, whether a string
-// or a key may hold a lone surrogate, which is then U+FFFD in the copy, and how
-// many objects and arrays may be each in the one before it.
+// What a walk lets through: the keys that may be `undefined`, what becomes of a
+// lone surrogate in a string or a key (`replaced` is U+FFFD in the copy), and
+// how many objects and arrays may be each in the one before it.
 interface Allowed {
   readonly undefinedKeys: Omitted;
-  readonly loneSurrogates: boolean;
+  readonly loneSurrogates: 'refused' | 'replaced' | 'kept';
   readonly depth: number;
 }
 
@@ -219,10 +231,10 @@ function walk(value: unknown, pointer: string, allowed: Allowed, seen: Set<objec
     return value;
   }
   if (typeof value === 'string') {
-    if (!allowed.loneSurrogates && !value.isWellFormed()) {
+    if (allowed.loneSurrogates === 'refused' && !value.isWellFormed()) {
       throw new RangeError(`${at(pointer)} is a string with a lone surrogate`);
     }
-    return value.toWellFormed();
+    return copyText(value, allowed);
   }
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) {
@@ -268,7 +280,7 @@ function walkObject(value: object, pointer: string, allowed: Allowed, seen: Set<
   refuseSymbolKey(value, pointer);
   const copy = new Copy();
   for (const key of Object.keys(value)) {
-    if (!allowed.loneSurrogates && !key.isWellFormed()) {
+    if (allowed.loneSurrogates === 'refused' && !key.isWellFormed()) {
       throw new RangeError(`${at(pointer)} has a key with a lone surrogate`);
     }
     const member = value[key];
@@ -280,9 +292,14 @@ function walkObject(value: object, pointer: string, allowed: Allowed, seen: Set<
       }
       continue;
     }
-    copy[key.toWellFormed()] = walk(member, `${pointer}/${escapeKey(key)}`, allowed, seen);
+    copy[copyText(key, allowed)] = walk(member, `${pointer}/${escapeKey(key)}`, allowed, seen);
   }
   return copy;
+}
+
+// `text`, a string or a key the walk let through, as the copy holds it.
+function copyText(text: string, { loneSurrogates }: Allowed): string {
+  return loneSurrogates === 'replaced' ? text.toWellFormed() : text;
 }
 
 function mayBeUndefined(key: string, { undefinedKeys }: Allowed): boolean {

@@ -7,7 +7,7 @@
  */
 
 import * as engineDiagnostics from './engineDiagnostics.js';
-import { get, list } from './engineDiagnostics.js';
+import { get, list, nullable, object } from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
@@ -62,7 +62,7 @@ export function call(finished: Finished): Result<WriteOutput> {
         // The addon sets `workbook` only for an ok result of a session in memory.
         workbook ?? null,
         list(report, 'sheets').map(sheet),
-        stylesPart(get(report, 'stylesPart')),
+        stylesPart(nullable(report, 'stylesPart')),
         list(report, 'carriedDiagnostics').map(engineDiagnostics.diagnostic),
         stop(list(report, 'diagnostics'), finished),
       ),
@@ -94,7 +94,7 @@ function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutp
   if (error === undefined) {
     return null;
   }
-  const location = get<Json>(error, 'location');
+  const location = object(error, 'location');
   if (!Object.hasOwn(location, 'line')) {
     return null;
   }

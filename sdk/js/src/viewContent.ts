@@ -1,13 +1,12 @@
 /**
  * Reads the keys of the `tree` and `describe_sheet` JSON, after `ok`, `error`
  * and `diagnostics`, into a {@link Tree} or a {@link Grid}. A key it does not
- * know is ignored, and the type of a value is not checked: JSON that lacks a
- * key, or whose value has the wrong type for what is done with it, throws a
- * TypeError.
+ * know is ignored, and the type of a string, a number or a boolean is not
+ * checked. JSON that lacks a key, or that has another value where an array or an
+ * object is read, throws a TypeError.
  */
 
-import * as engineDiagnostics from './engineDiagnostics.js';
-import { get, list } from './engineDiagnostics.js';
+import { array, get, list, nullable, object } from './engineDiagnostics.js';
 import { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
 import { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 import { SheetInfo, sheetKind, sheetState } from './values.js';
@@ -19,7 +18,7 @@ export function tree(view: Record_): Tree {
   return new Tree(
     get(view, 'complete'),
     get(view, 'relationshipsKnown'),
-    relationships(get(view, 'relationships')),
+    list(view, 'relationships').map(relationship),
     list(view, 'parts').map(part),
   );
 }
@@ -27,14 +26,14 @@ export function tree(view: Record_): Tree {
 /** The grid the parsed JSON `view` holds. */
 export function grid(view: Record_): Grid {
   return new Grid(
-    sheet(get(view, 'sheet')),
+    sheet(nullable(view, 'sheet')),
     get(view, 'dimension'),
     get(view, 'used'),
     get(view, 'shown'),
-    truncated(engineDiagnostics.object(get(view, 'truncated'))),
+    truncated(object(view, 'truncated')),
     get(view, 'complete'),
     list(view, 'rows').map(row),
-    get(view, 'merges'),
+    array(view, 'merges') as string[],
   );
 }
 
@@ -48,22 +47,20 @@ function part(record: Record_): TreePart {
     get(record, 'readable'),
     get(record, 'referenced'),
     get(record, 'relationshipsKnown'),
-    relationships(get(record, 'relationships')),
+    list(record, 'relationships').map(relationship),
   );
 }
 
-function relationships(records: Record_[]): TreeRelationship[] {
-  return records.map((record) => {
-    const target = engineDiagnostics.object(get(record, 'target'));
-    return new TreeRelationship(
-      get(record, 'id'),
-      get(record, 'type'),
-      new TreeTarget(
-        Object.hasOwn(target, 'part') ? (target.part as string) : null,
-        Object.hasOwn(target, 'external') ? (target.external as string) : null,
-      ),
-    );
-  });
+function relationship(record: Record_): TreeRelationship {
+  const target = object(record, 'target');
+  return new TreeRelationship(
+    get(record, 'id'),
+    get(record, 'type'),
+    new TreeTarget(
+      Object.hasOwn(target, 'part') ? (target.part as string) : null,
+      Object.hasOwn(target, 'external') ? (target.external as string) : null,
+    ),
+  );
 }
 
 function sheet(value: Record_ | null): SheetInfo | null {
