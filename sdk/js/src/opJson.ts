@@ -61,30 +61,55 @@ export function checked(value: unknown, pointer: string): unknown {
 }
 
 /**
- * Whether `value` is a plain object, of this realm or another: not an array,
- * and its prototype is `null` or an object with no prototype of its own.
+ * Whether `value` is a plain object, of this realm or another: not an array or a
+ * `JSON.rawJSON` value, and its prototype is `null`, the `Object.prototype` of
+ * this realm, or an object with no prototype of its own and no enumerable key.
+ * So every enumerable key of a plain object is its own, unless a key was added
+ * to this realm's `Object.prototype`. A key that is not enumerable, its own or
+ * inherited, does not count.
  */
 export function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype === null) {
+    return !isRawJson(value);
+  }
+  return prototype === Object.prototype || showsNoKey(prototype);
+}
+
+// Whether `value` is what `JSON.rawJSON` returns: JSON.stringify writes the
+// text it was made from, not its key.
+function isRawJson(value: object): boolean {
+  // The types of ES2024 do not have it.
+  return (JSON as unknown as { isRawJSON(value: unknown): boolean }).isRawJSON(value);
+}
+
+// Whether `prototype` is the last of its chain and has no enumerable key: the
+// `Object.prototype` of another realm, or an empty prototype.
+function showsNoKey(prototype: object): boolean {
   return (
-    typeof value === 'object' &&
-    value !== null &&
-    !Array.isArray(value) &&
-    isLastPrototype(Object.getPrototypeOf(value))
+    Object.getPrototypeOf(prototype) === null &&
+    Object.keys(prototype).length === 0 &&
+    symbolKey(prototype) === undefined
   );
 }
 
-// Whether `prototype` is that of a plain object: `null`, or an
-// `Object.prototype`, which has no prototype.
-function isLastPrototype(prototype: object | null): boolean {
-  return prototype === null || Object.getPrototypeOf(prototype) === null;
+/** The first own symbol key of `value` that is enumerable, if it has one. */
+export function symbolKey(value: object): symbol | undefined {
+  return Object.getOwnPropertySymbols(value).find((key) =>
+    Object.prototype.propertyIsEnumerable.call(value, key),
+  );
 }
 
 /**
  * What `value` is, as the message of an error names it: `undefined`, `null`,
- * `a bigint`, `an array`, `an object` for a plain object, `a Date instance`,
- * `an Error instance` (`an` before the name of a class that starts with A, E,
- * I or O; a name that starts with U, such as `Uint8Array` or `URL`, is mostly
- * read with a consonant first).
+ * `a bigint`, `an array`, `an object` for a plain object, `a JSON.rawJSON value`,
+ * `an object that inherits keys` for one that is not plain for that alone,
+ * `a Date instance`, `an Error instance` (`an` before the name of a class that
+ * starts with A, E, I or O; a name that starts with U, such as `Uint8Array` or
+ * `URL`, is mostly read with a consonant first).
  */
 export function kind(value: unknown): string {
   if (value === undefined || value === null) {
@@ -99,9 +124,27 @@ export function kind(value: unknown): string {
   if (isPlainObject(value)) {
     return 'an object';
   }
-  // The constructor of a generator object has an empty name.
-  const name: string = Object.getPrototypeOf(value).constructor?.name || 'class';
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype === null) {
+    return 'a JSON.rawJSON value';
+  }
+  if (Object.getPrototypeOf(prototype) === null) {
+    return 'an object that inherits keys';
+  }
+  const name = className(prototype);
   return `${/^[aeio]/i.test(name) ? 'an' : 'a'} ${name} instance`;
+}
+
+// The name of the class of `prototype`, `class` when it has none (the
+// constructor of a generator object has an empty name) or reading it throws, as
+// it does when there is no constructor.
+function className(prototype: { constructor: { name: unknown } }): string {
+  try {
+    const name = prototype.constructor.name;
+    return typeof name === 'string' && name !== '' ? name : 'class';
+  } catch {
+    return 'class';
+  }
 }
 
 /** `key` of an object as a JSON pointer writes it. */

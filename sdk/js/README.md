@@ -114,10 +114,11 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
 - The policy and the rules hold only the values JSON has, in plain objects and
   arrays. Any other value throws an error whose message says where it is
   (`"/policy/maxEntries"`): a `TypeError` for a function, a symbol, a BigInt, an
-  instance of a class (a `Map`, a `Set`, a `Date`), an `undefined` or a hole in an
-  array and an object that contains itself, and a `RangeError` for NaN and an
-  infinity. A key of an object whose value is `undefined` is as if it were left
-  out. A `toJSON` method is not called.
+  instance of a class (a `Map`, a `Set`, a `Date`), a value of `JSON.rawJSON`, an
+  `undefined` or a hole in an array and an object that contains itself, and a
+  `RangeError` for NaN and an infinity. A key of an object whose value is
+  `undefined` is as if it were left out. A `toJSON` method is not called. An
+  object that inherits a key that is enumerable is not a plain object.
 - A policy and rules that make more than 2 MiB of JSON throw a `RangeError`.
 - For a path with a lone surrogate, the package reads the file itself (Node.js
   opens the name with U+FFFD in place of the lone surrogate): if it cannot, the
