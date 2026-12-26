@@ -4,7 +4,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import * as fileName from './fileName.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
@@ -16,14 +16,14 @@ import * as statusDiagnostic from './statusDiagnostic.js';
  * surrogate. A file that cannot be read is an `io` failure, and neither
  * function is called.
  *
- * Throws a TypeError for a URL that is not a `file:` URL.
+ * Throws a TypeError for a `path` that gives no name (`fileName.of`).
  */
 export function call<T>(
   path: string | URL,
   byPath: (name: string) => Result<T>,
   byBytes: (data: Buffer) => Result<T>,
 ): Result<T> {
-  const name = typeof path === 'string' ? path : fileURLToPath(path);
+  const name = fileName.of(path, 'path');
   if (name.isWellFormed()) {
     return byPath(name);
   }

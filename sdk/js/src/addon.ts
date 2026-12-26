@@ -20,6 +20,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { LibraryNotFoundError } from './errors.js';
+import * as opJson from './opJson.js';
 
 export const ENV_VAR = 'XLSX_GRAFT_ADDON';
 
@@ -178,14 +179,35 @@ export interface Addon {
   };
 }
 
-/** One loaded engine addon. */
-export interface Loaded {
+/**
+ * A function of the addon, by its name in it: `verifyPath`, or `Book.openPath`
+ * for one of its classes and objects.
+ */
+export type AddonFunction = {
+  [K in keyof Addon & string]: Addon[K] extends (...args: never[]) => unknown
+    ? K
+    : `${K}.${keyof Addon[K] & string}`;
+}[keyof Addon & string];
+
+/** What named an addon: `XLSX_GRAFT_ADDON`, the `addon` option or the platform's package. */
+export type Source = 'environment' | 'option' | 'package';
+
+/** The path of an addon and what named it. */
+interface Choice {
   path: string;
+  source: Source;
+}
+
+/** One loaded engine addon. */
+export interface Loaded extends Choice {
   addon: Addon;
 }
 
 export interface OpenOptions {
-  path?: string | undefined;
+  /** The `addon` option as the caller gave it; `null` and the empty string are none. */
+  path?: string | null | undefined;
+  /** The functions the caller calls besides `version`. */
+  calls?: readonly AddonFunction[];
   env?: Readonly<Record<string, string | undefined>>;
   /** The addon the platform's package holds, or null for none. */
   packaged?: string | null;
@@ -194,35 +216,89 @@ export interface OpenOptions {
 /**
  * The addon `env` or `path` names, or the packaged copy.
  *
- * Throws {@link LibraryNotFoundError} when no addon is found, it cannot be
- * loaded, or it does not export what this package calls.
+ * Throws a TypeError for a `path` that is not a string, also when `env` names an
+ * addon, and {@link LibraryNotFoundError} when no addon is found, it cannot be
+ * loaded, or it lacks `version` or one of `calls`.
  */
 export function open({
   path,
+  calls = [],
   env = process.env,
   packaged = packagedAddon(),
 }: OpenOptions = {}): Loaded {
-  // An empty value counts as unset, as it does for the other SDKs.
-  const found = env[ENV_VAR] || path || packaged;
-  if (!found) {
+  if (path !== undefined && path !== null && typeof path !== 'string') {
+    throw new TypeError(`\`addon\` is ${opJson.kind(path)}, not a string`);
+  }
+  const chosen = choose([
+    ['environment', env[ENV_VAR]],
+    ['option', path],
+    ['package', packaged],
+  ]);
+  if (chosen === null) {
     throw new LibraryNotFoundError(installHint('no engine addon was found'));
   }
 
-  const addon = load(found);
-  if (typeof addon?.version !== 'function') {
-    throw new LibraryNotFoundError(`${found} exports no \`version\``);
+  const addon = load(chosen);
+  const lacking = ['version', ...calls].filter((name) => !exportsFunction(addon, name));
+  if (lacking.length > 0) {
+    const names = OR.format(lacking.map((name) => `\`${name}\``));
+    throw new LibraryNotFoundError(unusable(chosen, `exports no ${names}`));
   }
-  return { path: found, addon };
+  return { ...chosen, addon };
 }
+
+// The first way that is set. An empty value counts as unset, as it does for the
+// other SDKs.
+function choose(ways: readonly [Source, string | null | undefined][]): Choice | null {
+  for (const [source, path] of ways) {
+    if (path) return { source, path };
+  }
+  return null;
+}
+
+const OR = new Intl.ListFormat('en', { type: 'disjunction' });
+
+// Whether `addon`, which is whatever the file exports, has the function `name`
+// (an {@link AddonFunction}).
+function exportsFunction(addon: unknown, name: string): boolean {
+  let value = addon;
+  for (const key of name.split('.')) {
+    value = (value as Record<string, unknown> | null | undefined)?.[key];
+  }
+  return typeof value === 'function';
+}
+
+// The message for a chosen addon this package cannot use: what named it, and
+// how to set that right.
+function unusable({ path, source }: Choice, problem: string): string {
+  return `${path} ${problem}; ${REMEDIES[source]()}`;
+}
+
+const SET_IT =
+  'Set it to the path of an xlsx_graft.node addon of the same version as this package, ' +
+  'built for this system';
+
+const REMEDIES: Readonly<Record<Source, () => string>> = {
+  environment: () =>
+    `${ENV_VAR} names it, and wins over the \`addon\` option and the installed package. ` +
+    `${SET_IT}, or unset it to use the \`addon\` option or the installed package`,
+  option: () => `the \`addon\` option names it. ${SET_IT}`,
+  package: () =>
+    `it is the addon of the installed ${platformPackage()}. ` +
+    'Reinstall that package at the same version as this one, or, when this system cannot load it, ' +
+    `set ${ENV_VAR} or the \`addon\` option to the path of an addon of that version built for ` +
+    'this system',
+};
 
 // Resolved against the working directory, as a path a user types is; the
 // require() is anchored at this module and would resolve a relative path
 // against it. Never unloaded: Node.js cannot unload an addon.
-function load(found: string): Addon {
+function load(chosen: Choice): Addon {
   try {
-    return createRequire(import.meta.url)(resolve(found)) as Addon;
+    return createRequire(import.meta.url)(resolve(chosen.path)) as Addon;
   } catch (error) {
-    throw new LibraryNotFoundError(installHint(`${found} could not be loaded (${error})`));
+    // The error of Node.js is last, as its "Require stack" takes many lines.
+    throw new LibraryNotFoundError(`${unusable(chosen, 'could not be loaded')}.\n\n${error}`);
   }
 }
 

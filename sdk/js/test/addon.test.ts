@@ -4,6 +4,7 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { open, packagedAddon, platformPackage } from '../src/addon.js';
 import { LibraryNotFoundError, XlsxGraftError } from '../src/index.js';
+import { addonWithout } from './support/brokenAddon.js';
 import { engineAddon, engineVersion, PACKAGE_ROOT } from './support/engine.js';
 import { thrown } from './support/thrown.js';
 
@@ -67,6 +68,17 @@ describe('open', () => {
     expect(open({ env: {}, packaged }).path).toBe(packaged);
   });
 
+  it('says which of the three ways chose the addon', () => {
+    const path = engineAddon();
+    const env = { XLSX_GRAFT_ADDON: path };
+    expect(open({ path, env, packaged: path }).source).toBe('environment');
+    expect(open({ path, env: {}, packaged: path }).source).toBe('option');
+    expect(open({ env: {}, packaged: path }).source).toBe('package');
+    expect(open({ path: '', env: { XLSX_GRAFT_ADDON: '' }, packaged: path }).source).toBe(
+      'package',
+    );
+  });
+
   it.each([
     ['linux', 'x64', install('@xlsx-graft/linux-x64-gnu')],
     ['darwin', 'arm64', install('@xlsx-graft/darwin-arm64')],
@@ -88,22 +100,32 @@ describe('open', () => {
     expect(() => open({ env: {} })).toThrow(/no engine addon was found/);
   });
 
-  it('throws naming the file when it is not an addon, with the same ways', () => {
+  it('throws naming the file when it is not an addon', () => {
     const notAnAddon = join(scratch(), 'not_an_addon.node');
     writeFileSync(notAnAddon, 'text');
-    on('linux', 'x64', () => {
-      const [name, message] = thrown(() => open({ path: notAnAddon, env: {}, packaged: null }));
-      expect(name).toBe('LibraryNotFoundError');
-      expect(message.startsWith(`${notAnAddon} could not be loaded (`)).toBe(true);
-      expect(message).toContain('could not be loaded (Error: ');
-      const ways = guidance(install('@xlsx-graft/linux-x64-gnu'));
-      expect(message.slice(message.lastIndexOf(').\n\n'))).toBe(`).${ways}`);
-    });
+    const [name, message] = thrown(() => open({ path: notAnAddon, env: {}, packaged: null }));
+    expect(name).toBe('LibraryNotFoundError');
+    expect(message.startsWith(`${notAnAddon} could not be loaded; `)).toBe(true);
+    expect(message).toContain(`.\n\nError: ${notAnAddon}: `);
+    expect(message).not.toContain('install');
   });
 
-  it('throws when the addon does not export version', () => {
-    const path = join(PACKAGE_ROOT, 'test', 'fixtures', 'no-version.cjs');
-    expect(() => open({ path, env: {}, packaged: null })).toThrow(/exports no `version`/);
+  it('says to reinstall the platform package when its addon cannot be used', () => {
+    const how =
+      'it is the addon of the installed @xlsx-graft/linux-x64-gnu. ' +
+      'Reinstall that package at the same version as this one, or, when this system cannot load it, ' +
+      'set XLSX_GRAFT_ADDON or the `addon` option to the path of an addon of that version built for ' +
+      'this system';
+    const packaged = addonWithout('version');
+    on('linux', 'x64', () => {
+      expect(thrown(() => open({ env: {}, packaged }))).toEqual([
+        'LibraryNotFoundError',
+        `${packaged} exports no \`version\`; ${how}`,
+      ]);
+      const [name, message] = thrown(() => open({ env: {}, packaged: nowhere }));
+      expect(name).toBe('LibraryNotFoundError');
+      expect(message.split('Error: ')[0]).toBe(`${nowhere} could not be loaded; ${how}.\n\n`);
+    });
   });
 
   it('throws a LibraryNotFoundError, which is an XlsxGraftError', () => {

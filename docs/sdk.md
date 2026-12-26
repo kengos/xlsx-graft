@@ -1023,7 +1023,7 @@ and Go SDKs take the same shape in each language's idiom.
   | Python | `PolicyInvalidError` | `ValueError` (more than 2 MiB, NaN or Infinity, text that cannot be encoded as UTF-8: an unpaired surrogate), `TypeError` (a policy that is not a mapping, a value of a type JSON cannot write, a path or data of the wrong kind), `RecursionError` (dicts and lists nested past Python's recursion limit) | `Error` |
   | .NET | `PolicyInvalidException` | `ArgumentException` (more than 2 MiB; a policy `JsonObject` that cannot be written as JSON: NaN, a `Type` value, nesting too deep; the SDK wraps the writer's exception in it) | `XlsxGraftException` |
   | Java | `PolicyInvalidException` | `IllegalArgumentException` (more than 2 MiB, NaN or Infinity, a value of an unknown type, nesting too deep, text that cannot be encoded as UTF-8: an unpaired surrogate); `NullPointerException` for a null `path`, `data` or `rules` | `XlsxGraftException` |
-  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity, a policy or rules nested more than 100 deep), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, an object that contains itself, or an object with an enumerable key that is a symbol, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
+  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity, a policy or rules nested more than 100 deep), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, an object that contains itself, or an object with an enumerable key that is a symbol, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, an `addon` that is not a string, `data` that is not a `Uint8Array`, a path that is neither a string nor a `file:` URL, a URL that Node.js makes no path of) | `XlsxGraftError` |
   | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
   | Go | — (the policy is not checked by `NewVerifier`) | `NewVerifier` returns an error for a policy that cannot be written as JSON (NaN, an infinity, a channel, a function); `Verify` and `VerifyBytes` return the context's error when it ended the run | — (no C ABI) |
 
@@ -1225,7 +1225,7 @@ in the same shape, in its idiom.
   | Python | `ValueError`, with the engine's message as it is | `ValueError` (`10**400`; NaN or an infinity, a string holding a lone surrogate, a cyclic value; 2 MiB), `TypeError` (a value JSON cannot write), `RecursionError` (dicts and lists nested too deep) | `xlsx_graft.Error` |
   | .NET | `ArgumentException`, with the engine's message as it is | `ArgumentException` (a `sheet` or `range` holding a lone surrogate; 2 MiB; the numeric arguments are `int?`, so none is beyond a double's range) | `XlsxGraftException` |
   | Java | `IllegalArgumentException`, with the engine's message as it is | `IllegalArgumentException` (a `sheet` or `range` holding an unpaired surrogate; 2 MiB; the numeric methods take an `Integer`, so none is beyond a double's range); `NullPointerException` for a null `path`, `data` or `request` | `XlsxGraftException` |
-  | JavaScript | `RangeError`, with the engine's message as it is | `RangeError` (a value that is NaN, an infinity or a string holding a lone surrogate, which would name another sheet or range if it were written as U+FFFD; 2 MiB), `TypeError` (options or a request that is not a plain object, a key the options or the request do not have, a value of the request that is not a string, a number, a boolean, `null` or `undefined`, a URL that is not a `file:` URL) | `XlsxGraftError` |
+  | JavaScript | `RangeError`, with the engine's message as it is | `RangeError` (a value that is NaN, an infinity or a string holding a lone surrogate, which would name another sheet or range if it were written as U+FFFD; 2 MiB), `TypeError` (options or a request that is not a plain object, a key the options or the request do not have, an `addon` that is not a string, a value of the request that is not a string, a number, a boolean, `null` or `undefined`, `data` that is not a `Uint8Array`, a path that is neither a string nor a `file:` URL, a URL that Node.js makes no path of) | `XlsxGraftError` |
   | PHP | `describe-sheet`'s exit 2: `\InvalidArgumentException`, with the CLI's message | none: the arguments are typed, a NUL is an `invalid_arg` result, and a `sheet` or `range` that is not UTF-8 is refused by the CLI with exit 2 | — (no C ABI) |
   | Go | `describe-sheet`'s exit 2: the error `*InvalidRequestError`, its `Message` the CLI's | none: as PHP | — (no C ABI) |
 
@@ -2132,12 +2132,13 @@ are sent in chunks.
   whose prototype has a prototype other than `null`, as that of
   `Object.create({})` has), a key the options or the `rules` do not have (for
   example `created` or `default` for an `open` method, or a rule such as
-  `targets` given as an option instead of inside `rules`), a date
-  that is not a `Date`, `data` that is not a `Uint8Array`, a path that is not a
-  string or a `file:` URL, and in the policy, the `rules`, an op or `default` a
-  value of a type JSON does not have: a `BigInt`, a function, a symbol, an object
-  of a class such as a `Date` or a `Map`, a value of `JSON.rawJSON`, an object
-  that contains itself, an object with an enumerable key that is a symbol, and
+  `targets` given as an option instead of inside `rules`), a date that is not a
+  `Date`, `data` that is not a `Uint8Array`, a `timezone` or an `addon` that is
+  not a string, a path that is not a string or a `file:` URL, a URL that Node.js
+  makes no path of, and in the policy, the `rules`, an op or `default` a value
+  of a type JSON does not have: a `BigInt`, a function, a symbol, an object of a
+  class such as a `Date` or a `Map`, a value of `JSON.rawJSON`, an object that
+  contains itself, an object with an enumerable key that is a symbol, and
   `undefined`, except that a key whose value is `undefined` is left out inside
   the policy, the `rules` and `default`, inside a value of an options object of
   an op method, for `row` and `height` in a row object and, for `style`,
@@ -2168,8 +2169,8 @@ are sent in chunks.
   in Java, the SDK does not refuse large rules: a `create` or `open` line longer
   than the policy's `maxOpsLineBytes` is an `op_invalid` diagnostic of the
   result. A
-  setup with no engine addon, or with one that cannot be loaded or exports no
-  `Write` or `checkPolicy`, throws `LibraryNotFoundError`, and the C ABI's
+  setup with no engine addon, or with one that cannot be loaded or lacks a
+  function a `Writer` calls, throws `LibraryNotFoundError`, and the C ABI's
   INVALID_ARG throws `XlsxGraftError`. The functions of `Cell` throw `TypeError`
   (a value that is `undefined`; a value or an option that is a `BigInt`, a
   function, a symbol or an object, other than the `{ milliseconds: v }` of

@@ -52,16 +52,16 @@ import * as writerSetup from './writerSetup.js';
  * `build`. It throws a TypeError for a `build` that is not a function, options
  * that are not a plain object, options with a key that is not an option (the
  * rules go under `rules`), `rules` that are not a plain object or that have a
- * key that is not a rule, a date that is not a `Date`, a path that is not a
- * string or a `file:` URL, `data` that is not a Uint8Array, or `rules` or a
- * `default` that hold a value of a type JSON does not have (a function, a
- * BigInt, a `Map`, a `Date`), an object that contains itself or an object with
- * an enumerable key that is a symbol; a RangeError for `rules` or a `default`
- * that hold NaN or an infinity, `rules` nested more than 100 objects and arrays
- * deep, a `default` that holds a string with a lone surrogate, a path with a lone
- * surrogate, an invalid `Date`, a year that is not from 0 to 9999 or a zone
- * `Intl` does not take. An async entry rejects the promise it returns for each of
- * these.
+ * key that is not a rule, a `timezone` that is not a string, a date that is not a
+ * `Date`, a path that is not a string or a `file:` URL, a URL that Node.js makes
+ * no path of, `data` that is not a Uint8Array, or `rules` or a `default` that
+ * hold a value of a type JSON does not have (a function, a BigInt, a `Map`, a
+ * `Date`), an object that contains itself or an object with an enumerable key
+ * that is a symbol; a RangeError for `rules` or a `default` that hold NaN or an
+ * infinity, `rules` nested more than 100 objects and arrays deep, a `default`
+ * that holds a string with a lone surrogate, a path with a lone surrogate, an
+ * invalid `Date`, a year that is not from 0 to 9999 or a zone `Intl` does not
+ * take. An async entry rejects the promise it returns for each of these.
  *
  * @example
  * ```ts
@@ -80,15 +80,16 @@ export class Writer {
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
    * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
-   * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
+   * cannot be loaded, or it lacks a function this class calls, and a
    * TypeError for `options` or a policy that is not a plain object (for example
    * a `Map`), for a key of `options` that is not an option and for a policy
    * that holds a value of a type JSON does not have (a function, a BigInt, an
    * instance of a class such as a `Map` or a `Date`, `undefined` in an array),
    * an object that contains itself or an object with an enumerable key that is a
    * symbol, and a RangeError for a policy that holds NaN or an infinity or is
-   * nested more than 100 objects and arrays deep. It looks for the addon after it
-   * has checked `options` and the values of the policy.
+   * nested more than 100 objects and arrays deep. An `addon` that is not a string
+   * is a TypeError too. It checks `options` and the values of the policy, then the
+   * type of `addon`, and then looks for the addon, which checks the policy.
    */
   constructor(options: WriterOptions = {}) {
     this.#engine = writerSetup.call(options);

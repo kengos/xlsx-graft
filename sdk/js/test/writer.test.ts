@@ -393,7 +393,7 @@ describe('the arguments of an entry', () => {
       '`rules` has no key `target`',
     ],
     ['a zone Intl does not take', { timezone: 'Nowhere' }, RangeError, 'timezone "Nowhere"'],
-    ['a zone that is null', { timezone: null }, RangeError, 'timezone null'],
+    ['a zone that is null', { timezone: null }, TypeError, '`timezone` is null, not a string'],
     ['a date that is a string', { created: '2026-12-15' }, TypeError, '`created` is not a Date'],
     ['a date that is a number', { modified: 0 }, TypeError, '`modified` is not a Date'],
     ['an invalid Date', { modified: new Date(Number.NaN) }, RangeError, '`modified`'],
@@ -488,6 +488,27 @@ describe('the arguments of an entry', () => {
     expect([spy.made, build.mock.calls]).toEqual([[], []]);
   });
 
+  it('reports the options, then the zone, then the path or the data, then the values of the options', () => {
+    const web = new URL('https://example.com/out.xlsx');
+    const values = { rules: { targets: [1n] }, default: { rowHeight: 1n } } as never;
+    const rules = { rules: { targets: [1n] } } as never;
+    const zone = { timezone: 'Nowhere', rules: { targets: [1n] } } as never;
+    expect(() => writer.create(web, { ...(zone as object), key: 1 } as never, build)).toThrow(
+      '`options` has no key `key`',
+    );
+    expect(() => writer.create(web, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.openBytes(null as never, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.create(web, values, build)).toThrow('must be of scheme file');
+    expect(() => writer.create('\uD800.xlsx', values, build)).toThrow('`output`');
+    expect(() => writer.open(web, path, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.open(TABLE, web, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.openBytes(null as never, rules, build)).toThrow(
+      '`data` is not a Uint8Array',
+    );
+    expect(() => writer.create(path, values, build)).toThrow('/default/rowHeight');
+    expect([spy.made, build.mock.calls]).toEqual([[], []]);
+  });
+
   it('refuses data that is not bytes, and a build that is not a function', () => {
     expect(() => writer.openBytes('PK' as never, build)).toThrow('`data` is not a Uint8Array');
     for (const call of [
@@ -568,7 +589,11 @@ describe('the async entries', () => {
         '`options` has no key `unknown`',
       ],
       [() => writer.openAsync(TABLE, '\uD800', build), RangeError, '`output`'],
-      [() => writer.openAsync(null as never, output(), build), TypeError, 'path'],
+      [
+        () => writer.openAsync(null as never, output(), build),
+        TypeError,
+        '`input` is null, not a string',
+      ],
       [() => writer.openBytesAsync(null as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.openBytesAsync('PK' as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.createBytesAsync(5 as never), TypeError, '`build` is not a function'],
@@ -763,6 +788,8 @@ describe('new Writer', () => {
   it('throws a LibraryNotFoundError for an addon with no write sessions', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Writer()).toThrow(LibraryNotFoundError);
-    expect(() => new Writer()).toThrow('the engine addon exports no `Write` or `checkPolicy`');
+    expect(() => new Writer()).toThrow(
+      'version-only.cjs exports no `Write.path`, `Write.bytes`, or `checkPolicy`; ',
+    );
   });
 });

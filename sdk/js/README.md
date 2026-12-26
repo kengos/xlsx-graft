@@ -320,7 +320,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
     protected with a password gets a random salt unless you give the `salt` too.
   - `timezone`: the zone whose wall-clock time a `Date` in a cell is written in,
     UTC by default. It does not change `created` and `modified`. `null` throws a
-    `RangeError`; for the other options it is as if the key were left out.
+    `TypeError`; for the other options it is as if the key were left out.
   - `rules`: the rules of the call, an object as `verify` takes it
     (`{ rules: { targets: ['excel >= 2016'] } }`).
   - `default`, for a new workbook only: its `font` (`name` and `size`) and its
@@ -643,14 +643,15 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   or that holds a value JSON does not have, NaN, an infinity, an object with an
   enumerable key that is a symbol or an object that contains itself
 - in reading: no callback, one that returns a promise, options that are not a
-  plain object, a key that is not an option, a zone `Intl` does not take, a
-  sheet that is neither a name nor an index
+  plain object, a key that is not an option, a zone `Intl` does not take, `data`
+  that is not a `Uint8Array`, a sheet that is neither a name nor an index
 - in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
-  not a plain object, a key that is not a rule
+  not a plain object, a key that is not a rule, `data` that is not a
+  `Uint8Array`
 - in viewing: a sheet request that is not a plain object, a key a request does
   not have, a value of one the engine refuses, a value that is not a string, a
   number or a boolean, NaN, an infinity, a string with a lone surrogate, options
-  of more than 2 MiB
+  of more than 2 MiB, `data` that is not a `Uint8Array`
 - in writing: a `build` that is not a function, or that returns a promise to a
   synchronous method or none to an `Async` one, options or rules that are not a
   plain object, a key the options or the rules do not have, `data` that is not a
@@ -661,11 +662,19 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   invalid `Date`, a zone `Intl` does not take, NaN, an infinity, a lone
   surrogate in a path, in `default` or in a string given to a method of the
   session
+- in `version`, the three constructors and `XlsxReader`: an `addon` that is not a
+  string, also when `XLSX_GRAFT_ADDON` is set (`null` and an empty string are as
+  if it were left out)
+- in reading and in writing: a `timezone` that is not a string
 - in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
   value JSON does not have, such as a function, a `Map` or NaN, an object with an
   enumerable key that is a symbol, and a policy or rules nested more than 100
   objects and arrays deep
-- in all of them: a URL that is not a `file:` URL
+- in all of them: a path that is neither a string nor a `file:` URL, and a URL that
+  Node.js makes no path of, such as one that is not a `file:` URL, one with `%2F` or
+  one with a `%` that is not the escape of UTF-8 text; which others there are depends
+  on the operating system. Make the URL of a file with `pathToFileURL` of
+  `node:url`, which escapes its name (one with a lone surrogate has no URL)
 
 `new Writer` throws its own, for options, a policy or an addon it cannot use, and
 a method of a write session throws inside `build`. A `Writer`'s method throws
@@ -684,6 +693,11 @@ The package never downloads anything. It loads the first of:
 3. the addon of this platform's package, `@xlsx-graft/<os>-<cpu>[-gnu|-msvc]`,
    which npm installs with this package (as an optional dependency) on Linux
    (glibc) x64 and arm64, macOS x64 and arm64, and Windows x64
+
+It loads only the first one set: when `XLSX_GRAFT_ADDON` is set, the `addon`
+option is not used, also when the addon the variable names cannot be loaded or
+lacks a function this package calls. The message of the `LibraryNotFoundError`
+then says which of the three named the addon, and how to set that right.
 
 Node.js 24 or newer. No dependencies.
 

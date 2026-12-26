@@ -7,6 +7,8 @@
  * an offset (`+09:00`).
  */
 
+import * as opJson from './opJson.js';
+
 const DAY = 86_400_000;
 
 /**
@@ -25,8 +27,14 @@ export class Zone {
   readonly name: string;
   readonly #format: Intl.DateTimeFormat | null;
 
-  /** Throws a RangeError for a zone `Intl.DateTimeFormat` does not take. */
+  /**
+   * Throws a TypeError for a `name`, the caller's `timezone`, that is not a
+   * string, and a RangeError for a zone `Intl.DateTimeFormat` does not take.
+   */
   constructor(name: string) {
+    if (typeof name !== 'string') {
+      throw new TypeError(`\`timezone\` is ${opJson.kind(name)}, not a string`);
+    }
     let format: Intl.DateTimeFormat;
     try {
       format = new Intl.DateTimeFormat('en-US', {
