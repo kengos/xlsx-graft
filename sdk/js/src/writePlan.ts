@@ -37,11 +37,11 @@ export function create(
   source: Source,
 ): writeRun.Plan {
   writeBuild.checkFunction(build);
-  writeOptions.checkCreate(options);
-  const zone = zoneOf(options);
+  const given = writeOptions.readCreate(options);
+  const zone = zoneOf(given);
   const start = source(engine);
-  const first = sessionLines.create(options);
-  const save = sessionLines.save(options);
+  const first = sessionLines.create(given);
+  const save = sessionLines.save(given);
   return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
@@ -54,11 +54,11 @@ export function open(
   source: Source,
 ): writeRun.Plan {
   writeBuild.checkFunction(build);
-  writeOptions.checkOpen(options);
-  const zone = zoneOf(options);
+  const given = writeOptions.readOpen(options);
+  const zone = zoneOf(given);
   const start = source(engine);
-  const first = sessionLines.open(options);
-  const save = sessionLines.save(options);
+  const first = sessionLines.open(given);
+  const save = sessionLines.save(given);
   return { entry, start, zone, lineBytes: engine.lineBytes, first, save };
 }
 
