@@ -148,6 +148,10 @@ describe('the diagnostics', () => {
     [JSON.stringify([]), /is not an object/],
     [JSON.stringify({ has_errors: false, error: null }), /no `diagnostics`/],
     [JSON.stringify({ has_errors: false, error: null, diagnostics: {} }), /not an array/],
+    [
+      JSON.stringify({ has_errors: false, error: null, diagnostics: [1] }),
+      /: `diagnostics` has an element that is not an object$/,
+    ],
     [JSON.stringify({ has_errors: false, error: { code: 1 }, diagnostics: [] }), /`code` is not/],
     [
       JSON.stringify({ has_errors: false, error: null, diagnostics: [{ ...record, fix: 1 }] }),

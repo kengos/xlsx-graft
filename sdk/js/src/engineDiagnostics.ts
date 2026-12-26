@@ -24,27 +24,22 @@ export function call(json: string): Report {
   // Frozen through, as a diagnostic's args or fix may nest.
   const report = object(JSON.parse(json, (_key, value) => Object.freeze(value)));
   const error = field(report, 'error');
-  const diagnostics = field(report, 'diagnostics');
-  if (!Array.isArray(diagnostics)) {
-    throw new TypeError('`diagnostics` is not an array');
-  }
+  const diagnostics = list(report, 'diagnostics');
   return {
     hasErrors: field(report, 'has_errors') === true,
     error:
       error === null
         ? null
         : statusDiagnostic.of(text(object(error), 'code'), text(object(error), 'message')),
-    diagnostics: diagnostics.map((record) => diagnostic(record)),
+    diagnostics: diagnostics.map(diagnostic),
   };
 }
 
 /**
  * A {@link Diagnostic} from one record of a `diagnostics` array, which every
- * host prints in the same form. Throws a TypeError for a value that is not
- * one.
+ * host prints in the same form. Throws a TypeError for a record that is not one.
  */
-export function diagnostic(value: unknown): Diagnostic {
-  const record = object(value);
+export function diagnostic(record: Record<string, unknown>): Diagnostic {
   return new Diagnostic({
     code: text(record, 'code'),
     severity: text(record, 'severity'),
@@ -85,11 +80,24 @@ export function get<T>(record: Record<string, unknown>, key: string): T {
 }
 
 /**
- * The array of objects at `key`; the type of the value is not checked. Throws a
- * TypeError when `record` does not have the key.
+ * The array at `key`; what it holds is not looked at. Throws a TypeError for a
+ * value that is not an array.
  */
+export function array(record: Record<string, unknown>, key: string): unknown[] {
+  const value = field(record, key);
+  if (!Array.isArray(value)) {
+    throw new TypeError(`\`${key}\` is not an array`);
+  }
+  return value;
+}
+
+/** The array of objects at `key`. Throws a TypeError for a value that is not one. */
 export function list(record: Record<string, unknown>, key: string): Record<string, unknown>[] {
-  return get<Record<string, unknown>[]>(record, key);
+  const values = array(record, key);
+  if (!values.every(isObject)) {
+    throw new TypeError(`\`${key}\` has an element that is not an object`);
+  }
+  return values;
 }
 
 /** The string at `key`. Throws a TypeError for a value that is not a string. */
@@ -103,10 +111,14 @@ export function text(record: Record<string, unknown>, key: string): string {
 
 /** `value` as an object. Throws a TypeError for an array, null or a scalar. */
 export function object(value: unknown): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isObject(value)) {
     throw new TypeError(`${JSON.stringify(value)} is not an object`);
   }
-  return value as Record<string, unknown>;
+  return value;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function nullable(value: unknown): Record<string, unknown> | null {

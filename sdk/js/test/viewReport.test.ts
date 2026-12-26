@@ -21,6 +21,15 @@ function json(view: Record<string, unknown>): Outcome {
 const read = (view: Record<string, unknown>): unknown => view.value;
 
 describe('viewReport.call', () => {
+  it.each<[unknown, string]>([
+    ['abc', '`diagnostics` is not an array'],
+    [{}, '`diagnostics` is not an array'],
+    [[RECORD, null], '`diagnostics` has an element that is not an object'],
+  ])('says why it cannot read the diagnostics %j', (diagnostics, why) => {
+    const { error } = viewReport.call(json({ diagnostics }), read);
+    expect(error?.message).toBe(`the engine's result could not be read: ${why}`);
+  });
+
   it('is successful with the content and the diagnostics when ok is true, and ignores a broken error', () => {
     const result = viewReport.call(json({ diagnostics: [RECORD], error: 'broken' }), read);
     expect(result).toEqual(Result.ok('v', [new Diagnostic(RECORD)]));

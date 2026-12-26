@@ -208,7 +208,27 @@ describe('writeReport.call', () => {
   it.each<[string, string, RegExp]>([
     ['is not JSON', '{', /JSON/],
     ['has no sheets', JSON.stringify(without(EMPTY, 'sheets')), /no `sheets`$/],
-    ['has sheets that are not an array', json({ sheets: {} }), /map is not a function$/],
+    ['has sheets that are not an array', json({ sheets: {} }), /`sheets` is not an array$/],
+    [
+      'has a sheet that is not an object',
+      json({ sheets: [SHEET, null] }),
+      /`sheets` has an element that is not an object$/,
+    ],
+    [
+      'has carriedDiagnostics that are not an array',
+      json({ carriedDiagnostics: 'abc' }),
+      /`carriedDiagnostics` is not an array$/,
+    ],
+    [
+      'has diagnostics that are not an array',
+      json({ diagnostics: null }),
+      /`diagnostics` is not an array$/,
+    ],
+    [
+      'has an error whose location is null',
+      json({ ok: false, diagnostics: [{ ...record('e', 'error', {}), location: null }] }),
+      /null is not an object$/,
+    ],
     ['has a sheet with no name', json({ sheets: [without(SHEET, 'name')] }), /no `name`$/],
     ['has a sheet with no added', json({ sheets: [without(SHEET, 'added')] }), /no `added`$/],
     [

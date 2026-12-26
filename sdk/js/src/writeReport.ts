@@ -94,7 +94,7 @@ function stop(diagnostics: Json[], { callAt, firstItemAt }: Finished): WriteOutp
   if (error === undefined) {
     return null;
   }
-  const location = get<Json>(error, 'location');
+  const location = engineDiagnostics.object(get(error, 'location'));
   if (!Object.hasOwn(location, 'line')) {
     return null;
   }

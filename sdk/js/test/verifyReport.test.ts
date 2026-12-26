@@ -19,6 +19,15 @@ const RECORD = {
 };
 
 describe('verifyReport.call', () => {
+  it.each<[unknown, string]>([
+    ['abc', '`diagnostics` is not an array'],
+    [{}, '`diagnostics` is not an array'],
+    [[RECORD, null], '`diagnostics` has an element that is not an object'],
+  ])('says why it cannot read the diagnostics %j', (diagnostics, why) => {
+    const { error } = verifyReport.call(json({ diagnostics }));
+    expect(error?.message).toBe(`the engine's result could not be read: ${why}`);
+  });
+
   it('is successful with no value when ok is true, and keeps the diagnostics', () => {
     const warning = { ...RECORD, severity: 'warn', decidedBy: null, fix: null };
     const result = verifyReport.call(json({ diagnostics: [warning] }));
@@ -62,6 +71,11 @@ describe('verifyReport.call', () => {
     expect(result.failed).toBe(true);
     expect(result.error?.code).toBe(code);
     expect(result.diagnostics).toEqual([]);
+  });
+
+  it('says that `ok` is not a boolean', () => {
+    const { error } = verifyReport.call(json({ ok: 'true' }));
+    expect(error?.message).toBe("the engine's result could not be read: `ok` is not a boolean");
   });
 
   it.each([
