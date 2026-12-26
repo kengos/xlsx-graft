@@ -1,6 +1,6 @@
 /**
- * Refuses an options object that is not a plain object, or that has a key that
- * is not an option. Not exported from the package.
+ * Refuses an object of named values that has a key it does not take, or, for
+ * options, that is not a plain object. Not exported from the package.
  */
 
 import * as opJson from './opJson.js';
