@@ -7,8 +7,8 @@
  */
 
 import * as engineDiagnostics from './engineDiagnostics.js';
-import { get, list, nullable, object } from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import { get, list, nullable, object } from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';

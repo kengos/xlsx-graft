@@ -7,6 +7,7 @@
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import * as jsonRecord from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -34,9 +35,9 @@ export function call(outcome: Outcome): Result<null> {
 
 function parsed(json: string): Result<null> {
   try {
-    const report = engineDiagnostics.parse(json);
-    const records = engineDiagnostics.list(report, 'diagnostics');
-    const ok = engineDiagnostics.field(report, 'ok');
+    const report = jsonRecord.parse(json);
+    const records = jsonRecord.list(report, 'diagnostics');
+    const ok = jsonRecord.field(report, 'ok');
     if (typeof ok !== 'boolean') {
       throw new TypeError('`ok` is not a boolean');
     }

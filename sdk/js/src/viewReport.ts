@@ -9,6 +9,7 @@
 import type { Outcome } from './addon.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
 import type { XlsxGraftError } from './errors.js';
+import * as jsonRecord from './jsonRecord.js';
 import * as reportErrors from './reportErrors.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
@@ -47,12 +48,10 @@ export function call<T>(
 
 function parsed<T>(json: string, content: (view: Record<string, unknown>) => T): Result<T> {
   try {
-    const view = engineDiagnostics.parse(json);
+    const view = jsonRecord.parse(json);
     const value = content(view);
-    const diagnostics = engineDiagnostics
-      .list(view, 'diagnostics')
-      .map(engineDiagnostics.diagnostic);
-    if (engineDiagnostics.field(view, 'ok')) {
+    const diagnostics = jsonRecord.list(view, 'diagnostics').map(engineDiagnostics.diagnostic);
+    if (jsonRecord.field(view, 'ok')) {
       return Result.ok(value, diagnostics);
     }
     const error = engineDiagnostics.failure(view);

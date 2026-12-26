@@ -6,8 +6,8 @@
  * object is read, throws a TypeError.
  */
 
-import { array, get, list, nullable, object } from './engineDiagnostics.js';
 import { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
+import { array, get, list, nullable, object } from './jsonRecord.js';
 import { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 import { SheetInfo, sheetKind, sheetState } from './values.js';
 
