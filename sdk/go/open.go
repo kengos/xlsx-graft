@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 )
 
 // Open opens the workbook at path, hands it to read as a [Book], and closes
@@ -34,8 +33,8 @@ import (
 // run of the CLI (killing it), or a negative sheet index. The result is then
 // the zero Result. A panic in read propagates, the book closed first.
 func Open[T any](ctx context.Context, path string, read func(*Book) (T, error), opts ...Option) (Result[T], error) {
-	if strings.ContainsRune(path, 0) {
-		return refused[T](problem("invalid_arg", "a path holds no NUL")), nil
+	if d := pathProblem(path); d != nil {
+		return refused[T](*d), nil
 	}
 	o := apply(opts)
 	cli, err := findCLI(o.cli, os.Getenv)

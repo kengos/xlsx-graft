@@ -91,7 +91,7 @@ final class BookCore
     {
         $this->check();
         if (is_string($which) && (!mb_check_encoding($which, 'UTF-8') || str_contains($which, "\0"))) {
-            $this->fail(new Diagnostic('invalid_arg', 'a sheet name is UTF-8 text with no NUL'));
+            $this->fail(new Diagnostic('invalid_arg', 'a sheet name must be UTF-8 text and must not hold a NUL'));
 
             return null;
         }

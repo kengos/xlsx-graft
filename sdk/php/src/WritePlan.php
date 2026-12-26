@@ -6,7 +6,7 @@ namespace XlsxGraft;
 
 /**
  * What a write session needs to start. Every argument of the call has been
- * checked, except that a path may still hold a NUL.
+ * checked, except that a path may still be empty or hold a NUL ({@see CliPath}).
  *
  * @internal
  */

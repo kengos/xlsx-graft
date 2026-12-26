@@ -40,10 +40,16 @@ final class CliDiagnostic
         return new Diagnostic('invalid_output', self::quoting("the CLI printed no JSON object with {$expected}", $stdout));
     }
 
+    /** A path, which goes to the CLI as an argument, is empty: the CLI refuses it as an argument without a value. */
+    public static function emptyPath(): Diagnostic
+    {
+        return new Diagnostic('invalid_arg', 'a path must not be empty');
+    }
+
     /** `$what` (`a path`), which goes to the CLI as an argument, holds a NUL. */
     public static function nulIn(string $what): Diagnostic
     {
-        return new Diagnostic('invalid_arg', "{$what} holds no NUL");
+        return new Diagnostic('invalid_arg', "{$what} must not hold a NUL");
     }
 
     /** `$what` (`the workbook`) could not be written to a temporary file, for the reason `$why` gives. */
