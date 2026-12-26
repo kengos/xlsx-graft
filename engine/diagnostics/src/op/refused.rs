@@ -137,18 +137,10 @@ pub(crate) fn refused_message(
         OpRefusal::MetadataUnreadable => format!(
             "the metadata part `{hint}` of the workbook cannot be read, so a dynamic array formula cannot be added to it"
         ),
-        OpRefusal::RowsOnAddedSheet => format!(
-            "`appendRows` and `replaceRows` write to the rows of a sheet the workbook had; the rows of a sheet the session added are written with `{hint}`"
-        ),
-        OpRefusal::RowInAppendedRows => format!(
-            "row {row} is not above row {first_row}, the first row `appendRows` wrote, so the op cannot change it"
-        ),
-        OpRefusal::RowsReplaced => String::from(
-            "`replaceRows` replaced the rows of the sheet, so the op cannot change its rows or add rows to it",
-        ),
-        OpRefusal::RowsEdited => String::from(
-            "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
-        ),
+        OpRefusal::RowsOnAddedSheet
+        | OpRefusal::RowInAppendedRows
+        | OpRefusal::RowsReplaced
+        | OpRefusal::RowsEdited => rows_message(reason, hint, row, first_row),
         OpRefusal::TableHeader => format!(
             "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
         ),
@@ -164,6 +156,32 @@ pub(crate) fn refused_message(
         | OpRefusal::RemoveConditionalFormatOnAddedSheet
         | OpRefusal::DataValidationMissing
         | OpRefusal::ConditionalFormatMissing => rule_message(reason, hint, max),
+    }
+}
+
+/// The message of the refusals of `appendRows`, `replaceRows` and the ops that
+/// follow them; empty for another reason (`refused_message` calls it with these
+/// four reasons only).
+pub(super) fn rows_message(
+    reason: OpRefusal,
+    hint: &Echo,
+    row: OptionalNumber,
+    first_row: OptionalNumber,
+) -> String {
+    match reason {
+        OpRefusal::RowsOnAddedSheet => format!(
+            "`appendRows` and `replaceRows` write to the rows of a sheet the workbook had; the rows of a sheet the session added are written with `{hint}`"
+        ),
+        OpRefusal::RowInAppendedRows => format!(
+            "row {row} is not above row {first_row}, the first row `appendRows` wrote, so the op cannot change it"
+        ),
+        OpRefusal::RowsReplaced => String::from(
+            "`replaceRows` replaced the rows of the sheet, so the op cannot change its rows or add rows to it",
+        ),
+        OpRefusal::RowsEdited => String::from(
+            "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
+        ),
+        _ => String::new(),
     }
 }
 

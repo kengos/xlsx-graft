@@ -5,6 +5,14 @@ use crate::write::fields::{Object, OpFault};
 use serde_json::Value;
 use xlsx_graft_diagnostics::OpReason;
 
+mod form;
+
+use form::Number;
+pub(super) use form::{
+    CELL_IS, DATE, DECIMAL, Form, POINT_FORMULA, POINT_NUMBER, POINT_PERCENT, TEXT_LENGTH, TIME,
+    WHOLE,
+};
+
 /// What a tag of a bound says its text is. The text is kept as written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::write) enum TagKind {
@@ -40,103 +48,6 @@ const TAGS: [(&str, Tag); 6] = [
     ("formula", Tag::Kind(TagKind::Formula)),
     ("string", Tag::Kind(TagKind::String)),
 ];
-
-/// What a number of a bound may be.
-#[derive(Clone, Copy)]
-pub(super) enum Number {
-    /// An integer.
-    Integer,
-    /// An integer of 0 or more.
-    Length,
-    /// Any number.
-    Decimal,
-    /// A number from 0 to 100.
-    Percent,
-}
-
-impl Number {
-    /// The hint of a value of the `number` tag that is not such a number.
-    fn hint(self) -> &'static str {
-        match self {
-            Self::Integer | Self::Length => "an integer",
-            Self::Decimal | Self::Percent => "a number",
-        }
-    }
-}
-
-/// The forms a bound may take: the numbers it may be (when it may be one),
-/// the tags besides `number` it may have, and the hint of a value that is
-/// none of them.
-pub(super) struct Form {
-    number: Option<Number>,
-    tags: &'static [TagKind],
-    hint: &'static str,
-}
-
-/// The bound of a `whole` data validation.
-pub(super) const WHOLE: Form = Form {
-    number: Some(Number::Integer),
-    tags: &[TagKind::Formula],
-    hint: "an integer or {\"formula\"}",
-};
-
-/// The bound of a `decimal` data validation.
-pub(super) const DECIMAL: Form = Form {
-    number: Some(Number::Decimal),
-    tags: &[TagKind::Formula],
-    hint: "a number or {\"formula\"}",
-};
-
-/// The bound of a `textLength` data validation.
-pub(super) const TEXT_LENGTH: Form = Form {
-    number: Some(Number::Length),
-    tags: &[TagKind::Formula],
-    hint: "an integer of 0 or more or {\"formula\"}",
-};
-
-/// The bound of a `date` data validation.
-pub(super) const DATE: Form = Form {
-    number: None,
-    tags: &[TagKind::Date, TagKind::DateTime, TagKind::Formula],
-    hint: "{\"date\"}, {\"datetime\"} or {\"formula\"}",
-};
-
-/// The bound of a `time` data validation.
-pub(super) const TIME: Form = Form {
-    number: None,
-    tags: &[TagKind::Time, TagKind::Formula],
-    hint: "{\"time\"} or {\"formula\"}",
-};
-
-/// The bound of a `cellIs` conditional format.
-pub(super) const CELL_IS: Form = Form {
-    number: Some(Number::Decimal),
-    tags: &[
-        TagKind::String,
-        TagKind::Date,
-        TagKind::Time,
-        TagKind::DateTime,
-        TagKind::Formula,
-    ],
-    hint: "a number or an object with one tag",
-};
-
-/// The value of a point of the type `number`.
-pub(super) const POINT_NUMBER: Form = DECIMAL;
-
-/// The value of a point of the type `percent` or `percentile`.
-pub(super) const POINT_PERCENT: Form = Form {
-    number: Some(Number::Percent),
-    tags: &[TagKind::Formula],
-    hint: "a number or {\"formula\"}",
-};
-
-/// The value of a point of the type `formula`.
-pub(super) const POINT_FORMULA: Form = Form {
-    number: None,
-    tags: &[TagKind::Formula],
-    hint: "{\"formula\"}",
-};
 
 /// The `wrong_type` fault at `at`, with `hint`.
 fn wrong_type(at: &str, hint: &str) -> OpFault {
