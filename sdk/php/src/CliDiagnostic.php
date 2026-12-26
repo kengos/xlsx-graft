@@ -19,6 +19,17 @@ final class CliDiagnostic
     /** How much of the CLI's output a message quotes, in characters. */
     public const LIMIT = 200;
 
+    /**
+     * A run without the result the call reads: `invalid_output` when the CLI
+     * exited with 0, and `exit_status` when it ended any other way.
+     */
+    public static function noResult(int $status, ?int $signal, string $expected, string $stdout, string $stderr): Diagnostic
+    {
+        return $status === 0 && $signal === null
+            ? self::invalidOutput($expected, $stdout)
+            : self::exitStatus($status, $signal, $stderr);
+    }
+
     /** The CLI exited with a status other than 0, a signal killed it, or its end could not be read. */
     public static function exitStatus(int $status, ?int $signal, string $stderr): Diagnostic
     {

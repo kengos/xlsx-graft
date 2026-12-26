@@ -48,9 +48,7 @@ final class CliReport
             $ok = CliJson::bool($object, 'ok');
             $read = $value($object);
         } catch (\UnexpectedValueException) {
-            return Result::failure([], $status === 0
-                ? CliDiagnostic::invalidOutput($expected, trim($stdout))
-                : CliDiagnostic::exitStatus($status, null, $stderr));
+            return Result::failure([], CliDiagnostic::noResult($status, $signal, $expected, trim($stdout), $stderr));
         }
         $diagnostics = array_column($records, 1);
 

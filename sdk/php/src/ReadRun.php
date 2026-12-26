@@ -86,11 +86,8 @@ final class ReadRun
         if (CliEnd::mayHoldResult($status, $signal, 1) && !$this->invalid && $this->end !== null) {
             return CliJson::report($this->end);
         }
-        if ($status !== 0 || $signal !== null) {
-            return CliDiagnostic::exitStatus($status, $signal, $stderr);
-        }
 
-        return CliDiagnostic::invalidOutput('the end line last', trim($this->last));
+        return CliDiagnostic::noResult($status, $signal, 'the end line last', trim($this->last), $stderr);
     }
 
     /**

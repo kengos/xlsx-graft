@@ -182,9 +182,7 @@ final class BookCore
                 // Exit 1 with no object is the host failing, below.
             }
         }
-        $this->fail($status !== 0 || $signal !== null
-            ? CliDiagnostic::exitStatus($status, $signal, $stderr)
-            : CliDiagnostic::invalidOutput('the sheets', trim($stdout)));
+        $this->fail(CliDiagnostic::noResult($status, $signal, 'the sheets', trim($stdout), $stderr));
 
         return [];
     }

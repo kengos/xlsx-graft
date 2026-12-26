@@ -29,9 +29,7 @@ final class VersionCall
         $decoded = json_decode($stdout);
         $version = $decoded instanceof \stdClass ? ($decoded->version ?? null) : null;
         if (!is_string($version)) {
-            return Result::failure([$status === 0
-                ? CliDiagnostic::invalidOutput('a string "version"', $stdout)
-                : CliDiagnostic::exitStatus($status, $signal, $stderr)]);
+            return Result::failure([CliDiagnostic::noResult($status, $signal, 'a string "version"', $stdout, $stderr)]);
         }
 
         return Result::ok($version);
