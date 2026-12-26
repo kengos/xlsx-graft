@@ -410,6 +410,12 @@ describe('the arguments of an entry', () => {
       '/default/rowHeight',
     ],
     [
+      'a default with a lone surrogate',
+      { default: { font: { name: '\uD800' } } },
+      RangeError,
+      'the value at "/default/font/name" is a string with a lone surrogate',
+    ],
+    [
       'options that are a Map',
       new Map([['modified', new Date(0)]]),
       TypeError,

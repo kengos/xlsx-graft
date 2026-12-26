@@ -16,9 +16,9 @@ export function text(
   required: Readonly<Record<string, unknown>>,
   given: Readonly<Record<string, unknown>> = {},
 ): string {
-  opJson.check(required, '');
+  const written = opJson.copy(required, '') as Record<string, unknown>;
   for (const [key, value] of Object.entries(given)) {
-    opJson.check(value, `/${key}`, 'any');
+    written[key] = opJson.copy(value, `/${key}`, 'any');
   }
-  return JSON.stringify({ op, ...required, ...given });
+  return JSON.stringify({ op, ...written });
 }

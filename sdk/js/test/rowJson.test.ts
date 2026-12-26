@@ -59,6 +59,11 @@ describe('rowJson.text', () => {
       new Row(1, ['a']),
       ['TypeError', `the value at "/rows/3" is a Row instance, ${noRow}; give \`row.values\``],
     ],
+    [
+      'a Map with a symbol key',
+      Object.assign(new Map(), { [Symbol('x')]: 1 }),
+      ['TypeError', `the value at "/rows/3" is a Map instance, ${noRow}`],
+    ],
     ['a Map', new Map(), ['TypeError', `the value at "/rows/3" is a Map instance, ${noRow}`]],
     [
       'a generator object',

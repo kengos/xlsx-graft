@@ -51,6 +51,27 @@ export function inheriting(inherited: object, own: object = {}): object {
   return Object.assign(Object.create(prototype), own);
 }
 
+/**
+ * What `call` returns while no property of `Object.prototype` can be assigned,
+ * as when the caller froze it; it is as before after the call.
+ */
+export function withReadOnlyPrototype<T>(call: () => T): T {
+  const writable = Object.entries(Object.getOwnPropertyDescriptors(Object.prototype))
+    .filter(([, descriptor]) => descriptor.writable)
+    .map(([key]) => key);
+  const set = (value: boolean) => {
+    for (const key of writable) {
+      Object.defineProperty(Object.prototype, key, { writable: value });
+    }
+  };
+  set(false);
+  try {
+    return call();
+  } finally {
+    set(true);
+  }
+}
+
 /** What `JSON.rawJSON(text)` returns. */
 export function rawJson(text: string): object {
   return (JSON as unknown as { rawJSON(text: string): object }).rawJSON(text);

@@ -52,7 +52,7 @@ describe('Zone.wall', () => {
     ['+09:00', '9999-12-31T23:00:00.000Z', [10000, 1, 1, 8, 0, 0, 0]],
     ['-09:00', '0000-01-01T00:00:00.000Z', [-1, 12, 31, 15, 0, 0, 0]],
   ])('gives the wall-clock time in %s at %s', (zone, instant, wall) => {
-    expect(new Zone(zone).wall(new Date(instant))).toEqual(wall);
+    expect(new Zone(zone).wall(Date.parse(instant))).toEqual(wall);
   });
 
   it('places a wall-clock time of the year 0 at the offset the zone has then', () => {

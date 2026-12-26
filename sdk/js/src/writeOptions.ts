@@ -41,36 +41,42 @@ export interface WriteCreateOptions extends WriteOpenOptions {
   created?: Date | null | undefined;
 }
 
-const OPEN_KEYS = ['modified', 'timezone', 'rules'];
-const CREATE_KEYS = [...OPEN_KEYS, 'default', 'created'];
+const OPEN_KEYS = ['modified', 'timezone', 'rules'] as const;
+const CREATE_KEYS = [...OPEN_KEYS, 'default', 'created'] as const;
 
 /**
+ * The options of a call that creates a workbook, in an object of this package:
+ * each option of `options` is read once, here. The values are not checked,
+ * except for the keys of `rules`.
+ *
  * Throws a TypeError for options that are not a plain object, for a key that is
  * not an option of a call that creates a workbook, for `rules` that are not a
  * plain object, and for a key of `rules` that is not a rule.
  */
-export function checkCreate(options: WriteCreateOptions): void {
-  check(options, CREATE_KEYS, ruleHint);
+export function readCreate(options: WriteCreateOptions): WriteCreateOptions {
+  return read(options, CREATE_KEYS, ruleHint);
 }
 
-/** As {@link checkCreate}, for a call that opens a workbook. */
-export function checkOpen(options: WriteOpenOptions): void {
-  check(options, OPEN_KEYS, (key) =>
+/** As {@link readCreate}, for a call that opens a workbook. */
+export function readOpen(options: WriteOpenOptions): WriteOpenOptions {
+  return read(options, OPEN_KEYS, (key) =>
     key === 'created' || key === 'default'
       ? `: \`open\` takes no \`${key}\`, an opened workbook keeps its own`
       : ruleHint(key),
   );
 }
 
-function check(
-  options: WriteOpenOptions,
-  keys: readonly string[],
+function read(
+  options: WriteCreateOptions,
+  keys: readonly (keyof WriteCreateOptions)[],
   hint: (key: string) => string,
-): void {
+): WriteCreateOptions {
   optionKeys.check(options, keys, 'options', hint);
-  if (options.rules !== null && options.rules !== undefined) {
-    verifyRules.check(options.rules);
+  const given = Object.fromEntries(keys.map((key) => [key, options[key]])) as WriteCreateOptions;
+  if (given.rules !== null && given.rules !== undefined) {
+    verifyRules.check(given.rules);
   }
+  return given;
 }
 
 function ruleHint(key: string): string {

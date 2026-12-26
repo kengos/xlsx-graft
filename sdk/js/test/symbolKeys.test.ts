@@ -183,6 +183,16 @@ describe('an enumerable symbol key', () => {
       'TypeError',
       '`policy` is an object that inherits keys, not a plain object',
     ]);
+    const cell = Object.assign(held(), { string: 'a' }) as CellValue;
+    expect(thrownIn((book) => book.cell('S', 'A1', cell))).toEqual([
+      'TypeError',
+      'the value at "/value" has the symbol key Symbol(x)',
+    ]);
+    const row = Object.assign(held(), { cells: [] }) as WriteRow;
+    expect(thrownIn((book) => book.rows('S', [row]))).toEqual([
+      'TypeError',
+      'the value at "/rows/0" has the symbol key Symbol(x)',
+    ]);
     const duration = Object.assign(held(), { milliseconds: 1 });
     expect(thrown(() => Cell.duration(duration as never))[0]).toBe('TypeError');
   });
@@ -210,5 +220,18 @@ describe('an enumerable symbol key', () => {
       'TypeError',
       '`options` has no key `polcy`',
     ]);
+  });
+
+  it('is named in a row and in a cell before what else is wrong with them', () => {
+    const symbol = { [Symbol('x')]: 1 };
+    const cell = { date: new Date(0), ...symbol } as never;
+    const row = { cells: 'a', ...symbol } as never;
+    const message = (pointer: string) => [
+      'TypeError',
+      `the value at "${pointer}" has the symbol key Symbol(x)`,
+    ];
+    expect(thrownIn((book) => book.rows('S', [[cell]]))).toEqual(message('/rows/0/cells/0'));
+    expect(thrownIn((book) => book.cell('S', 'A1', cell))).toEqual(message('/value'));
+    expect(thrownIn((book) => book.rows('S', [row]))).toEqual(message('/rows/0'));
   });
 });
