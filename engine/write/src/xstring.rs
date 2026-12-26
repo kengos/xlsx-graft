@@ -1,8 +1,9 @@
 //! `escaped`: a text as an `ST_Xstring` value, which the structure edit
 //! writes the names and formulas of defined names in, which
-//! `formula::prepare` gives to `analyze` to read a formula's text the way a
-//! workbook's own text is read, and which a data validation writes its
-//! formulas in. `escaped_attribute` is the same for an attribute value.
+//! `formula::prepare` and `formula::prepare_rule` give to `analyze` to read a
+//! formula's text the way a workbook's own text is read, and which a data
+//! validation writes its formulas in. `escaped_attribute` is the same for an
+//! attribute value.
 
 use std::convert::Infallible;
 use xlsx_graft_cell::{escape, escape_attribute};

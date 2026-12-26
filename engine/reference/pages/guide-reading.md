@@ -19,6 +19,7 @@ The MCP tools that the steps of the page `guide-reading` call do not change the 
 ## What the results leave out
 
 - `describe_sheet` returns no formulas.
+- `describe_sheet` returns no data validations and no conditional formats.
 - A value in the result is the value cached in the file: `describe_sheet` does not calculate formulas. After a cell was written with `xlsx-graft write`, the cached value of a formula that depends on the cell can be out of date. A cell with no value is not listed in the result.
 - A number that its cell's format shows as a date is returned as a date such as `"2024-01-15"`, not as the text that the format gives.
 - A string is tidied for display and cut at 1,000 characters. For the exact text of a cell, run `xlsx-graft read` in a shell.

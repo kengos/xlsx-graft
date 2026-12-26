@@ -5,7 +5,7 @@ use super::{AddedOp, AddedSheet, SharedSheet, Totals};
 use crate::rows::tests::lookups;
 use crate::write::op_run::Run;
 use crate::write::row_stream::Maker;
-use crate::write::spools::Spools;
+use crate::write::spools::{SharedSpools, Spools};
 use crate::write::stop::Stop;
 use crate::write::totals::MAX_MERGES;
 use std::cell::RefCell;
@@ -19,7 +19,12 @@ type Shared = Rc<RefCell<NewWorksheet>>;
 
 fn sheet() -> (AddedSheet<'static>, Shared) {
     let shared = Rc::new(RefCell::new(NewWorksheet::new(false)));
-    let maker = Maker::new(Spools::Files, 1 << 20, DateSystem::Base1900);
+    let maker = Maker::new(
+        Spools::Files,
+        SharedSpools::new(Spools::Files),
+        1 << 20,
+        DateSystem::Base1900,
+    );
     (AddedSheet::new("S", Rc::clone(&shared), maker), shared)
 }
 
@@ -29,12 +34,13 @@ fn run(op: &str) -> Run<'_> {
         op,
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 
 /// The `<sheetData>` the sheet is written with once it is finished.
 fn written(sheet: AddedSheet<'_>, shared: &Shared) -> (Option<(u32, u32)>, String) {
-    let rows = sheet.finish().ok().unwrap();
+    let rows = sheet.finish(None).ok().unwrap();
     let mut out = Vec::new();
     SharedSheet(Rc::clone(shared)).write(&mut out).unwrap();
     (rows, String::from_utf8(out).unwrap())
@@ -133,7 +139,7 @@ fn a_sheet_with_a_merge_that_overlaps_is_refused_as_merge_overlap() {
             )
             .is_ok()
     );
-    let Err(Stop::Refused(refused)) = sheet.finish() else {
+    let Err(Stop::Refused(refused)) = sheet.finish(None) else {
         panic!("not refused");
     };
     assert_eq!((refused.reason, refused.line), (OpRefusal::MergeOverlap, 5));

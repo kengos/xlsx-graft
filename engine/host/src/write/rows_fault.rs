@@ -76,7 +76,7 @@ fn describe(reason: &RowsJsonReason, form: ValueForm) -> (OpReason, String) {
 
 /// The reason and the hint of a formula that `prepare` refuses: the name of the
 /// function or parameter the error is about, or what to write instead.
-fn formula_reason(error: &FormulaError) -> (OpReason, String) {
+pub(super) fn formula_reason(error: &FormulaError) -> (OpReason, String) {
     match error {
         FormulaError::LeadingEquals => (OpReason::FormulaLeadingEquals, String::new()),
         FormulaError::PrefixUnknown { name } => (OpReason::FormulaPrefixUnknown, name.clone()),

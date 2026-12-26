@@ -85,13 +85,8 @@ impl DataValidation {
             RuleFormulas::Plain(formulas) => (formulas, false),
             RuleFormulas::Extension(formulas) => (formulas, true),
         };
-        let attributes = element::attributes(
-            rule,
-            written.type_name,
-            written.operator,
-            written.dropdown,
-            extension,
-        );
+        let attributes =
+            element::attributes(rule, written.type_name, written.operator, written.dropdown);
         Ok(Self {
             sqref: rule.sqref.clone(),
             attributes,

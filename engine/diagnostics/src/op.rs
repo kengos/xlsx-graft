@@ -135,16 +135,16 @@ pub(crate) fn invalid_message(
             "a formula of a rule holds whitespace between two values, the intersection operator, which a rule cannot",
         ),
         OpReason::FormulaLambdaParameter => String::from(
-            "a formula of a data validation rule that names a sheet, the rule's own sheet included, names a LET or LAMBDA parameter, which such a rule cannot",
+            "a formula of a data validation rule names a LET or LAMBDA parameter, which a rule cannot when a formula of it names a sheet, the rule's own sheet included",
         ),
         OpReason::FormulaRangeOperator => String::from(
-            "in a formula of a rule that names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows, or a ':' right before a sheet name follows a name or a cell that has no sheet name directly before it",
+            "in a formula of a rule where a formula names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows, or a ':' right before a sheet name follows a name or a cell that has no sheet name directly before it",
         ),
         OpReason::FormulaListNotReference => format!(
             "the formula of a list that names a sheet, the rule's own sheet included, uses cells, so it must be one reference alone, such as `Lists!$A$1:$A$20`; give any other formula {hint} and write that name"
         ),
         OpReason::FormulaOtherSheetRange => format!(
-            "the formula of the rule names a sheet, the rule's own sheet included, and is a range alone, which a rule that names a sheet cannot be: use one cell or a function of the range, or give the range {hint} and write that name"
+            "a formula of the rule is a range alone, which a rule cannot hold when a formula of it names a sheet, the rule's own sheet included: use one cell or a function of the range, or give the range {hint} and write that name"
         ),
         OpReason::ArrayNotAtCell => format!(
             "the range of an array formula must start at the cell the formula is written in, `{hint}`"

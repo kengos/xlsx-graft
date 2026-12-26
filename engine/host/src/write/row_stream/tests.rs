@@ -1,30 +1,53 @@
 //! `Maker`: from which byte the writer of a sheet's rows spills the deflated
-//! rows, for a workbook written to a file and for one written to memory.
+//! rows, for a workbook written to a file and for one written to memory, and
+//! from which byte a list of data validations spills.
 
 use super::{Maker, Stream};
 use crate::write::session::Sink;
 use crate::write::spools::split;
+use crate::write::spools::{SharedSpools, Spools};
 use xlsx_graft_cell::{CellValue, DateSystem};
 use xlsx_graft_spool::MemorySpools;
 use xlsx_graft_write::{Row, RowCell, WriteError};
 
+/// A `Maker` over `spools`, with the lists of rules of its own in them.
+fn maker_of(spools: Spools<'_>, limit: u64) -> Maker<'_> {
+    let rules = SharedSpools::new(spools.clone());
+    Maker::new(spools, rules, limit, DateSystem::Base1900)
+}
+
 #[test]
 fn rows_written_to_a_file_spill_from_the_first_byte_and_rows_written_to_memory_at_the_limit() {
     let (files, _) = split(Sink::Path(std::path::Path::new("out.xlsx")));
-    let maker = Maker::new(files, 1 << 20, DateSystem::Base1900);
+    let maker = maker_of(files, 1 << 20);
     assert_eq!(maker.spill_at, 0);
     let mut factory = MemorySpools;
     let (memory, _) = split(Sink::Bytes(&mut factory));
-    let maker = Maker::new(memory, 1 << 20, DateSystem::Base1900);
+    let maker = maker_of(memory, 1 << 20);
     assert_eq!(maker.spill_at, 1 << 20);
 }
 
+#[test]
+fn a_list_of_rules_written_to_a_file_spills_at_8_kib_or_at_the_limit_when_it_is_lower() {
+    for (limit, expected) in [(1 << 20, 8_192), (8_192, 8_192), (100, 100)] {
+        let (files, _) = split(Sink::Path(std::path::Path::new("out.xlsx")));
+        let maker = maker_of(files, limit);
+        assert_eq!(maker.rule_spill_at(), expected, "{limit}");
+    }
+}
+
+#[test]
+fn a_list_of_rules_written_to_memory_spills_at_the_limit() {
+    for limit in [100, 1 << 20] {
+        let mut factory = MemorySpools;
+        let (memory, _) = split(Sink::Bytes(&mut factory));
+        let maker = maker_of(memory, limit);
+        assert_eq!(maker.rule_spill_at(), limit);
+    }
+}
+
 fn stream(after: u32) -> Stream<'static> {
-    let maker = Maker::new(
-        crate::write::spools::Spools::Files,
-        1 << 20,
-        DateSystem::Base1900,
-    );
+    let maker = maker_of(Spools::Files, 1 << 20);
     Stream::new(maker.writer(), after)
 }
 

@@ -89,7 +89,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
-        let rows = self.added.finish()?;
+        // One call for the session: the sheets share what it builds.
+        let changes = self.structure.as_ref().map(StructureEdit::sheet_changes);
+        let rows = self.added.finish(changes.as_ref())?;
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
@@ -105,7 +107,10 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 line: 0,
                 op: "cell",
             };
-            let finished = sheet.finish(styles, &mut open)?;
+            let mut finished = sheet.finish(styles, &mut open)?;
+            changes
+                .iter()
+                .for_each(|changes| finished.edit.follow_sheet_changes(changes.clone()));
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }

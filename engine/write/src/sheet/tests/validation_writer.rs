@@ -330,7 +330,7 @@ fn a_list_formula_that_names_a_sheet_is_added_to_the_extension() {
     assert_eq!(
         extension,
         format!(
-            "{EXT_START}<x14:dataValidations count=\"1\"><x14:dataValidation type=\"list\" showDropDown=\"1\"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation></x14:dataValidations></ext>"
+            "{EXT_START}<x14:dataValidations count=\"1\"><x14:dataValidation type=\"list\"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>A1</xm:sqref></x14:dataValidation></x14:dataValidations></ext>"
         )
     );
 }

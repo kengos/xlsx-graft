@@ -3,11 +3,20 @@
 
 use crate::write::fields::{Object, OpFault};
 use serde_json::Value;
+use xlsx_graft_cell::{Date, DateTime, Time};
 use xlsx_graft_diagnostics::OpReason;
 
-/// What a tag of a bound says its text is. The text is kept as written.
+mod form;
+
+use form::Number;
+pub(super) use form::{
+    CELL_IS, DATE, DECIMAL, Form, POINT_FORMULA, POINT_NUMBER, POINT_PERCENT, TEXT_LENGTH, TIME,
+    WHOLE,
+};
+
+/// What a tag of a bound says its text is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::write) enum TagKind {
+pub(super) enum TagKind {
     Date,
     Time,
     DateTime,
@@ -18,11 +27,26 @@ pub(in crate::write) enum TagKind {
 /// A bound.
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::write) enum Bound {
-    /// A number: a JSON number, or the `number` tag.
+    /// A number written as an integer, of at most 2^53 in absolute value: a
+    /// JSON number, or the `number` tag.
+    Integer(i64),
+    /// Any other number.
     Number(f64),
-    /// A tag other than `number`, with its text.
-    Tag(TagKind, String),
+    /// The `date` tag.
+    Date(Date),
+    /// The `time` tag.
+    Time(Time),
+    /// The `datetime` tag.
+    DateTime(DateTime),
+    /// The `formula` tag, with its text as written.
+    Formula(String),
+    /// The `string` tag, with its text as written.
+    Text(String),
 }
+
+/// 2^53: an `f64` holds every integer from -2^53 to 2^53 exactly, and not
+/// every integer past it.
+const EXACT: u64 = 1 << 53;
 
 /// What a tag of a bound is.
 #[derive(Clone, Copy)]
@@ -41,103 +65,6 @@ const TAGS: [(&str, Tag); 6] = [
     ("string", Tag::Kind(TagKind::String)),
 ];
 
-/// What a number of a bound may be.
-#[derive(Clone, Copy)]
-pub(super) enum Number {
-    /// An integer.
-    Integer,
-    /// An integer of 0 or more.
-    Length,
-    /// Any number.
-    Decimal,
-    /// A number from 0 to 100.
-    Percent,
-}
-
-impl Number {
-    /// The hint of a value of the `number` tag that is not such a number.
-    fn hint(self) -> &'static str {
-        match self {
-            Self::Integer | Self::Length => "an integer",
-            Self::Decimal | Self::Percent => "a number",
-        }
-    }
-}
-
-/// The forms a bound may take: the numbers it may be (when it may be one),
-/// the tags besides `number` it may have, and the hint of a value that is
-/// none of them.
-pub(super) struct Form {
-    number: Option<Number>,
-    tags: &'static [TagKind],
-    hint: &'static str,
-}
-
-/// The bound of a `whole` data validation.
-pub(super) const WHOLE: Form = Form {
-    number: Some(Number::Integer),
-    tags: &[TagKind::Formula],
-    hint: "an integer or {\"formula\"}",
-};
-
-/// The bound of a `decimal` data validation.
-pub(super) const DECIMAL: Form = Form {
-    number: Some(Number::Decimal),
-    tags: &[TagKind::Formula],
-    hint: "a number or {\"formula\"}",
-};
-
-/// The bound of a `textLength` data validation.
-pub(super) const TEXT_LENGTH: Form = Form {
-    number: Some(Number::Length),
-    tags: &[TagKind::Formula],
-    hint: "an integer of 0 or more or {\"formula\"}",
-};
-
-/// The bound of a `date` data validation.
-pub(super) const DATE: Form = Form {
-    number: None,
-    tags: &[TagKind::Date, TagKind::DateTime, TagKind::Formula],
-    hint: "{\"date\"}, {\"datetime\"} or {\"formula\"}",
-};
-
-/// The bound of a `time` data validation.
-pub(super) const TIME: Form = Form {
-    number: None,
-    tags: &[TagKind::Time, TagKind::Formula],
-    hint: "{\"time\"} or {\"formula\"}",
-};
-
-/// The bound of a `cellIs` conditional format.
-pub(super) const CELL_IS: Form = Form {
-    number: Some(Number::Decimal),
-    tags: &[
-        TagKind::String,
-        TagKind::Date,
-        TagKind::Time,
-        TagKind::DateTime,
-        TagKind::Formula,
-    ],
-    hint: "a number or an object with one tag",
-};
-
-/// The value of a point of the type `number`.
-pub(super) const POINT_NUMBER: Form = DECIMAL;
-
-/// The value of a point of the type `percent` or `percentile`.
-pub(super) const POINT_PERCENT: Form = Form {
-    number: Some(Number::Percent),
-    tags: &[TagKind::Formula],
-    hint: "a number or {\"formula\"}",
-};
-
-/// The value of a point of the type `formula`.
-pub(super) const POINT_FORMULA: Form = Form {
-    number: None,
-    tags: &[TagKind::Formula],
-    hint: "{\"formula\"}",
-};
-
 /// The `wrong_type` fault at `at`, with `hint`.
 fn wrong_type(at: &str, hint: &str) -> OpFault {
     OpFault::at(OpReason::WrongType, at, hint)
@@ -154,7 +81,7 @@ pub(super) fn read(parent: &Object<'_>, key: &str, form: &Form) -> Result<Option
             .transpose(),
         Some(value) => {
             let rule = form.number.ok_or_else(|| wrong_type(&at, form.hint))?;
-            number(rule, value, &at, form.hint).map(|found| Some(Bound::Number(found)))
+            number(rule, value, &at, form.hint).map(Some)
         }
     }
 }
@@ -176,30 +103,60 @@ fn tagged(object: &Object<'_>, at: &str, form: &Form) -> Result<Bound, OpFault> 
     match tag {
         Tag::Number => {
             let rule = form.number.ok_or_else(|| wrong_type(at, form.hint))?;
-            number(rule, value, &inside, rule.hint()).map(Bound::Number)
+            number(rule, value, &inside, rule.hint())
         }
         Tag::Kind(kind) if form.tags.contains(&kind) => value
             .as_str()
-            .map(|text| Bound::Tag(kind, text.to_owned()))
-            .ok_or_else(|| wrong_type(&inside, "a string")),
+            .ok_or_else(|| wrong_type(&inside, "a string"))
+            .and_then(|text| written(kind, text, &inside)),
         Tag::Kind(_) => Err(wrong_type(at, form.hint)),
     }
 }
 
-/// The number `value`, at `at`, is under `rule`: `wrong_type` with `hint` when
-/// it is not a number of that kind, and `out_of_range` when it is outside the
-/// range of the rule.
-fn number(rule: Number, value: &Value, at: &str, hint: &str) -> Result<f64, OpFault> {
-    let whole = value.is_i64() || value.is_u64();
+/// The bound that the tag `kind` with the text `text`, at `at`, is:
+/// `value_text_invalid`, with the form the text has to be written in as the
+/// hint, when the text of a date, a time or a date-time is none.
+fn written(kind: TagKind, text: &str, at: &str) -> Result<Bound, OpFault> {
+    let invalid = |form| OpFault::at(OpReason::ValueTextInvalid, at, form);
+    match kind {
+        TagKind::Date => Date::from_iso(text)
+            .map(Bound::Date)
+            .map_err(|_| invalid("YYYY-MM-DD")),
+        TagKind::Time => Time::from_iso(text)
+            .map(Bound::Time)
+            .map_err(|_| invalid("hh:mm:ss")),
+        TagKind::DateTime => DateTime::from_iso(text)
+            .map(Bound::DateTime)
+            .map_err(|_| invalid("YYYY-MM-DDThh:mm:ss")),
+        TagKind::Formula => Ok(Bound::Formula(text.to_owned())),
+        TagKind::String => Ok(Bound::Text(text.to_owned())),
+    }
+}
+
+/// The bound that the number `value`, at `at`, is under `rule`: `wrong_type`
+/// with `hint` when it is not a number of that kind, `out_of_range` when it is
+/// outside the range of the rule, and `inexact_integer` when it is written as
+/// an integer past 2^53 in absolute value. A number written with a fraction or
+/// an exponent, and an integer past the `u64` range, which `serde_json` reads
+/// as an `f64`, is not such an integer.
+fn number(rule: Number, value: &Value, at: &str, hint: &str) -> Result<Bound, OpFault> {
+    let integer = value.is_i64() || value.is_u64();
     let found = match rule {
-        Number::Integer | Number::Length if !whole => None,
+        Number::Integer | Number::Length if !integer => None,
         _ => value.as_f64(),
     };
     let found = found.ok_or_else(|| wrong_type(at, hint))?;
-    let range = match rule {
-        Number::Length if found < 0.0 => "0 or more",
-        Number::Percent if !(0.0..=100.0).contains(&found) => "0 to 100",
-        _ => return Ok(found),
-    };
-    Err(OpFault::at(OpReason::OutOfRange, at, range))
+    let out = |range| Err(OpFault::at(OpReason::OutOfRange, at, range));
+    match rule {
+        Number::Length if found < 0.0 => return out("0 or more"),
+        Number::Percent if !(0.0..=100.0).contains(&found) => return out("0 to 100"),
+        _ => {}
+    }
+    if !integer {
+        return Ok(Bound::Number(found));
+    }
+    let exact = value.as_i64().filter(|found| found.unsigned_abs() <= EXACT);
+    exact
+        .map(Bound::Integer)
+        .ok_or_else(|| OpFault::at(OpReason::InexactInteger, at, ""))
 }

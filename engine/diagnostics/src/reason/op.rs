@@ -78,8 +78,9 @@ reasons! {
         /// value its type or tag stands for; `hint` is how the type writes
         /// it, such as `YYYY-MM-DD`.
         ValueTextInvalid => "value_text_invalid",
-        /// An integer of a cell whose absolute value is past 2^53, which a
-        /// number cell cannot hold exactly.
+        /// An integer of a cell, or of a bound of a data validation or a
+        /// conditional format, fits 64 bits and has an absolute value past
+        /// 2^53, which a number cell cannot hold exactly.
         InexactInteger => "inexact_integer",
         /// A range to merge covers one cell, and a merged range covers more
         /// than one.
@@ -134,22 +135,23 @@ reasons! {
         /// A formula of a rule holds whitespace between two values, the
         /// intersection operator.
         FormulaIntersectionOperator => "formula_intersection_operator",
-        /// A data validation formula that names a sheet, the rule's own sheet
-        /// included, names a LET or LAMBDA parameter.
+        /// A data validation formula names a LET or LAMBDA parameter, and a
+        /// formula of its rule (that one or the other bound) names a sheet,
+        /// the rule's own sheet included.
         FormulaLambdaParameter => "formula_lambda_parameter",
-        /// In a formula of a rule that names a sheet, the rule's own sheet
-        /// included, columns or rows are written with whitespace around their
-        /// `:`, or a `:` outside the arguments of a function does not join,
-        /// with no whitespace around it, the two cells of one range or two
-        /// columns or rows.
+        /// In a formula of a rule where a formula (that one or the other
+        /// bound) names a sheet, the rule's own sheet included, columns or
+        /// rows are written with whitespace around their `:`, or a `:` outside
+        /// the arguments of a function does not join, with no whitespace
+        /// around it, the two cells of one range or two columns or rows.
         FormulaRangeOperator => "formula_range_operator",
         /// The formula of a list names a sheet, the rule's own sheet
         /// included, uses cells and is not one reference alone; `hint` is
         /// `a defined name`, to give the formula.
         FormulaListNotReference => "formula_list_not_reference",
-        /// The formula of a rule is a range of a named sheet alone, the
-        /// rule's own sheet included; `hint` is `a defined name`, to give the
-        /// range.
+        /// A formula of a rule is a range alone, and a formula of the rule
+        /// (that one or the other bound) names a sheet, the rule's own sheet
+        /// included; `hint` is `a defined name`, to give the range.
         FormulaOtherSheetRange => "formula_other_sheet_range",
         /// The `array` of a formula cell is a range whose top-left cell is not
         /// the cell the formula is written in; `hint` is that cell.
@@ -167,8 +169,9 @@ reasons! {
         /// rule takes; `hint` is that number (`2 or 3`, `2`, or the number of
         /// icons of the icon set).
         PointsCount => "points_count",
-        /// The `min` and the `max` of an op are the same kind of literal, and
-        /// `min` is greater than `max`; `hint` is empty.
+        /// The `min` and the `max` of an op are the same kind of literal, or a
+        /// date and a date-time, and `min` is greater than `max`; `hint` is
+        /// empty.
         MinAfterMax => "min_after_max",
         /// A value of the `values` of a `dataValidation` list holds a comma,
         /// which separates the values of a list; `hint` is empty.

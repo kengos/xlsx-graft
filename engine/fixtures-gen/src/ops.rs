@@ -34,6 +34,19 @@
 //!   `F4:F6` and a `cell` op of a formula that spills (`SEQUENCE`), which
 //!   gives the workbook a metadata part, and `save` with the dates: the
 //!   workbook asks Excel to calculate it when it is opened.
+//! - `ops-rules.xlsx` (`ops-rules.ndjson`): `create`, `addSheet` of `Rules`,
+//!   `Lists`, `Q1 Data` and `Gone`, a `rows` op in each (a label of each rule
+//!   in `Rules`, the items of the lists in the other three) and, in `B2` to
+//!   `B17` of `Rules`, a `dataValidation` of each of the seven types: prompts,
+//!   alerts of the three styles and one that is not shown, `allowBlank`
+//!   `false`, lists without an arrow, list items that are a space or have
+//!   spaces around them, lists of another sheet with and without the arrow, a
+//!   `custom` formula and a `whole` bound that name another sheet, a `date`
+//!   rule with a date and a date-time, and a list and a `custom` formula that
+//!   name `Gone`; then `renameSheet` of `Rules` to `Input Rules` and of
+//!   `Lists` to `Status Lists`, `deleteSheet` of `Gone`, which leaves `#REF!`
+//!   in the rules of `B16` and `B17`, and `save` with the dates. The rules
+//!   that name a sheet are written in the x14 extension.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -59,6 +72,13 @@
 //!   `xlsx-graft` (so that an application that uses the cached values of a
 //!   workbook Excel wrote calculates the formulas instead), and a workbook
 //!   that had no metadata part is given one.
+//! - `<stem>-rules.<ext>` (`ops-rules-opened.ndjson`) for each workbook of the
+//!   fixtures folder: `open`, `addSheet` of `RuleLists` with a `rows` op of the
+//!   items of a list, and on the first worksheet (`{{SHEET}}` in the session
+//!   stands for its name) a `whole` data validation of `AA2000` with a prompt
+//!   and an alert, a `list` of `RuleLists` in `AB2000` (written in the x14
+//!   extension) and a `list` in `AC2000` that a `removeDataValidation`
+//!   removes, and `save` with the modified date.
 //!
 //! - `<stem>-layout.<ext>` (`ops-layout-opened.ndjson`) for each workbook of
 //!   the fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in
@@ -105,22 +125,20 @@
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.
 
+mod session;
 #[cfg(test)]
 mod tests;
 
+use self::session::{opened, session};
 use crate::FixturesGenError;
 use crate::repack::{io_error, workbooks};
 use std::ffi::OsString;
-use std::fs::{self, File};
+use std::fs;
 use std::io::Write;
 use std::path::Path;
-use xlsx_graft_diagnostics::Diagnostics;
-use xlsx_graft_host::{Policy, WriteLimits, WriteRequest, write_path};
-use xlsx_graft_package::{Limits, Package};
-use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 5] = [
+const CREATED: [(&str, &str); 6] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -129,6 +147,7 @@ const CREATED: [(&str, &str); 5] = [
     ("ops-sheets.xlsx", include_str!("ops/ops-sheets.ndjson")),
     ("ops-rows.xlsx", include_str!("ops/ops-rows.ndjson")),
     ("ops-formulas.xlsx", include_str!("ops/ops-formulas.ndjson")),
+    ("ops-rules.xlsx", include_str!("ops/ops-rules.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes
@@ -136,9 +155,10 @@ const CREATED: [(&str, &str); 5] = [
 /// sheet and a defined name first, one that adds a sheet with rows, one
 /// that changes the layout of its first worksheet, one that adds a sheet
 /// of formulas for targets that include an application other than Excel, one
-/// that writes cells and cell formats on its first worksheet, and one
-/// that clears merged values and appends rows on its first worksheet.
-const OPENED: [(&str, &str); 7] = [
+/// that writes cells and cell formats on its first worksheet, one
+/// that clears merged values and appends rows on its first worksheet, and one
+/// that adds and removes data validations on its first worksheet.
+const OPENED: [(&str, &str); 8] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
@@ -146,6 +166,7 @@ const OPENED: [(&str, &str); 7] = [
     ("formulas", include_str!("ops/ops-formulas-opened.ndjson")),
     ("cells", include_str!("ops/ops-cells-opened.ndjson")),
     ("append", include_str!("ops/ops-append-opened.ndjson")),
+    ("rules", include_str!("ops/ops-rules-opened.ndjson")),
 ];
 
 /// The workbooks of the fixtures folder that one session opens, each with the
@@ -165,14 +186,6 @@ const SINGLE: [(&str, &str, &str); 2] = [
         include_str!("ops/ops-pivot-opened.ndjson"),
     ),
 ];
-
-/// What stands for the name of the first worksheet of the workbook in a
-/// session, written to sit inside a JSON string.
-const SHEET: &str = "{{SHEET}}";
-
-/// What stands for a string of 32,768 characters in a session, the most
-/// UTF-16 code units plus one that a cell holds, so a cell of it is cut.
-const LONG: &str = "{{LONG}}";
 
 /// Runs `ops` for `args`, the two directories that follow it: the one the
 /// workbooks to open are read from and the one the workbooks are written to,
@@ -204,61 +217,4 @@ pub(crate) fn run(args: &[OsString], out: &mut dyn Write) -> Result<(), Fixtures
         writeln!(out, "{}", target.display()).map_err(FixturesGenError::Output)?;
     }
     Ok(())
-}
-
-/// Runs the session `ops` over the workbook at `source`, with the name of its
-/// first worksheet where the session has `{{SHEET}}`, and writes the workbook
-/// to `target`.
-fn opened(ops: &str, source: &Path, target: &Path) -> Result<(), FixturesGenError> {
-    let sheet = first_worksheet(source)
-        .replace('\\', "\\\\")
-        .replace('"', "\\\"");
-    session(&ops.replace(SHEET, &sheet), Some(source), target)
-}
-
-/// The name of the first worksheet of the workbook at `source`, empty when
-/// the workbook cannot be read or has none: the session that names it is then
-/// refused, and its report says why.
-fn first_worksheet(source: &Path) -> String {
-    let find = || {
-        let file = File::open(source).ok()?;
-        let mut diagnostics = Diagnostics::new();
-        let mut package = Package::open(file, &Limits::default(), &mut diagnostics).ok()??;
-        let workbook = Workbook::find(&package, &mut diagnostics)?;
-        let limits = ReadLimits::default();
-        let read = WorkbookPart::read(&mut package, &workbook, &limits, &mut diagnostics);
-        let book = read.ok()??;
-        let sheets = book.sheets().iter();
-        let mut worksheets = sheets.filter(|sheet| {
-            sheet
-                .part()
-                .is_some_and(|part| part.kind() == SheetKind::Worksheet)
-        });
-        worksheets.next().map(|sheet| sheet.name().to_owned())
-    };
-    find().unwrap_or_default()
-}
-
-/// Runs the session `ops` over the workbook at `input` (none for a session
-/// that creates one) and writes the workbook to `target`.
-fn session(ops: &str, input: Option<&Path>, target: &Path) -> Result<(), FixturesGenError> {
-    let ops = ops.replace(LONG, &"x".repeat(32_768));
-    let mut reader = ops.as_bytes();
-    // A fixed salt, so that a session writes the same workbook each time.
-    let mut salt = || Ok([0; 16]);
-    let policy = Policy::default();
-    let request = WriteRequest {
-        ops: &mut reader,
-        policy: &policy,
-        limits: WriteLimits::default(),
-        salt: &mut salt,
-    };
-    let report = write_path(request, input, target);
-    if report.ok {
-        return Ok(());
-    }
-    Err(FixturesGenError::Ops {
-        path: target.to_owned(),
-        detail: report.to_json().unwrap_or_default(),
-    })
 }

@@ -32,13 +32,15 @@ impl<R: Read + Seek> Book<'_, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<(), Stop> {
         self.require_sheet(line, name)?;
-        let strict = self.edit(limits, diagnostics)?.strict();
+        let edit = self.edit(limits, diagnostics)?;
+        let (strict, changes) = (edit.strict(), edit.change_count());
         let Content { sheet, op } = content;
         let mut run = Run {
             line,
             op: name,
             cuts: Vec::new(),
             formulas: false,
+            changes,
         };
         let (sheet, outcome) = if let Some(added) = self.added.get_mut(&sheet) {
             let outcome = match accepted(op) {

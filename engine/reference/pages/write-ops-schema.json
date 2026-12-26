@@ -1934,7 +1934,7 @@
       }
     },
     "ruleBound": {
-      "description": "A number, or an object with one tag: number, date, time, datetime, formula or string. Which forms a type or a rule takes is in the page write-ops-cell-rules.",
+      "description": "A number, or an object with one tag: number, date, time, datetime, formula or string. An integer past 2^53 in absolute value that fits 64 bits is refused; the page write-ops-cell-rules says what a larger one gives. Which forms a type or a rule takes is in the page write-ops-cell-rules.",
       "anyOf": [
         {
           "type": "number"
@@ -2045,7 +2045,7 @@
           "minLength": 1
         },
         "message": {
-          "description": "1 to 255 UTF-16 code units.",
+          "description": "1 to 224 UTF-16 code units.",
           "type": "string",
           "minLength": 1
         }

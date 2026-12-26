@@ -1,6 +1,7 @@
 //! [`Run`]: the content op being applied, as its line, its name, the cells
-//! whose strings were cut to the 32,767 UTF-16 code units a cell holds, and
-//! whether it wrote a formula. It is given both to a sheet the session added
+//! whose strings were cut to the 32,767 UTF-16 code units a cell holds,
+//! whether it wrote a formula, and how many renames and deletes came before
+//! it. It is given both to a sheet the session added
 //! and to a sheet the workbook had.
 
 use xlsx_graft_cell::CellRef;
@@ -16,8 +17,8 @@ pub(super) struct Cut {
     pub(super) place: CellRef,
 }
 
-/// The op being applied: its line and name, the cut cells it found, and
-/// whether it wrote a formula.
+/// The op being applied: its line and name, the cut cells it found, whether it
+/// wrote a formula, and how many renames and deletes came before it.
 pub(super) struct Run<'a> {
     pub(super) line: u64,
     pub(super) op: &'a str,
@@ -26,6 +27,9 @@ pub(super) struct Run<'a> {
     /// a formula, or wrote a value (with any tag, `value: null` included) to
     /// a sheet the workbook had.
     pub(super) formulas: bool,
+    /// How many renames and deletes the sheet ops before the op made: a rule
+    /// the op adds follows the ones made after these.
+    pub(super) changes: usize,
 }
 
 impl Run<'_> {

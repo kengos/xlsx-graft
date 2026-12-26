@@ -1,12 +1,16 @@
 //! [`Spools`]: the scratch storage a session hands to each part it holds
 //! open at once, and [`Dest`]: where the workbook is written.
 
+mod shared;
+
 use super::session::Sink;
 use std::cell::RefCell;
 use std::io;
 use std::path::Path;
 use std::rc::Rc;
 use xlsx_graft_spool::{Spool, SpoolFactory, TempFiles};
+
+pub(super) use shared::SharedSpools;
 
 /// The scratch storage of a session: a temporary file for each spool when the
 /// workbook is written to a file, and the host's own factory when it is

@@ -3,16 +3,23 @@
 //! end to end through the public functions: each fault is compared as the
 //! whole report of the session (`ok`, and of every diagnostic its code, its
 //! args, and the line and the pointer of its location) with a JSON literal
-//! written in the test, and each success is a session whose worksheet is the
-//! one of the same session without the op.
+//! written in the test. A data validation is compared as the worksheet part
+//! of the saved workbook; a conditional format is not written yet, so its
+//! session saves the workbook it would save without the op.
 
 use crate::support::{main_rels, played, rel_of, rels, zip};
 use serde_json::{Value, json};
 
+mod followed;
 mod format;
+mod limits;
+mod refused;
 mod remove;
+mod removed;
 mod sessions;
+mod spools;
 mod validation;
+mod written;
 
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -106,4 +113,10 @@ fn assert_faults(cases: &[(String, &str)]) {
     for (op, expected) in cases {
         assert_eq!(created(op), report(expected), "{op}");
     }
+}
+
+/// Asserts that the session `lines` over `input` reports as the literal
+/// `expected` says.
+fn assert_report(lines: &[&str], input: Option<&[u8]>, expected: &str) {
+    assert_eq!(found(lines, input), report(expected));
 }
