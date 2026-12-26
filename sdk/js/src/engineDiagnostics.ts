@@ -21,8 +21,7 @@ export const UNREAD: Report = Object.freeze({ hasErrors: false, error: null, dia
 
 /** Throws a SyntaxError or a TypeError for JSON not of that shape. */
 export function call(json: string): Report {
-  // Frozen through, as a diagnostic's args or fix may nest.
-  const report = object(JSON.parse(json, (_key, value) => Object.freeze(value)));
+  const report = object(JSON.parse(json));
   const error = field(report, 'error');
   const diagnostics = list(report, 'diagnostics');
   return {

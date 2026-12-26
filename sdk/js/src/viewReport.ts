@@ -47,8 +47,7 @@ export function call<T>(
 
 function parsed<T>(json: string, content: (view: Record<string, unknown>) => T): Result<T> {
   try {
-    // Every object and array of the result is frozen, as a diagnostic's args or fix may nest.
-    const view = engineDiagnostics.object(JSON.parse(json, (_key, value) => Object.freeze(value)));
+    const view = engineDiagnostics.object(JSON.parse(json));
     const value = content(view);
     const diagnostics = engineDiagnostics
       .list(view, 'diagnostics')

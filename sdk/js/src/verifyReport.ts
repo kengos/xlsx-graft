@@ -34,10 +34,7 @@ export function call(outcome: Outcome): Result<null> {
 
 function parsed(json: string): Result<null> {
   try {
-    // Every object and array of the result is frozen, as a diagnostic's args or fix may nest.
-    const report = engineDiagnostics.object(
-      JSON.parse(json, (_key, value) => Object.freeze(value)),
-    );
+    const report = engineDiagnostics.object(JSON.parse(json));
     const records = engineDiagnostics.list(report, 'diagnostics');
     const ok = engineDiagnostics.field(report, 'ok');
     if (typeof ok !== 'boolean') {
