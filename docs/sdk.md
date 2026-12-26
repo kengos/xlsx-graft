@@ -966,9 +966,14 @@ and Go SDKs take the same shape in each language's idiom.
   `undefined` are no policy. A value inside the policy that JSON does not have
   throws there too, with a message that says where it is as a JSON pointer
   (`/policy/maxEntries`): `TypeError` for a function, a symbol, a `BigInt`, an
-  instance of a class (a `Map`, a `Date`), an `undefined` or a hole in an array
-  and an object that contains itself, `RangeError` for NaN and an infinity. The
-  SDK reads each value once and writes what it read and checked; it calls no
+  instance of a class (a `Map`, a `Date`), a value of `JSON.rawJSON`, an
+  `undefined` or a hole in an array and an object that contains itself,
+  `RangeError` for NaN and an infinity. An enumerable key that is a symbol, of
+  the policy or of an object inside it, throws `TypeError` too, as it does in
+  the options, the rules and a request. An object that inherits an enumerable
+  key is not a plain object. An object whose prototype has no prototype of its
+  own and no enumerable key is a plain object. The SDK reads each value once
+  and writes what it read and checked; it calls no
   `toJSON`, and leaves out a key whose value is `undefined`. An SDK over the C
   ABI or the addon checks the policy in the constructor with
   `xlsx_graft_policy_check` (the addon's `checkPolicy`) and raises when the
@@ -1016,7 +1021,7 @@ and Go SDKs take the same shape in each language's idiom.
   | Python | `PolicyInvalidError` | `ValueError` (more than 2 MiB, NaN or Infinity, text that cannot be encoded as UTF-8: an unpaired surrogate), `TypeError` (a policy that is not a mapping, a value of a type JSON cannot write, a path or data of the wrong kind), `RecursionError` (dicts and lists nested past Python's recursion limit) | `Error` |
   | .NET | `PolicyInvalidException` | `ArgumentException` (more than 2 MiB; a policy `JsonObject` that cannot be written as JSON: NaN, a `Type` value, nesting too deep; the SDK wraps the writer's exception in it) | `XlsxGraftException` |
   | Java | `PolicyInvalidException` | `IllegalArgumentException` (more than 2 MiB, NaN or Infinity, a value of an unknown type, nesting too deep, text that cannot be encoded as UTF-8: an unpaired surrogate); `NullPointerException` for a null `path`, `data` or `rules` | `XlsxGraftException` |
-  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, or an object that contains itself, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
+  | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB, NaN or an infinity), `TypeError` (a value of a type JSON does not have, such as a function, a `BigInt` or a `Map`, an object that contains itself, or an object with an enumerable key that is a symbol, in the policy or the rules, options, a policy or rules that are not a plain object, a key that is not an option or a rule, a URL that is not a `file:` URL) | `XlsxGraftError` |
   | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
   | Go | — (the policy is not checked by `NewVerifier`) | `NewVerifier` returns an error for a policy that cannot be written as JSON (NaN, an infinity, a channel, a function); `Verify` and `VerifyBytes` return the context's error when it ended the run | — (no C ABI) |
 
@@ -2116,14 +2121,17 @@ are sent in chunks.
   `build` that is not a function, a `build` of `create`, `createBytes`, `open`
   or `openBytes` that returns a promise or a generator, a `build` of an `Async`
   method that returns no promise, options (the constructor's too), `rules` or a
-  policy that are not a plain object (an instance of a class such as a `Map`, or
-  an object that inherits from another object), a key the options or the `rules`
-  do not have (for example `created` or `default` for an `open` method, or a
-  rule such as `targets` given as an option instead of inside `rules`), a date
+  policy that are not a plain object (an instance of a class such as a `Map`, a
+  value of `JSON.rawJSON`, an object that inherits an enumerable key, or one
+  whose prototype has a prototype other than `null`, as that of
+  `Object.create({})` has), a key the options or the `rules` do not have (for
+  example `created` or `default` for an `open` method, or a rule such as
+  `targets` given as an option instead of inside `rules`), a date
   that is not a `Date`, `data` that is not a `Uint8Array`, a path that is not a
   string or a `file:` URL, and in the policy, the `rules`, an op or `default` a
   value of a type JSON does not have: a `BigInt`, a function, a symbol, an object
-  of a class such as a `Date` or a `Map`, an object that contains itself, and
+  of a class such as a `Date` or a `Map`, a value of `JSON.rawJSON`, an object
+  that contains itself, an object with an enumerable key that is a symbol, and
   `undefined`, except that a key whose value is `undefined` is left out inside
   the policy, the `rules` and `default`, inside a value of an options object of
   an op method, for `row` and `height` in a row object and, for `style`,

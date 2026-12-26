@@ -122,7 +122,8 @@ describe('new Diagnostic', () => {
   it.each<[string, unknown[]]>([
     ['null', [null]],
     ['no argument', []],
-  ])('throws a TypeError for %s', (_, args) => {
+  ])('throws a TypeError that names `fields` for %s', (_, args) => {
     expect(() => make(...args)()).toThrow(TypeError);
+    expect(() => make(...args)()).toThrow(/fields/);
   });
 });
