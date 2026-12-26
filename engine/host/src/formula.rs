@@ -31,22 +31,40 @@ pub enum StatedFormula {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FormulaOmitted {
     /// The formula is longer than [`MAX_FORMULA_UNITS`] UTF-16 code units,
-    /// or than the bytes of formula text the policy reads
-    /// (`maxFormulaBytes`).
+    /// or than the formula text the reading keeps: `maxFormulaBytes` for one
+    /// formula, `maxRowBytes` for the formulas of one row together.
     TooLong,
     /// The formula holds a control character other than the tab, the line
     /// feed and the carriage return, a bidirectional formatting character,
     /// a line or paragraph separator, or a tag character.
     UnsafeCharacters,
+    /// The cell takes its formula from a shared formula, and that formula
+    /// cannot be written for the cell.
+    Shared,
+    /// The formula is that of a data table.
+    DataTable,
+    /// The cell has a formula, and what the file holds cannot be taken as the
+    /// whole formula of the cell: an unknown `t`, an element inside the `f`
+    /// that may not be passed over, or an array formula whose `ref` is not a
+    /// range starting at the cell.
+    Unreadable,
+    /// The formulas returned, or the text written for the cells of shared
+    /// formulas, reached a limit of the view.
+    Limit,
 }
 
 impl FormulaOmitted {
-    /// The value JSON and text write: `tooLong` or `unsafeCharacters`.
+    /// The value JSON and text write: `tooLong`, `unsafeCharacters`,
+    /// `shared`, `dataTable`, `unreadable` or `limit`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Self::TooLong => "tooLong",
             Self::UnsafeCharacters => "unsafeCharacters",
+            Self::Shared => "shared",
+            Self::DataTable => "dataTable",
+            Self::Unreadable => "unreadable",
+            Self::Limit => "limit",
         }
     }
 }
@@ -109,3 +127,6 @@ impl StatedFormula {
 pub(crate) fn is_too_long(text: &str) -> bool {
     text.encode_utf16().count() > MAX_FORMULA_UNITS
 }
+
+#[cfg(test)]
+mod tests;
