@@ -41,8 +41,9 @@ export type Read<T> = (book: Book) => T;
  * Throws a `LibraryNotFoundError` when no engine addon is found, a
  * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
  * not a function or returns a promise, when `options` are not a plain object
- * (for example a `Map`) and for a key of `options` that is not an option. It
- * checks `read` and `options` before it looks for the addon and opens the
+ * (for example a `Map`), for a key of `options` that is not an option and for
+ * a URL that is not a `file:` URL. It checks `read`, then `options`, then that
+ * a URL is a `file:` URL, all before it looks for the addon and opens the
  * workbook.
  *
  * @example
@@ -63,11 +64,16 @@ function open<T>(
   ...rest: [Read<T>] | [ReaderOptions | undefined, Read<T>]
 ): Result<T> {
   const [options, read] = split(rest);
-  const name = typeof path === 'string' ? path : fileURLToPath(path);
-  return call(options, read, (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null));
+  return call(options, read, () => {
+    const name = typeof path === 'string' ? path : fileURLToPath(path);
+    return (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null);
+  });
 }
 
-/** As {@link open}, the workbook being the bytes of `data`, which the engine copies. */
+/**
+ * As {@link open}, the workbook being the bytes of `data`, which the engine
+ * copies. It looks at `data` where `open` looks at `path`.
+ */
 function openBytes<T>(data: Uint8Array, read: Read<T>): Result<T>;
 function openBytes<T>(
   data: Uint8Array,
@@ -79,9 +85,11 @@ function openBytes<T>(
   ...rest: [Read<T>] | [ReaderOptions | undefined, Read<T>]
 ): Result<T> {
   const [options, read] = split(rest);
-  // A view of the same memory, as the addon takes a Buffer.
-  const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  return call(options, read, (addon) => addon.Book.openBytes(buffer));
+  return call(options, read, () => {
+    // A view of the same memory, as the addon takes a Buffer.
+    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    return (addon) => addon.Book.openBytes(buffer);
+  });
 }
 
 /** Reads a workbook: `XlsxReader.open(path, ...)` or `XlsxReader.openBytes(data, ...)`. */
@@ -94,11 +102,14 @@ function split<T>(
   return rest.length === 1 ? [{}, rest[0]] : [rest[0] ?? {}, rest[1]];
 }
 
-/** Opens the book `how` opens, from the addon `options` names, and reads it with `read`. */
+/**
+ * Opens a book from the addon `options` names and reads it with `read`.
+ * `source` checks the caller's path or data and returns what opens the book.
+ */
 function call<T>(
   options: ReaderOptions,
   read: Read<T>,
-  how: (addon: Addon) => AddonBook | null,
+  source: () => (addon: Addon) => AddonBook | null,
 ): Result<T> {
   if (typeof read !== 'function') {
     throw new TypeError('a callback is required: the book is closed when it returns');
@@ -106,6 +117,7 @@ function call<T>(
   optionKeys.check(options, KEYS, 'options');
   const { timezone = 'UTC', addon } = options;
   const zone = new Zone(timezone);
+  const how = source();
   const loaded = openAddon({ path: addon }).addon;
   if (typeof loaded.Book?.openPath !== 'function' || typeof loaded.Book.openBytes !== 'function') {
     throw new LibraryNotFoundError('the engine addon exports no `Book`');

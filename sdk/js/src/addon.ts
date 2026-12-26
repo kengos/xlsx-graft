@@ -235,7 +235,7 @@ function installHint(reason: string): string {
     `${reason}.\n\n` +
     'This package never downloads the engine. Point it at one of these ways:\n' +
     `  * set ${ENV_VAR} to the path of an xlsx_graft.node addon\n` +
-    '  * pass version({ addon: "/path/to/xlsx_graft.node" })\n' +
+    '  * give the path as the `addon` option: { addon: "/path/to/xlsx_graft.node" }\n' +
     `  * ${own}`
   );
 }

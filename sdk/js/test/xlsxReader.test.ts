@@ -359,6 +359,46 @@ describe('a mistake in the caller', () => {
   });
 });
 
+describe('the order the arguments are checked in', () => {
+  const url = new URL('https://example.com/book.xlsx');
+  const noCallback = 'a callback is required: the book is closed when it returns';
+  const noKey = '`options` has no key `timzone`';
+  const noZone =
+    'timezone "Mars/Olympus" is no zone Intl takes (RangeError: Invalid time zone specified: Mars/Olympus)';
+  const open = XlsxReader.open as (...args: unknown[]) => unknown;
+  const openBytes = XlsxReader.openBytes as (...args: unknown[]) => unknown;
+  const read = vi.fn();
+  const misspelled = { timzone: 'Asia/Tokyo' };
+  const mars = { timezone: 'Mars/Olympus' };
+
+  it.each<[string, () => unknown, string, string]>([
+    ['open: no callback, a URL', () => open(url), 'TypeError', noCallback],
+    ['open: a wrong key, a URL', () => open(url, misspelled, read), 'TypeError', noKey],
+    ['open: a wrong zone, a URL', () => open(url, mars, read), 'RangeError', noZone],
+    ['openBytes: no callback, no data', () => openBytes(null), 'TypeError', noCallback],
+    [
+      'openBytes: a wrong key, no data',
+      () => openBytes(null, misspelled, read),
+      'TypeError',
+      noKey,
+    ],
+    ['openBytes: a wrong zone, no data', () => openBytes(null, mars, read), 'RangeError', noZone],
+  ])('reports the callback or the options first (%s)', (_, call, name, message) => {
+    vi.stubEnv('XLSX_GRAFT_ADDON', '');
+    expect(thrown(call)).toEqual([name, message]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => unknown]>([
+    ['open: a URL that is not a file: URL', () => open(url, read)],
+    ['openBytes: no data', () => openBytes(null, read)],
+  ])('reports the workbook before it looks for the addon (%s)', (_, call) => {
+    vi.stubEnv('XLSX_GRAFT_ADDON', '');
+    expect(call).toThrow(TypeError);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('XlsxReader.open', () => {
   it.each(REFUSED_OPTIONS)(
     'throws a TypeError for %s, before it looks for the addon, and does not call the callback',
