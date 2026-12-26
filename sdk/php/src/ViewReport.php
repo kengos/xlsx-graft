@@ -7,7 +7,8 @@ namespace XlsxGraft;
 /**
  * Reads what `xlsx-graft tree --format json` or `xlsx-graft describe-sheet
  * --format json` ended with as a {@see Result} (docs/sdk.md § Listing parts
- * (`tree`) and § Describing a sheet (`describe-sheet`)).
+ * (`tree`) and § Describing a sheet (`describe-sheet`)). It decides what exit
+ * status 2 means; {@see CliReport} reads the result of every other end.
  *
  * @internal
  */
@@ -49,21 +50,6 @@ final class ViewReport
 
             throw new \InvalidArgumentException($reason === '' ? self::NO_REASON : $reason);
         }
-        if ($signal !== null || $status < 0 || $status > 1) {
-            return Result::failure([], CliDiagnostic::exitStatus($status, $signal, $stderr));
-        }
-        try {
-            $object = CliJson::object($stdout);
-            [$error, $records] = CliJson::report($object);
-            $ok = CliJson::bool($object, 'ok');
-            $value = $content($object);
-        } catch (\UnexpectedValueException) {
-            return Result::failure([], $status === 0
-                ? CliDiagnostic::invalidOutput($expected, trim($stdout))
-                : CliDiagnostic::exitStatus($status, null, $stderr));
-        }
-        $diagnostics = array_column($records, 1);
-
-        return $ok ? Result::ok($value, $diagnostics) : Result::failure($diagnostics, $error, $value);
+        return CliReport::read($status, $signal, $stdout, $stderr, 1, $content, $expected);
     }
 }

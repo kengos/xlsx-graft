@@ -1,0 +1,196 @@
+<?php
+
+declare(strict_types=1);
+
+namespace XlsxGraft\Tests;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
+use PHPUnit\Framework\TestCase;
+use XlsxGraft\Tests\Support\ChildPhp;
+use XlsxGraft\UserHandlers;
+
+/**
+ * UserHandlers: code run while the error handler and the signal handlers that
+ * the caller set are kept from running. The signal is SIGUSR1, which each test
+ * sends to its own process.
+ */
+#[RequiresPhpExtension('pcntl')]
+#[RequiresPhpExtension('posix')]
+final class UserHandlersTest extends TestCase
+{
+    /** @var list<string> the messages the caller's error handler got */
+    private array $messages = [];
+
+    /** How many times the signal handler of {@see self::countSignals()} ran. */
+    private int $signals = 0;
+
+    private bool $asyncSignals;
+
+    protected function setUp(): void
+    {
+        set_error_handler(function (int $level, string $message): bool {
+            $this->messages[] = $message;
+
+            return true;
+        });
+        $this->asyncSignals = pcntl_async_signals(true);
+    }
+
+    protected function tearDown(): void
+    {
+        restore_error_handler();
+        pcntl_signal(SIGUSR1, SIG_DFL);
+        pcntl_async_signals($this->asyncSignals);
+    }
+
+    public function testAWarningOfTheBodyDoesNotReachTheCallersHandlerAndItsReasonIsKept(): void
+    {
+        $why = UserHandlers::aside(static function (): ?string {
+            error_clear_last();
+            @unlink('/nonexistent/file');
+
+            return error_get_last()['message'] ?? null;
+        });
+
+        self::assertSame('unlink(/nonexistent/file): No such file or directory', $why);
+        self::assertSame([], $this->messages);
+        trigger_error('after', E_USER_WARNING);
+        self::assertSame(['after'], $this->messages);
+    }
+
+    public function testTheCallersHandlerIsSetAgainWhenTheBodyThrows(): void
+    {
+        $thrown = new \RuntimeException('of the body');
+        $caught = null;
+        try {
+            UserHandlers::aside(static fn() => throw $thrown);
+        } catch (\RuntimeException $e) {
+            $caught = $e;
+        }
+        self::assertSame($thrown, $caught);
+        trigger_error('after', E_USER_WARNING);
+
+        self::assertSame(['after'], $this->messages);
+    }
+
+    public function testASignalHandlerRunsWhenTheBodyHasEndedAndNotInIt(): void
+    {
+        $this->countSignals();
+        $inBody = UserHandlers::aside(function (): int {
+            self::sendSignal();
+
+            return $this->signals;
+        });
+
+        self::assertSame([0, 1], [$inBody, $this->signals]);
+        self::assertTrue(pcntl_async_signals());
+    }
+
+    public function testAnExceptionOfASignalHandlerIsThrownOnceTheBodyHasEnded(): void
+    {
+        $thrown = new \DomainException('of the signal handler');
+        pcntl_signal(SIGUSR1, static fn() => throw $thrown);
+        $steps = [];
+        $caught = null;
+        try {
+            UserHandlers::aside(static function () use (&$steps): void {
+                $steps[] = 'started';
+                self::sendSignal();
+                $steps[] = 'ended';
+            });
+        } catch (\DomainException $e) {
+            $caught = $e;
+        }
+
+        self::assertSame($thrown, $caught);
+        self::assertSame(['started', 'ended'], $steps);
+        self::assertTrue(pcntl_async_signals());
+        trigger_error('after', E_USER_WARNING);
+        self::assertSame(['after'], $this->messages);
+    }
+
+    public function testAWarningOfASignalHandlerReachesTheCallersErrorHandler(): void
+    {
+        pcntl_signal(SIGUSR1, static fn() => trigger_error('of the signal handler', E_USER_WARNING));
+        UserHandlers::aside(self::sendSignal(...));
+
+        self::assertSame(['of the signal handler'], $this->messages);
+    }
+
+    public function testAnExceptionOfTheBodyIsThePreviousOfTheOneASignalHandlerThrows(): void
+    {
+        $ofHandler = new \DomainException('of the signal handler');
+        $ofBody = new \RuntimeException('of the body');
+        pcntl_signal(SIGUSR1, static fn() => throw $ofHandler);
+        $caught = null;
+        try {
+            UserHandlers::aside(static function () use ($ofBody): void {
+                self::sendSignal();
+
+                throw $ofBody;
+            });
+        } catch (\Exception $e) {
+            $caught = $e;
+        }
+
+        self::assertSame($ofHandler, $caught);
+        self::assertSame($ofBody, $caught->getPrevious());
+    }
+
+    public function testASignalIsLeftToAnApplicationThatDispatchesItself(): void
+    {
+        $this->countSignals();
+        pcntl_async_signals(false);
+        UserHandlers::aside(self::sendSignal(...));
+
+        self::assertSame(0, $this->signals);
+        self::assertFalse(pcntl_async_signals());
+        pcntl_signal_dispatch();
+        self::assertSame(1, $this->signals);
+    }
+
+    public function testAnAsideInsideAnotherLeavesTheSignalToTheOuterOne(): void
+    {
+        $this->countSignals();
+        $afterInner = UserHandlers::aside(function (): int {
+            UserHandlers::aside(self::sendSignal(...));
+
+            return $this->signals;
+        });
+
+        self::assertSame([0, 1], [$afterInner, $this->signals]);
+    }
+
+    /** @return iterable<string, array{string, string}> the function disabled, and what pcntl_async_signals() returns after */
+    public static function functionsThatHoldSignals(): iterable
+    {
+        yield 'pcntl_async_signals' => ['pcntl_async_signals', '"none"'];
+        yield 'pcntl_signal_dispatch' => ['pcntl_signal_dispatch', 'true'];
+    }
+
+    #[DataProvider('functionsThatHoldSignals')]
+    public function testTheBodyRunsWhereSignalsCannotBeDispatched(string $disabled, string $async): void
+    {
+        [$status, $stdout, $stderr] = ChildPhp::run(sys_get_temp_dir(), <<<'PHP'
+            $async = fn(?bool $on = null) => function_exists('pcntl_async_signals') ? pcntl_async_signals($on) : 'none';
+            $async(true);
+            echo XlsxGraft\UserHandlers::aside(fn() => 'of the body'), ' ', json_encode($async());
+            PHP, [], $disabled);
+
+        self::assertSame([0, "of the body {$async}", ''], [$status, $stdout, $stderr]);
+    }
+
+    private function countSignals(): void
+    {
+        pcntl_signal(SIGUSR1, function (): void {
+            $this->signals++;
+        });
+    }
+
+    /** Sends SIGUSR1 to this process, which has it when the method returns. */
+    private static function sendSignal(): void
+    {
+        posix_kill((int) getmypid(), SIGUSR1);
+    }
+}

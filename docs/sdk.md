@@ -638,10 +638,13 @@ not (Go). It is never a result.
   extensions, `.cmd` among them, for a name with none, so on Windows the Go
   SDK adds `.exe` to a set path or name that has no extension.)
 - **stdin reads its end at once** (closed, or the null device), so a CLI
-  that ever asked for input does not wait. stdout and stderr are read apart:
-  stdout is what the call returns, stderr only ever explains a failure.
-  Neither is left to fill a pipe while the other is read (PHP sends stderr to
-  a temporary file; Go's `os/exec` reads both at once).
+  that ever asked for input does not wait. The exception is
+  [`write`](#writing-write), which reads the ops from its stdin. stdout and
+  stderr are read apart: stdout is what the call returns, stderr only ever
+  explains a failure. Neither is left to fill a pipe while the other is read
+  (PHP sends stderr to a temporary file; Go's `os/exec` reads both at once),
+  or while the ops are written to stdin (for `write`, PHP sends stdout to a
+  temporary file too, and reads it once the CLI has ended).
 - **A run asks for JSON** (`--format json`) and reads exactly one JSON object
   from stdout. `--version --format json` prints `{"version":"0.0.0"}`.
 - **What is a result.** A run that started and ended:
@@ -649,7 +652,7 @@ not (Go). It is never a result.
   | The run | The result |
   | --- | --- |
   | exit 0, stdout a JSON object with what the call reads (`version` a string) | successful, with the value |
-  | exit other than 0, or killed by a signal (but [`sheets`](#listing-sheets-sheets)' exit 1 with its object, [`read`](#reading-rows-read)'s with its end line and [`verify`](#verifying-verify)'s 1 or 2 with its object, and [`tree`](#listing-parts-tree)'s and [`describe-sheet`](#describing-a-sheet-describe-sheet)'s 1 with its object; `describe-sheet`'s 2 is an argument error, which PHP throws and Go returns) | failed, diagnostic `exit_status`: the status or the signal, and the start of stderr |
+  | exit other than 0, or killed by a signal (but [`sheets`](#listing-sheets-sheets)' exit 1 with its object, [`read`](#reading-rows-read)'s with its end line and [`verify`](#verifying-verify)'s and [`write`](#writing-write)'s 1 or 2 with their object, and [`tree`](#listing-parts-tree)'s and [`describe-sheet`](#describing-a-sheet-describe-sheet)'s 1 with its object; `describe-sheet`'s 2 is an argument error, which PHP throws and Go returns) | failed, diagnostic `exit_status`: the status or the signal, and the start of stderr |
   | exit 0, stdout not JSON, not an object, or without what the call reads | failed, diagnostic `invalid_output`: the start of stdout, if any |
 
   A diagnostic's message quotes at most 200 characters of the output, cut
@@ -661,11 +664,14 @@ not (Go). It is never a result.
   | The cause | The message |
   | --- | --- |
   | no CLI found, or the one found cannot be started | why, then the three ways of [Finding the engine library](#finding-the-engine-library) |
-  | the language cannot start a process at all (PHP: `proc_open` disabled, or no temporary file for stderr) | what is missing, and not the three ways: another CLI would not start either |
+  | the language cannot start a process at all (PHP: `proc_open` disabled, or no temporary file for stderr or, in a write, for stdout) | what is missing, and not the three ways: another CLI would not start either |
 
   A run that started raises only when `describe-sheet` exits with 2, a sheet
   request the CLI refuses (the message is the CLI's stderr without its
-  `xlsx-graft: ` prefix), and, in Go, when the caller's `ctx` ends it (below).
+  `xlsx-graft: ` prefix), in a write of PHP for an exception of `build`, an
+  `InvalidArgumentException` and a `ClosedException` ([Writing in an
+  SDK](#writing-in-an-sdk)), and, in Go, when the caller's `ctx` ends it
+  (below).
 
 - **A signal is not a status.** A CLI killed by one is reported by the
   signal's number, never as if it had exited with it (PHP's `proc_close`
@@ -812,10 +818,10 @@ verifies with it, as an SDK over the C ABI calls `xlsx_graft_verify_path`.
 `xlsx-graft write [INPUT] --output FILE --format json` runs one write session
 over the ops on its standard input and prints one JSON object, the session's
 result; the CLI's `write --help` gives the whole contract, which the C ABI
-returns too (`xlsx_graft_write_path`). An SDK over the CLI (PHP, Go) does not
-write yet; a later change adds it. `write` is the one command that reads its
-standard input, so it is the exception to the rule of Running the CLI that
-stdin reads its end at once: an SDK that calls it sends the ops there.
+returns too (`xlsx_graft_write_path`). The PHP SDK writes with it; the Go SDK
+does not write yet, and a later change adds it. `write` is the one command that
+reads its standard input, so it is the exception to the rule of Running the CLI
+that stdin reads its end at once: an SDK that calls it sends the ops there.
 
 - **The arguments** are `[--policy FILE] --output FILE [INPUT]`. Without
   `INPUT` the session creates a workbook and its first op is `create`; with
@@ -1452,6 +1458,13 @@ are sent in chunks.
   | .NET | `new Writer(JsonObject? policy = null, string? library = null)` | `Create(output, build, ...)`, `CreateBytes(build, ...)`, `Open(input, output, build, ...)`, `OpenBytes(data, build, ...)`, `build` being an `Action<WriteSession>`; the optional arguments `@default`, `created` and `modified` (each a `WriteDate`: a `DateTime` of `Kind` `Utc` or `Local`, or a `DateTimeOffset`), `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn` (`Open` and `OpenBytes` take `modified` only: no `@default` and no `created`) |
   | Java | `new Writer()`, `new Writer(Map<String, ?> policy)`, `new Writer(Map<String, ?> policy, String library)` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, each also with an options argument before `build`: a `WriteCreateOptions` (`defaultFont(name, size)`, `defaultRowHeight(height)`, `created(at)`, `modified(at)`, `rules(VerifyRules)`; the dates are an `Instant`) or, for `open` and `openBytes`, a `WriteOpenOptions` (`modified(at)` and `rules(VerifyRules)`: no font, no row height and no `created`). `build` is a `WriteBuild<E>` |
   | JavaScript | `new Writer({ policy, addon })` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, and `createAsync`, `createBytesAsync`, `openAsync`, `openBytesAsync` with the same arguments, which wait for the promise `build` returns and return a promise of the result; each also with an options object before `build`: a `WriteCreateOptions` with the keys `default`, `created`, `modified` (each date a `Date`), `timezone` and `rules` (a `VerifyRules`, as `verify` takes it) or, for the `open` methods, a `WriteOpenOptions` with `modified`, `timezone` and `rules` only |
+  | PHP | `new Writer(?array $policy = null, ?string $cli = null)` | `create($output, $build, ...)`, `createBytes($build, ...)`, `open($input, $output, $build, ...)`, `openBytes($data, $build, ...)`, `$build` being a callable that takes the `WriteSession`; the named arguments `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn`, `created` and `modified` (each a `DateTimeInterface`) and `default` (an array, its keys snake_case or camelCase); `open` and `openBytes` take `modified` only: `created` and `default` throw `Error` (an unknown named parameter) |
+
+  PHP's constructor does not check the policy, as its
+  [verifier's](#verifying-in-an-sdk) does not: a policy the engine does not
+  take ends the CLI before it reads an op, so `build` is called, the session
+  stops at its first send, and the result fails with the `policy_invalid`
+  diagnostics.
 
   A session over paths writes the file at `output` (replaced whole or not
   at all); one in memory takes the input as bytes and returns the workbook
@@ -1568,11 +1581,30 @@ are sent in chunks.
   detected: the workbook is saved when `build` returns, and an op written later
   throws `ClosedError` to that work.
 
+  PHP takes a callable `build`, called with the session, and its four cases are:
+  (1) `build` returns, also with a `return` from the middle of it: the SDK
+  saves as above and drops the value; (2) `build` throws: nothing is saved, the
+  SDK closes the stdin of the CLI without a `save` op, waits for the CLI to
+  end, and the method throws the same exception instance, not wrapped; (3)
+  `exit()` in `build`: nothing is saved, and the method does not return; the
+  CLI is waited for and the temporary files are removed all the same; (4) the
+  CLI cannot be started: `build` is not called and the method throws
+  `CliNotFoundException`; a temporary file that cannot be written, or a path
+  that holds a NUL, is a failed result (`io`, `invalid_arg`) whose value is
+  null, and `build` is not called either. A `build` that returns a generator
+  (its body has `yield`), or an object with a `then` method (a promise), is
+  refused with `InvalidArgumentException`, and nothing is saved. The policy,
+  the input of `openBytes`, and the output of `createBytes` and `openBytes` are
+  files in a temporary directory made for the call that only its user may enter
+  (on Windows, where PHP's `mkdir` ignores its mode, the directory takes the
+  access list of PHP's temporary directory). It is removed when the call ends;
+  a fatal error, which runs neither `finally` nor a destructor, leaves it.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
-  method (.NET) or `stopped()` (Java) is asked, or when a row method is called
-  and each time it completes an op line, or when the block ends, so an op the
-  block writes may reach the engine only then. The session has a lock of its
+  method (.NET) or `stopped()` (Java and PHP) is asked, or when a row method is
+  called and each time it completes an op line, or when the block ends, so an op
+  the block writes may reach the engine only then. The session has a lock of its
   own, since a write handle takes one call at a time, and ends when the SDK
   starts to save: an op line another thread writes either is sent before the
   `save` op or raises the SDK's closed error (a row method that raises it
@@ -1587,10 +1619,19 @@ are sent in chunks.
   interrupts the session (below). JavaScript's session has no lock: it is used
   on one thread, and no other task runs during a call of it, except while a row
   method waits for the next row of an async iterable, when the session refuses
-  every other op (above). `raw_op(op)` (Ruby: an op Hash, Python: an op
-  `Mapping`), `RawOp(JsonObject op)` (.NET), `rawOp(Map<String, ?> op)` (Java)
-  and `rawOp(op)` (JavaScript: an op object) write the op as one line with the
-  engine's names; its keys are not renamed.
+  every other op (above). PHP's session has no lock either, as PHP runs on one
+  thread. An op written in a signal handler that runs while the session holds or
+  sends an op throws `ClosedException`, and `stopped()` asked there sends nothing
+  and returns the answer known so far. When the handler catches the exception,
+  the call the handler ran in goes on. When it does not, the exception leaves
+  that call and interrupts the session (below). `raw_op(op)` (Ruby: an op Hash,
+  Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
+  `rawOp(Map<String, ?> op)` (Java), `rawOp(op)` (JavaScript: an op object) and
+  `rawOp(array $op)` (PHP) write the op as one line with the engine's names; its
+  keys are not renamed. In PHP an array whose keys are 0, 1, 2 and so on, in
+  that order, is written as a JSON array and any other as an object. An empty
+  array is `{}` when it is the op itself and `[]` inside it. A `stdClass` inside
+  the op is written as an object, so an empty one is `{}`.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -1666,7 +1707,9 @@ are sent in chunks.
   - A method returns nothing. Once the session has stopped, a method
     sends nothing.
 
-  An op that has no method is written with `raw_op`.
+  An op that has no method is written with `raw_op`. In this version PHP's
+  session has no op method but `rawOp`, so it is not in the table below, and
+  what follows about rows and cell values does not apply to it.
 
   | SDK | Methods |
   | --- | --- |
@@ -1886,13 +1929,31 @@ are sent in chunks.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
-  `stopped()` (Java), which first sends the ops written so far. Once it is
-  true, an op the block writes sends nothing, and the result of the session
+  `stopped()` (Java and PHP), which first sends the ops written so far. Once it
+  is true, an op the block writes sends nothing, and the result of the session
   says why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never asks
   goes on to its end, and the same result comes. An input that cannot be read
   is an `io` `error` of the result: the session reads the input itself, so the
   block is called.
+
+  PHP writes to a pipe, and a write to a pipe succeeds before the CLI has read
+  it. After the ops of each send the SDK therefore writes lines of spaces
+  alone, longer together than the pipe and the read buffer of the CLI hold. The
+  engine skips such a line, and counts it in `location.line`. The write ends
+  when the CLI has read past the ops, and fails when the engine stopped at one
+  of them. No such line is longer than the policy's `maxOpsLineBytes`, and none
+  follows the `save` op. The promise is:
+
+  > `stopped()` first sends the ops written so far and answers once the engine
+  > has read them, so it is true right after the op that stopped the session. A
+  > `true` is always right. Where the pipe to the CLI holds more than 64 KiB
+  > (Linux with a page size above 4 KiB), `stopped()` may still be false right
+  > after that op, and is true at a later call; the result of the session is the
+  > same either way.
+
+  This promise is verified on Linux with pages of 4 KiB (`make sdk:verify:php`),
+  and on no other system.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
@@ -1950,6 +2011,14 @@ are sent in chunks.
   the arrays `sheets` and `carriedDiagnostics`, but not the bytes of `workbook`;
   their attributes are camelCase, and the classes have no equality of their own.
 
+  PHP's classes are `final readonly`, with camelCase properties. The value is
+  null only when the CLI gave no result (`exit_status`, `invalid_output`, as for
+  [`write`](#writing-write)), when `build` was not called (above), and when the
+  workbook of `createBytes` or `openBytes` cannot be read from its temporary
+  file (`io`). In this version PHP fills only `workbook`: `sheets` and
+  `carriedDiagnostics` are always empty, and `stylesPart` and `stop` are always
+  null.
+
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
   | Ruby | `WriteOutput` | `WriteOutputSheet(name, added, first_row, last_row, rows_op)` | `WriteOutputStylesPart(cell_formats, cell_formats_added)` | `WriteOutputStop(call, item)` |
@@ -1957,14 +2026,15 @@ are sent in chunks.
   | .NET | `WriteOutput` | `WriteOutputSheet(Name, Added, FirstRow, LastRow, RowsOp)` | `WriteOutputStylesPart(CellFormats, CellFormatsAdded)` | `WriteOutputStop(Call, Item)` |
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
   | JavaScript | `WriteOutput` | `WriteOutputSheet` with `name`, `added`, `firstRow`, `lastRow`, `rowsOp` | `WriteOutputStylesPart` with `cellFormats`, `cellFormatsAdded` | `WriteOutputStop` with `call`, `item` |
-- **An interrupted session** (Ruby, Python, Java and JavaScript). An exception
-  raised from outside the code that runs (Ruby: `Thread#raise`, which `Timeout`
-  uses, Ctrl-C, and an exception a `trap` handler does not rescue; Python: a
-  `KeyboardInterrupt` or another exception of a signal handler) can come after
-  the engine took the lines of a send and before the SDK removed them from the
-  lines it holds. The SDK cannot tell then whether the engine took them. It
-  never sends them again, which could write rows twice, and never saves the
-  workbook, which could lack them:
+  | PHP | `WriteOutput` | `WriteOutputSheet` with `name`, `added`, `firstRow`, `lastRow`, `rowsOp` | `WriteOutputStylesPart` with `cellFormats`, `cellFormatsAdded` | `WriteOutputStop` with `call`, `item` |
+- **An interrupted session** (Ruby, Python, Java, JavaScript and PHP). An
+  exception raised from outside the code that runs (Ruby: `Thread#raise`, which
+  `Timeout` uses, Ctrl-C, and an exception a `trap` handler does not rescue;
+  Python: a `KeyboardInterrupt` or another exception of a signal handler) can
+  come after the engine took the lines of a send and before the SDK removed them
+  from the lines it holds. The SDK cannot tell then whether the engine took
+  them. It never sends them again, which could write rows twice, and never saves
+  the workbook, which could lack them:
   - The session is interrupted when an exception leaves the SDK's code that holds
     a line, sends the lines held or removes them. The SDK records the session as
     interrupted before that code and removes the record at the end of that code,
@@ -2014,6 +2084,28 @@ are sent in chunks.
   promise of `build` is fulfilled, also when a row method given an async iterable
   was rejected or is still reading). A `ClosedError` for a session used after its
   `build` ended has no `cause`.
+
+  In PHP the exception from outside is one that a signal handler throws (the
+  `pcntl` extension). It interrupts the session as above. When `build` catches
+  it and goes on, each op after that sends nothing and throws
+  `ClosedException`, whose previous exception is the one that interrupted the
+  session; `stopped()` is true; and the `Writer`'s method throws the same when
+  `build` returns. A `ClosedException` for a session used after its `build`
+  ended, and one for an op that a signal handler writes while the session holds
+  or sends an op, has no previous exception. Neither handler of the application
+  runs in the middle of a step of the SDK (starting the CLI, a write to it,
+  reading its result, removing its files). The SDK sets the error handler aside
+  for the step, so a handler that throws for each warning does not get the one
+  of a broken pipe. Where `pcntl_async_signals` is on, it turns it off for the
+  step and calls `pcntl_signal_dispatch()` after it: a signal handler runs when
+  the step has ended, and what it throws is thrown then (after a write to the
+  CLI, it interrupts the session as above). While the SDK waits for the CLI to
+  save, a signal handler runs as PHP runs it. Once a call is ending after an
+  exception or `exit()`, the handlers run when the CLI has ended and the files
+  are removed. A session has no time limit: a signal handler that throws does
+  not end a CLI that does not end. An exception that comes once the `save` op is
+  sent, or while the SDK waits for the CLI to save, is thrown by the `Writer`'s
+  method after the CLI has ended; the workbook may then be saved, whole.
 - **What raises**, besides an interrupted session, is a mistake of the caller's:
   a policy the engine does not take (the constructor: Ruby `PolicyInvalid`), a
   block missing, a path that is not UTF-8 (the engine takes no other, and unlike
@@ -2142,3 +2234,21 @@ are sent in chunks.
   does not have; and for `Cell.duration` a number, an object whose keys are not
   `milliseconds` alone and a `milliseconds` that is not a number) and
   `RangeError` (NaN, an infinity or a string that holds a lone surrogate).
+
+  PHP throws `InvalidArgumentException` (a policy that JSON cannot write, in the
+  constructor; an element of `targets`, `bestEffort`, `allowFunctions` or
+  `allowParts` that is not a string; a rule that is not UTF-8; a date whose year
+  in UTC is not from 0 to 9999; a `default` with two keys of one array that are
+  the same in camelCase; in `default` or `rawOp`, NAN, INF, a string or a key
+  that is not UTF-8, arrays nested more than 512 deep, and a resource or an
+  object, such as a `DateTimeInterface` or an enum, except a `stdClass` in
+  `rawOp`; a `build` that returns a generator or an object with a `then`
+  method), `CliNotFoundException` (no CLI is found, in the constructor, or it
+  cannot be started) and `ClosedException` (a session used after its `build`
+  ended, an op that a signal handler writes while the session holds or sends an
+  op, and an interrupted session, above). An argument of a wrong type, and a
+  named argument the method does not have, are PHP's own `TypeError` and
+  `Error`. The errors for the arguments of a `Writer`'s method are thrown before
+  the CLI starts, so `build` is not called; those of `rawOp` are thrown to
+  `build`, also once the session has stopped. A path that is not UTF-8 is not
+  refused: it goes to the CLI as it is.

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * Writes the policy a {@see Verifier} is given as the JSON the CLI's
- * `--policy` file holds, whose keys are camelCase (docs/sdk.md § Verifying in
- * an SDK).
+ * Writes the policy a {@see Verifier} or a {@see Writer} is given as the JSON
+ * the CLI's `--policy` file holds, whose keys are camelCase (docs/sdk.md §
+ * Verifying in an SDK). {@see CamelCase} writes each key.
  *
  * @internal
  */
@@ -49,15 +49,10 @@ final class VerifierPolicy
         $depth > self::DEPTH && throw new \JsonException('Maximum stack depth exceeded');
         $camelized = [];
         foreach ($array as $key => $value) {
-            $key = is_string($key) ? self::camel($key) : $key;
+            $key = is_string($key) ? CamelCase::key($key) : $key;
             $camelized[$key] = is_array($value) ? self::camelized($value, $depth + 1) : $value;
         }
 
         return $camelized;
-    }
-
-    private static function camel(string $key): string
-    {
-        return preg_replace_callback('/_([a-z\d])/', static fn(array $m): string => strtoupper($m[1]), $key) ?? $key;
     }
 }

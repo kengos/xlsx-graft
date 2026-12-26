@@ -132,8 +132,7 @@ final class Verifier
     {
         $arguments = [];
         foreach ([['targets', '--target', $targets], ['bestEffort', '--best-effort', $bestEffort], ['allowFunctions', '--allow-function', $allowFunctions], ['allowParts', '--allow-part', $allowParts]] as [$name, $flag, $values]) {
-            foreach ($values ?? [] as $value) {
-                is_string($value) || throw new \InvalidArgumentException("{$name} holds a value that is not a string");
+            foreach (RuleValues::strings($name, $values) ?? [] as $value) {
                 $arguments[] = "{$flag}={$value}";
             }
         }

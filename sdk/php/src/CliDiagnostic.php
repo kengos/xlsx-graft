@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * The diagnostics of a CLI run that did not give a result
- * (docs/sdk.md § Running the CLI).
+ * The diagnostics this package makes itself: for a CLI run that did not give
+ * a result (docs/sdk.md § Running the CLI), for a call that stopped before the
+ * CLI was run, and for a workbook the CLI wrote that cannot be read.
  *
  * The codes are provisional, as the other SDKs' status codes are: the engine's
  * own diagnostics replace them once the CLI reports some.
@@ -33,6 +34,24 @@ final class CliDiagnostic
     public static function invalidOutput(string $expected, string $stdout): Diagnostic
     {
         return new Diagnostic('invalid_output', self::quoting("the CLI printed no JSON object with {$expected}", $stdout));
+    }
+
+    /** `$what` (`a path`), which goes to the CLI as an argument, holds a NUL. */
+    public static function nulIn(string $what): Diagnostic
+    {
+        return new Diagnostic('invalid_arg', "{$what} holds no NUL");
+    }
+
+    /** `$what` (`the workbook`) could not be written to a temporary file, for the reason `$why` gives. */
+    public static function notWritten(string $what, \RuntimeException $why): Diagnostic
+    {
+        return new Diagnostic('io', "{$what} could not be written to a temporary file ({$why->getMessage()})");
+    }
+
+    /** The CLI said that it wrote the workbook, but its temporary file cannot be read. */
+    public static function workbookNotRead(): Diagnostic
+    {
+        return new Diagnostic('io', 'the workbook could not be read from the temporary file the CLI wrote it to');
     }
 
     /**

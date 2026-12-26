@@ -11,6 +11,8 @@ declare(strict_types=1);
 use XlsxGraft\Book;
 use XlsxGraft\Row;
 use XlsxGraft\Verifier;
+use XlsxGraft\Writer;
+use XlsxGraft\WriteSession;
 use XlsxGraft\XlsxGraft;
 use XlsxGraft\XlsxReader;
 
@@ -99,4 +101,8 @@ check($read->success && $read->value === [['Data'], [['x']]], 'XlsxReader::open 
 $verified = (new Verifier())->verifyBytes('');
 check(!$verified->success && $verified->error === null && $verified->diagnostics !== [], 'Verifier::verifyBytes("") gave '.json_encode([$verified->success, $verified->error, $verified->diagnostics]));
 
-echo "installed kengos/xlsx-graft {$engine} from {$installed} runs engine {$result->value}, reads a sheet and verifies on PHP {$release}\n";
+// A workbook of one sheet, written through the installed package.
+$created = (new Writer())->createBytes(static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet', 'name' => 'Data']));
+check($created->success && str_starts_with($created->value->workbook ?? '', 'PK'), 'Writer::createBytes gave '.json_encode([$created->success, $created->error, $created->diagnostics]));
+
+echo "installed kengos/xlsx-graft {$engine} from {$installed} runs engine {$result->value}, reads a sheet, verifies and writes a workbook on PHP {$release}\n";

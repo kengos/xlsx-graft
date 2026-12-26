@@ -7,7 +7,8 @@ namespace XlsxGraft;
 /**
  * What every call into the engine returns: whether the call worked, the value
  * when it did, why it did not when it stopped, and the diagnostics either
- * way. `value` is null on a failure, except for a view ({@see Viewer}).
+ * way. `value` is null on a failure, except for a view ({@see Viewer}) and a
+ * write session ({@see Writer}).
  *
  * `error` says why a read stopped short: the workbook or a sheet asked for
  * was refused, or the CLI failed. A read can fail with no `error` too: one
@@ -19,14 +20,21 @@ namespace XlsxGraft;
  * or the CLI gave no result (`exit_status`, `invalid_output`). The faults of
  * the workbook, the policy and the rules are in its diagnostics.
  *
- * A view ({@see Viewer}) is the one result that has a value when it fails: a
- * {@see Tree} or a {@see Grid}, holding what the engine could read (a workbook
+ * A view ({@see Viewer}) has a value also when it fails: a {@see Tree} or a
+ * {@see Grid}, holding what the engine could read (a workbook
  * that is broken gives a tree with the parts that were read, perhaps none; a
  * sheet that is not found gives a grid whose `sheet` is null). Its value is
  * null only when no result was got: `error` is `exit_status`,
  * `invalid_output`, `invalid_arg` (a path or an argument holds a NUL), or `io`
  * for a temporary file that cannot be written. A file that cannot be opened is
  * an `io` `error` with a value.
+ *
+ * A write session ({@see Writer}) has a {@see WriteOutput} as its value also
+ * when it fails. Its value is null only when the CLI gave no result (`error`
+ * is `exit_status` or `invalid_output`), when a path holds a NUL
+ * (`invalid_arg`), and when a temporary file cannot be written, or the workbook
+ * cannot be read from one (`io`). A file of the caller that the engine cannot
+ * read or write is an `io` `error` with a value.
  *
  * @template-covariant T
  */
@@ -60,7 +68,7 @@ final readonly class Result
      * @template V = never
      *
      * @param list<Diagnostic> $diagnostics
-     * @param V|null $value what the call could read before it failed; only a view ({@see Viewer}) gives one
+     * @param V|null $value what the call could read before it failed; only a view ({@see Viewer}) and a write session ({@see Writer}) give one
      *
      * @return self<V>
      */
