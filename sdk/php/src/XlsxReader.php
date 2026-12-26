@@ -46,6 +46,7 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function open(string $path, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
@@ -72,6 +73,7 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function openBytes(string $data, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {

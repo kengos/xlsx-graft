@@ -17,9 +17,9 @@ namespace XlsxGraft;
  * statements. It could raise a warning between an fwrite() and the reading of
  * its error, throw out of the removal of the temporary files, or throw an
  * exception of a type that the package catches as its own. So a signal that
- * comes while `$body` runs has its handler run once `$body` has ended: what the
- * handler throws leaves {@see self::aside()} then, and exit() in it ends PHP
- * then.
+ * comes while `$body` runs has its handler run once `$body` has ended, or where
+ * `$body` calls {@see self::dispatch()}: what the handler throws leaves
+ * {@see self::aside()} then, and exit() in it ends PHP then.
  *
  * The code that writes a workbook keeps these rules:
  *
@@ -30,6 +30,26 @@ namespace XlsxGraft;
  * - `$body` calls no code of the application, such as `build`.
  * - An op method makes the JSON of its op outside aside(): an exception of a
  *   signal handler then reaches `build` with nothing of that op sent.
+ *
+ * The code that reads a workbook (the version, a verification, the views, and
+ * the sheets and rows of a book) keeps these rules instead:
+ *
+ * - Each step runs in one `$body`, whole: writing the temporary files, starting
+ *   the CLI, waiting for it, reading its output, and the cleanup.
+ * - Where `$body` waits for the CLI ({@see CliChild::wait()} with true, and
+ *   {@see CliProcess::line()} for a read that a signal cut short), it calls
+ *   {@see self::dispatch()}. No `catch` of the package is around such a call,
+ *   only a `finally`.
+ * - What `$body` returns is a value, or is kept before `$body` returns by the
+ *   object that cleans up: an exception of a signal handler at the end of
+ *   aside() drops what `$body` returned.
+ * - An exception of a signal handler can also leave aside() before `$body`
+ *   starts. So an aside() that only cleans up has a second call that cleans up
+ *   then, as {@see XlsxReader} calls {@see BookCore::close()} twice.
+ *
+ * Code of the application that runs in `$body` all the same: a class that
+ * extends DateTimeZone, an autoloader, and a stream wrapper registered for
+ * `file://`. Its warnings do not reach the application's error handler.
  *
  * Not kept from running: a signal handler where pcntl_signal_dispatch() alone
  * is disabled, a destructor of the application that PHP's garbage collector

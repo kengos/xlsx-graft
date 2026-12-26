@@ -642,9 +642,9 @@ not (Go). It is never a result.
   [`write`](#writing-write), which reads the ops from its stdin. stdout and
   stderr are read apart: stdout is what the call returns, stderr only ever
   explains a failure. Neither is left to fill a pipe while the other is read
-  (PHP sends stderr to a temporary file; Go's `os/exec` reads both at once),
-  or while the ops are written to stdin (for `write`, PHP sends stdout to a
-  temporary file too, and reads it once the CLI has ended).
+  (PHP sends stderr to a temporary file, and stdout too for every command but
+  `read`, and reads them once the CLI has ended; Go's `os/exec` reads both at
+  once), or while the ops are written to stdin.
 - **A run asks for JSON** (`--format json`) and reads exactly one JSON object
   from stdout. `--version --format json` prints `{"version":"0.0.0"}`.
 - **What is a result.** A run that started and ended:
@@ -664,7 +664,7 @@ not (Go). It is never a result.
   | The cause | The message |
   | --- | --- |
   | no CLI found, or the one found cannot be started | why, then the three ways of [Finding the engine library](#finding-the-engine-library) |
-  | the language cannot start a process at all (PHP: `proc_open` disabled, or no temporary file for stderr or, in a write, for stdout) | what is missing, and not the three ways: another CLI would not start either |
+  | the language cannot start a process at all (PHP: `proc_open` disabled, or no temporary file for stderr or stdout) | what is missing, and not the three ways: another CLI would not start either |
 
   A run that started raises only when `describe-sheet` exits with 2, a sheet
   request the CLI refuses (the message is the CLI's stderr without its
@@ -673,6 +673,32 @@ not (Go). It is never a result.
   SDK](#writing-in-an-sdk)), and, in Go, when the caller's `ctx` ends it
   (below).
 
+- **The handlers of the application (PHP).** Neither the error handler nor a
+  signal handler of the application runs in the middle of a step of the SDK
+  (writing a temporary file, starting the CLI, reading its output, removing
+  its files). The SDK sets the error handler aside for the step, so a handler
+  that throws for each warning gets none of a failure the SDK handles itself.
+  Where `pcntl_async_signals` is on, it turns it off for the step and calls
+  `pcntl_signal_dispatch()` where the step waits for the CLI to end, about
+  every millisecond, and after the step. What a signal handler throws while a
+  call waits is thrown by the call, the same instance, once the SDK has killed
+  the CLI (a command that reads leaves nothing half done) and removed its
+  temporary files. [`write`](#writing-in-an-sdk) differs: its CLI is never
+  killed, and a session that an exception interrupts saves nothing. The limits
+  of this for the commands that read:
+  - While `rows()` waits for the next line of the CLI, a signal handler runs
+    when the line has come or the CLI's output has ended.
+  - When a signal handler calls `exit()` while the SDK waits for the CLI, the
+    CLI is left to end by itself, and the temporary files of the call stay.
+  - A process that a signal handler forks must not return from the handler: it
+    would remove the temporary files of the call.
+  - When a signal handler throws as `open` or `openBytes` starts to close the
+    book, and throws again for another signal as the SDK starts the close
+    again, the CLI is left to end by itself, and the temporary file of
+    `openBytes` stays.
+  - Where `proc_terminate` is disabled, the SDK waits for the CLI to end rather
+    than kills it. When the CLI is a script that does not `exec` the engine,
+    the script is killed and the engine goes on.
 - **A signal is not a status.** A CLI killed by one is reported by the
   signal's number, never as if it had exited with it (PHP's `proc_close`
   returns the number as a status, so the SDK reads `proc_get_status`; Go's
@@ -698,8 +724,9 @@ not (Go). It is never a result.
 - **No timeout of the SDK's own, and no cap on the output.** `--version`
   returns at once and prints one line. A read can take long, and its
   caller stops it by taking no more rows, which closes stdout (below); the
-  CLI stops at the next output it flushes, which the SDK waits for. PHP
-  adds no timeout of its own: it is synchronous, waiting on a pipe with
+  CLI stops at the next output it flushes, which the SDK waits for (PHP
+  kills it instead: nothing of the application runs while a cleanup waits).
+  PHP adds no timeout of its own: it is synchronous, waiting on a pipe with
   one would take `stream_select`, which does not wait on a pipe on
   Windows, and `max_execution_time` does not count the time spent waiting
   for the CLI but on Windows. Go takes the caller's `context.Context`
@@ -791,7 +818,8 @@ reads it a line at a time, so it never holds the sheet.
   CLI's stdout. A CLI still writing stops reading at the next output it
   flushes and exits 0 without a word or the end line; one that had
   written everything already exits as `ok` says. Either way the SDK does
-  not read the status as a failure (rule 0).
+  not read the status as a failure (rule 0). PHP ends the CLI itself after
+  closing stdout, rather than wait for its next output.
 
 ### Verifying (`verify`)
 
@@ -1436,8 +1464,8 @@ later SDK takes the same shape in its own language's idiom.
   PHP needs none of them either: it runs on one thread, raises nothing
   between two lines but running out of memory or time (both fatal, which
   end the process and the pipes with it) or what a signal handler throws
-  under `pcntl_async_signals`, and holds no handle a second free could
-  harm: an exception between two lines leaves a run for the book's close
+  where a step waits for the CLI ([Running the CLI](#running-the-cli)), and
+  holds no handle a second free could harm: an exception between two lines leaves a run for the book's close
   to stop at worst. Its rows are a generator, which stops its run in its
   `finally` (a `foreach` that ends or breaks, or the generator dropped,
   runs it) or at the book's close.
@@ -2110,15 +2138,11 @@ are sent in chunks.
   session; `stopped()` is true; and the `Writer`'s method throws the same when
   `build` returns. A `ClosedException` for a session used after its `build`
   ended, and one for an op that a signal handler writes while the session holds
-  or sends an op, has no previous exception. Neither handler of the application
-  runs in the middle of a step of the SDK (starting the CLI, a write to it,
-  reading its result, removing its files). The SDK sets the error handler aside
-  for the step, so a handler that throws for each warning does not get the one
-  of a broken pipe. Where `pcntl_async_signals` is on, it turns it off for the
-  step and calls `pcntl_signal_dispatch()` after it: a signal handler runs when
-  the step has ended, and what it throws is thrown then (after a write to the
-  CLI, it interrupts the session as above). While the SDK waits for the CLI to
-  save, a signal handler runs as PHP runs it. Once a call is ending after an
+  or sends an op, has no previous exception. The handlers of the application are
+  kept out of the steps of the SDK as [Running the CLI](#running-the-cli) says:
+  a signal handler runs when the step has ended, and what it throws is thrown
+  then (after a write to the CLI, it interrupts the session as above). While
+  the SDK waits for the CLI to save, a signal handler runs as PHP runs it. Once a call is ending after an
   exception or `exit()`, the handlers run when the CLI has ended and the files
   are removed. A session has no time limit: a signal handler that throws does
   not end a CLI that does not end. An exception that comes once the `save` op is
