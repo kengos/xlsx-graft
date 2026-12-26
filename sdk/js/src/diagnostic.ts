@@ -8,11 +8,14 @@ import * as optionKeys from './optionKeys.js';
  * field of the JSON every host prints, keys as written there. One this
  * package makes from a C ABI status is an `error` with `args` and `location`
  * empty and no `decidedBy` or `fix`.
+ *
+ * It is frozen, with every object and array in it, before the constructor
+ * returns, so a class that extends it can add no field of its own.
  */
 export class Diagnostic {
   /** The stable, machine-readable part. */
   readonly code: string;
-  /** `error`, `warn` or `notice`. */
+  /** `error`, `warn` or `notice`. One this package does not know is kept as it is. */
   readonly severity: string;
   /** For people. */
   readonly message: string;
@@ -28,14 +31,19 @@ export class Diagnostic {
   /**
    * Throws a TypeError for a key of `fields` that is not one of
    * {@link DiagnosticFields}, for a `code`, `severity` or `message` that is not
-   * a string, and for `null` or no argument. A Diagnostic given as `fields` is
-   * copied.
+   * a string, for `null` or no argument, and for an `args`, `location`,
+   * `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
+   * or that holds a value JSON does not have; a RangeError for one that holds
+   * NaN or an infinity.
+   *
+   * The four are copied, without the keys whose value is `undefined`, and the
+   * object given is not frozen. A Diagnostic given as `fields` is copied.
    */
   constructor(fields: DiagnosticFields) {
-    // For `null` and `undefined` the destructuring throws.
-    if (fields !== null && fields !== undefined) {
-      optionKeys.checkKeys(fields, KEYS, 'fields');
+    if (fields === null || fields === undefined) {
+      throw new TypeError(`\`fields\` is ${fields}, not an object`);
     }
+    optionKeys.checkKeys(fields, KEYS, 'fields');
     const {
       code,
       severity,
@@ -53,10 +61,10 @@ export class Diagnostic {
     this.code = code;
     this.severity = severity;
     this.message = message;
-    this.args = Object.freeze({ ...args });
-    this.location = Object.freeze({ ...location });
-    this.decidedBy = decidedBy === null ? null : Object.freeze({ ...decidedBy });
-    this.fix = fix === null ? null : Object.freeze({ ...fix });
+    this.args = frozen('args', args);
+    this.location = frozen('location', location);
+    this.decidedBy = decidedBy === null ? null : frozen('decidedBy', decidedBy);
+    this.fix = fix === null ? null : frozen('fix', fix);
     Object.freeze(this);
   }
 }
@@ -82,3 +90,13 @@ const KEYS: readonly (keyof DiagnosticFields)[] = [
   'decidedBy',
   'fix',
 ];
+
+// A copy of `value`, the field `name`, frozen at every level. Its objects are
+// ordinary ones, which the copy opJson makes does not have.
+function frozen(name: string, value: unknown): Readonly<Record<string, unknown>> {
+  if (!opJson.isPlainObject(value)) {
+    throw new TypeError(`\`${name}\` is ${opJson.kind(value)}, not a plain object`);
+  }
+  const copy = opJson.kept(value, `/${name}`);
+  return JSON.parse(JSON.stringify(copy), (_key, member) => Object.freeze(member));
+}
