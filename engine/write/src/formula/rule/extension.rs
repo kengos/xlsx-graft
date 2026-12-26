@@ -2,6 +2,7 @@
 //! rule is refused for, the rule's sheet put in front of the references that
 //! name none, and the length of the result.
 
+pub(super) mod probe;
 mod whole;
 
 use super::tokens::{but_space, in_arguments, inside_parentheses};
@@ -60,6 +61,17 @@ fn range_operator(read: &Formula, refs: &A1References) -> bool {
             })
 }
 
+/// Where a sheet name is added: an empty span at the start of each reference
+/// of `refs` that has none.
+fn unnamed(refs: &A1References) -> impl Iterator<Item = Span> {
+    (refs.whole.iter())
+        .filter(|reference| reference.prefix.is_none())
+        .map(|reference| {
+            let at = reference.span.start;
+            Span { start: at, end: at }
+        })
+}
+
 /// `read`'s text with `sheet` in front of each reference of `refs` that has
 /// no sheet name. A list is also written without the whitespace around it.
 pub(super) fn with_sheet(
@@ -79,12 +91,7 @@ pub(super) fn with_sheet(
         start: last.span.end,
         end: read.text.len(),
     });
-    let named = (refs.whole.iter())
-        .filter(|reference| reference.prefix.is_none())
-        .map(|reference| {
-            let at = reference.span.start;
-            (Span { start: at, end: at }, prefix.as_str())
-        });
+    let named = unnamed(refs).map(|span| (span, prefix.as_str()));
     let mut splice = Splice::new(&read.text);
     (before.map(|span| (span, "")).into_iter())
         .chain(named)

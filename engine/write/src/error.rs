@@ -276,6 +276,20 @@ pub enum WriteError {
         /// The most.
         limit: usize,
     },
+    /// A formula of a data validation has more UTF-16 code units than a
+    /// formula may have, once the renames and deletes made after the rule was
+    /// added are written into it. `PackageEdit::finish` fails. The caller
+    /// made a mistake.
+    #[error(
+        "a formula of the rule added at line {line} is more than {limit} UTF-16 code units once the sheets are renamed or deleted"
+    )]
+    RuleFormulaTooLong {
+        /// The `line` given to
+        /// [`DataValidation::added_after`](crate::sheet::DataValidation::added_after).
+        line: u64,
+        /// The most UTF-16 code units a formula has.
+        limit: usize,
+    },
     /// A rewriter or writer refused the content of a part. The diagnostic
     /// says why, and `PackageEdit::finish` pushes it at the part and returns
     /// `Ok(None)`.

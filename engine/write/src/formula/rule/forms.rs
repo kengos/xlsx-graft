@@ -9,7 +9,8 @@ use xlsx_graft_formula::{A1References, Formula, ReferenceKind, TokenKind};
 /// range of sheets, a structured reference, an array constant, the union
 /// operator, the intersection operator, or a `!` that ends no sheet name,
 /// has whitespace directly before it, or is not followed directly by a
-/// reference, a name or `#REF!`. `refs` are the references of `read`.
+/// reference, a name or `#REF!`, a call right after a sheet name being taken
+/// only when its `(` is closed (`stray_bang`). `refs` are the references of `read`.
 pub(super) fn refuse_forms(read: &Formula, refs: &A1References) -> Result<(), RuleFormulaError> {
     let facts = &read.facts;
     let other_workbook = !facts.external_books.is_empty()
@@ -68,12 +69,21 @@ fn intersection(read: &Formula) -> bool {
 /// such a prefix takes ([MS-XLSX] §2.2.2: a reference, `#REF!`, or a name,
 /// called or not).
 ///
+/// A sheet prefix that qualifies no operand
+/// ([`SheetPrefix::operand`](xlsx_graft_formula::SheetPrefix::operand) is
+/// `None`) fails too: a call right after the sheet name whose `(` is never
+/// closed (`Sheet1!SUM(A1`), and a name with a function prefix and no `(`
+/// after it (`Sheet1!_xlfn.X`). A delete could not rewrite such a sheet name. No other
+/// unclosed parenthesis is refused here (`SUM(Sheet1!A1` passes).
+///
 /// Columns or rows written with whitespace around the `:` (`Sheet1!A :C`) are
 /// not refused here: `range_operator` refuses them.
 fn stray_bang(read: &Formula, refs: &A1References) -> bool {
     let facts = &read.facts;
-    // Where each sheet prefix starts, by where it ends.
+    // Where each sheet prefix that qualifies an operand starts, by where it
+    // ends.
     let prefixes: HashMap<usize, usize> = (facts.sheet_prefixes.iter())
+        .filter(|prefix| prefix.operand.is_some())
         .map(|prefix| (prefix.span.end, prefix.span.start))
         .collect();
     let spaces: BTreeSet<usize> = (read.tokens.iter())

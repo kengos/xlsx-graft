@@ -13,6 +13,7 @@ use crate::error::WriteError;
 use crate::sheet::rule_ranges::RuleRanges;
 use crate::sheet::validation::{LIMIT, URI};
 use crate::sheet::{CellRange, DataValidation, SheetError};
+use crate::structure::SheetChanges;
 use std::io::Write;
 use xlsx_graft_spool::SpoolFactory;
 use xlsx_graft_xml::events::BytesStart;
@@ -101,7 +102,7 @@ impl Validations {
             return Err(SheetError::DataValidationOverlap { range, other }.into());
         }
         let mut element = Vec::new();
-        validation.write(&mut element, &self.prefix)?;
+        validation.write_held(&mut element, &self.prefix)?;
         let list = if validation.is_extension() {
             &mut self.extension
         } else {
@@ -228,6 +229,20 @@ impl SheetEdit {
     ) -> Result<(), WriteError> {
         let spill_at = self.limits.part_spill_bytes;
         self.validations.add(validation, spools, spill_at)
+    }
+
+    /// Has `PackageEdit::finish` write each formula of the rules added with
+    /// the renames and deletes of `changes` that were made after its rule was
+    /// added ([`DataValidation::added_after`]): a rename writes the new name,
+    /// a delete `#REF!`. A rule given no `added_after` is written as it is,
+    /// and so are the rules of the part, which
+    /// [`StructureEdit::apply`](crate::structure::StructureEdit::apply)
+    /// rewrites. A `#REF!` written into a rule asks for no recalculation.
+    ///
+    /// `PackageEdit::finish` returns [`WriteError::RuleFormulaTooLong`] when
+    /// a formula is then longer than 8,192 UTF-16 code units.
+    pub fn follow_sheet_changes(&mut self, changes: SheetChanges) {
+        self.validations.extension.follow(changes);
     }
 
     /// Removes every data validation, of both lists, whose ranges are all in

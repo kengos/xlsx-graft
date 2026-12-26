@@ -45,7 +45,7 @@ mod names;
 mod pivot;
 #[cfg(test)]
 mod tests;
-mod text;
+pub(super) mod text;
 mod walk;
 
 use super::change::{Change, SheetIds};

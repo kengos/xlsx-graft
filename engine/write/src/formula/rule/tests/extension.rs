@@ -267,26 +267,53 @@ fn only_the_second_cell_of_a_range_of_two_cells_takes_no_sheet_name() {
             "SUM(Lists!X1,(A1):B2)",
             "SUM(Lists!X1,(Orders!A1):Orders!B2)",
         ),
-        ("SUM(Lists!X1,Items:B2)", "SUM(Lists!X1,Items:Orders!B2)"),
         (
             "SUM(Lists!X1,A1 : B2)",
             "SUM(Lists!X1,Orders!A1 : Orders!B2)",
         ),
         ("SUM(Lists!A1 : B2)", "SUM(Lists!A1 : Orders!B2)"),
         ("SUM(Lists!A1 :B2)", "SUM(Lists!A1 :Orders!B2)"),
-        (
-            "SUM(Lists!X1,A1:B2:C3)",
-            "SUM(Lists!X1,Orders!A1:B2:Orders!C3)",
-        ),
-        (
-            "SUM(Lists!X1,A1:B2:C3:D4)",
-            "SUM(Lists!X1,Orders!A1:B2:Orders!C3:D4)",
-        ),
-        ("SUM(Lists!A1:B2:C3)", "SUM(Lists!A1:B2:Orders!C3)"),
         ("SUM(Lists!A1:Lists!B2:C3)", "SUM(Lists!A1:Lists!B2:C3)"),
     ] {
         for used in [RuleUse::ValidationFormula, RuleUse::FormatFormula] {
             assert_eq!(ask(formula, used), extension(written), "{formula} {used:?}");
+        }
+    }
+}
+
+// With the rule's sheet added, the engine itself reads each of these as
+// holding a range of sheets (`Items:Orders`, `B2:Orders`), or the formula as
+// written already holds one once a sheet name is written without quotes.
+#[test]
+fn a_colon_before_a_sheet_name_that_reads_as_a_range_of_sheets_is_refused() {
+    for formula in [
+        "SUM(Items:'Beta'!A1)",
+        "SUM(Items:A1)+Beta!A1",
+        "SUM(A1:B2:C3)+Beta!A1",
+        "SUM(Lists!X1,Items:B2)",
+        "SUM(Lists!X1,A1:B2:C3)",
+        "SUM(Lists!X1,A1:B2:C3:D4)",
+        "SUM(Lists!A1:B2:C3)",
+    ] {
+        for used in [RuleUse::ValidationFormula, RuleUse::FormatFormula] {
+            assert_eq!(
+                ask(formula, used),
+                Err(RuleFormulaError::RangeOperator),
+                "{formula} {used:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_sheet_name_directly_after_a_name_or_a_number_is_refused() {
+    for formula in ["X'Beta'!A1", "1'Beta'!A1"] {
+        for used in [RuleUse::ValidationFormula, RuleUse::FormatFormula] {
+            assert_eq!(
+                ask(formula, used),
+                Err(RuleFormulaError::StrayBang),
+                "{formula} {used:?}"
+            );
         }
     }
 }

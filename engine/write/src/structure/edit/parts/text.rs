@@ -36,7 +36,8 @@ pub(super) const MAX_FORMULA_BYTES: usize = 64 * 1024;
 const DEFINED_NAME: &str = "definedName ";
 
 /// The changes and the removed tables a walk applies.
-pub(super) struct Context {
+#[derive(Debug)]
+pub(in crate::structure::edit) struct Context {
     /// The renames and deletes, in order.
     changes: Rc<Vec<Change>>,
     /// The numbers of the names of the sheets, which a delete is read with.
@@ -54,9 +55,9 @@ pub(super) struct Context {
 }
 
 /// A formula with the changes applied.
-pub(super) struct Rewritten {
+pub(in crate::structure::edit) struct Rewritten {
     /// The text, its `_xHHHH_` escapes undone.
-    pub(super) text: String,
+    pub(in crate::structure::edit) text: String,
     /// The sheet of the first change that touched it.
     pub(super) sheet: Arc<str>,
     /// Whether a `#REF!` was written.
@@ -64,9 +65,9 @@ pub(super) struct Rewritten {
 }
 
 /// What is found of one formula.
-pub(super) struct Judged {
+pub(in crate::structure::edit) struct Judged {
     /// The formula after the changes, `None` when none touched it.
-    pub(super) rewritten: Option<Rewritten>,
+    pub(in crate::structure::edit) rewritten: Option<Rewritten>,
     /// The sheet whose name a malformed formula holds.
     pub(super) malformed: Option<Arc<str>>,
     /// The sheet of the first change that left a prefix of its sheet as
@@ -81,7 +82,7 @@ impl Context {
     /// of, and of the `tables` removed (their names with the
     /// `_xHHHH_` escapes undone and in lower case, each with the name as its
     /// part writes it).
-    pub(super) fn new(
+    pub(in crate::structure::edit) fn new(
         changes: impl Into<Rc<Vec<Change>>>,
         ids: impl Into<Rc<SheetIds>>,
         tables: BTreeMap<String, Arc<str>>,
@@ -129,7 +130,11 @@ impl Context {
 
     /// As [`judge`](Self::judge), for a formula already read, applying only
     /// the changes from the index `from` on.
-    pub(super) fn judge_formula(&self, formula: Formula, from: usize) -> Judged {
+    pub(in crate::structure::edit) fn judge_formula(
+        &self,
+        formula: Formula,
+        from: usize,
+    ) -> Judged {
         let (malformed, tables) = self.inspect(&formula);
         let mut current = formula;
         let mut rewritten: Option<Rewritten> = None;

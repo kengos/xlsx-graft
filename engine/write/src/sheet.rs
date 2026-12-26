@@ -48,12 +48,14 @@
 //!   [`ChildPlacer`] gives it, the x14 data validations in an `extLst`.
 //!
 //! - **Data validations** (`validation.rs`, `comparison.rs`, `sqref.rs`,
-//!   `element_spool.rs`, `rule_ranges.rs`): [`DataValidation::new`] checks a
+//!   `element_spool.rs`, `rule_ranges.rs`, `follow.rs`): [`DataValidation::new`] checks a
 //!   [`ValidationRule`] (its [`Sqref`], its [`Bound`]s and [`Comparison`],
 //!   its formulas and texts) and says whether it goes into SpreadsheetML
 //!   itself or the x14 extension, and a [`DataValidationsWriter`] holds the
 //!   rules of a sheet as XML, in memory or a spool, and refuses a rule that
-//!   shares a cell with an earlier one.
+//!   shares a cell with an earlier one. The formulas of the x14 extension
+//!   follow the renames and deletes made after the rule was added
+//!   ([`DataValidation::added_after`]).
 //!
 //! # Examples
 //!
@@ -109,6 +111,7 @@ mod dimension;
 mod edit;
 mod element_spool;
 mod error;
+mod follow;
 mod format;
 mod merges;
 mod new;

@@ -16,6 +16,7 @@ pub use spooled::{DataValidations, DataValidationsWriter};
 pub(in crate::sheet) use spooled::{LIMIT, URI};
 
 use super::Sqref;
+use super::follow::Mark;
 use crate::formula::RuleFormulas;
 use std::io::{self, Write};
 use xlsx_graft_cell::DateSystem;
@@ -54,6 +55,8 @@ pub struct DataValidation {
     /// The formulas, `formula1` first, with their `_xHHHH_` escapes undone.
     formulas: Vec<String>,
     extension: bool,
+    /// What [`added_after`](Self::added_after) gave.
+    added: Option<Mark>,
 }
 
 impl DataValidation {
@@ -94,7 +97,24 @@ impl DataValidation {
             attributes,
             formulas,
             extension,
+            added: None,
         })
+    }
+
+    /// The same rule, its formulas written with the names the sheets have
+    /// after `change_count` renames and deletes
+    /// ([`StructureEdit::change_count`](crate::structure::StructureEdit::change_count)).
+    /// A rule of the x14 extension that a [`SheetEdit`](super::SheetEdit) or
+    /// a [`DataValidationsWriter`] takes then follows the renames and deletes
+    /// made after those once `follow_sheet_changes` is given them: see
+    /// [`SheetEdit::follow_sheet_changes`](super::SheetEdit::follow_sheet_changes).
+    /// `line` is the number the caller knows the rule by, which
+    /// [`WriteError::RuleFormulaTooLong`](crate::WriteError::RuleFormulaTooLong)
+    /// holds. [`write`](Self::write) writes the formulas as they are.
+    #[must_use]
+    pub fn added_after(mut self, change_count: usize, line: u64) -> Self {
+        self.added = Some(Mark { change_count, line });
+        self
     }
 
     /// The cells the rule applies to.
@@ -118,9 +138,25 @@ impl DataValidation {
     ///
     /// The error of `out`.
     pub fn write(&self, out: &mut dyn Write, prefix: &str) -> io::Result<()> {
+        self.write_marked(out, prefix, None)
+    }
+
+    /// As [`write`](Self::write), the formulas of the x14 extension between
+    /// the marks that a [`Follower`](super::follow::Follower) reads: the element
+    /// as it is held until the worksheet is written.
+    pub(in crate::sheet) fn write_held(&self, out: &mut dyn Write, prefix: &str) -> io::Result<()> {
+        self.write_marked(out, prefix, self.added)
+    }
+
+    fn write_marked(
+        &self,
+        out: &mut dyn Write,
+        prefix: &str,
+        mark: Option<Mark>,
+    ) -> io::Result<()> {
         let sqref = self.sqref.to_string();
         if self.extension {
-            element::write_extension(out, &self.attributes, &sqref, &self.formulas)
+            element::write_extension(out, &self.attributes, &sqref, &self.formulas, mark)
         } else {
             element::write_plain(out, prefix, &self.attributes, sqref, &self.formulas)
         }

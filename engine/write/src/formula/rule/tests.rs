@@ -1,11 +1,13 @@
 //! Tests for `prepare_rule`, each calling it: this file holds what every
 //! case uses, what `prepare` refuses, the formulas that name no sheet and the
 //! sentence of each error, `forms` holds the forms no rule formula takes,
-//! `extension` holds the formulas that name a sheet, and `several` holds the
-//! rules of no, one or two formulas.
+//! `extension` holds the formulas that name a sheet, `properties` checks
+//! generated formulas that name a sheet, and `several` holds the rules of no,
+//! one or two formulas.
 
 mod extension;
 mod forms;
+mod properties;
 mod several;
 
 use super::{RuleFormulaError, RuleFormulas, RuleUse};
@@ -141,7 +143,7 @@ fn each_error_says_why_the_formula_is_refused() {
         (
             "!A1",
             RuleUse::FormatFormula,
-            "the formula holds a '!' that ends no sheet name, has whitespace directly before it, or is not followed directly by a reference, a name or #REF!",
+            "the formula holds a '!' that ends no sheet name, has whitespace directly before it, or is not followed directly by a reference, a name or #REF!, or is followed by a function call that is never closed or a prefixed function name with no '('; and a sheet name must not directly follow a name or a number",
         ),
         (
             "Orders!A1",
@@ -156,7 +158,7 @@ fn each_error_says_why_the_formula_is_refused() {
         (
             "Orders!A1:Orders!B2",
             RuleUse::FormatFormula,
-            "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows",
+            "when a formula of a rule names a sheet, the rule's own sheet included, columns or rows cannot have whitespace around their ':', and a ':' outside the arguments of a function must join, with no whitespace around it, the two cells of one range or two columns or rows; and a ':' right before a sheet name cannot follow a name or a cell that has no sheet name directly before it",
         ),
         (
             "Orders!A1+1",
