@@ -12,6 +12,7 @@ import {
   type VerifyRules,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { thrown } from './support/thrown.js';
 
 const MACRO = fixture('macro.xlsm');
 const TABLE = fixture('table.xlsx');
@@ -21,6 +22,34 @@ const MAX_OPTIONS_BYTES = 2 << 20;
 function codes(result: Result<null>): string[] {
   return result.diagnostics.map((d) => d.code);
 }
+
+// Each entry: the description for the test name, rules that the SDK throws a
+// TypeError for before the workbook is opened, and the message of that TypeError.
+const REFUSED_RULES: [string, unknown, string][] = [
+  [
+    'rules with a key that is not a rule',
+    { target: ['excel >= 2016'] },
+    '`rules` has no key `target`',
+  ],
+  [
+    'rules with a key that is not a rule, the value of that key being undefined',
+    { target: undefined },
+    '`rules` has no key `target`',
+  ],
+  [
+    'rules that are a Map',
+    new Map([['targets', ['excel >= 2016']]]),
+    '`rules` is a Map instance, not a plain object',
+  ],
+  [
+    'rules that inherit a rule from another object',
+    Object.create({ targets: ['excel >= 2016'] }),
+    '`rules` is an Object instance, not a plain object',
+  ],
+  ['rules that are a string', 'warn', '`rules` is not an object'],
+  ['rules that are an array', ['excel >= 2016'], '`rules` is not an object'],
+  ['rules that are null', null, '`rules` is not an object'],
+];
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -65,6 +94,31 @@ describe('Verifier#verify', () => {
     expect(codes(result).sort()).toEqual(['rules_invalid', 'target_invalid']);
     const rules = result.diagnostics.find((d) => d.code === 'rules_invalid');
     expect(rules?.args).toMatchObject({ reason: 'prefixed' });
+  });
+
+  it.each(REFUSED_RULES)(
+    'throws a TypeError for %s, and does not open the workbook',
+    (_, rules, message) => {
+      // A path with no file: opening it would give an `io` result and throw nothing.
+      const call = () => verifier.verify('/nowhere/book.xlsx', rules as VerifyRules);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it('throws a TypeError for a key that is not a rule before it reads the file of a path with a lone surrogate', () => {
+    const rules = { target: ['excel >= 2016'] } as VerifyRules;
+    const call = () => verifier.verify('/nowhere/\uD800.xlsx', rules);
+    expect(thrown(call)).toEqual(['TypeError', '`rules` has no key `target`']);
+  });
+
+  it('verifies the workbook when the rules are an empty object', () => {
+    const result = verifier.verify(TABLE, {});
+    expect([result.success, result.error, result.diagnostics, result.value]).toEqual([
+      true,
+      null,
+      [],
+      null,
+    ]);
   });
 
   it('treats a rule that is null as left out', () => {
@@ -147,6 +201,11 @@ describe('Verifier#verifyBytes', () => {
     padded.set(book, 4);
     const result = verifier.verifyBytes(padded.subarray(4, 4 + book.length));
     expect(codes(result)).toEqual(['part_denied', 'part_denied']);
+  });
+
+  it.each(REFUSED_RULES)('throws a TypeError for %s', (_, rules, message) => {
+    const call = () => verifier.verifyBytes(readFileSync(TABLE), rules as VerifyRules);
+    expect(thrown(call)).toEqual(['TypeError', message]);
   });
 
   it('takes the rules of the call', () => {

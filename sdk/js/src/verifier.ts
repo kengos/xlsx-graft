@@ -83,15 +83,18 @@ export class Verifier {
    * warning with no error diagnostic. For a path that is not well-formed
    * UTF-16 (a lone surrogate) the engine cannot be given the name, so this
    * package reads the file and verifies its bytes: Node.js opens the name with
-   * U+FFFD in place of the lone surrogate, and an unreadable file is an `io`
-   * `error`, and the rules are not checked.
+   * U+FFFD in place of the lone surrogate. If this package cannot read the
+   * file, the result has an `io` `error` and the engine does not check the
+   * rules.
    *
    * A lone surrogate in a string of the rules is written as U+FFFD, and the
    * engine checks that string as it checks any other.
    *
-   * Throws a RangeError for a policy and rules that make more than 2 MiB of
-   * JSON, and a TypeError for a rule that JSON cannot write or for a URL that
-   * is not a `file:` URL.
+   * Throws a TypeError for `rules` that are not a plain object (for example a
+   * `Map`), for a key of `rules` that is not a rule, for a rule that JSON cannot
+   * write and for a URL that is not a `file:` URL, and a RangeError for a policy
+   * and rules that make more than 2 MiB of JSON. When it throws one of these
+   * errors, it has not opened the workbook.
    */
   verify(path: string | URL, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);
@@ -118,8 +121,11 @@ export class Verifier {
   }
 
   // The options JSON: the policy and the rules the caller gave, by the
-  // engine's names.
+  // engine's names. Throws a TypeError for rules that are not a plain object or
+  // have a key that is not a rule (verifyRules.check), and a RangeError for more
+  // than MAX_OPTIONS_BYTES of JSON.
   #options(rules: VerifyRules): string {
+    verifyRules.check(rules);
     const options = `{"policy":${this.#policy},"rules":${verifyRules.json(rules)}}`;
     const size = Buffer.byteLength(options);
     if (size > MAX_OPTIONS_BYTES) {

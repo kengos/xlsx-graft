@@ -93,7 +93,9 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
 - `verify(path, rules)` and `verifyBytes(uint8Array, rules)` take the rules of
   the call as an object, each key optional: `targets`, `bestEffort`,
   `allowFunctions`, `allowParts` (arrays of strings) and `failOn` (`'warn'` to
-  fail on a warning too). `verify` takes a path or a `file:` URL.
+  fail on a warning too). A key that is not one of these throws a `TypeError`
+  (`target` for `targets`), and so do rules that are not a plain object (a
+  `Map`), before the workbook is opened. `verify` takes a path or a `file:` URL.
   `verifyBytes` reads the array in place for the call, not copied.
 - The result is successful when the engine's `ok` is true: no error
   diagnostic, and with `failOn: 'warn'` (the call's or the policy's) no
@@ -107,7 +109,7 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   a value JSON cannot write (a BigInt, a cycle) throws a `TypeError`. For a
   path with a lone surrogate, the package reads the file itself (Node.js opens
   the name with U+FFFD in place of the lone surrogate): if it cannot, the
-  result is the `io` error and the rules are not checked.
+  result is the `io` error and the engine does not check the rules.
 - A lone surrogate in a string of the policy or the rules is written as
   U+FFFD, and the engine checks that string as it checks any other (a
   `policy_invalid`, `target_invalid` or `rules_invalid` diagnostic).
@@ -605,7 +607,8 @@ a call made wrongly (a `TypeError` or a `RangeError`):
 
 - in reading: no callback, one that returns a promise, a zone `Intl` does not
   take, a sheet that is neither a name nor an index
-- in verifying: a policy and rules of more than 2 MiB of JSON
+- in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
+  not a plain object, a key that is not a rule
 - in viewing: a value of a sheet request the engine refuses, options of more
   than 2 MiB, a sheet or range with a lone surrogate
 - in writing: a `build` that is not a function, or that returns a promise to a
