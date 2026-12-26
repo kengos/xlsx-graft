@@ -24,6 +24,9 @@ for (const d of result.diagnostics) console.error(`${d.severity} ${d.code}: ${d.
 - `XlsxReader.openBytes(uint8Array, ...)` reads a workbook from its bytes,
   copied when called. `open` takes a path or a `file:` URL. The options
   (`timezone`, `addon`) may be left out: `XlsxReader.open(path, (book) => ...)`.
+  A key that is not one of these throws a `TypeError` (`timzone` for
+  `timezone`), and so do options that are not a plain object (a `Map`), before
+  the workbook is opened.
 - `book.sheet` takes a name (letter case aside) or an index (from 0, hidden
   sheets and chartsheets counted); the first sheet when given neither. To
   look for a sheet, look in `book.sheets()`: a sheet asked for and refused
@@ -89,7 +92,10 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   policy file as the CLI's `--policy`, read with `JSON.parse`, works). The
   engine checks it there: a policy it does not take throws a
   `PolicyInvalidError`, whose `diagnostics` say what is wrong (for each key, a
-  `policy_invalid` diagnostic).
+  `policy_invalid` diagnostic). The options are `policy` and `addon`: another
+  key throws a `TypeError` (`polcy` for `policy`), and so do options or a policy
+  that is not a plain object (a `Map`). A `policy` of `null` is as if it were
+  left out.
 - `verify(path, rules)` and `verifyBytes(uint8Array, rules)` take the rules of
   the call as an object, each key optional: `targets`, `bestEffort`,
   `allowFunctions`, `allowParts` (arrays of strings) and `failOn` (`'warn'` to
@@ -142,8 +148,10 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
 - `request` is an object, each key optional: `sheet` (a name, or a number for
   an index from 0; the first sheet without it), `range` (an A1 range such as
   `'A1:H50'`), `maxRows` (1 to 10000, 100 without it) and `maxColumns` (1 to
-  1000, 30 without it). A view takes no policy: the limits are the CLI's
-  defaults.
+  1000, 30 without it). A key that is not one of these throws a `TypeError`
+  (`maxRow` for `maxRows`), and so does a request that is not a plain object (a
+  `Map`), before the workbook is opened. A view takes no policy: the limits are
+  the CLI's defaults.
 - The value is a `Tree` or a `Grid`, frozen objects with one attribute for
   each key of the engine's JSON (see `Tree`, `TreePart`, `TreeRelationship`,
   `TreeTarget`, `Grid`, `GridTruncated`, `GridRow` and `GridCell`). Their lists
@@ -273,8 +281,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 
 - `new Writer({ policy, addon })` takes the host's policy, as `Verifier` does,
   and the path of the engine addon, both optional; a policy the engine does not
-  take throws a `PolicyInvalidError`. A writer has these methods, an argument in
-  brackets being optional:
+  take throws a `PolicyInvalidError`. Another key throws a `TypeError`, and so do
+  options or a policy that is not a plain object. A writer has these methods, an
+  argument in brackets being optional:
 
   ```text
   create(output, [options], build)          createAsync(output, [options], build)
@@ -605,27 +614,33 @@ callback (`ClosedError`), a policy the engine does not take, given to a
 wrongly, which the engine refuses (`XlsxGraftError`: a bug of the package), and
 a call made wrongly (a `TypeError` or a `RangeError`):
 
-- in reading: no callback, one that returns a promise, a zone `Intl` does not
-  take, a sheet that is neither a name nor an index
+- in `version`, `new Verifier`, `new Viewer` and `new Writer`: options that are
+  not a plain object, a key that is not an option, a policy that is not a plain
+  object
+- in reading: no callback, one that returns a promise, options that are not a
+  plain object, a key that is not an option, a zone `Intl` does not take, a
+  sheet that is neither a name nor an index
 - in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
   not a plain object, a key that is not a rule
-- in viewing: a value of a sheet request the engine refuses, options of more
-  than 2 MiB, a sheet or range with a lone surrogate
+- in viewing: a sheet request that is not a plain object, a key a request does
+  not have, a value of one the engine refuses, options of more than 2 MiB, a
+  sheet or range with a lone surrogate
 - in writing: a `build` that is not a function, or that returns a promise to a
-  synchronous method or none to an `Async` one, a key the options do not have,
-  `data` that is not a `Uint8Array`, rows that are not an iterable, a row that
-  is neither an array nor a row object, an `undefined` where a value is needed,
-  a cell of a type that is not in the table of § Cells, a style given twice, an
-  op while the rows of an async iterable are read, a date of the options that is
-  not a `Date`, an invalid `Date`, a zone `Intl` does not take, NaN, an
-  infinity, a lone surrogate in a path, in `default` or in a string given to a
-  method of the session
+  synchronous method or none to an `Async` one, options or rules that are not a
+  plain object, a key the options or the rules do not have, `data` that is not a
+  `Uint8Array`, rows that are not an iterable, a row that is neither an array nor
+  a row object, an `undefined` where a value is needed, a cell of a type that is
+  not in the table of § Cells, a style given twice, an op while the rows of an
+  async iterable are read, a date of the options that is not a `Date`, an
+  invalid `Date`, a zone `Intl` does not take, NaN, an infinity, a lone
+  surrogate in a path, in `default` or in a string given to a method of the
+  session
 - in verifying, viewing and writing: a value JSON cannot write
 - in all of them: a URL that is not a `file:` URL
 
-`new Writer` throws its own, a policy or an addon it cannot use, and a method of
-a write session throws inside `build`. A `Writer`'s method throws the rest; an
-`Async` one rejects its promise instead.
+`new Writer` throws its own, for options, a policy or an addon it cannot use, and
+a method of a write session throws inside `build`. A `Writer`'s method throws
+the rest; an `Async` one rejects its promise instead.
 
 The package is ESM; `require('xlsx-graft')` loads it as well, through
 Node.js's `require()` of ES modules.

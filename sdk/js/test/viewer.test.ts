@@ -8,16 +8,47 @@ import {
   type GridCell,
   LibraryNotFoundError,
   SheetInfo,
+  type SheetRequest,
   type Tree,
   Viewer,
+  type ViewerOptions,
   XlsxGraftError,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { REFUSED_ADDON_OPTIONS } from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 
 const TABLE = fixture('table.xlsx');
 const MERGED = fixture('merged.xlsx');
 const EXTERNAL = fixture('external-link.xlsx');
 const MAX_OPTIONS_BYTES = 2 << 20;
+
+// Each entry: the description for the test name, a request that the SDK throws a
+// TypeError for before the workbook is opened, and the message of that TypeError.
+const REFUSED_REQUESTS: [string, unknown, string][] = [
+  [
+    'a request with a key that a request does not have',
+    { maxRow: 5 },
+    '`request` has no key `maxRow`',
+  ],
+  [
+    'a request with a key that a request does not have, the value of that key being undefined',
+    { maxRow: undefined },
+    '`request` has no key `maxRow`',
+  ],
+  [
+    'a request that is a Map',
+    new Map([['maxRows', 5]]),
+    '`request` is a Map instance, not a plain object',
+  ],
+  [
+    'a request that inherits a key from another object',
+    Object.create({ maxRows: 5 }),
+    '`request` is an Object instance, not a plain object',
+  ],
+  ['a request that is a string', 'Sheet1', '`request` is not an object'],
+  ['a request that is null', null, '`request` is not an object'],
+];
 
 function cell(grid: Grid, ref: string): GridCell | undefined {
   return grid.rows.flatMap((row) => row.cells).find((c) => c.ref === ref);
@@ -206,6 +237,24 @@ describe('Viewer#describeSheet', () => {
     );
   });
 
+  it.each(REFUSED_REQUESTS)(
+    'throws a TypeError for %s, and does not open the workbook',
+    (_, request, message) => {
+      // A path with no file: opening it would give an `io` result and throw nothing.
+      const call = () => viewer.describeSheet('/nowhere/book.xlsx', request as SheetRequest);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it.each(REFUSED_REQUESTS)(
+    'throws a TypeError for %s, given the bytes of the workbook',
+    (_, request, message) => {
+      const data = readFileSync(MERGED);
+      const call = () => viewer.describeSheetBytes(data, request as SheetRequest);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
   it('throws a RangeError before it reads the path for a sheet or a range it cannot encode', () => {
     expect(() => viewer.describeSheet('/nowhere/book.xlsx', { sheet: '\uD800' })).toThrow(
       RangeError,
@@ -231,6 +280,15 @@ describe('Viewer#describeSheet', () => {
 });
 
 describe('new Viewer', () => {
+  it.each(REFUSED_ADDON_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Viewer(options as ViewerOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
   it('is frozen', () => {
     expect(Object.isFrozen(new Viewer())).toBe(true);
   });

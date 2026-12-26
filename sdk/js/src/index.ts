@@ -28,6 +28,7 @@
  */
 
 import { open } from './addon.js';
+import * as optionKeys from './optionKeys.js';
 import type { Result } from './result.js';
 import * as versionCall from './versionCall.js';
 
@@ -79,11 +80,17 @@ export interface VersionOptions {
   addon?: string;
 }
 
+/** The keys of {@link VersionOptions}. */
+const VERSION_KEYS: readonly (keyof VersionOptions)[] = ['addon'];
+
 /**
  * The engine's version, such as `"0.0.0"`, on success.
  *
- * Throws {@link LibraryNotFoundError} when no engine addon is found.
+ * Throws a {@link LibraryNotFoundError} when no engine addon is found, and,
+ * before it looks for one, a TypeError for `options` that are not a plain object
+ * (for example a `Map`) and for a key of `options` that is not an option.
  */
 export function version(options: VersionOptions = {}): Result<string> {
+  optionKeys.check(options, VERSION_KEYS, 'options');
   return versionCall.call(open({ path: options.addon }).addon);
 }

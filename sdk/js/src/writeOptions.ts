@@ -45,9 +45,9 @@ const OPEN_KEYS = ['modified', 'timezone', 'rules'];
 const CREATE_KEYS = [...OPEN_KEYS, 'default', 'created'];
 
 /**
- * Throws a TypeError for options that are not an object, for a key that is not
- * an option of a call that creates a workbook, for `rules` that are not an
- * object, and for a key of `rules` that is not a rule.
+ * Throws a TypeError for options that are not a plain object, for a key that is
+ * not an option of a call that creates a workbook, for `rules` that are not a
+ * plain object, and for a key of `rules` that is not a rule.
  */
 export function checkCreate(options: WriteCreateOptions): void {
   check(options, CREATE_KEYS, ruleHint);

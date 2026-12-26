@@ -8,6 +8,7 @@
 import { type Addon, open as openAddon } from './addon.js';
 import { LibraryNotFoundError } from './errors.js';
 import type { Grid } from './grid.js';
+import * as optionKeys from './optionKeys.js';
 import * as pathInput from './pathInput.js';
 import type { Result } from './result.js';
 import type { Tree } from './tree.js';
@@ -20,6 +21,9 @@ export interface ViewerOptions {
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
   addon?: string;
 }
+
+/** The keys of {@link ViewerOptions}. */
+const KEYS: readonly (keyof ViewerOptions)[] = ['addon'];
 
 /**
  * Shows the parts of a workbook and the cells of its sheets: the engine's
@@ -47,9 +51,12 @@ export class Viewer {
 
   /**
    * Throws a {@link LibraryNotFoundError} when no engine addon is found or the
-   * addon of an older engine lacks the view functions.
+   * addon of an older engine lacks the view functions, and, before it looks for
+   * the addon, a TypeError for `options` that are not a plain object (for
+   * example a `Map`) and for a key of `options` that is not an option.
    */
   constructor(options: ViewerOptions = {}) {
+    optionKeys.check(options, KEYS, 'options');
     const { addon } = options;
     const loaded = openAddon({ path: addon }).addon;
     if (
@@ -112,8 +119,10 @@ export class Viewer {
    * Throws a RangeError for a value the engine refuses (`range: 'nope'`,
    * `maxRows: 0`, `sheet: 1.5`), with the engine's message, and for a `sheet`
    * or a `range` with a lone surrogate or options of more than 2 MiB, before
-   * the engine is called; a TypeError for a value JSON cannot write (a BigInt)
-   * or a URL that is not a `file:` URL.
+   * the engine is called; a TypeError for a `request` that is not a plain object
+   * (for example a `Map`) and for a key that a request does not have, before the
+   * workbook is opened, and for a value JSON cannot write (a BigInt) or a URL
+   * that is not a `file:` URL.
    */
   describeSheet(path: string | URL, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);
@@ -127,6 +136,8 @@ export class Viewer {
   /**
    * As {@link Viewer.describeSheet}, the workbook being the bytes of `data`,
    * read in place as {@link Viewer.treeBytes} reads it.
+   *
+   * Throws as {@link Viewer.describeSheet} does.
    */
   describeSheetBytes(data: Uint8Array, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);

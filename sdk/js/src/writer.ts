@@ -50,12 +50,12 @@ import * as writerSetup from './writerSetup.js';
  *
  * Every entry checks its arguments before it starts the session and calls
  * `build`. It throws a TypeError for a `build` that is not a function, options
- * that are not an object, options with a key that is not an option (the rules
- * go under `rules`), `rules` that are not an object, that have a key that is
- * not a rule, or that hold a BigInt or an object that contains itself, a date
- * that is not a `Date`, a path that is not a string or a `file:` URL, `data`
- * that is not a Uint8Array, or a `default` that holds a value of a type JSON
- * does not have (a BigInt, a `Date`) or an object that contains itself; a
+ * that are not a plain object, options with a key that is not an option (the
+ * rules go under `rules`), `rules` that are not a plain object, that have a key
+ * that is not a rule, or that hold a BigInt or an object that contains itself, a
+ * date that is not a `Date`, a path that is not a string or a `file:` URL,
+ * `data` that is not a Uint8Array, or a `default` that holds a value of a type
+ * JSON does not have (a BigInt, a `Date`) or an object that contains itself; a
  * RangeError for a `default` that holds NaN, an infinity or a string with a
  * lone surrogate, a path with a lone surrogate, an invalid `Date`, a year that
  * is not from 0 to 9999 or a zone `Intl` does not take. An async entry rejects
@@ -79,7 +79,10 @@ export class Writer {
    * Throws a {@link PolicyInvalidError} when the engine does not take the
    * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
    * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
-   * TypeError for a BigInt or an object that contains itself in the policy.
+   * TypeError for `options` or a policy that is not a plain object (for example
+   * a `Map`), for a key of `options` that is not an option and for a BigInt or
+   * an object that contains itself in the policy. It looks for the addon after
+   * it has checked the keys of `options` and that both are plain objects.
    */
   constructor(options: WriterOptions = {}) {
     this.#engine = writerSetup.call(options);
