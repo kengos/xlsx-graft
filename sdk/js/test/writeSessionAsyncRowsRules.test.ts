@@ -14,6 +14,7 @@ import {
   Writer,
 } from '../src/index.js';
 import { fixture } from './support/engine.js';
+import { withHidden } from './support/objects.js';
 import { manual, settled, unhandled } from './support/promises.js';
 import { ADD, added, asAsync, cells, limited, noName, op } from './support/rows.js';
 import { failed, lines, output, saved } from './support/session.js';
@@ -263,5 +264,33 @@ describe('a row method not awaited that settles before `build` ends', () => {
     });
     expect([found, outcome[0]]).toEqual([[], 'rejected']);
     expect(outcome[1]).toBe(boom);
+  });
+});
+
+describe('a `sheet` that is no string', () => {
+  it('is named by its kind while its rows are read, and its toJSON is not called', async () => {
+    let calls = 0;
+    const sheet = withHidden(['S'], 'toJSON', () => {
+      calls += 1;
+      return 'T';
+    });
+    let early: [string, string] = ['', ''];
+    const outcome = await settled(
+      writer.createAsync(output(), async (book) => {
+        book.rows(sheet as never, manual().rows);
+        early = thrown(() => book.addSheet('T'));
+      }),
+    );
+    expect(early).toEqual([
+      'TypeError',
+      '`rows` on the sheet an array (call 0) is still reading its async iterable, so nothing ' +
+        'was sent for this call: await the promise `rows` returned before the next op',
+    ]);
+    expect([outcome[0], (outcome[1] as Error).message]).toEqual([
+      'rejected',
+      '`build` ended while `rows` on the sheet an array (call 0) was still reading its async ' +
+        'iterable: nothing was saved; await the promise `rows` returns',
+    ]);
+    expect(calls).toBe(0);
   });
 });

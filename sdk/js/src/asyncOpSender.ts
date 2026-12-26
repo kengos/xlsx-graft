@@ -5,6 +5,7 @@
  */
 
 import type { RowsOptions } from './contentOps.js';
+import * as opJson from './opJson.js';
 import { OpSender } from './opSender.js';
 import * as rowsOp from './rowsOp.js';
 import { RowsOpLines } from './rowsOpLines.js';
@@ -12,7 +13,8 @@ import { RowsOpLines } from './rowsOpLines.js';
 /** A call of a row method that is reading an async iterable. */
 interface RowsCall {
   readonly op: string;
-  readonly sheet: unknown;
+  /** The sheet as a message names it. */
+  readonly sheet: string;
   readonly number: number;
 }
 
@@ -32,7 +34,7 @@ export class AsyncOpSender extends OpSender {
     if (this.#reading !== null) {
       const { op, sheet, number: call } = this.#reading;
       throw new TypeError(
-        `\`${op}\` on the sheet ${JSON.stringify(sheet)} (call ${call}) is still reading its ` +
+        `\`${op}\` on the sheet ${sheet} (call ${call}) is still reading its ` +
           `async iterable, so nothing was sent for this call: await the promise \`${op}\` ` +
           'returned before the next op',
       );
@@ -77,7 +79,7 @@ export class AsyncOpSender extends OpSender {
     if (this.#reading !== null) {
       const { op, sheet, number } = this.#reading;
       throw new TypeError(
-        `\`build\` ended while \`${op}\` on the sheet ${JSON.stringify(sheet)} (call ${number}) ` +
+        `\`build\` ended while \`${op}\` on the sheet ${sheet} (call ${number}) ` +
           'was still reading its async iterable: nothing was saved; await the promise ' +
           `\`${op}\` returns`,
       );
@@ -93,7 +95,7 @@ export class AsyncOpSender extends OpSender {
     try {
       const number = this.nextNumber();
       const head = rowsOp.head(op, sheet, options);
-      this.#reading = { op, sheet, number };
+      this.#reading = { op, sheet: named(sheet), number };
       try {
         await this.#sendRead(head, rows, number);
       } finally {
@@ -123,4 +125,10 @@ export class AsyncOpSender extends OpSender {
     }
     this.sendLine(lines.end(), number);
   }
+}
+
+// How a message names `sheet`: an object or an array by its kind, any other value
+// as JSON, so that nothing of the caller's object is read again.
+function named(sheet: unknown): string {
+  return typeof sheet === 'object' ? opJson.kind(sheet) : JSON.stringify(sheet);
 }
