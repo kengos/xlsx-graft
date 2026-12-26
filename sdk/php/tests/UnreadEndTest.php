@@ -19,7 +19,7 @@ final class UnreadEndTest extends TestCase
 {
     private const IGNORES_SIGCHLD = 'pcntl_signal(SIGCHLD, SIG_IGN);';
 
-    private const UNREAD = "the CLI's exit status could not be read (an application that ignores SIGCHLD, or waits for its child processes itself, takes it)";
+    private const UNREAD = "the CLI's exit status could not be read (the application ignores SIGCHLD, or waits for its child processes itself)";
 
     private string $dir;
 

@@ -102,7 +102,9 @@ final class Viewer
      * @return Result<Grid>
      *
      * @throws CliNotFoundException when the CLI cannot be run
-     * @throws \InvalidArgumentException when the CLI refuses a value
+     * @throws \InvalidArgumentException when the CLI refuses a value. When PHP cannot read the exit status of the CLI
+     *                                   (the application ignores SIGCHLD, or waits for its child processes
+     *                                   itself), the result fails with `exit_status` instead
      */
     public function describeSheet(string $path, string|int|null $sheet = null, ?string $range = null, ?int $maxRows = null, ?int $maxColumns = null): Result
     {
@@ -119,7 +121,9 @@ final class Viewer
      * @return Result<Grid>
      *
      * @throws CliNotFoundException when the CLI cannot be run
-     * @throws \InvalidArgumentException when the CLI refuses a value
+     * @throws \InvalidArgumentException when the CLI refuses a value. When PHP cannot read the exit status of the CLI
+     *                                   (the application ignores SIGCHLD, or waits for its child processes
+     *                                   itself), the result fails with `exit_status` instead
      */
     public function describeSheetBytes(string $data, string|int|null $sheet = null, ?string $range = null, ?int $maxRows = null, ?int $maxColumns = null): Result
     {

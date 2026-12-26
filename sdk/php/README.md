@@ -233,15 +233,17 @@ Calls return a `Result` rather than throwing. What throws is a CLI that is
 missing or cannot be run (`CliNotFoundException`), a PHP that cannot start
 one included (`proc_open` disabled, or no temporary file for its stderr), a
 book used after its callback (`ClosedException`), a negative sheet index,
-a zone PHP does not know, a policy given to `Verifier` that cannot be
-written as JSON or has two keys that are the same in camelCase, and a rule
-that is not a string (`InvalidArgumentException`).
+a zone PHP does not know, a policy given to `Verifier` or `Writer` that
+cannot be written as JSON or has two keys that are the same in camelCase, and
+a rule that is not a string (`InvalidArgumentException`).
 
-An application that ignores SIGCHLD, or waits for its child processes itself,
-takes the exit status of the CLI. A call then returns the result the CLI
-printed. When the CLI printed none, the call fails with `exit_status`, whose
-message says that the status could not be read; so does a value that
-`describeSheet` would throw an `InvalidArgumentException` for.
+In an application that ignores SIGCHLD, or waits for its child processes
+itself, PHP may be unable to read the exit status of the CLI. A call then
+returns the result the CLI printed. When the CLI printed no whole result, the
+call fails with `exit_status`, whose message says that the status could not be
+read. A value that the CLI refuses in `describeSheet` is then such an
+`exit_status` too, not an `InvalidArgumentException`; an application that waits
+for its child processes itself can get either.
 
 ## Where the engine CLI comes from
 

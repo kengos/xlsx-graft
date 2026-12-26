@@ -685,11 +685,13 @@ not (Go). It is never a result.
   same: the engine prints a result after all its work, so stdout that holds
   the whole result of the command is the result, successful or failed, and
   anything else is an `exit_status` that says the status could not be read.
-  A value `describe-sheet` refuses is such an `exit_status` too, with the
-  CLI's message, rather than an `InvalidArgumentException`.
-- **A path is an argument.** A path that is empty or holds a NUL cannot go to
-  the CLI (it refuses an empty one, and no argument of a process can hold a
-  NUL): the result fails with an `invalid_arg` `error` (`a path must not be
+  A value `describe-sheet` refuses is then such an `exit_status` too, with the
+  CLI's message, rather than an `InvalidArgumentException`; in an application
+  that waits for its child processes itself it can be either, as PHP may read
+  the status first.
+- **A path is an argument.** The CLI refuses an empty path, and no argument of
+  a process can hold a NUL. The SDK checks for both before it runs the CLI:
+  the result fails with an `invalid_arg` `error` (`a path must not be
   empty`, `a path must not hold a NUL`), the CLI is not run, and the callback
   or `build` is not called. To an SDK over the C ABI or the addon the empty path
   of a workbook to open is a file that cannot be opened, an `io` error.
@@ -776,7 +778,8 @@ reads it a line at a time, so it never holds the sheet.
 - **What is a result**, decided in this order:
   0. the SDK closed stdout itself, its caller having stopped taking rows:
      not a failure, whatever the status and stdout's tail (below);
-  1. exit 0 or 1 with the end line last: a result (successful when `ok`),
+  1. exit 0 or 1 (or, in PHP, an exit status that could not be read) with
+     the end line last: a result (successful when `ok`),
      with the rows that came;
   2. else an exit other than 0, or a signal: `exit_status`, whatever
      stdout holds. Exit 1 with no end line is the host failing (the file
@@ -1326,7 +1329,7 @@ later SDK takes the same shape in its own language's idiom.
   status to name: it adds `exit_status` and `invalid_output`
   ([Running the CLI](#running-the-cli)) for a run that failed, and
   `invalid_arg` for an empty path, a sheet name that is not UTF-8, or a path
-  or name holding a NUL, which no command line can carry. Go's
+  or name holding a NUL, for which it does not run the CLI. Go's
   `datetime_unrepresentable` is also an elapsed time beyond a `time.Duration`'s
   292 years. A sheet refused stays the error even when another is read after: to
   look for a sheet, look in the list.
@@ -1371,8 +1374,8 @@ later SDK takes the same shape in its own language's idiom.
   closes, and no diagnostics of a run it stopped, the CLI printing none.
   The path is the CLI's to open, so a file that cannot be opened still
   runs the block, its first run failing with `exit_status` (quoting why),
-  as a book that holds the result does; a path that is empty or holds a NUL,
-  which the CLI cannot be given, is `invalid_arg` and does not run it. Bytes are
+  as a book that holds the result does; a path that is empty or holds a NUL is
+  `invalid_arg` and does not run it. Bytes are
   written to a file of the book's own, removed when the book closes (a
   fatal error, which runs no `finally`, leaves the file, and in PHP its
   directory): in PHP the file is in a directory made for it that only its

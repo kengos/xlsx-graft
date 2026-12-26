@@ -35,7 +35,7 @@ final class CliDiagnostic
     {
         $reason = match (true) {
             $signal !== null => "the CLI was killed by signal {$signal}",
-            CliEnd::unread($status, $signal) => "the CLI's exit status could not be read (an application that ignores SIGCHLD, or waits for its child processes itself, takes it)",
+            CliEnd::unread($status, $signal) => "the CLI's exit status could not be read (the application ignores SIGCHLD, or waits for its child processes itself)",
             default => "the CLI exited with status {$status}",
         };
 

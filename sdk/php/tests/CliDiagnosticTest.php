@@ -17,7 +17,7 @@ final class CliDiagnosticTest extends TestCase
         self::assertSame('the CLI exited with status 2: xlsx-graft: error: unexpected argument Usage: ...', $diagnostic->message);
         self::assertSame('the CLI exited with status 1', CliDiagnostic::exitStatus(1, null, " \n")->message);
         self::assertSame('the CLI was killed by signal 9', CliDiagnostic::exitStatus(-1, 9, '')->message);
-        self::assertSame("the CLI's exit status could not be read (an application that ignores SIGCHLD, or waits for its child processes itself, takes it): oops", CliDiagnostic::exitStatus(-1, null, "oops\n")->message);
+        self::assertSame("the CLI's exit status could not be read (the application ignores SIGCHLD, or waits for its child processes itself): oops", CliDiagnostic::exitStatus(-1, null, "oops\n")->message);
     }
 
     public function testInvalidOutputQuotesStdout(): void

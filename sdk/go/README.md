@@ -183,11 +183,11 @@ if result.Error != nil {
   and with `FailOn` `"warn"` (the call's or the policy's) no warning either, so
   a result can fail with no error diagnostic. `result.Value` is always empty;
   `result.Diagnostics` has what was found. `result.Error` is set when a file
-  cannot be read (`io`, the workbook or a temporary file), the path is empty, or
-  it or a rule holds a NUL (`invalid_arg`, the CLI is not run), or the CLI gave
-  no result (`exit_status`, `invalid_output`). A `FailOn` other than `"error"`
-  or `"warn"` and a rule that is not UTF-8 are refused by the CLI, so they are
-  an `exit_status`.
+  cannot be read (`io`, the workbook or a temporary file), when the path is
+  empty or the path or a rule holds a NUL (`invalid_arg`, the CLI is not run),
+  or when the CLI gave no result (`exit_status`, `invalid_output`). A `FailOn`
+  other than `"error"` or `"warn"` and a rule that is not UTF-8 are refused by
+  the CLI, so they are an `exit_status`.
 - Each call writes a temporary file of its own for the policy, and for the data
   of `VerifyBytes`, that only your user may read, and removes it when the call
   returns. Changing `data` once the SDK has written the file has no effect,
