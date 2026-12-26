@@ -4,9 +4,12 @@ import * as optionKeys from './optionKeys.js';
 import * as wellFormedJson from './wellFormedJson.js';
 
 /**
- * The rules of one call, each optional; `null` is the same as left out. A
- * wrong value is not thrown for: the engine reports it as a `rules_invalid`
- * or `target_invalid` diagnostic and does not open the workbook.
+ * The rules of one call, each optional; `null` is the same as left out.
+ * `Verifier` and `Writer` throw a TypeError for a key that is not a property of
+ * this interface. They do not throw for a value the engine does not accept (a
+ * target it cannot parse, a `failOn` it does not know): the engine reports it
+ * as a `rules_invalid` or `target_invalid` diagnostic and does not open the
+ * workbook.
  */
 export interface VerifyRules {
   /** The versions the workbook must run in (`"excel >= 2016"`); a problem with one is an error. */
@@ -49,7 +52,8 @@ export function check(rules: unknown): void {
 /**
  * The JSON of `rules` by the engine's names, a rule that is `null` or left out
  * not written (`{}` when no rule is given). A lone surrogate in a string is
- * written as U+FFFD. A key that is not a rule is not written.
+ * written as U+FFFD. The caller passes `rules` to {@link check} first: this
+ * function does not throw for a key that is not a rule, and leaves it out.
  *
  * Throws a TypeError for a rule JSON cannot write.
  */
