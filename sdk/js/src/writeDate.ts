@@ -8,8 +8,7 @@ import * as instant from './instant.js';
  * off; `null` for `null` and `undefined`. `name` is the option that holds it.
  *
  * Throws a TypeError for a value that is not a `Date`, and a RangeError for an
- * invalid one and for a year that four digits cannot write (before 0 or after
- * 9999).
+ * invalid one and for a year that is not from 1 to 9999.
  */
 export function text(value: unknown, name: string): string | null {
   if (value === null || value === undefined) {
@@ -21,8 +20,8 @@ export function text(value: unknown, name: string): string | null {
   // A Date of this package, whose toISOString writes UTC.
   const own = new Date(instant.of(value));
   const year = own.getUTCFullYear();
-  if (!(year >= 0 && year <= 9999)) {
-    throw new RangeError(`\`${name}\` is an invalid Date or its year is not from 0 to 9999`);
+  if (!(year >= 1 && year <= 9999)) {
+    throw new RangeError(`\`${name}\` is an invalid Date or its year is not from 1 to 9999`);
   }
   return `${own.toISOString().slice(0, 19)}Z`;
 }

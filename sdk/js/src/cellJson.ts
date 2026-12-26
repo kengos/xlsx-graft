@@ -25,7 +25,7 @@ const TAKEN =
  *
  * Throws a TypeError for a value no cell takes, and a RangeError for NaN, an
  * infinity, a string with a lone surrogate, an invalid `Date` and a `Date`
- * whose year in `zone` is not from 0 to 9999.
+ * whose year in `zone` is not from 1 to 9999.
  */
 export function of(value: unknown, parent: string, key: string | number, zone: Zone): unknown {
   // Most cells are null, a boolean, a string or a number, which are returned
@@ -49,7 +49,6 @@ export function of(value: unknown, parent: string, key: string | number, zone: Z
     return { time: text(value, `${pointer}/time`) };
   }
   if (value instanceof CellError) {
-    // A text that is undefined would be left out: `{}` is an empty cell.
     return { error: opJson.copy(value.text, `${pointer}/error`) };
   }
   if (types.isDate(value)) {
@@ -94,10 +93,10 @@ function datetime(at: number, pointer: string, zone: Zone): string {
     throw new RangeError(`${opJson.at(pointer)} is an invalid Date`);
   }
   const [year, month, day, hour, minute, second, ms] = zone.wall(at) as number[];
-  if (!(year >= 0 && year <= 9999)) {
+  if (!(year >= 1 && year <= 9999)) {
     throw new RangeError(
       `${opJson.at(pointer)} is a Date whose year in the zone ${JSON.stringify(zone.name)} ` +
-        'is not from 0 to 9999',
+        'is not from 1 to 9999',
     );
   }
   return `${new CalendarDate(year, month, day)}T${new TimeOfDay(hour, minute, second, ms)}`;

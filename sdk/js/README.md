@@ -538,7 +538,10 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   00:00 on January 16 with `{ timezone: 'Asia/Tokyo' }`. To write what
   `XlsxReader` read with a `timezone`, give the same one here. For a day alone,
   write a `CalendarDate` (its month is from 1), and for a time alone
-  `new TimeOfDay(18, 30, 0, 0)` (hour, minute, second, millisecond).
+  `new TimeOfDay(18, 30, 0, 0)` (hour, minute, second, millisecond). Both throw a
+  `RangeError` for a date or a time that does not exist, such as February 30, and
+  a `TypeError` for a part that is not a number. The year of a date is from 1 to
+  9999, also for a `Date`.
 - An instance of a class derived from `Date` is written as the instant it holds:
   its own methods are not called. The same goes for `created` and `modified`.
 - A JavaScript number does not hold every integer past 2^53 (`2 ** 53`). The

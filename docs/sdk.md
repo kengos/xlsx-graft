@@ -1840,7 +1840,7 @@ are sent in chunks.
   | JavaScript | `string`, `boolean`, a finite `number` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}` |
   | JavaScript | `CalendarDate` | `{"date":"YYYY-MM-DD"}` |
   | JavaScript | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
-  | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 0 to 9999, is a `RangeError`. An instance of a class derived from `Date` is written as the instant it holds, here and in `created` and `modified`: its own methods are not called |
+  | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 1 to 9999, is a `RangeError`. An instance of a class derived from `Date` is written as the instant it holds, here and in `created` and `modified`: its own methods are not called |
   | JavaScript | `CellError` | `{"error":"#N/A"}` |
   | JavaScript | a plain object | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, unchanged; its other values are not converted (a `Date` inside it is refused). A `style`, `result` or `array` that is `undefined` is left out |
 
@@ -2155,8 +2155,8 @@ are sent in chunks.
   array or `null`, a cell of a type the table of Cell values does not list, a
   style given both in a cell object and in the options, and a cell object with
   the key `op`, `sheet` or `at`), `RangeError` (an input or output path that
-  holds a lone surrogate, a `Date` that is invalid or whose year cannot be
-  written with four digits, a `timezone` that `Intl` does not take, in the
+  holds a lone surrogate, a `Date` that is invalid or whose year is not from 1
+  to 9999, a `timezone` that `Intl` does not take, in the
   policy, the `rules`, an op or `default` a NaN or an infinity, a policy or
   `rules` nested more than 100 deep, and in an op or `default` a string that
   holds a lone surrogate) and `ClosedError` (a session
@@ -2177,4 +2177,8 @@ are sent in chunks.
   `Cell.duration`; options that are not a plain object; an option the function
   does not have; and for `Cell.duration` a number, an object whose keys are not
   `milliseconds` alone and a `milliseconds` that is not a number) and
-  `RangeError` (NaN, an infinity or a string that holds a lone surrogate).
+  `RangeError` (NaN, an infinity or a string that holds a lone surrogate). The
+  constructors of `CalendarDate`, `TimeOfDay` and `CellError` throw `TypeError`
+  (a part that is not a number, a `text` that is not a string) and `RangeError`
+  (a number that is not a whole number in the range of the part, or a day the
+  month does not have).
