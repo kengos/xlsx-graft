@@ -4,15 +4,18 @@
  * "maxColumns"}`.
  */
 
+import * as opJson from './opJson.js';
 import * as optionKeys from './optionKeys.js';
 import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 
 /**
  * Which sheet of a workbook `describeSheet` shows and how much of it, each key
  * optional; `null` is the same as left out. The call throws a TypeError for a
- * request that is not a plain object and for a key that is not a property of
- * this interface. The engine checks the values: for one it refuses, the call
- * throws a RangeError with the engine's message.
+ * request that is not a plain object, for a key that is not a property of this
+ * interface and for a value that is not a string, a number or a boolean, and a
+ * RangeError for NaN, an infinity and a string with a lone surrogate. The engine
+ * checks any other value: for one it refuses, the call throws a RangeError with
+ * the engine's message.
  */
 export interface SheetRequest {
   /** The sheet's name, or its index from 0 when a number; the first sheet when left out. */
@@ -26,48 +29,46 @@ export interface SheetRequest {
 }
 
 /**
- * Each key, in the order the JSON writes them: for the value of the key, its
- * function returns the key and value the JSON holds. A key of
- * {@link SheetRequest} missing from this table fails the type check.
+ * Each key, in the order the JSON writes them, and what it takes, as the message
+ * of an error says it. A key of {@link SheetRequest} missing from this table
+ * fails the type check.
  */
-const WRITTEN: Readonly<Record<keyof SheetRequest, (value: unknown) => [string, unknown]>> = {
-  sheet: (value) => [
-    typeof value === 'number' ? 'sheetIndex' : 'sheet',
-    refuseLoneSurrogate(value),
-  ],
-  range: (value) => ['range', refuseLoneSurrogate(value)],
-  maxRows: (value) => ['maxRows', value],
-  maxColumns: (value) => ['maxColumns', value],
+const TAKES: Readonly<Record<keyof SheetRequest, string>> = {
+  sheet: 'a string or a number',
+  range: 'a string',
+  maxRows: 'a number',
+  maxColumns: 'a number',
 };
 
 /** The keys of {@link SheetRequest}. */
-const KEYS = Object.keys(WRITTEN) as readonly (keyof SheetRequest)[];
+const KEYS = Object.keys(TAKES) as readonly (keyof SheetRequest)[];
 
-// `value` as it is. Throws a RangeError for a string that holds a lone surrogate.
-function refuseLoneSurrogate(value: unknown): unknown {
-  if (typeof value === 'string' && !value.isWellFormed()) {
-    throw new RangeError(
-      'the sheet or the range holds a lone surrogate, which cannot be written as UTF-8',
-    );
+// Throws a TypeError for a `value` that is not a string, a number or a boolean,
+// and a RangeError for NaN, an infinity and a string with a lone surrogate.
+function check(key: keyof SheetRequest, value: unknown): void {
+  if (!['string', 'number', 'boolean'].includes(typeof value)) {
+    throw new TypeError(`\`${key}\` is ${opJson.kind(value)}, not ${TAKES[key]}`);
   }
-  return value;
+  opJson.check(value, `/request/${key}`);
 }
 
 /**
  * The options JSON of `request`: the keys that have a value, `sheet` as
- * `sheetIndex` when it is a number. The values are not checked: the engine
- * refuses a wrong one.
+ * `sheetIndex` when it is a number. Each value is read once. A string, a finite
+ * number or a boolean is left for the engine to check, whichever the key takes.
  *
- * Throws a RangeError for a `sheet` or a `range` that holds a lone surrogate
- * (written as U+FFFD it would name another sheet or range) and for options of
- * more than 2 MiB, and a TypeError for a `request` that is not a plain object,
- * for a key that a request does not have and for a value JSON cannot write.
+ * Throws a TypeError for a `request` that is not a plain object, for a key that
+ * a request does not have and for a value of any other type, and a RangeError
+ * for NaN, an infinity, a string with a lone surrogate (written as U+FFFD it
+ * would name another sheet or range) and options of more than 2 MiB.
  */
 export function build(request: SheetRequest): string {
-  // Every value is read before any of them is looked at for a lone surrogate.
-  const given = Object.entries(optionKeys.given(request, KEYS, 'request'));
-  const written = given.map(([key, value]) => WRITTEN[key as keyof SheetRequest](value));
-  const options = JSON.stringify(Object.fromEntries(written));
+  const written: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(optionKeys.given(request, KEYS, 'request'))) {
+    check(key as keyof SheetRequest, value);
+    written[key === 'sheet' && typeof value === 'number' ? 'sheetIndex' : key] = value;
+  }
+  const options = JSON.stringify(written);
   const size = Buffer.byteLength(options);
   if (size > MAX_OPTIONS_BYTES) {
     throw new RangeError(

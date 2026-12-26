@@ -179,9 +179,12 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   (`panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`, or `io`
   for a path with a lone surrogate whose file the package cannot read).
 - A value the engine refuses (`range: 'nope'`, `maxRows: 0`, `sheet: 1.5`)
-  throws a `RangeError` with the engine's message. So do a `sheet` or `range`
-  with a lone surrogate and options of more than 2 MiB, before the engine is
-  called; a value JSON cannot write (a BigInt) throws a `TypeError`.
+  throws a `RangeError` with the engine's message. Before the engine is called,
+  a value that is NaN, an infinity or a string with a lone surrogate, and options
+  of more than 2 MiB, throw a `RangeError`; a value that is not a string, a
+  number or a boolean (a function, a symbol, a BigInt, an array, an object, also
+  `new String('Data')`) throws a `TypeError`. A key whose value is `null` or
+  `undefined` is as if it were left out.
 - A viewer does not change once it is made. A worker thread makes its own.
 
 ## Writing a workbook
@@ -640,8 +643,9 @@ a call made wrongly (a `TypeError` or a `RangeError`):
 - in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
   not a plain object, a key that is not a rule
 - in viewing: a sheet request that is not a plain object, a key a request does
-  not have, a value of one the engine refuses, options of more than 2 MiB, a
-  sheet or range with a lone surrogate
+  not have, a value of one the engine refuses, a value that is not a string, a
+  number or a boolean, NaN, an infinity, a string with a lone surrogate, options
+  of more than 2 MiB
 - in writing: a `build` that is not a function, or that returns a promise to a
   synchronous method or none to an `Async` one, options or rules that are not a
   plain object, a key the options or the rules do not have, `data` that is not a
@@ -655,7 +659,6 @@ a call made wrongly (a `TypeError` or a `RangeError`):
 - in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
   value JSON does not have, such as a function, a `Map` or NaN, and an object
   with an enumerable key that is a symbol
-- in viewing: a value JSON cannot write, such as a BigInt
 - in all of them: a URL that is not a `file:` URL
 
 `new Writer` throws its own, for options, a policy or an addon it cannot use, and

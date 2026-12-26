@@ -25,10 +25,10 @@ describe('viewOptions.build', () => {
     expect(viewOptions.build(request)).toBe('{}');
   });
 
-  it('writes a value of the wrong type as it is, for the engine to refuse', () => {
-    const request = { maxRows: 0, maxColumns: Number.POSITIVE_INFINITY, sheet: true };
+  it('writes a wrong string, number or boolean as it is, for the engine to refuse', () => {
+    const request = { range: 5, maxRows: 0, maxColumns: 'x', sheet: true };
     expect(viewOptions.build(request as never)).toBe(
-      '{"sheet":true,"maxRows":0,"maxColumns":null}',
+      '{"sheet":true,"range":5,"maxRows":0,"maxColumns":"x"}',
     );
   });
 
