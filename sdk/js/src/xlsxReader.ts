@@ -18,8 +18,8 @@ export interface ReaderOptions {
    * (`+09:00`). The workbook's are wall-clock times with no zone.
    */
   timezone?: string;
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link ReaderOptions}. */
@@ -42,10 +42,12 @@ export type Read<T> = (book: Book) => T;
  * Throws a `LibraryNotFoundError` when no engine addon is found, a
  * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
  * not a function or returns a promise, when `options` are not a plain object
- * (for example a `Map`), for a key of `options` that is not an option and for a
- * `path` that is neither a string nor a URL that Node.js makes a path of (one that
- * is not a `file:` URL is not). It checks `read`, then `options`, then `path`, all
- * before it looks for the addon and opens the workbook.
+ * (for example a `Map`), for a key of `options` that is not an option, for a
+ * `timezone` or an `addon` that is not a string and for a `path` that is neither a
+ * string nor a URL that Node.js makes a path of (one that is not a `file:` URL is
+ * not). It checks `read`, then `options` and `timezone`, then `path`,
+ * then the type of `addon`, all before it looks for the addon and opens the
+ * workbook.
  *
  * @example
  * ```ts

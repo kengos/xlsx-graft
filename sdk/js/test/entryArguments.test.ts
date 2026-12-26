@@ -1,4 +1,4 @@
-/** What every entry does with `data` and a path it cannot take. */
+/** What every entry does with `data`, a path, `addon` and `timezone` it cannot take. */
 
 import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
@@ -8,6 +8,7 @@ import {
   Verifier,
   type VerifyRules,
   Viewer,
+  version,
   Writer,
   XlsxReader,
 } from '../src/index.js';
@@ -25,6 +26,7 @@ const writer = new Writer();
 const callback = vi.fn();
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   const { calls } = callback.mock;
   callback.mockClear();
   expect(calls).toEqual([]);
@@ -141,6 +143,100 @@ describe('a path that gives no file name', () => {
     await expect(writer.createAsync(5 as never, callback)).rejects.toThrow(
       new TypeError('`output` is a number, not a string or a `file:` URL'),
     );
+  });
+});
+
+describe('an addon option', () => {
+  const entries: [string, (addon: never) => unknown][] = [
+    ['version', (addon) => version({ addon })],
+    ['new Verifier', (addon) => new Verifier({ addon })],
+    ['new Viewer', (addon) => new Viewer({ addon })],
+    ['new Writer', (addon) => new Writer({ addon })],
+    ['XlsxReader.open', (addon) => XlsxReader.open(MISSING, { addon }, callback)],
+    [
+      'XlsxReader.openBytes',
+      (addon) => XlsxReader.openBytes(new Uint8Array(), { addon }, callback),
+    ],
+  ];
+  const values: [unknown, string][] = [
+    [5, 'a number'],
+    [0, 'a number'],
+    [false, 'a boolean'],
+    [['/nowhere/xlsx_graft.node'], 'an array'],
+    [new URL('file:///nowhere/xlsx_graft.node'), 'a URL instance'],
+  ];
+
+  describe.each(entries)('given to %s', (_, call) => {
+    it.each(values)('is a TypeError when it is not a string (%s)', (addon, kind) => {
+      const refusal = ['TypeError', `\`addon\` is ${kind}, not a string`];
+      expect(thrown(() => call(addon as never))).toEqual(refusal);
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      expect(thrown(() => call(addon as never))).toEqual(refusal);
+    });
+
+    it.each([null, undefined, ''])('is as if it were left out when it is %j', (addon) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      expect(() => call(addon as never)).toThrow('no engine addon was found');
+    });
+  });
+
+  it('may be declared null, as the other options may', () => {
+    expect(version({ addon: null }).success).toBe(true);
+    expect(new Verifier({ addon: null })).toBeInstanceOf(Verifier);
+    expect(new Viewer({ addon: null })).toBeInstanceOf(Viewer);
+    expect(new Writer({ addon: null })).toBeInstanceOf(Writer);
+    expect(XlsxReader.open(TABLE, { addon: null }, () => 'read').value).toBe('read');
+  });
+
+  it('that is not a string is reported after the path', () => {
+    const web = new URL('https://example.com/book.xlsx');
+    const call = () => XlsxReader.open(web, { addon: 5 as never }, callback);
+    expect(call).toThrow('must be of scheme file');
+  });
+
+  it.each<[string, (policy: Record<string, unknown>) => unknown]>([
+    ['new Verifier', (policy) => new Verifier({ policy, addon: 5 as never })],
+    ['new Writer', (policy) => new Writer({ policy, addon: 5 as never })],
+  ])('that is not a string is reported between the two checks of the policy: %s', (_, make) => {
+    expect(() => make({ maxEntries: Number.NaN })).toThrow('/policy/maxEntries');
+    expect(() => make({ polcy: 1 })).toThrow('`addon` is a number, not a string');
+  });
+});
+
+describe('a timezone that is not a string', () => {
+  const entries: [string, (timezone: never) => unknown][] = [
+    ['XlsxReader.open', (timezone) => XlsxReader.open(MISSING, { timezone }, callback)],
+    [
+      'XlsxReader.openBytes',
+      (timezone) => XlsxReader.openBytes(new Uint8Array(), { timezone }, callback),
+    ],
+    ['Writer#createBytes', (timezone) => writer.createBytes({ timezone }, callback)],
+    ['Writer#open', (timezone) => writer.open(TABLE, MISSING, { timezone }, callback)],
+  ];
+
+  describe.each(entries)('given to %s', (_, call) => {
+    it.each<[string, unknown]>([
+      ['null', null],
+      ['a number', 5],
+      ['a boolean', true],
+      ['a bigint', 1n],
+      ['a symbol', Symbol('UTC')],
+      ['an object', {}],
+      ['an array', ['UTC']],
+      ['a String instance', new String('UTC')],
+    ])('is a TypeError: %s', (kind, timezone) => {
+      expect(thrown(() => call(timezone as never))).toEqual([
+        'TypeError',
+        `\`timezone\` is ${kind}, not a string`,
+      ]);
+    });
+
+    it('is a RangeError when it is a string Intl does not take', () => {
+      expect(thrown(() => call('' as never))).toEqual([
+        'RangeError',
+        'timezone "" is no zone Intl takes (RangeError: Invalid time zone specified: )',
+      ]);
+    });
   });
 });
 

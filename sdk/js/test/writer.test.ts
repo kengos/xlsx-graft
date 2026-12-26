@@ -393,7 +393,7 @@ describe('the arguments of an entry', () => {
       '`rules` has no key `target`',
     ],
     ['a zone Intl does not take', { timezone: 'Nowhere' }, RangeError, 'timezone "Nowhere"'],
-    ['a zone that is null', { timezone: null }, RangeError, 'timezone null'],
+    ['a zone that is null', { timezone: null }, TypeError, '`timezone` is null, not a string'],
     ['a date that is a string', { created: '2026-12-15' }, TypeError, '`created` is not a Date'],
     ['a date that is a number', { modified: 0 }, TypeError, '`modified` is not a Date'],
     ['an invalid Date', { modified: new Date(Number.NaN) }, RangeError, '`modified`'],

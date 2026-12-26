@@ -320,7 +320,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
     protected with a password gets a random salt unless you give the `salt` too.
   - `timezone`: the zone whose wall-clock time a `Date` in a cell is written in,
     UTC by default. It does not change `created` and `modified`. `null` throws a
-    `RangeError`; for the other options it is as if the key were left out.
+    `TypeError`; for the other options it is as if the key were left out.
   - `rules`: the rules of the call, an object as `verify` takes it
     (`{ rules: { targets: ['excel >= 2016'] } }`).
   - `default`, for a new workbook only: its `font` (`name` and `size`) and its
@@ -662,6 +662,10 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   invalid `Date`, a zone `Intl` does not take, NaN, an infinity, a lone
   surrogate in a path, in `default` or in a string given to a method of the
   session
+- in `version`, the three constructors and `XlsxReader`: an `addon` that is not a
+  string, also when `XLSX_GRAFT_ADDON` is set (`null` and an empty string are as
+  if it were left out)
+- in reading and in writing: a `timezone` that is not a string
 - in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
   value JSON does not have, such as a function, a `Map` or NaN, an object with an
   enumerable key that is a symbol, and a policy or rules nested more than 100

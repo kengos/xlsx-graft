@@ -6,7 +6,7 @@ import * as verifyRules from './verifyRules.js';
 
 /**
  * The options of a call that opens a workbook; `null` is the same as left out,
- * except for `timezone`, where it throws a RangeError.
+ * except for `timezone`, where it throws a TypeError.
  */
 export interface WriteOpenOptions {
   /** The workbook's modified date, written in UTC to the second. */
@@ -23,7 +23,7 @@ export interface WriteOpenOptions {
 
 /**
  * The options of a call that creates a workbook; `null` is the same as left
- * out, except for `timezone`, where it throws a RangeError.
+ * out, except for `timezone`, where it throws a TypeError.
  */
 export interface WriteCreateOptions extends WriteOpenOptions {
   /**

@@ -19,8 +19,8 @@ import * as viewOptions from './viewOptions.js';
 import * as viewReport from './viewReport.js';
 
 export interface ViewerOptions {
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link ViewerOptions}. */
@@ -54,7 +54,8 @@ export class Viewer {
    * Throws a {@link LibraryNotFoundError} when no engine addon is found or the
    * addon of an older engine lacks the view functions, and, before it looks for
    * the addon, a TypeError for `options` that are not a plain object (for
-   * example a `Map`) and for a key of `options` that is not an option.
+   * example a `Map`), for a key of `options` that is not an option and for an
+   * `addon` that is not a string.
    */
   constructor(options: ViewerOptions = {}) {
     optionKeys.check(options, KEYS, 'options');

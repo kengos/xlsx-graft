@@ -105,7 +105,7 @@ export function memory(data: Uint8Array): Source {
 
 // The zone of the caller's `Date` values, one for the whole call: making one
 // is expensive. A `timezone` that is left out or `undefined` is UTC; `null` is
-// refused by `Zone`.
+// refused by `Zone`, as it is no string.
 function zoneOf({ timezone }: WriteOpenOptions): Zone {
   return new Zone(timezone === undefined ? 'UTC' : timezone);
 }

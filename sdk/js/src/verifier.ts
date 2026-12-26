@@ -28,8 +28,8 @@ export interface VerifierOptions {
    * checks any other.
    */
   policy?: Readonly<Record<string, unknown>> | null;
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link VerifierOptions}. */
@@ -66,8 +66,9 @@ export class Verifier {
    * class such as a `Map` or a `Date`, `undefined` in an array), an object that
    * contains itself or an object with an enumerable key that is a symbol, and a
    * RangeError for a policy that holds NaN or an infinity or is nested more than
-   * 100 objects and arrays deep. It looks for the addon after it has checked
-   * `options` and the values of the policy.
+   * 100 objects and arrays deep. An `addon` that is not a string is a TypeError
+   * too. It checks `options` and the values of the policy, then the type of
+   * `addon`, and then looks for the addon, which checks the policy.
    */
   constructor(options: VerifierOptions = {}) {
     optionKeys.check(options, KEYS, 'options');

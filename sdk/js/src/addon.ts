@@ -20,6 +20,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { LibraryNotFoundError } from './errors.js';
+import * as opJson from './opJson.js';
 
 export const ENV_VAR = 'XLSX_GRAFT_ADDON';
 
@@ -185,7 +186,8 @@ export interface Loaded {
 }
 
 export interface OpenOptions {
-  path?: string | undefined;
+  /** The `addon` option as the caller gave it; `null` and the empty string are none. */
+  path?: string | null | undefined;
   env?: Readonly<Record<string, string | undefined>>;
   /** The addon the platform's package holds, or null for none. */
   packaged?: string | null;
@@ -194,7 +196,8 @@ export interface OpenOptions {
 /**
  * The addon `env` or `path` names, or the packaged copy.
  *
- * Throws {@link LibraryNotFoundError} when no addon is found, it cannot be
+ * Throws a TypeError for a `path` that is not a string, also when `env` names an
+ * addon, and {@link LibraryNotFoundError} when no addon is found, it cannot be
  * loaded, or it does not export what this package calls.
  */
 export function open({
@@ -202,6 +205,9 @@ export function open({
   env = process.env,
   packaged = packagedAddon(),
 }: OpenOptions = {}): Loaded {
+  if (path !== undefined && path !== null && typeof path !== 'string') {
+    throw new TypeError(`\`addon\` is ${opJson.kind(path)}, not a string`);
+  }
   // An empty value counts as unset, as it does for the other SDKs.
   const found = env[ENV_VAR] || path || packaged;
   if (!found) {
