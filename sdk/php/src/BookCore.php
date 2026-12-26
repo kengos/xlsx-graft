@@ -170,7 +170,7 @@ final class BookCore
     private function listSheets(): array
     {
         [$status, $signal, $stdout, $stderr] = CliProcess::run($this->cli, ['sheets', '--format', 'json', '--', $this->path]);
-        if (($status === 0 || $status === 1) && $signal === null) {
+        if (CliEnd::mayHoldResult($status, $signal, 1)) {
             try {
                 $listing = CliJson::object($stdout);
                 $report = CliJson::report($listing);

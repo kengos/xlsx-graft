@@ -38,7 +38,7 @@ final class CliReport
      */
     public static function read(int $status, ?int $signal, string $stdout, string $stderr, int $last, callable $value, string $expected): Result
     {
-        if ($signal !== null || $status < 0 || $status > $last) {
+        if (!CliEnd::mayHoldResult($status, $signal, $last)) {
             return Result::failure([], CliDiagnostic::exitStatus($status, $signal, $stderr));
         }
         try {

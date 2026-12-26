@@ -83,7 +83,7 @@ final class ReadRun
     public function outcome(): array|Diagnostic
     {
         [$status, $signal, $stderr] = $this->process->finish();
-        if (($status === 0 || $status === 1) && $signal === null && !$this->invalid && $this->end !== null) {
+        if (CliEnd::mayHoldResult($status, $signal, 1) && !$this->invalid && $this->end !== null) {
             return CliJson::report($this->end);
         }
         if ($status !== 0 || $signal !== null) {

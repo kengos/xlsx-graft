@@ -22,7 +22,7 @@ final class VersionCall
     public static function call(string $cli): Result
     {
         [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, ['--version', '--format', 'json']);
-        if ($status !== 0 || $signal !== null) {
+        if (!CliEnd::mayHoldResult($status, $signal, 0)) {
             return Result::failure([CliDiagnostic::exitStatus($status, $signal, $stderr)]);
         }
 
