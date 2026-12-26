@@ -10,9 +10,9 @@ package xlsxgraft
 // `xlsx-graft read`'s `ok` is false then. A call that is not a read (the
 // engine's version) says why it failed in its diagnostics alone. A verify
 // ([Verifier]) has no Value. Its Error is set when a file could not be read
-// or written (`io`), a path or a rule holds a NUL (`invalid_arg`), or the CLI
-// gave no result (`exit_status`, `invalid_output`). The faults of the
-// workbook, the policy and the rules are in Diagnostics.
+// or written (`io`), the path is empty, or it or a rule holds a NUL
+// (`invalid_arg`), or the CLI gave no result (`exit_status`, `invalid_output`).
+// The faults of the workbook, the policy and the rules are in Diagnostics.
 //
 // A view ([Viewer]) has a Value, a [*Tree] or a [*Grid], also when it fails:
 // a workbook that cannot be read gives a Tree of the parts that were read,

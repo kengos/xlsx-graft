@@ -91,10 +91,10 @@ func NewVerifier(policy map[string]any, opts ...Option) (*Verifier, error) {
 // workbook that cannot be read, or a temporary file that cannot be written,
 // is a failure whose Error is `io`; a fault of the policy or the rules is a
 // `policy_invalid`, `rules_invalid` or `target_invalid` diagnostic, and the
-// workbook is not opened. A path or a rule holding a NUL is `invalid_arg`, and
-// the CLI is not run. With FailOn "warn" (or a policy's) a result fails on a
-// warning with no error diagnostic. A CLI that gave no result is a failure
-// of `exit_status` or `invalid_output`.
+// workbook is not opened. An empty path, or a path or a rule holding a NUL, is
+// `invalid_arg`, and the CLI is not run. With FailOn "warn" (or a policy's) a
+// result fails on a warning with no error diagnostic. A CLI that gave no result
+// is a failure of `exit_status` or `invalid_output`.
 //
 // The error is a [*CLINotFoundError] when the CLI cannot be started, or ctx's
 // error when ctx ended the run (killing the CLI); the result is then the zero

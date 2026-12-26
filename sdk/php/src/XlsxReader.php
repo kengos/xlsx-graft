@@ -33,8 +33,8 @@ final class XlsxReader
      * with `error` set when the workbook or a sheet asked for is refused, or
      * the CLI fails (a file that cannot be opened is one: `exit_status`,
      * quoting why); and without, when a problem stopped a sheet's rows, its
-     * diagnostic an error. A path holding a NUL is `invalid_arg`, and
-     * `$read` is not called.
+     * diagnostic an error. A path that is empty or holds a NUL is
+     * `invalid_arg`, and `$read` is not called.
      *
      * @template T
      *

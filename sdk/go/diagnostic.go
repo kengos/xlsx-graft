@@ -8,8 +8,9 @@ import (
 )
 
 // The diagnostics of a CLI run that did not give a result (docs/sdk.md §
-// Running the CLI), and of a path that cannot go to the CLI. The codes are provisional, as the other SDKs' status codes
-// are: the engine's own diagnostics replace them once the CLI reports some.
+// Running the CLI), and of a path that cannot go to the CLI. The codes are
+// provisional, as the other SDKs' status codes are: the engine's own
+// diagnostics replace them once the CLI reports some.
 
 // quoteLimit is how much of the CLI's output a message quotes, in characters.
 const quoteLimit = 200

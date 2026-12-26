@@ -652,7 +652,7 @@ not (Go). It is never a result.
   | The run | The result |
   | --- | --- |
   | exit 0, stdout a JSON object with what the call reads (`version` a string) | successful, with the value |
-  | exit other than 0, or killed by a signal (but [`sheets`](#listing-sheets-sheets)' exit 1 with its object, [`read`](#reading-rows-read)'s with its end line and [`verify`](#verifying-verify)'s and [`write`](#writing-write)'s 1 or 2 with their object, and [`tree`](#listing-parts-tree)'s and [`describe-sheet`](#describing-a-sheet-describe-sheet)'s 1 with its object; `describe-sheet`'s 2 is an argument error, which PHP throws and Go returns) | failed, diagnostic `exit_status`: the status or the signal, and the start of stderr |
+  | exit other than 0, or killed by a signal (but [`sheets`](#listing-sheets-sheets)' exit 1 with its object, [`read`](#reading-rows-read)'s with its end line and [`verify`](#verifying-verify)'s and [`write`](#writing-write)'s 1 or 2 with their object, and [`tree`](#listing-parts-tree)'s and [`describe-sheet`](#describing-a-sheet-describe-sheet)'s 1 with its object; `describe-sheet`'s 2 is an argument error, which PHP throws and Go returns), or an end that could not be read (in PHP, only when stdout does not hold the whole result; below) | failed, diagnostic `exit_status`: the status, the signal or that the end could not be read, and the start of stderr |
   | exit 0, stdout not JSON, not an object, or without what the call reads | failed, diagnostic `invalid_output`: the start of stdout, if any |
 
   A diagnostic's message quotes at most 200 characters of the output, cut
@@ -679,7 +679,20 @@ not (Go). It is never a result.
   `ExitCode` is -1 for both a signal and a run not ended, so the SDK reads
   the wait status). An end the SDK cannot read at all (Go's, when the
   application ignores SIGCHLD and the system reaps the CLI first) is an
-  `exit_status` too, saying why.
+  `exit_status` too, saying why. PHP cannot read the status either when the
+  application ignores SIGCHLD or waits for its child processes itself
+  (`proc_get_status` gives -1 and no signal). It then reads stdout all the
+  same: the engine prints a result after all its work, so stdout that holds
+  the whole result of the command is the result, successful or failed, and
+  anything else is an `exit_status` that says the status could not be read.
+  A value `describe-sheet` refuses is such an `exit_status` too, with the
+  CLI's message, rather than an `InvalidArgumentException`.
+- **A path is an argument.** A path that is empty or holds a NUL cannot go to
+  the CLI (it refuses an empty one, and no argument of a process can hold a
+  NUL): the result fails with an `invalid_arg` `error` (`a path must not be
+  empty`, `a path must not hold a NUL`), the CLI is not run, and the callback
+  or `build` is not called. To an SDK over the C ABI or the addon the empty path
+  of a workbook to open is a file that cannot be opened, an `io` error.
 - **No timeout of the SDK's own, and no cap on the output.** `--version`
   returns at once and prints one line. A read can take long, and its
   caller stops it by taking no more rows, which closes stdout (below); the
@@ -953,8 +966,9 @@ and Go SDKs take the same shape in each language's idiom.
   object (JavaScript), an array (PHP) or a `map[string]any` (Go). Ruby, Python
   and PHP take keys in snake_case and write them as camelCase (a key already in
   camelCase stays; values stay as they are; Hashes, dicts or arrays inside
-  Arrays or lists too; PHP renames the string keys and leaves the integer ones,
-  and writes an empty array at the root as `{}`, the object it stands for). .NET,
+  Arrays or lists too; PHP renames the string keys, leaves the integer ones,
+  writes an empty array at the root as `{}`, the object it stands for, and
+  refuses two keys of one array that are the same in camelCase). .NET,
   Java, JavaScript and Go do not rename a key: the policy's keys are the
   engine's camelCase names, so the same policy file as the CLI's `--policy`
   works once parsed (in Go, `json.Unmarshal` into a map). An SDK over the
@@ -990,7 +1004,8 @@ and Go SDKs take the same shape in each language's idiom.
   `warn` (the caller's or the policy's) fails on a warning, so it can fail
   with no diagnostic of severity `error`. An SDK over the CLI (PHP, Go) adds
   `exit_status` and `invalid_output` for a run that gave no result,
-  `invalid_arg` for a NUL, and `io` for a temporary file it cannot write.
+  `invalid_arg` for an empty path or a NUL, and `io` for a temporary file it
+  cannot write.
 - **What raises** is a mistake of the caller's: a policy the engine does not
   take (in the constructor of an SDK over the C ABI or the addon), options
   of more than 2 MiB (the policy and the rules written as JSON; an SDK over
@@ -1005,7 +1020,7 @@ and Go SDKs take the same shape in each language's idiom.
   | .NET | `PolicyInvalidException` | `ArgumentException` (more than 2 MiB; a policy `JsonObject` that cannot be written as JSON: NaN, a `Type` value, nesting too deep; the SDK wraps the writer's exception in it) | `XlsxGraftException` |
   | Java | `PolicyInvalidException` | `IllegalArgumentException` (more than 2 MiB, NaN or Infinity, a value of an unknown type, nesting too deep, text that cannot be encoded as UTF-8: an unpaired surrogate); `NullPointerException` for a null `path`, `data` or `rules` | `XlsxGraftException` |
   | JavaScript | `PolicyInvalidError` | `RangeError` (more than 2 MiB), `TypeError` (a BigInt, a cycle, a URL that is not a `file:` URL) | `XlsxGraftError` |
-  | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
+  | PHP | — (the policy is not checked by the constructor) | `InvalidArgumentException` (a policy that cannot be written as JSON: INF, NAN, a string that is not UTF-8, nesting too deep; a policy with two keys of one array that are the same in camelCase; an element of `targets`, `bestEffort`, `allowFunctions` or `allowParts` that is not a string) | — (no C ABI) |
   | Go | — (the policy is not checked by `NewVerifier`) | `NewVerifier` returns an error for a policy that cannot be written as JSON (NaN, an infinity, a channel, a function); `Verify` and `VerifyBytes` return the context's error when it ended the run | — (no C ABI) |
 
   PHP's `CliNotFoundException` and Go's `*CLINotFoundError` are a setup with
@@ -1017,18 +1032,17 @@ and Go SDKs take the same shape in each language's idiom.
   diagnostics; the message is `the policy is not valid:` followed by each
   message, separated by `; `.
 
-  PHP and Go check no value of the rules but that a path or a rule holds no
-  NUL (below) and, in PHP, that each element of a list is a string: a `targets`
-  or `allow` value the engine does not take is a `target_invalid` or
+  PHP and Go check only that the path is not empty and that neither it nor a
+  rule holds a NUL (below) and, in PHP, that each element of a list is a string:
+  a `targets` or `allow` value the engine does not take is a `target_invalid` or
   `rules_invalid` diagnostic (the CLI reads the value it is given as one
   argument, `--target=<value>`, so one that starts with `-` is no flag). A
   `failOn` that is not `error` or `warn`, and a value that is not UTF-8, are
   refused by the CLI's own command line, which prints no result: the call
   fails with `exit_status`, quoting the CLI's message, where an SDK over the C
-  ABI says `rules_invalid`. A path or a rule that holds a NUL cannot be an
-  argument of a process: the result fails with an `invalid_arg` `error` (`a path
-  holds no NUL`, `an argument holds no NUL`) and the CLI is not run, as the
-  SDK does for `XlsxReader::open` and `Open`. PHP's `failOn: ''`, unlike
+  ABI says `rules_invalid`. A path that is empty or holds a NUL fails as
+  [Running the CLI](#running-the-cli) says, and so does a rule that holds a NUL
+  (`invalid_arg`, `an argument must not hold a NUL`). PHP's `failOn: ''`, unlike
   `null`, gives the CLI `--fail-on=`, which it refuses (`exit_status`); Go
   gives no argument for an empty string.
 
@@ -1192,10 +1206,10 @@ in the same shape, in its idiom.
   `io` of a path that is not UTF-8 (in JavaScript, not well-formed UTF-16)
   whose file it cannot read. In PHP and Go the value is null (in Go, whose
   value is a `*Tree` or a `*Grid`, a nil pointer) only when the CLI gave no
-  view (`exit_status`, `invalid_output`), when the path, `sheet` or `range`
-  holds a NUL, which no argument of a process can hold (`invalid_arg`, and the
-  CLI is not run), and when the data of a `Bytes` call cannot be written to a
-  temporary file (`io`).
+  view (`exit_status`, `invalid_output`), when the path is empty or the path,
+  `sheet` or `range` holds a NUL, which no argument of a process can hold
+  (`invalid_arg`, and the CLI is not run), and when the data of a `Bytes` call
+  cannot be written to a temporary file (`io`).
 - **What raises**, per language:
 
   | SDK | `XLSX_GRAFT_ERR_REQUEST_INVALID` | Before the call: an integer beyond a double's range, a value JSON cannot write, a string that is not Unicode, options of more than 2 MiB | `INVALID_ARG` (a bug of the SDK) |
@@ -1205,7 +1219,7 @@ in the same shape, in its idiom.
   | .NET | `ArgumentException`, with the engine's message as it is | `ArgumentException` (a `sheet` or `range` holding a lone surrogate; 2 MiB; the numeric arguments are `int?`, so none is beyond a double's range) | `XlsxGraftException` |
   | Java | `IllegalArgumentException`, with the engine's message as it is | `IllegalArgumentException` (a `sheet` or `range` holding an unpaired surrogate; 2 MiB; the numeric methods take an `Integer`, so none is beyond a double's range); `NullPointerException` for a null `path`, `data` or `request` | `XlsxGraftException` |
   | JavaScript | `RangeError`, with the engine's message as it is | `RangeError` (a `sheet` or `range` holding a lone surrogate, which would name another sheet or range if it were written as U+FFFD; 2 MiB), `TypeError` (a BigInt, a cycle, a URL that is not a `file:` URL); `Infinity` and `NaN` are written as JSON `null`, which the engine refuses with `REQUEST_INVALID` | `XlsxGraftError` |
-  | PHP | `describe-sheet`'s exit 2: `\InvalidArgumentException`, with the CLI's message | none: the arguments are typed, a NUL is an `invalid_arg` result, and a `sheet` or `range` that is not UTF-8 is refused by the CLI with exit 2 | — (no C ABI) |
+  | PHP | `describe-sheet`'s exit 2: `\InvalidArgumentException`, with the CLI's message | none: the arguments are typed, an empty path or a NUL is an `invalid_arg` result, and a `sheet` or `range` that is not UTF-8 is refused by the CLI with exit 2 | — (no C ABI) |
   | Go | `describe-sheet`'s exit 2: the error `*InvalidRequestError`, its `Message` the CLI's | none: as PHP | — (no C ABI) |
 
   In PHP and Go the message is the CLI's stderr with its `xlsx-graft: `
@@ -1311,11 +1325,11 @@ later SDK takes the same shape in its own language's idiom.
   (a close an exception cut short, below). An SDK over the CLI has no
   status to name: it adds `exit_status` and `invalid_output`
   ([Running the CLI](#running-the-cli)) for a run that failed, and
-  `invalid_arg` for a sheet name that is not UTF-8 or a path or name
-  holding a NUL, which no command line can carry. Go's `datetime_unrepresentable`
-  is also an elapsed time beyond a `time.Duration`'s 292 years. A sheet refused
-  stays the error even when another is read after: to look for a sheet,
-  look in the list.
+  `invalid_arg` for an empty path, a sheet name that is not UTF-8, or a path
+  or name holding a NUL, which no command line can carry. Go's
+  `datetime_unrepresentable` is also an elapsed time beyond a `time.Duration`'s
+  292 years. A sheet refused stays the error even when another is read after: to
+  look for a sheet, look in the list.
 - **`diagnostics`** are the engine's, every field of the JSON every host
   prints but `origin` (outside the contract). The SDK adds none to them:
   what it finds is `error`, a diagnostic of severity `error` with no
@@ -1357,8 +1371,8 @@ later SDK takes the same shape in its own language's idiom.
   closes, and no diagnostics of a run it stopped, the CLI printing none.
   The path is the CLI's to open, so a file that cannot be opened still
   runs the block, its first run failing with `exit_status` (quoting why),
-  as a book that holds the result does; a path holding a NUL, which no
-  command line carries, is `invalid_arg` and does not run it. Bytes are
+  as a book that holds the result does; a path that is empty or holds a NUL,
+  which the CLI cannot be given, is `invalid_arg` and does not run it. Bytes are
   written to a file of the book's own, removed when the book closes (a
   fatal error, which runs no `finally`, leaves the file, and in PHP its
   directory): in PHP the file is in a directory made for it that only its
@@ -1590,15 +1604,16 @@ are sent in chunks.
   CLI is waited for and the temporary files are removed all the same; (4) the
   CLI cannot be started: `build` is not called and the method throws
   `CliNotFoundException`; a temporary file that cannot be written, or a path
-  that holds a NUL, is a failed result (`io`, `invalid_arg`) whose value is
-  null, and `build` is not called either. A `build` that returns a generator
-  (its body has `yield`), or an object with a `then` method (a promise), is
-  refused with `InvalidArgumentException`, and nothing is saved. The policy,
-  the input of `openBytes`, and the output of `createBytes` and `openBytes` are
-  files in a temporary directory made for the call that only its user may enter
-  (on Windows, where PHP's `mkdir` ignores its mode, the directory takes the
-  access list of PHP's temporary directory). It is removed when the call ends;
-  a fatal error, which runs neither `finally` nor a destructor, leaves it.
+  that is empty or holds a NUL, is a failed result (`io`, `invalid_arg`) whose
+  value is null, and `build` is not called either. A `build` that returns a
+  generator (its body has `yield`), or an object with a `then` method (a
+  promise), is refused with `InvalidArgumentException`, and nothing is saved.
+  The policy, the input of `openBytes`, and the output of `createBytes` and
+  `openBytes` are files in a temporary directory made for the call that only its
+  user may enter (on Windows, where PHP's `mkdir` ignores its mode, the
+  directory takes the access list of PHP's temporary directory). It is removed
+  when the call ends; a fatal error, which runs neither `finally` nor a
+  destructor, leaves it.
 
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
@@ -2235,7 +2250,8 @@ are sent in chunks.
   `milliseconds` alone and a `milliseconds` that is not a number) and
   `RangeError` (NaN, an infinity or a string that holds a lone surrogate).
 
-  PHP throws `InvalidArgumentException` (a policy that JSON cannot write, in the
+  PHP throws `InvalidArgumentException` (a policy that JSON cannot write or that
+  has two keys of one array that are the same in camelCase, in the
   constructor; an element of `targets`, `bestEffort`, `allowFunctions` or
   `allowParts` that is not a string; a rule that is not UTF-8; a date whose year
   in UTC is not from 0 to 9999; a `default` with two keys of one array that are
