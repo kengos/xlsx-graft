@@ -44,8 +44,8 @@ for _, d := range result.Diagnostics {
 - `xlsxgraft.OpenBytes(ctx, data, ...)` reads a workbook from its bytes,
   written to a temporary file of the book's own, which only your user may
   read, removed when it closes. When it cannot be written, the result fails
-  with `io` and the function is not called; so does a path holding a NUL
-  given to `Open`, with `invalid_arg`.
+  with `io` and the function is not called; so does a path given to
+  `Open` that is empty or holds a NUL, with `invalid_arg`.
 - `book.Sheet(name)` takes a name (letter case aside), `book.SheetAt(index)`
   an index (from 0, hidden sheets and chartsheets counted); `SheetAt(0)` is
   the first sheet. To look for a sheet, look in `book.Sheets()`: a sheet
@@ -183,11 +183,11 @@ if result.Error != nil {
   and with `FailOn` `"warn"` (the call's or the policy's) no warning either, so
   a result can fail with no error diagnostic. `result.Value` is always empty;
   `result.Diagnostics` has what was found. `result.Error` is set when a file
-  cannot be read (`io`, the workbook or a temporary file), a path or a rule
-  holds a NUL (`invalid_arg`, the CLI is not run), or the CLI gave no result
-  (`exit_status`, `invalid_output`). A `FailOn` other than `"error"` or
-  `"warn"` and a rule that is not UTF-8 are refused by the CLI, so they are an
-  `exit_status`.
+  cannot be read (`io`, the workbook or a temporary file), when the path is
+  empty or the path or a rule holds a NUL (`invalid_arg`, the CLI is not run),
+  or when the CLI gave no result (`exit_status`, `invalid_output`). A `FailOn`
+  other than `"error"` or `"warn"` and a rule that is not UTF-8 are refused by
+  the CLI, so they are an `exit_status`.
 - Each call writes a temporary file of its own for the policy, and for the data
   of `VerifyBytes`, that only your user may read, and removes it when the call
   returns. Changing `data` once the SDK has written the file has no effect,
@@ -251,21 +251,21 @@ if grid.Value != nil {
 - A `SheetRequest` has `Sheet` (a name), `SheetIndex` (a `*int`), `Range`,
   `MaxRows` and `MaxColumns`, each optional. A zero value (an empty string, a
   `nil` pointer, `0`) is not passed, so `MaxRows: 0` is the CLI's default of
-  100 rows. This package checks a value only for a NUL (`invalid_arg`); the CLI
-  judges the rest. A request the CLI refuses (a range that is
-  not an A1 range, a count out of its bounds, a name and an index together) is
-  an `*InvalidRequestError` beside an empty result, whose `Message` is the
-  CLI's reason, naming the CLI's options (`--range`).
+  100 rows. This package checks a value only for a NUL, and the path also
+  for being empty (`invalid_arg`); the CLI judges the rest. A request the CLI
+  refuses (a range that is not an A1 range, a count out of its bounds, a name
+  and an index together) is an `*InvalidRequestError` beside an empty result,
+  whose `Message` is the CLI's reason, naming the CLI's options (`--range`).
 - The result is a success when the engine's `ok` is true, and its `Value` is
   there also when it is not: a workbook that cannot be read gives a `*Tree` of
   the parts that were read, perhaps none, and a sheet that is not found gives
   a `*Grid` whose `Sheet` is `nil`.
   `Value` is `nil` only when this package did not get one: `result.Error` is
-  `exit_status`, `invalid_output`, `invalid_arg` (a path, a sheet name or a
-  range holds a NUL, the CLI is not run), or `io` for a temporary file that
-  could not be written. The zero result returned beside a non-nil error also
-  has a `nil` `Value`. A file that cannot be opened is an `io` error with a
-  `Value`.
+  `exit_status`, `invalid_output`, `invalid_arg` (the path is empty, or a
+  path, a sheet name or a range holds a NUL; the CLI is not run), or `io` for a
+  temporary file that could not be written. The zero result returned beside a
+  non-nil error also has a `nil` `Value`. A file that cannot be opened is an
+  `io` error with a `Value`.
 - A path that is not UTF-8 is given to the CLI as it is. The `Bytes` calls
   write the data to a temporary file of the call's own, that only your user
   may read, and remove it when the call returns.

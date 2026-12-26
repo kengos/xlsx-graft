@@ -121,10 +121,10 @@ func NewViewer(opts ...Option) (*Viewer, error) {
 // be opened is a failure whose Error is `io`; what is wrong inside the file
 // (not a zip, a part that cannot be read) is a diagnostic, and the Value holds
 // the parts that were read, none when the package could not be opened. A path
-// holding a NUL is `invalid_arg`, and the CLI is not run. A CLI that gave no
-// result is a failure of `exit_status` or `invalid_output`; exit status 2,
-// which `tree` gives only for a command line this package built wrong, is
-// always `exit_status`.
+// that is empty or holds a NUL is `invalid_arg`, and the CLI is not run. A CLI
+// that gave no result is a failure of `exit_status` or `invalid_output`; exit
+// status 2, which `tree` gives only for a command line this package built
+// wrong, is always `exit_status`.
 //
 // The error is a [*CLINotFoundError] when the CLI cannot be started, or ctx's
 // error when ctx ended the run (killing the CLI); the result is then the zero
@@ -147,8 +147,9 @@ func (v *Viewer) TreeBytes(ctx context.Context, data []byte) (Result[*Tree], err
 //
 // The result is as [Viewer.Tree]'s, with a [*Grid]: a sheet that cannot be
 // chosen or read (`sheet_not_found`, `sheet_ambiguous`, `sheet_not_worksheet`,
-// `sheet_unreadable`) is a failure with a Value. A path, a sheet name or a
-// range holding a NUL is `invalid_arg`, and the CLI is not run.
+// `sheet_unreadable`) is a failure with a Value. An empty path, or a path, a
+// sheet name or a range holding a NUL, is `invalid_arg`, and the CLI is not
+// run.
 //
 // The error is as [Viewer.Tree]'s, and also an [*InvalidRequestError] when the
 // CLI refused an argument of request (exit status 2).

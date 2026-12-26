@@ -22,14 +22,14 @@ final class VersionCall
     public static function call(string $cli): Result
     {
         [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, ['--version', '--format', 'json']);
-        if ($status !== 0 || $signal !== null) {
+        if (!CliEnd::mayHoldResult($status, $signal, 0)) {
             return Result::failure([CliDiagnostic::exitStatus($status, $signal, $stderr)]);
         }
 
         $decoded = json_decode($stdout);
         $version = $decoded instanceof \stdClass ? ($decoded->version ?? null) : null;
         if (!is_string($version)) {
-            return Result::failure([CliDiagnostic::invalidOutput('a string "version"', $stdout)]);
+            return Result::failure([CliDiagnostic::noResult($status, $signal, 'a string "version"', $stdout, $stderr)]);
         }
 
         return Result::ok($version);

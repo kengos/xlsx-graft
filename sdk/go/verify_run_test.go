@@ -113,7 +113,7 @@ func TestVerifyBytesGivesTheCLIAFileHoldingTheData(t *testing.T) {
 	}
 }
 
-func TestAValueHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
+func TestAnEmptyPathOrAValueHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "run")
 	verifier := fakeVerifier(t, nil, "touch '"+marker+"'\nprintf '%s\\n' '"+okObject+"'")
 	for name, tc := range map[string]struct {
@@ -121,16 +121,17 @@ func TestAValueHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
 		rules   VerifyRules
 		message string
 	}{
-		"a path":              {"a\x00b", VerifyRules{}, "a path holds no NUL"},
-		"a target":            {"book.xlsx", VerifyRules{Targets: []string{"a\x00"}}, "an argument holds no NUL"},
-		"a best-effort value": {"book.xlsx", VerifyRules{BestEffort: []string{"a\x00"}}, "an argument holds no NUL"},
-		"an allowed function": {"book.xlsx", VerifyRules{AllowFunctions: []string{"a\x00"}}, "an argument holds no NUL"},
-		"an allowed part":     {"book.xlsx", VerifyRules{AllowParts: []string{"a\x00"}}, "an argument holds no NUL"},
-		"a fail-on value":     {"book.xlsx", VerifyRules{FailOn: "a\x00"}, "an argument holds no NUL"},
+		"a path":              {"a\x00b", VerifyRules{}, "a path must not hold a NUL"},
+		"an empty path":       {"", VerifyRules{}, "a path must not be empty"},
+		"a target":            {"book.xlsx", VerifyRules{Targets: []string{"a\x00"}}, "an argument must not hold a NUL"},
+		"a best-effort value": {"book.xlsx", VerifyRules{BestEffort: []string{"a\x00"}}, "an argument must not hold a NUL"},
+		"an allowed function": {"book.xlsx", VerifyRules{AllowFunctions: []string{"a\x00"}}, "an argument must not hold a NUL"},
+		"an allowed part":     {"book.xlsx", VerifyRules{AllowParts: []string{"a\x00"}}, "an argument must not hold a NUL"},
+		"a fail-on value":     {"book.xlsx", VerifyRules{FailOn: "a\x00"}, "an argument must not hold a NUL"},
 	} {
 		want := &Diagnostic{Code: "invalid_arg", Message: tc.message, Severity: "error"}
 		results := map[string]Result[struct{}]{"path": verify(t, verifier, tc.path, tc.rules)}
-		if tc.message != "a path holds no NUL" {
+		if tc.message == "an argument must not hold a NUL" {
 			results["data"] = verifyBytes(t, verifier, nil, tc.rules)
 		}
 		for call, result := range results {

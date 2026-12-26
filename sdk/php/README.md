@@ -34,8 +34,8 @@ foreach ($result->diagnostics as $d) {
   closes. On Windows PHP's `mkdir` ignores its mode, and the directory takes
   the access list of PHP's temporary directory (`sys_get_temp_dir()`, the
   user's `%TEMP%` by default). When the bytes cannot be written, the result
-  fails with `io` and the callback is not called; so does a path holding a
-  NUL given to `open`, with `invalid_arg`.
+  fails with `io` and the callback is not called; so does a path given to
+  `open` that is empty or holds a NUL, with `invalid_arg`.
 - `$book->sheet()` takes a name (letter case aside) or an index (from 0,
   hidden sheets and chartsheets counted); the first sheet when given
   neither. To look for a sheet, look in `$book->sheets()`: a sheet asked
@@ -117,7 +117,8 @@ foreach ($result->diagnostics as $d) {
   verifier is made, so changing your array afterwards changes nothing, and
   is not checked then: a policy the engine does not take is found by the
   first `verify()`, as `policy_invalid` diagnostics. A policy that cannot be
-  written as JSON (INF, NAN, a string that is not UTF-8) throws an
+  written as JSON (INF, NAN, a string that is not UTF-8), or that has two
+  keys of one array that are the same in camelCase, throws an
   `InvalidArgumentException`. The CLI is found when the verifier is made
   (`CliNotFoundException`), as [below](#where-the-engine-cli-comes-from).
 - `verify($path, ...)` and `verifyBytes($data, ...)` take the caller's rules
@@ -133,9 +134,10 @@ foreach ($result->diagnostics as $d) {
   read (`io`, a workbook that is not there or a temporary file that cannot
   be written) and when the CLI fails (`exit_status`, `invalid_output`); a
   fault of the rules (`rules_invalid`, `target_invalid`) or of the policy
-  (`policy_invalid`) is a diagnostic, with no `error`. A path or a rule
-  holding a NUL is `invalid_arg`, and the CLI is not run. With `failOn:
-  'warn'` (or the policy's `fail_on`) a result fails on a warning alone.
+  (`policy_invalid`) is a diagnostic, with no `error`. An empty path,
+  or a path or a rule holding a NUL, is `invalid_arg`, and the CLI is not run.
+  With `failOn: 'warn'` (or the policy's `fail_on`) a result fails on a warning
+  alone.
 - This package does not check a rule's value: a `failOn` that is not `error`
   or `warn`, or a value that is not UTF-8, is refused by the CLI, and the
   result is an `exit_status` error quoting its message.
@@ -185,10 +187,10 @@ if ($result->error !== null) {
   `range` (an A1 range such as `'A1:H50'`), `maxRows` (1 to 10000, 100
   without it) and `maxColumns` (1 to 1000, 30 without it). A value that is
   not given is not passed to the CLI. This package checks a value only for a
-  NUL (`invalid_arg`); the CLI judges the rest: a value it refuses
-  (`range: 'nope'`, `maxRows: 0`, a negative `sheet`) throws an
-  `InvalidArgumentException` with the CLI's message, which names the CLI's
-  option (`--range`, `--max-rows`).
+  NUL, and the path also for being empty (`invalid_arg`); the CLI judges the
+  rest: a value it refuses (`range: 'nope'`, `maxRows: 0`, a negative `sheet`)
+  throws an `InvalidArgumentException` with the CLI's message, which names the
+  CLI's option (`--range`, `--max-rows`).
 - The value is a `Tree` or a `Grid`, with one attribute for each key of the
   engine's JSON, named as the key is (`relationshipsKnown`; see `Tree`,
   `TreePart`, `TreeRelationship`, `TreeTarget`, `Grid`, `GridTruncated`,
@@ -204,9 +206,9 @@ if ($result->error !== null) {
   a sheet that is not found (`error->code` `sheet_not_found`) gives a `Grid`
   whose `sheet` is `null`. `value` is `null` only when no result was got:
   `error` is `exit_status` or `invalid_output` (the CLI failed), `invalid_arg`
-  (a path, a sheet name or a range holds a NUL; the CLI is not run), or `io`
-  for a temporary file that cannot be written. A file that cannot be opened
-  is an `io` `error` with a value.
+  (the path is empty, or a path, a sheet name or a range holds a NUL; the CLI
+  is not run), or `io` for a temporary file that cannot be written. A file
+  that cannot be opened is an `io` `error` with a value.
 - The CLI reads a path, so `treeBytes()` and `describeSheetBytes()` write the
   bytes to a temporary file in a new directory made for the call, which only the user that runs PHP
   may enter, removed when the call ends, however it ends (as `verifyBytes()`
@@ -231,9 +233,17 @@ Calls return a `Result` rather than throwing. What throws is a CLI that is
 missing or cannot be run (`CliNotFoundException`), a PHP that cannot start
 one included (`proc_open` disabled, or no temporary file for its stderr), a
 book used after its callback (`ClosedException`), a negative sheet index,
-a zone PHP does not know, a policy given to `Verifier` that cannot be
-written as JSON, and a rule that is not a string
-(`InvalidArgumentException`).
+a zone PHP does not know, a policy given to `Verifier` or `Writer` that
+cannot be written as JSON or has two keys that are the same in camelCase, and
+a rule that is not a string (`InvalidArgumentException`).
+
+In an application that ignores SIGCHLD, or waits for its child processes
+itself, PHP may be unable to read the exit status of the CLI. A call then
+returns the result the CLI printed. When the CLI printed no whole result, the
+call fails with `exit_status`, whose message says that the status could not be
+read. A value that the CLI refuses in `describeSheet` is then such an
+`exit_status` too, not an `InvalidArgumentException`; an application that waits
+for its child processes itself can get either.
 
 ## Where the engine CLI comes from
 

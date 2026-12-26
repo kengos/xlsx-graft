@@ -24,7 +24,7 @@ final class VerifierPolicy
      *
      * @param array<mixed> $policy
      *
-     * @throws \InvalidArgumentException when `$policy` cannot be written as JSON: a string that is not UTF-8, INF, NAN, or arrays nested more than 512 deep
+     * @throws \InvalidArgumentException when `$policy` cannot be written as JSON: a string that is not UTF-8, INF, NAN, or arrays nested more than 512 deep; and for two keys of one array that are the same in camelCase
      */
     public static function json(array $policy): string
     {
@@ -43,6 +43,7 @@ final class VerifierPolicy
      * @return array<mixed>
      *
      * @throws \JsonException when the arrays nest deeper than {@see json_encode()} writes
+     * @throws \InvalidArgumentException for two keys of one array that are the same in camelCase
      */
     private static function camelized(array $array, int $depth): array
     {
@@ -50,6 +51,8 @@ final class VerifierPolicy
         $camelized = [];
         foreach ($array as $key => $value) {
             $key = is_string($key) ? CamelCase::key($key) : $key;
+            // Not isset(): the value of the first of the two keys can be null.
+            array_key_exists($key, $camelized) && throw new \InvalidArgumentException("the policy has two keys that are both {$key} in camelCase");
             $camelized[$key] = is_array($value) ? self::camelized($value, $depth + 1) : $value;
         }
 

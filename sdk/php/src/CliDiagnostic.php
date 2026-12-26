@@ -19,10 +19,25 @@ final class CliDiagnostic
     /** How much of the CLI's output a message quotes, in characters. */
     public const LIMIT = 200;
 
-    /** The CLI exited with a status other than 0, or a signal killed it. */
+    /**
+     * A run without the result the call reads: `invalid_output` when the CLI
+     * exited with 0, and `exit_status` when it ended any other way.
+     */
+    public static function noResult(int $status, ?int $signal, string $expected, string $stdout, string $stderr): Diagnostic
+    {
+        return $status === 0 && $signal === null
+            ? self::invalidOutput($expected, $stdout)
+            : self::exitStatus($status, $signal, $stderr);
+    }
+
+    /** The CLI exited with a status other than 0, a signal killed it, or its end could not be read. */
     public static function exitStatus(int $status, ?int $signal, string $stderr): Diagnostic
     {
-        $reason = $signal === null ? "the CLI exited with status {$status}" : "the CLI was killed by signal {$signal}";
+        $reason = match (true) {
+            $signal !== null => "the CLI was killed by signal {$signal}",
+            CliEnd::unread($status, $signal) => "the CLI's exit status could not be read (the application ignores SIGCHLD, or waits for its child processes itself)",
+            default => "the CLI exited with status {$status}",
+        };
 
         return new Diagnostic('exit_status', self::quoting($reason, $stderr));
     }
@@ -36,10 +51,16 @@ final class CliDiagnostic
         return new Diagnostic('invalid_output', self::quoting("the CLI printed no JSON object with {$expected}", $stdout));
     }
 
+    /** A path, which goes to the CLI as an argument, is empty: the CLI refuses it as an argument without a value. */
+    public static function emptyPath(): Diagnostic
+    {
+        return new Diagnostic('invalid_arg', 'a path must not be empty');
+    }
+
     /** `$what` (`a path`), which goes to the CLI as an argument, holds a NUL. */
     public static function nulIn(string $what): Diagnostic
     {
-        return new Diagnostic('invalid_arg', "{$what} holds no NUL");
+        return new Diagnostic('invalid_arg', "{$what} must not hold a NUL");
     }
 
     /** `$what` (`the workbook`) could not be written to a temporary file, for the reason `$why` gives. */

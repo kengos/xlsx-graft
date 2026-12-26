@@ -101,7 +101,7 @@ func TestTheBytesAreWrittenToATemporaryFileThatIsRemovedAfterTheRun(t *testing.T
 	}
 }
 
-func TestAViewArgumentHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
+func TestAnEmptyPathOrAViewArgumentHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
 	marker := filepath.Join(t.TempDir(), "run")
 	viewer := fakeViewer(t, "touch '"+marker+"'\nprintf '%s\\n' '"+emptyGrid+"'")
 	ctx := context.Background()
@@ -110,25 +110,28 @@ func TestAViewArgumentHoldingANULIsInvalidArgAndTheCLIIsNotRun(t *testing.T) {
 		request SheetRequest
 		message string
 	}{
-		"a path":       {"a\x00b", SheetRequest{}, "a path holds no NUL"},
-		"a sheet name": {"book.xlsx", SheetRequest{Sheet: "a\x00"}, "an argument holds no NUL"},
-		"a range":      {"book.xlsx", SheetRequest{Range: "A1\x00"}, "an argument holds no NUL"},
+		"an empty path": {"", SheetRequest{}, "a path must not be empty"},
+		"a path":        {"a\x00b", SheetRequest{}, "a path must not hold a NUL"},
+		"a sheet name":  {"book.xlsx", SheetRequest{Sheet: "a\x00"}, "an argument must not hold a NUL"},
+		"a range":       {"book.xlsx", SheetRequest{Range: "A1\x00"}, "an argument must not hold a NUL"},
 	} {
 		want := &Diagnostic{Code: "invalid_arg", Message: tc.message, Severity: "error"}
 		grid, err := viewer.DescribeSheet(ctx, tc.path, tc.request)
 		if err != nil || grid.Success || grid.Value != nil || !reflect.DeepEqual(grid.Error, want) {
 			t.Errorf("%s: grid %+v (%v)", name, grid, err)
 		}
-		if tc.message == "an argument holds no NUL" {
+		if tc.message == "an argument must not hold a NUL" {
 			data, err := viewer.DescribeSheetBytes(ctx, nil, tc.request)
 			if err != nil || data.Success || data.Value != nil || !reflect.DeepEqual(data.Error, want) {
 				t.Errorf("%s by data: %+v (%v)", name, data, err)
 			}
 		}
 	}
-	tree, err := viewer.Tree(ctx, "a\x00b")
-	if err != nil || tree.Success || tree.Value != nil || tree.Error == nil || tree.Error.Code != "invalid_arg" {
-		t.Errorf("tree %+v (%v)", tree, err)
+	for _, path := range []string{"", "a\x00b"} {
+		tree, err := viewer.Tree(ctx, path)
+		if err != nil || tree.Success || tree.Value != nil || tree.Error == nil || tree.Error.Code != "invalid_arg" {
+			t.Errorf("tree of %q: %+v (%v)", path, tree, err)
+		}
 	}
 	if _, err := os.Stat(marker); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the CLI was run (%v)", err)
