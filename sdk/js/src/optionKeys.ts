@@ -54,23 +54,34 @@ export function checkKeys(
 }
 
 /**
- * The options of an op method that are given: a new object with the keys of
- * `allowed` whose value in `options` is neither `null` nor `undefined`, in the
- * order of `allowed`. `options` that are `null` or `undefined` give none.
+ * The keys of `object` that have a value: a new object with the keys of
+ * `allowed` whose value is neither `null` nor `undefined`, in the order of
+ * `allowed`. Each is read once, by its name.
+ *
+ * Throws as {@link check} does, `what` naming `object` in the message.
+ */
+export function given(
+  object: unknown,
+  allowed: readonly string[],
+  what: string,
+): Record<string, unknown> {
+  check(object, allowed, what);
+  const values: Record<string, unknown> = {};
+  for (const key of allowed) {
+    const value = (object as Record<string, unknown>)[key];
+    if (value !== null && value !== undefined) {
+      values[key] = value;
+    }
+  }
+  return values;
+}
+
+/**
+ * The options of an op method that are {@link given}. `options` that are `null`
+ * or `undefined` give none.
  *
  * Throws as {@link check} does.
  */
 export function read(options: unknown, allowed: readonly string[]): Record<string, unknown> {
-  if (options === null || options === undefined) {
-    return {};
-  }
-  check(options, allowed, 'options');
-  const given: Record<string, unknown> = {};
-  for (const key of allowed) {
-    const value = (options as Record<string, unknown>)[key];
-    if (value !== null && value !== undefined) {
-      given[key] = value;
-    }
-  }
-  return given;
+  return options === null || options === undefined ? {} : given(options, allowed, 'options');
 }

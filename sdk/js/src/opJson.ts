@@ -45,7 +45,8 @@ export type Omitted = 'any' | readonly string[];
  * written. `pointer` is where `value` is in the op.
  */
 export function copy(value: unknown, pointer: string, omitted: Omitted = []): unknown {
-  return walk(value, pointer, { undefinedKeys: omitted, loneSurrogates: false }, new Set());
+  const allowed = { undefinedKeys: omitted, loneSurrogates: false, depth: Infinity };
+  return walk(value, pointer, allowed, new Set());
 }
 
 /**
@@ -57,16 +58,25 @@ export function check(value: unknown, pointer: string): void {
 }
 
 /**
+ * How many objects and arrays, each in the one before it, there may be, the
+ * policy or the rules being the first. The engine's JSON parser refuses 128 of
+ * them, and the JSON sent has a few around the value.
+ */
+const MAX_DEPTH = 100;
+
+/**
  * As {@link copy} with every key let be `undefined`, but a lone surrogate in a
  * string (a key too) is U+FFFD in the copy: the engine's JSON parser refuses the
  * escape JSON.stringify makes of one (`\ud800`), and a refusal of the options is
  * the engine's INVALID_ARG, which is a bug of this package, not of the caller.
  *
- * Throws as {@link omitting} does for `value`, except for a lone surrogate.
+ * Throws as {@link omitting} does for `value`, except for a lone surrogate, and
+ * a RangeError for an object or an array inside {@link MAX_DEPTH} others.
  * `pointer` is where the messages say `value` is.
  */
 export function checked(value: unknown, pointer: string): unknown {
-  return walk(value, pointer, { undefinedKeys: 'any', loneSurrogates: true }, new Set());
+  const allowed: Allowed = { undefinedKeys: 'any', loneSurrogates: true, depth: MAX_DEPTH };
+  return walk(value, pointer, allowed, new Set());
 }
 
 /**
@@ -186,11 +196,13 @@ export function at(pointer: string): string {
   return `the value at "${pointer}"`;
 }
 
-// What a walk lets through: the keys that may be `undefined`, and whether a
-// string or a key may hold a lone surrogate, which is then U+FFFD in the copy.
+// What a walk lets through: the keys that may be `undefined`, whether a string
+// or a key may hold a lone surrogate, which is then U+FFFD in the copy, and how
+// many objects and arrays may be each in the one before it.
 interface Allowed {
   readonly undefinedKeys: Omitted;
   readonly loneSurrogates: boolean;
+  readonly depth: number;
 }
 
 // `new Copy()` makes the copy of an object. It inherits nothing, not even the
@@ -223,6 +235,9 @@ function walk(value: unknown, pointer: string, allowed: Allowed, seen: Set<objec
   }
   if (seen.has(value)) {
     throw new TypeError(`${at(pointer)} refers to an object that contains it`);
+  }
+  if (seen.size >= allowed.depth) {
+    throw new RangeError(`${at(pointer)} is ${kind(value)} nested more than ${allowed.depth} deep`);
   }
   seen.add(value);
   const copy = Array.isArray(value)
