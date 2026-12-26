@@ -5,12 +5,45 @@ import { describe, expect, it } from 'vitest';
 import { open, packagedAddon, platformPackage } from '../src/addon.js';
 import { LibraryNotFoundError, XlsxGraftError } from '../src/index.js';
 import { engineAddon, engineVersion, PACKAGE_ROOT } from './support/engine.js';
+import { thrown } from './support/thrown.js';
 
 function scratch(): string {
   return mkdtempSync(join(tmpdir(), 'xlsx-graft-'));
 }
 
 const nowhere = '/nowhere/xlsx_graft.node';
+
+/** What follows the reason in the error for a missing addon, `own` being its last line. */
+function guidance(own: string): string {
+  return (
+    '\n\n' +
+    'This package never downloads the engine. Point it at one of these ways:\n' +
+    '  * set XLSX_GRAFT_ADDON to the path of an xlsx_graft.node addon\n' +
+    '  * give the path as the `addon` option: { addon: "/path/to/xlsx_graft.node" }\n' +
+    `  * ${own}`
+  );
+}
+
+/** The last line of the ways on a platform that has the package `name`. */
+function install(name: string): string {
+  return `install ${name}, which npm installs with this package unless optional packages are omitted`;
+}
+
+/** Runs `run` as on `platform` and `arch`. */
+function on(platform: string, arch: string, run: () => void): void {
+  const originals = (['platform', 'arch'] as const).map(
+    (key) => [key, Object.getOwnPropertyDescriptor(process, key) as PropertyDescriptor] as const,
+  );
+  Object.defineProperty(process, 'platform', { value: platform });
+  Object.defineProperty(process, 'arch', { value: arch });
+  try {
+    run();
+  } finally {
+    for (const [key, original] of originals) {
+      Object.defineProperty(process, key, original);
+    }
+  }
+}
 
 describe('open', () => {
   it('takes XLSX_GRAFT_ADDON over the path option', () => {
@@ -34,32 +67,38 @@ describe('open', () => {
     expect(open({ env: {}, packaged }).path).toBe(packaged);
   });
 
-  it('throws with the ways to install when nothing is found', () => {
-    expect(() => open({ env: {}, packaged: null })).toThrow(
-      /no engine addon was found.*XLSX_GRAFT_ADDON.*install @xlsx-graft\//s,
-    );
-  });
-
-  it('says so when no package is built for the platform', () => {
-    const original = Object.getOwnPropertyDescriptor(process, 'platform') as PropertyDescriptor;
-    Object.defineProperty(process, 'platform', { value: 'freebsd' });
-    try {
-      expect(() => open({ env: {}, packaged: null })).toThrow(/no package is built for freebsd/);
-    } finally {
-      Object.defineProperty(process, 'platform', original);
-    }
-  });
+  it.each([
+    ['linux', 'x64', install('@xlsx-graft/linux-x64-gnu')],
+    ['darwin', 'arm64', install('@xlsx-graft/darwin-arm64')],
+    ['freebsd', 'x64', 'no package is built for freebsd x64'],
+    ['freebsd', 'arm64', 'no package is built for freebsd arm64'],
+  ])(
+    'says every way to point at the addon when nothing is found on %s %s',
+    (platform, arch, own) => {
+      on(platform, arch, () => {
+        expect(thrown(() => open({ env: {}, packaged: null }))).toEqual([
+          'LibraryNotFoundError',
+          `no engine addon was found.${guidance(own)}`,
+        ]);
+      });
+    },
+  );
 
   it('finds no addon by default, as the checkout installs no platform package', () => {
     expect(() => open({ env: {} })).toThrow(/no engine addon was found/);
   });
 
-  it('throws naming the file when it is not an addon', () => {
+  it('throws naming the file when it is not an addon, with the same ways', () => {
     const notAnAddon = join(scratch(), 'not_an_addon.node');
     writeFileSync(notAnAddon, 'text');
-    expect(() => open({ path: notAnAddon, env: {}, packaged: null })).toThrow(
-      /not_an_addon\.node could not be loaded/,
-    );
+    on('linux', 'x64', () => {
+      const [name, message] = thrown(() => open({ path: notAnAddon, env: {}, packaged: null }));
+      expect(name).toBe('LibraryNotFoundError');
+      expect(message.startsWith(`${notAnAddon} could not be loaded (`)).toBe(true);
+      expect(message).toContain('could not be loaded (Error: ');
+      const ways = guidance(install('@xlsx-graft/linux-x64-gnu'));
+      expect(message.slice(message.lastIndexOf(').\n\n'))).toBe(`).${ways}`);
+    });
   });
 
   it('throws when the addon does not export version', () => {
