@@ -19,10 +19,14 @@ final class CliDiagnostic
     /** How much of the CLI's output a message quotes, in characters. */
     public const LIMIT = 200;
 
-    /** The CLI exited with a status other than 0, or a signal killed it. */
+    /** The CLI exited with a status other than 0, a signal killed it, or its end could not be read. */
     public static function exitStatus(int $status, ?int $signal, string $stderr): Diagnostic
     {
-        $reason = $signal === null ? "the CLI exited with status {$status}" : "the CLI was killed by signal {$signal}";
+        $reason = match (true) {
+            $signal !== null => "the CLI was killed by signal {$signal}",
+            CliEnd::unread($status, $signal) => "the CLI's exit status could not be read (an application that ignores SIGCHLD, or waits for its child processes itself, takes it)",
+            default => "the CLI exited with status {$status}",
+        };
 
         return new Diagnostic('exit_status', self::quoting($reason, $stderr));
     }
