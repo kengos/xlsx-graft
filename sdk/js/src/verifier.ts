@@ -109,10 +109,11 @@ export class Verifier {
    * `Map`), for a key of `rules` that is not a rule, for a rule that holds a
    * value of a type JSON does not have (as in the policy), an object that
    * contains itself or an object with an enumerable key that is a symbol, and for
-   * a URL that is not a `file:` URL, and a RangeError for a rule that holds NaN
-   * or an infinity, for rules nested more than 100 objects and arrays deep and
-   * for a policy and rules that make more than 2 MiB of JSON. When it throws one
-   * of these errors, it has not opened the workbook.
+   * a `path` that is neither a string nor a URL that Node.js makes a path of (one
+   * that is not a `file:` URL is not), and a RangeError for a rule that holds NaN
+   * or an infinity, for rules nested more than 100 objects and arrays deep and for
+   * a policy and rules that make more than 2 MiB of JSON. When it throws one of
+   * these errors, it has not opened the workbook.
    */
   verify(path: string | URL, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);

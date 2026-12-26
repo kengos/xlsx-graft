@@ -589,7 +589,11 @@ describe('the async entries', () => {
         '`options` has no key `unknown`',
       ],
       [() => writer.openAsync(TABLE, '\uD800', build), RangeError, '`output`'],
-      [() => writer.openAsync(null as never, output(), build), TypeError, 'path'],
+      [
+        () => writer.openAsync(null as never, output(), build),
+        TypeError,
+        '`input` is null, not a string',
+      ],
       [() => writer.openBytesAsync(null as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.openBytesAsync('PK' as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.createBytesAsync(5 as never), TypeError, '`build` is not a function'],

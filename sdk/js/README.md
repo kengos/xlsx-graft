@@ -666,7 +666,11 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   value JSON does not have, such as a function, a `Map` or NaN, an object with an
   enumerable key that is a symbol, and a policy or rules nested more than 100
   objects and arrays deep
-- in all of them: a URL that is not a `file:` URL
+- in all of them: a path that is neither a string nor a `file:` URL, and a URL that
+  Node.js makes no path of, such as one that is not a `file:` URL, one with `%2F` or
+  one with a `%` that is not the escape of UTF-8 text; which others there are depends
+  on the operating system. Make the URL of a file with `pathToFileURL` of
+  `node:url`, which escapes its name (one with a lone surrogate has no URL)
 
 `new Writer` throws its own, for options, a policy or an addon it cannot use, and
 a method of a write session throws inside `build`. A `Writer`'s method throws

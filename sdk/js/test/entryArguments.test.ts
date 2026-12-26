@@ -1,5 +1,6 @@
-/** What every entry does with `data` that is not a Uint8Array. */
+/** What every entry does with `data` and a path it cannot take. */
 
+import { pathToFileURL } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -10,7 +11,11 @@ import {
   Writer,
   XlsxReader,
 } from '../src/index.js';
+import { fixture } from './support/engine.js';
 import { thrown } from './support/thrown.js';
+
+const TABLE = fixture('table.xlsx');
+const MISSING = '/nowhere/book.xlsx';
 
 const verifier = new Verifier();
 const viewer = new Viewer();
@@ -77,3 +82,73 @@ describe('data that is not a Uint8Array', () => {
     expect(viewer.treeBytes(data).value?.parts).toEqual([]);
   });
 });
+
+describe('a path that gives no file name', () => {
+  const entries: [string, string, (path: never) => unknown][] = [
+    ['Verifier#verify', 'path', (path) => verifier.verify(path)],
+    ['Viewer#tree', 'path', (path) => viewer.tree(path)],
+    ['Viewer#describeSheet', 'path', (path) => viewer.describeSheet(path)],
+    ['XlsxReader.open', 'path', (path) => XlsxReader.open(path, callback)],
+    ['Writer#create', 'output', (path) => writer.create(path, callback)],
+    ['Writer#open, the input', 'input', (path) => writer.open(path, MISSING, callback)],
+    ['Writer#open, the output', 'output', (path) => writer.open(TABLE, path, callback)],
+  ];
+
+  describe.each(entries)('given to %s', (_, argument, call) => {
+    it.each<[string, unknown]>([
+      ['undefined', undefined],
+      ['null', null],
+      ['a number', 5],
+      ['an object', { href: 'file:///tmp/book.xlsx' }],
+      ['a Buffer instance', Buffer.from('/tmp/book.xlsx')],
+      ['a String instance', new String('/tmp/book.xlsx')],
+    ])('is a TypeError that names the argument: %s', (kind, path) => {
+      expect(thrown(() => call(path as never))).toEqual([
+        'TypeError',
+        `\`${argument}\` is ${kind}, not a string or a \`file:\` URL`,
+      ]);
+    });
+
+    it.each([
+      ['file:///tmp/100%.xlsx', 'URIError: URI malformed'],
+      ['file:///tmp/caf%E9.xlsx', 'URIError: URI malformed'],
+      [
+        'https://example.com/book.xlsx',
+        'TypeError [ERR_INVALID_URL_SCHEME]: The URL must be of scheme file',
+      ],
+      [
+        'file:///tmp/a%2Fb.xlsx',
+        'TypeError [ERR_INVALID_FILE_URL_PATH]: File URL path must not include encoded / characters',
+      ],
+    ])('is a TypeError that names the argument and says what to do: %s', (href, reason) => {
+      const error = caught(() => call(new URL(href) as never)) as TypeError;
+      expect(error.constructor).toBe(TypeError);
+      expect(error.message).toBe(
+        `\`${argument}\` is a URL that Node.js makes no path of (${reason}): ` +
+          'make the URL of a file with `pathToFileURL` of `node:url`',
+      );
+      expect((error.cause as Error).name).toBe(reason.split(/\W/)[0]);
+    });
+  });
+
+  it('is not a URL that pathToFileURL makes', () => {
+    expect(viewer.tree(pathToFileURL('/nowhere/100%.xlsx')).error?.message).toContain(
+      '/nowhere/100%.xlsx',
+    );
+  });
+
+  it('rejects the promise of an Async entry', async () => {
+    await expect(writer.createAsync(5 as never, callback)).rejects.toThrow(
+      new TypeError('`output` is a number, not a string or a `file:` URL'),
+    );
+  });
+});
+
+function caught(call: () => unknown): unknown {
+  try {
+    call();
+  } catch (error) {
+    return error;
+  }
+  throw new Error('nothing was thrown');
+}

@@ -42,10 +42,10 @@ export type Read<T> = (book: Book) => T;
  * Throws a `LibraryNotFoundError` when no engine addon is found, a
  * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
  * not a function or returns a promise, when `options` are not a plain object
- * (for example a `Map`), for a key of `options` that is not an option and for
- * a URL that is not a `file:` URL. It checks `read`, then `options`, then that
- * a URL is a `file:` URL, all before it looks for the addon and opens the
- * workbook.
+ * (for example a `Map`), for a key of `options` that is not an option and for a
+ * `path` that is neither a string nor a URL that Node.js makes a path of (one that
+ * is not a `file:` URL is not). It checks `read`, then `options`, then `path`, all
+ * before it looks for the addon and opens the workbook.
  *
  * @example
  * ```ts
@@ -66,7 +66,7 @@ function open<T>(
 ): Result<T> {
   const [options, read] = split(rest);
   return call(options, read, () => {
-    const name = fileName.of(path);
+    const name = fileName.of(path, 'path');
     return (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null);
   });
 }

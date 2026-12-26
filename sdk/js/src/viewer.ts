@@ -88,7 +88,8 @@ export class Viewer {
    * surrogate the engine cannot be given the name, so this package reads the
    * file and shows its bytes.
    *
-   * Throws a TypeError for a URL that is not a `file:` URL.
+   * Throws a TypeError for a `path` that is neither a string nor a URL that
+   * Node.js makes a path of (one that is not a `file:` URL is not).
    */
   tree(path: string | URL): Result<Tree> {
     return pathInput.call(
@@ -126,7 +127,7 @@ export class Viewer {
    * workbook is opened, for a `request` that is not a plain object (for example
    * a `Map`), for a key that a request does not have, for a value that is not a
    * string, a number or a boolean (`null` and `undefined` are as if the key were
-   * left out) and for a URL that is not a `file:` URL.
+   * left out) and for a `path` as {@link Viewer.tree} does.
    */
   describeSheet(path: string | URL, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);

@@ -53,15 +53,15 @@ import * as writerSetup from './writerSetup.js';
  * that are not a plain object, options with a key that is not an option (the
  * rules go under `rules`), `rules` that are not a plain object or that have a
  * key that is not a rule, a date that is not a `Date`, a path that is not a
- * string or a `file:` URL, `data` that is not a Uint8Array, or `rules` or a
- * `default` that hold a value of a type JSON does not have (a function, a
- * BigInt, a `Map`, a `Date`), an object that contains itself or an object with
- * an enumerable key that is a symbol; a RangeError for `rules` or a `default`
- * that hold NaN or an infinity, `rules` nested more than 100 objects and arrays
- * deep, a `default` that holds a string with a lone surrogate, a path with a lone
- * surrogate, an invalid `Date`, a year that is not from 0 to 9999 or a zone
- * `Intl` does not take. An async entry rejects the promise it returns for each of
- * these.
+ * string or a `file:` URL, a URL that Node.js makes no path of, `data` that is not
+ * a Uint8Array, or `rules` or a `default` that hold a value of a type JSON does
+ * not have (a function, a BigInt, a `Map`, a `Date`), an object that contains
+ * itself or an object with an enumerable key that is a symbol; a RangeError for
+ * `rules` or a `default` that hold NaN or an infinity, `rules` nested more than
+ * 100 objects and arrays deep, a `default` that holds a string with a lone
+ * surrogate, a path with a lone surrogate, an invalid `Date`, a year that is not
+ * from 0 to 9999 or a zone `Intl` does not take. An async entry rejects the
+ * promise it returns for each of these.
  *
  * @example
  * ```ts

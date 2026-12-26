@@ -112,7 +112,7 @@ function zoneOf({ timezone }: WriteOpenOptions): Zone {
 
 // The name of a path or a `file:` URL, which the engine must take as UTF-8.
 function pathName(path: string | URL, what: string): string {
-  const name = fileName.of(path);
+  const name = fileName.of(path, what);
   if (!name.isWellFormed()) {
     throw new RangeError(`\`${what}\` holds a lone surrogate, which the engine takes in no path`);
   }
