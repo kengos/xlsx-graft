@@ -6,15 +6,13 @@
 import { type Addon, open as openAddon } from './addon.js';
 import { LibraryNotFoundError } from './errors.js';
 import * as optionKeys from './optionKeys.js';
+import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 import * as pathInput from './pathInput.js';
 import * as policyJson from './policyJson.js';
 import type { Result } from './result.js';
 import * as verifyReport from './verifyReport.js';
 import type { VerifyRules } from './verifyRules.js';
 import * as verifyRules from './verifyRules.js';
-
-// The most JSON the engine takes as the options (the policy and the rules together, or a view's).
-export const MAX_OPTIONS_BYTES = 2 << 20;
 
 export interface VerifierOptions {
   /**

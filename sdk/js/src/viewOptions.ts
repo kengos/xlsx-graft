@@ -5,7 +5,7 @@
  */
 
 import * as optionKeys from './optionKeys.js';
-import { MAX_OPTIONS_BYTES } from './verifier.js';
+import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 
 /**
  * Which sheet of a workbook `describeSheet` shows and how much of it, each key
@@ -25,8 +25,33 @@ export interface SheetRequest {
   maxColumns?: number | null;
 }
 
+/**
+ * Each key, in the order the JSON writes them: for the value of the key, its
+ * function returns the key and value the JSON holds. A key of
+ * {@link SheetRequest} missing from this table fails the type check.
+ */
+const WRITTEN: Readonly<Record<keyof SheetRequest, (value: unknown) => [string, unknown]>> = {
+  sheet: (value) => [
+    typeof value === 'number' ? 'sheetIndex' : 'sheet',
+    refuseLoneSurrogate(value),
+  ],
+  range: (value) => ['range', refuseLoneSurrogate(value)],
+  maxRows: (value) => ['maxRows', value],
+  maxColumns: (value) => ['maxColumns', value],
+};
+
 /** The keys of {@link SheetRequest}. */
-const KEYS: readonly (keyof SheetRequest)[] = ['sheet', 'range', 'maxRows', 'maxColumns'];
+const KEYS = Object.keys(WRITTEN) as readonly (keyof SheetRequest)[];
+
+// `value` as it is. Throws a RangeError for a string that holds a lone surrogate.
+function refuseLoneSurrogate(value: unknown): unknown {
+  if (typeof value === 'string' && !value.isWellFormed()) {
+    throw new RangeError(
+      'the sheet or the range holds a lone surrogate, which cannot be written as UTF-8',
+    );
+  }
+  return value;
+}
 
 /**
  * The options JSON of `request`: the keys that have a value, `sheet` as
@@ -40,21 +65,12 @@ const KEYS: readonly (keyof SheetRequest)[] = ['sheet', 'range', 'maxRows', 'max
  */
 export function build(request: SheetRequest): string {
   optionKeys.check(request, KEYS, 'request');
-  const { sheet, range, maxRows, maxColumns } = request;
-  for (const text of [sheet, range]) {
-    if (typeof text === 'string' && !text.isWellFormed()) {
-      throw new RangeError(
-        'the sheet or the range holds a lone surrogate, which cannot be written as UTF-8',
-      );
-    }
-  }
-  const wanted = [
-    typeof sheet === 'number' ? ['sheetIndex', sheet] : ['sheet', sheet],
-    ['range', range],
-    ['maxRows', maxRows],
-    ['maxColumns', maxColumns],
-  ] as const;
-  const options = JSON.stringify(Object.fromEntries(wanted.filter(([, value]) => value != null)));
+  // Every value is read before any of them is looked at for a lone surrogate.
+  const read = Object.entries(WRITTEN).map(
+    ([key, written]) => [written, request[key as keyof SheetRequest]] as const,
+  );
+  const given = read.flatMap(([written, value]) => (value == null ? [] : [written(value)]));
+  const options = JSON.stringify(Object.fromEntries(given));
   const size = Buffer.byteLength(options);
   if (size > MAX_OPTIONS_BYTES) {
     throw new RangeError(
