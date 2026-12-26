@@ -34,7 +34,7 @@ export function call(outcome: Outcome): Result<null> {
 
 function parsed(json: string): Result<null> {
   try {
-    const report = engineDiagnostics.object(JSON.parse(json));
+    const report = engineDiagnostics.parse(json);
     const records = engineDiagnostics.list(report, 'diagnostics');
     const ok = engineDiagnostics.field(report, 'ok');
     if (typeof ok !== 'boolean') {
@@ -44,10 +44,7 @@ function parsed(json: string): Result<null> {
     if (ok) {
       return Result.ok(null, diagnostics);
     }
-    return Result.failure(
-      diagnostics,
-      engineDiagnostics.failure(engineDiagnostics.field(report, 'error')),
-    );
+    return Result.failure(diagnostics, engineDiagnostics.failure(report));
   } catch (error) {
     return Result.failure([], reportErrors.unreadable(error));
   }

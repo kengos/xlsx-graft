@@ -21,17 +21,24 @@ export const UNREAD: Report = Object.freeze({ hasErrors: false, error: null, dia
 
 /** Throws a SyntaxError or a TypeError for JSON not of that shape. */
 export function call(json: string): Report {
-  const report = object(JSON.parse(json));
-  const error = field(report, 'error');
-  const diagnostics = list(report, 'diagnostics');
+  const report = parse(json);
   return {
     hasErrors: field(report, 'has_errors') === true,
-    error:
-      error === null
-        ? null
-        : statusDiagnostic.of(text(object(error), 'code'), text(object(error), 'message')),
-    diagnostics: diagnostics.map(diagnostic),
+    error: failure(report),
+    diagnostics: list(report, 'diagnostics').map(diagnostic),
   };
+}
+
+/**
+ * The object that `json` is. Throws a SyntaxError for text that is not JSON, and
+ * a TypeError for an array, null or a scalar.
+ */
+export function parse(json: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(json);
+  if (!isObject(value)) {
+    throw new TypeError(`${JSON.stringify(value)} is not an object`);
+  }
+  return value;
 }
 
 /**
@@ -43,23 +50,20 @@ export function diagnostic(record: Record<string, unknown>): Diagnostic {
     code: text(record, 'code'),
     severity: text(record, 'severity'),
     message: text(record, 'message'),
-    args: object(field(record, 'args')),
-    location: object(field(record, 'location')),
-    decidedBy: nullable(field(record, 'decidedBy')),
-    fix: nullable(field(record, 'fix')),
+    args: get(record, 'args'),
+    location: get(record, 'location'),
+    decidedBy: get(record, 'decidedBy'),
+    fix: get(record, 'fix'),
   });
 }
 
 /**
- * The `error` of a result that is not ok: null, or an object with a code and a
- * message. Throws a TypeError for a value that is not one.
+ * The `error` of `report`: null, or an object with a code and a message. Throws
+ * a TypeError for a value that is not one.
  */
-export function failure(error: unknown): Diagnostic | null {
-  if (error === null) {
-    return null;
-  }
-  const record = object(error);
-  return statusDiagnostic.of(text(record, 'code'), text(record, 'message'));
+export function failure(report: Record<string, unknown>): Diagnostic | null {
+  const error = nullable(report, 'error');
+  return error && statusDiagnostic.of(text(error, 'code'), text(error, 'message'));
 }
 
 /** The value of `key`, which `record` must have. Throws a TypeError otherwise. */
@@ -108,18 +112,23 @@ export function text(record: Record<string, unknown>, key: string): string {
   return value;
 }
 
-/** `value` as an object. Throws a TypeError for an array, null or a scalar. */
-export function object(value: unknown): Record<string, unknown> {
+/** The object at `key`. Throws a TypeError for an array, null or a scalar. */
+export function object(record: Record<string, unknown>, key: string): Record<string, unknown> {
+  const value = field(record, key);
   if (!isObject(value)) {
-    throw new TypeError(`${JSON.stringify(value)} is not an object`);
+    throw new TypeError(`\`${key}\` is not an object`);
   }
   return value;
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+/** The object or the null at `key`. Throws a TypeError for an array or a scalar. */
+export function nullable(
+  record: Record<string, unknown>,
+  key: string,
+): Record<string, unknown> | null {
+  return field(record, key) === null ? null : object(record, key);
 }
 
-function nullable(value: unknown): Record<string, unknown> | null {
-  return value === null ? null : object(value);
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }

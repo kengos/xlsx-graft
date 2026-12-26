@@ -47,7 +47,7 @@ export function call<T>(
 
 function parsed<T>(json: string, content: (view: Record<string, unknown>) => T): Result<T> {
   try {
-    const view = engineDiagnostics.object(JSON.parse(json));
+    const view = engineDiagnostics.parse(json);
     const value = content(view);
     const diagnostics = engineDiagnostics
       .list(view, 'diagnostics')
@@ -55,7 +55,7 @@ function parsed<T>(json: string, content: (view: Record<string, unknown>) => T):
     if (engineDiagnostics.field(view, 'ok')) {
       return Result.ok(value, diagnostics);
     }
-    const error = engineDiagnostics.failure(engineDiagnostics.field(view, 'error'));
+    const error = engineDiagnostics.failure(view);
     return Result.failure(diagnostics, error, value);
   } catch (error) {
     return Result.failure([], reportErrors.unreadable(error));

@@ -154,9 +154,21 @@ describe('the diagnostics', () => {
     ],
     [JSON.stringify({ has_errors: false, error: { code: 1 }, diagnostics: [] }), /`code` is not/],
     [
-      JSON.stringify({ has_errors: false, error: null, diagnostics: [{ ...record, fix: 1 }] }),
-      /1 is not an object/,
+      JSON.stringify({ has_errors: false, error: 'io', diagnostics: [] }),
+      /: `error` is not an object$/,
     ],
+    ...['args', 'location', 'decidedBy', 'fix'].map((key): [string, RegExp] => [
+      JSON.stringify({
+        has_errors: false,
+        error: null,
+        diagnostics: [{ ...record, [key]: undefined }],
+      }),
+      new RegExp(`: no \`${key}\`$`),
+    ]),
+    ...['args', 'location', 'decidedBy', 'fix'].map((key): [string, RegExp] => [
+      JSON.stringify({ has_errors: false, error: null, diagnostics: [{ ...record, [key]: 1 }] }),
+      new RegExp(`: \`${key}\` is a number, not a plain object$`),
+    ]),
   ])('fail with diagnostics_unreadable when they are %s', (json, why) => {
     const result = readWith(json);
     expect([result.success, result.diagnostics, result.error?.code]).toEqual([

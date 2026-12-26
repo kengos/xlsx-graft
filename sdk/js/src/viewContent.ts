@@ -6,8 +6,7 @@
  * object is read, throws a TypeError.
  */
 
-import * as engineDiagnostics from './engineDiagnostics.js';
-import { array, get, list } from './engineDiagnostics.js';
+import { array, get, list, nullable, object } from './engineDiagnostics.js';
 import { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
 import { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 import { SheetInfo, sheetKind, sheetState } from './values.js';
@@ -27,11 +26,11 @@ export function tree(view: Record_): Tree {
 /** The grid the parsed JSON `view` holds. */
 export function grid(view: Record_): Grid {
   return new Grid(
-    sheet(get(view, 'sheet')),
+    sheet(nullable(view, 'sheet')),
     get(view, 'dimension'),
     get(view, 'used'),
     get(view, 'shown'),
-    truncated(engineDiagnostics.object(get(view, 'truncated'))),
+    truncated(object(view, 'truncated')),
     get(view, 'complete'),
     list(view, 'rows').map(row),
     array(view, 'merges') as string[],
@@ -53,7 +52,7 @@ function part(record: Record_): TreePart {
 }
 
 function relationship(record: Record_): TreeRelationship {
-  const target = engineDiagnostics.object(get(record, 'target'));
+  const target = object(record, 'target');
   return new TreeRelationship(
     get(record, 'id'),
     get(record, 'type'),

@@ -28,6 +28,13 @@ describe('verifyReport.call', () => {
     expect(error?.message).toBe(`the engine's result could not be read: ${why}`);
   });
 
+  it.each([['io'], [''], [[]], [1]])('says that the error %j is not an object', (error) => {
+    const result = verifyReport.call(json({ ok: false, error }));
+    expect(result.error?.message).toBe(
+      "the engine's result could not be read: `error` is not an object",
+    );
+  });
+
   it('is successful with no value when ok is true, and keeps the diagnostics', () => {
     const warning = { ...RECORD, severity: 'warn', decidedBy: null, fix: null };
     const result = verifyReport.call(json({ diagnostics: [warning] }));

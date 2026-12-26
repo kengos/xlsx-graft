@@ -227,7 +227,7 @@ describe('writeReport.call', () => {
     [
       'has an error whose location is null',
       json({ ok: false, diagnostics: [{ ...record('e', 'error', {}), location: null }] }),
-      /null is not an object$/,
+      /`location` is not an object$/,
     ],
     ['has a sheet with no name', json({ sheets: [without(SHEET, 'name')] }), /no `name`$/],
     ['has a sheet with no added', json({ sheets: [without(SHEET, 'added')] }), /no `added`$/],
@@ -239,11 +239,30 @@ describe('writeReport.call', () => {
     ['has a sheet with no lastRow', json({ sheets: [without(SHEET, 'lastRow')] }), /no `lastRow`$/],
     ['has a sheet with no rowsOp', json({ sheets: [without(SHEET, 'rowsOp')] }), /no `rowsOp`$/],
     ['has no stylesPart', JSON.stringify(without(EMPTY, 'stylesPart')), /no `stylesPart`$/],
-    ['has a stylesPart that is a number', json({ stylesPart: 1 }), /no `cellFormats`$/],
+    [
+      'has a stylesPart that is a number',
+      json({ stylesPart: 1 }),
+      /`stylesPart` is not an object$/,
+    ],
+    [
+      'has a stylesPart that is an array',
+      json({ stylesPart: [] }),
+      /`stylesPart` is not an object$/,
+    ],
     [
       'has a stylesPart with no cellFormatsAdded',
       json({ stylesPart: { cellFormats: 1 } }),
       /no `cellFormatsAdded`$/,
+    ],
+    [
+      'has a diagnostic that is null',
+      json({ diagnostics: [null] }),
+      /`diagnostics` has an element that is not an object$/,
+    ],
+    [
+      'has a carried diagnostic that is null',
+      json({ carriedDiagnostics: [null] }),
+      /`carriedDiagnostics` has an element that is not an object$/,
     ],
     [
       'has no carriedDiagnostics',

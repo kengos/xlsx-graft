@@ -217,10 +217,26 @@ describe('viewContent.tree', () => {
       { parts: [{ ...PART_ONE, relationships: 'abc' }] },
       '`relationships` is not an array',
     ],
+    [
+      'relationships of a part',
+      { parts: [{ ...PART_ONE, relationships: ['a'] }] },
+      '`relationships` has an element that is not an object',
+    ],
   ])('names the %s that are not a list of objects', (_, fields, message) => {
     expect(thrown(() => viewContent.tree({ ...TREE, ...fields }))).toEqual(['TypeError', message]);
   });
 });
+
+it.each([[null], [[]], ['/a']])(
+  'viewContent.tree names a target that is not an object: %j',
+  (target) => {
+    const relationships = [{ id: 'r', type: 't', target }];
+    expect(thrown(() => viewContent.tree({ ...TREE, relationships }))).toEqual([
+      'TypeError',
+      '`target` is not an object',
+    ]);
+  },
+);
 
 describe('viewContent.grid', () => {
   it('reads every key of the grid, its sheet, rows and cells', () => {
@@ -294,6 +310,20 @@ describe('viewContent.grid', () => {
     expect(() => viewContent.grid({ ...GRID, merges: undefined })).toThrow(TypeError);
     expect(() => viewContent.grid({ ...GRID, merges: 1 })).toThrow(TypeError);
     expect(() => viewContent.grid({ ...GRID, rows: 1 })).toThrow(TypeError);
+  });
+
+  it.each<[string, unknown]>([
+    ['sheet', []],
+    ['sheet', 'Data'],
+    ['sheet', 0],
+    ['truncated', null],
+    ['truncated', []],
+    ['truncated', true],
+  ])('names the `%s` that is not an object: %j', (key, value) => {
+    expect(thrown(() => viewContent.grid({ ...GRID, [key]: value }))).toEqual([
+      'TypeError',
+      `\`${key}\` is not an object`,
+    ]);
   });
 
   it.each<[string, object, string]>([
