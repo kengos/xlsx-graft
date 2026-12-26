@@ -10,7 +10,7 @@ import * as optionKeys from './optionKeys.js';
  * empty and no `decidedBy` or `fix`.
  *
  * It is frozen, with every object and array in it, before the constructor
- * returns, so a class that extends it can add no field of its own.
+ * returns, so a class that extends it can add no public field of its own.
  */
 export class Diagnostic {
   /** The stable, machine-readable part. */
@@ -33,7 +33,8 @@ export class Diagnostic {
    * {@link DiagnosticFields}, for a `code`, `severity` or `message` that is not
    * a string, for `null` or no argument, and for an `args`, `location`,
    * `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
-   * or that holds a value JSON does not have; a RangeError for one that holds
+   * or that holds a value JSON does not have, an object with an enumerable
+   * symbol key or an object that contains itself; a RangeError for one that holds
    * NaN or an infinity.
    *
    * The four are copied, without the keys whose value is `undefined`, and the
@@ -91,12 +92,24 @@ const KEYS: readonly (keyof DiagnosticFields)[] = [
   'fix',
 ];
 
-// A copy of `value`, the field `name`, frozen at every level. Its objects are
-// ordinary ones, which the copy opJson makes does not have.
+// A copy of `value`, the field `name`, frozen at every level.
 function frozen(name: string, value: unknown): Readonly<Record<string, unknown>> {
   if (!opJson.isPlainObject(value)) {
     throw new TypeError(`\`${name}\` is ${opJson.kind(value)}, not a plain object`);
   }
-  const copy = opJson.kept(value, `/${name}`);
-  return JSON.parse(JSON.stringify(copy), (_key, member) => Object.freeze(member));
+  return ordinary(opJson.kept(value, `/${name}`)) as Readonly<Record<string, unknown>>;
+}
+
+// `copy`, which opJson made, frozen at every level, its objects made ordinary
+// ones (they have no prototype) without the keys whose value is `undefined`.
+function ordinary(copy: unknown): unknown {
+  if (typeof copy !== 'object' || copy === null) {
+    return copy;
+  }
+  if (Array.isArray(copy)) {
+    return Object.freeze(copy.map(ordinary));
+  }
+  // Object.fromEntries defines each key, so `__proto__` is a key as any other.
+  const entries = Object.entries(copy).filter(([, member]) => member !== undefined);
+  return Object.freeze(Object.fromEntries(entries.map(([key, member]) => [key, ordinary(member)])));
 }

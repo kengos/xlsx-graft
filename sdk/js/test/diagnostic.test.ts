@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { Diagnostic } from '../src/index.js';
-import { bundled, dictionary, inheriting, rawJson } from './support/objects.js';
+import {
+  bundled,
+  dictionary,
+  inheriting,
+  rawJson,
+  withHidden,
+  withReadOnlyPrototype,
+} from './support/objects.js';
 import { thrown } from './support/thrown.js';
 
 const REQUIRED = { code: 'io', severity: 'error', message: 'the disk is full' };
@@ -235,6 +242,31 @@ describe.each(OBJECTS)('the `%s` of a Diagnostic', (key) => {
 
     expect(Object.entries(held)).toStrictEqual([['__proto__', { a: 1 }]]);
     expect(Object.getPrototypeOf(held)).toBe(Object.prototype);
+  });
+
+  it('holds -0', () => {
+    expect(kept(key, { a: [-0], b: -0 })).toStrictEqual({ a: [-0], b: -0 });
+  });
+
+  it('holds an array when Array.prototype has a toJSON', () => {
+    withHidden(Array.prototype, 'toJSON', () => 'text');
+    try {
+      expect(kept(key, { a: [1, [2]] })).toStrictEqual({ a: [1, [2]] });
+    } finally {
+      Reflect.deleteProperty(Array.prototype, 'toJSON');
+    }
+  });
+
+  it('holds a key of Object.prototype when that is frozen', () => {
+    const value = JSON.parse('{"toString":1,"a":{"valueOf":[2],"__proto__":3}}');
+
+    const held = withReadOnlyPrototype(() => kept(key, value)) as typeof value;
+
+    expect(Object.entries(held)).toStrictEqual(Object.entries(value));
+    expect(Object.entries(held.a)).toStrictEqual([
+      ['valueOf', [2]],
+      ['__proto__', 3],
+    ]);
   });
 
   it('reads a getter once', () => {
