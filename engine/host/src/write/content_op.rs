@@ -1,7 +1,9 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
-//! `unprotectSheet`. Each names its `sheet`.
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet`,
+//! `unprotectSheet`, `dataValidation`, `conditionalFormat`,
+//! `removeDataValidation` and `removeConditionalFormat`. Each names its
+//! `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
 //! whole: the keys the op does not take are reported first, the first in byte
@@ -21,6 +23,7 @@
 mod cell;
 mod layout;
 mod protect;
+mod rules;
 
 use super::fields::{Object, OpFault};
 use super::op::Raw;
@@ -31,6 +34,15 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+pub(in crate::write) use rules::{
+    CONDITIONAL_FORMAT_KEYS, DATA_VALIDATION_KEYS, FormatOp, REMOVE_KEYS, ValidationOp,
+};
+// The keys of the objects of a `dataValidation` and a `conditionalFormat` op,
+// for the tests that compare them with the JSON Schema of the ops.
+#[cfg(test)]
+pub(in crate::write) use rules::{
+    ALERT_KEYS, Alert, AlertStyle, FormatRule, POINT_KEYS, PROMPT_KEYS, ValidationKind, enum_names,
+};
 // The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
 // that compare them with the JSON Schema of the ops.
 #[cfg(test)]
@@ -116,6 +128,15 @@ pub(super) enum ContentOp {
     Protect(SheetProtection),
     /// `unprotectSheet`.
     Unprotect,
+    /// `dataValidation`.
+    DataValidation(ValidationOp),
+    /// `conditionalFormat`.
+    ConditionalFormat(FormatOp),
+    /// `removeDataValidation`: the range whose data validations are removed.
+    RemoveDataValidation(CellRange),
+    /// `removeConditionalFormat`: the range whose conditional formats are
+    /// removed.
+    RemoveConditionalFormat(CellRange),
 }
 
 /// The content op `raw` is, with the JSON of its rows or its cell taken out of
@@ -139,6 +160,12 @@ pub(super) fn read(
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)
         })?,
+        "dataValidation" => keyed(&raw.value, DATA_VALIDATION_KEYS, rules::read_validation)?,
+        "conditionalFormat" => keyed(&raw.value, CONDITIONAL_FORMAT_KEYS, rules::read_format)?,
+        "removeDataValidation" => keyed(&raw.value, REMOVE_KEYS, rules::remove_data_validation)?,
+        "removeConditionalFormat" => {
+            keyed(&raw.value, REMOVE_KEYS, rules::remove_conditional_format)?
+        }
         _ => return Ok(None),
     };
     Ok(Some(content))

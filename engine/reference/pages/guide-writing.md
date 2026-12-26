@@ -12,7 +12,7 @@ The MCP server has no tool that writes a workbook. Write a workbook with the com
 
 1. Check that you have a shell and the `xlsx-graft` command. When the shell or the `xlsx-graft` command is missing, do not write the workbook: tell the user. Do not write the workbook with another library without telling the user.
 2. Run `xlsx-graft --version` and call the MCP tool `version`. When the two versions differ, read the op pages of step 3 with `xlsx-graft reference <page>`, because the CLI and the MCP server each hold the pages of their own version.
-3. Read the pages of the ops: `write-ops`, `write-ops-workbook`, `write-ops-content` and `rows-json`. The page `write-ops-schema` is for a program that validates ops.
+3. Read the pages of the ops: `write-ops`, `write-ops-workbook`, `write-ops-content`, `write-ops-cell-rules` and `rows-json`. The page `write-ops-schema` is for a program that validates ops.
 4. Run `xlsx-graft sheets FILE` for the names of the sheets.
 5. Check which rows and cells the ops write. When a sheet may have a row of totals, ask the user before you write.
    - `describe_sheet` (CLI: `xlsx-graft describe-sheet`) returns no formulas.
@@ -55,6 +55,7 @@ Show the user the new path, the result of `verify` and the rows you changed. Ask
 - `xlsx-graft://reference/write-ops`
 - `xlsx-graft://reference/write-ops-workbook`
 - `xlsx-graft://reference/write-ops-content`
+- `xlsx-graft://reference/write-ops-cell-rules`
 - `xlsx-graft://reference/rows-json`
 - `xlsx-graft://reference/diagnostics-write`
 - `xlsx-graft://reference/verify`

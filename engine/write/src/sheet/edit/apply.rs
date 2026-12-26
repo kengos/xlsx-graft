@@ -1,8 +1,9 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
-//! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `protection`, `dimension`), the kinds the part lacks
-//! written where `ChildPlacer` says, and every other byte as it was.
+//! root child that a call changed written by its concern (`merges`, `columns`,
+//! `rows`, `cells`, `panes`, `protection`, `validations`, `dimension`), the
+//! kinds the part lacks written where `ChildPlacer` says, and every other byte
+//! as it was.
 
 mod rewriter;
 
@@ -29,6 +30,7 @@ impl SheetEdit {
             || self.replaced.is_some()
             || self.panes.changed()
             || self.protection.changed()
+            || self.validations.changed()
     }
 
     /// Whether `apply` adds a `sheetViews` because a height is set and the
@@ -65,6 +67,11 @@ impl SheetEdit {
                 WorksheetChild::SheetViews,
             ),
             (self.protection.changed(), WorksheetChild::SheetProtection),
+            (
+                self.validations.plain_changed(),
+                WorksheetChild::DataValidations,
+            ),
+            (self.validations.extension_changed(), WorksheetChild::ExtLst),
         ];
         (kinds.into_iter())
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
@@ -74,40 +81,44 @@ impl SheetEdit {
     /// Hands `edit` a rewriter that makes the changes the calls recorded, or
     /// nothing when no call changes the part: when no call was made, or the
     /// only calls were `unprotect` on a sheet with no `sheetProtection` and
-    /// `freeze_panes(0, 0)` on a sheet with no `pane`. A `merge` or an
-    /// `unmerge` that returned `Ok` always changes the part, and so does a
+    /// `freeze_panes(0, 0)` on a sheet with no `pane`, or
+    /// `add_data_validation` calls whose rules `remove_data_validations` then
+    /// removed, with no rule of the part removed. A `merge` or an `unmerge`
+    /// that returned `Ok` always changes the part, and so does a
     /// `set_column_width` or a `set_row_height` (even to the value the part
-    /// has: the `col` and `row` elements of the part are not held, so a
-    /// width or a height that is already there is not known). A
-    /// `replace_rows` that returned `Ok` always changes the part too, also
-    /// with rows that write nothing (an empty `sheetData` is written, or none for
-    /// a part that has none).
+    /// has: the `col` and `row` elements of the part are not held, so a width
+    /// or a height that is already there is not known). A `replace_rows` that
+    /// returned `Ok` always changes the part too, also with rows that write
+    /// nothing (an empty `sheetData` is written, or none for a part that has
+    /// none).
     ///
     /// The part is read once as it is when the edit is written, and written
     /// with the elements the calls changed, in the order of the schema
     /// (ECMA-376-1:2016 §18.3.1.99), and every other byte as it was: the
     /// elements the engine does not know, an `mc:AlternateContent` and the
-    /// cells included. Elements written new take the prefix of the root.
-    /// A new `col` is written before the first `col` of the part whose `min` is
-    /// past the width's columns, or before the end of the last `cols`; a part
-    /// whose `col`s are not in ascending order of `min` gets no `col` for a
-    /// width in columns below the greatest `max` read that no `col` covers
-    /// (`columns/stream.rs`). A `row` whose number was
-    /// already seen (rows out of order, or twice) and a `col` whose `min` or
-    /// `max` is not a column are written as they are.
+    /// cells included. Elements written new take the prefix of the root (a
+    /// data validation added to the part's `dataValidations` takes the prefix
+    /// of that element). A new `col` is written before the first `col` of the
+    /// part whose `min` is past the width's columns, or before the end of the
+    /// last `cols`; a part whose `col`s are not in ascending order of `min`
+    /// gets no `col` for a width in columns below the greatest `max` read that
+    /// no `col` covers (`columns/stream.rs`). A `row` whose number was already
+    /// seen (rows out of order, or twice) and a `col` whose `min` or `max` is
+    /// not a column are written as they are.
     ///
     /// # The cells
     ///
-    /// The cells that `set_cell` and `set_cell_style` wrote are written in
-    /// the `sheetData` (`edit/cells.rs`): a `c` the table has a value for is
+    /// The cells that `set_cell` and `set_cell_style` wrote are written in the
+    /// `sheetData` (`edit/cells.rs`): a `c` the table has a value for is
     /// replaced (only its `s` is kept, unless the call gave one) and one it
     /// has a format for gets the new `s`; the cells and the rows the part
-    /// lacks are written in the order of their numbers. The `spans` of a
-    /// row that has a cell written is removed. The `ref` of the `dimension`
-    /// is widened to hold the cells written, when it reads as a range and is
+    /// lacks are written in the order of their numbers. The `spans` of a row
+    /// that has a cell written is removed. The `ref` of the `dimension` is
+    /// widened to hold the cells written, when it reads as a range and is
     /// narrower. A formula's cached values and the `calcChain` are not
-    /// corrected: the caller asks for a recalculation (`fullCalcOnLoad` and the removal of `calcChain`), and
-    /// `sharedStrings` is neither read nor written.
+    /// corrected: the caller asks for a recalculation (`fullCalcOnLoad` and
+    /// the removal of `calcChain`), and `sharedStrings` is neither read nor
+    /// written.
     ///
     /// # The cleared values and the appended rows
     ///
@@ -136,19 +147,31 @@ impl SheetEdit {
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
-    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
-    /// `dimension`, only the ones this edit changes: `dimension` when a cell
-    /// is written, the appended rows have a cell or the rows are replaced) is
-    /// out of the schema's order (it comes after the place its kind was written), is wrapped in
+    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
+    /// `dataValidations`, `extLst` or `dimension`, only the ones this edit
+    /// changes: `dimension` when a cell is written, the appended rows have a
+    /// cell or the rows are replaced) is out of the schema's order (it comes
+    /// after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `dimension`; see
-    /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
-    /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
-    /// offset of the element or of the wrapper in the part it reads), so
-    /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
-    /// zip and returns `Ok(None)`. An element of a kind no call changed passes
-    /// through wherever it is.
+    /// `dataValidations`, `extLst`, `dimension`; see
+    /// `WorksheetChild::repeats`): the rewriter returns
+    /// [`WriteError::Invalid`] (`xml_schema_invalid`, `unexpected_element`,
+    /// naming the kind, at the offset of the element or of the wrapper in the
+    /// part it reads), so [`PackageEdit::finish`] pushes the diagnostic at the
+    /// part, writes no zip and returns `Ok(None)`. An element of a kind no
+    /// call changed passes through wherever it is.
+    ///
+    /// When a rule of the x14 extension is added or removed, the part is also
+    /// refused, in the same way, for a second `ext` of the data validations in
+    /// the `extLst`, or a second list in one `ext`, and for an
+    /// `mc:AlternateContent` that is a child of the `extLst` or of that `ext`
+    /// and holds such an `ext` or list.
+    ///
+    /// A list of data validations (of either form) that is written again is
+    /// refused when an `mc:AlternateContent` is a child of it: the rules inside
+    /// it were not read. An `mc:AlternateContent` inside a rule is written with
+    /// the rule.
     ///
     /// # Call `StructureEdit::apply` first
     ///

@@ -29,6 +29,7 @@ mod shared;
 
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
+use super::rules::HeldRules;
 use super::stop::Stop;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
@@ -47,6 +48,7 @@ pub(super) struct AddedSheet<'s> {
     /// The writer of the rows, made by the first `rows` or `cell`.
     stream: Option<Stream<'s>>,
     layout: Layout,
+    rules: HeldRules,
 }
 
 impl<'s> AddedSheet<'s> {
@@ -58,6 +60,7 @@ impl<'s> AddedSheet<'s> {
             maker,
             stream: None,
             layout: Layout::default(),
+            rules: HeldRules::default(),
         }
     }
 
@@ -69,6 +72,8 @@ impl<'s> AddedSheet<'s> {
             column_runs: self.layout.run_count(),
             sheets_with_rows: usize::from(self.stream.is_some()),
             row_heights: 0,
+            validations: self.rules.validation_count(),
+            conditional_formats: self.rules.format_count(),
         }
     }
 
@@ -139,6 +144,8 @@ impl<'s> AddedSheet<'s> {
                 self.layout.protect(protection);
                 Ok(())
             }
+            AddedOp::DataValidation(rule) => self.rules.add_validation(run, rule, totals),
+            AddedOp::ConditionalFormat(rule) => self.rules.add_format(run, rule, totals),
         }
     }
 

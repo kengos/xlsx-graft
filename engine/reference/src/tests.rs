@@ -9,6 +9,7 @@ use std::path::PathBuf;
 mod diagnostics;
 mod guides;
 mod write_ops;
+mod write_reasons;
 
 /// The crate's `pages/` directory.
 fn pages_dir() -> PathBuf {

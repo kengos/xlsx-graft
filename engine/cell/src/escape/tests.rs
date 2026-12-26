@@ -3,7 +3,7 @@
 
 mod properties;
 
-use super::{Xstring, escape, unescape, unescaped};
+use super::{Xstring, escape, escape_attribute, unescape, unescaped};
 use std::convert::Infallible;
 
 /// The value of `text` handed in whole.
@@ -177,6 +177,46 @@ fn an_underscore_before_a_character_written_as_an_escape_is_written_as_one() {
     let text = "_xABCD\u{1}";
     assert_eq!(escaped(text), "_x005F_xABCD_x0001_");
     assert_eq!(whole(&escaped(text)), text);
+}
+
+/// The value of `text` written by `escape_attribute`, joined.
+fn attribute(text: &str) -> String {
+    let mut value = String::new();
+    escape_attribute::<Infallible>(text, |piece| {
+        value.push_str(piece);
+        Ok(())
+    })
+    .unwrap();
+    value
+}
+
+#[test]
+fn an_attribute_value_also_writes_tab_line_feed_and_carriage_return_as_escapes() {
+    assert_eq!(attribute("a\tb\nc\r"), "a_x0009_b_x000A_c_x000D_");
+    assert_eq!(attribute("\u{1} _x0041_"), "_x0001_ _x005F_x0041_");
+    let kept = "a b\"&<>あ😀_x";
+    assert_eq!(attribute(kept), kept);
+}
+
+/// A line feed, tab or carriage return is written as an escape in an
+/// attribute, so without `_x005F_` the text `_xABCD_` would be read as the
+/// escape of U+ABCD.
+#[test]
+fn an_underscore_before_a_character_only_an_attribute_escapes_is_written_as_one() {
+    for (text, written) in [
+        ("_xABCD\n", "_x005F_xABCD_x000A_"),
+        ("_xABCD\t", "_x005F_xABCD_x0009_"),
+        ("_xABCD\r", "_x005F_xABCD_x000D_"),
+    ] {
+        assert_eq!(attribute(text), written);
+        assert_eq!(whole(written), text);
+    }
+    assert_eq!(escaped("_xABCD\n"), "_xABCD\n");
+}
+
+#[test]
+fn a_failing_output_stops_the_writing_of_an_attribute_value() {
+    assert_eq!(escape_attribute("a\n", |_| Err(())), Err(()));
 }
 
 #[test]

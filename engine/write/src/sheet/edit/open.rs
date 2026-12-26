@@ -1,8 +1,9 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
-//! any depth, whether there is a `sheetProtection`, and the greatest row
-//! number of the `sheetData`'s rows.
+//! any depth, whether there is a `sheetProtection`, the greatest row
+//! number of the `sheetData`'s rows, and the ranges of the data validations of
+//! each `dataValidations` and of the x14 list in the `extLst`.
 
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
@@ -10,11 +11,13 @@ use super::name::is_main;
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
 use super::tables;
-use super::tag::attribute;
+use super::tag::{attribute, prefix_of};
+use super::validations::{RuleScan, Validations};
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight};
+use crate::structure::model::resolve_reference;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, PartName, Presence};
@@ -54,6 +57,10 @@ struct Scan {
     previous_row: u32,
     /// The greatest number of the rows read.
     last_row: u32,
+    /// The root's prefix and `:`, or `""`.
+    prefix: String,
+    /// The data validations read.
+    rules: RuleScan,
 }
 
 impl Scan {
@@ -67,8 +74,10 @@ impl Scan {
     ) -> Result<(), XmlStreamError> {
         let is = |local| is_main(&reader.resolve_element(start.name()), local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
+        self.rules.enter(reader, self.depth, start, opened);
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
+            0 => self.prefix = prefix_of(start),
             1 if is("mergeCells") => {
                 self.section = opened.then_some(Section::MergeCells);
             }
@@ -110,6 +119,7 @@ impl Scan {
 
     /// An end tag closes an element.
     fn leave(&mut self) {
+        self.rules.leave(self.depth);
         match self.depth {
             1 => self.section = None,
             2 => self.in_view = false,
@@ -147,6 +157,9 @@ fn scan<R: std::io::BufRead>(reader: &mut XmlStreamReader<R>) -> Result<Scan, Xm
                 scan.depth = scan.depth.saturating_sub(1);
                 scan.leave();
             }
+            Event::Text(text) => scan.rules.text(&text.xml10_content()),
+            Event::CData(data) => scan.rules.text(&data.xml10_content()),
+            Event::GeneralRef(reference) => scan.rules.text(&resolve_reference(&reference)),
             Event::Eof => return Ok(scan),
             _ => {}
         }
@@ -201,6 +214,7 @@ impl SheetEdit {
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             protection: ProtectionEdit::new(scan.has_protection),
+            validations: Validations::new(scan.prefix, scan.rules),
             appended: None,
             replaced: None,
             headers: tables.headers,

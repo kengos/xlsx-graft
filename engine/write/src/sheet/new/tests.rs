@@ -4,7 +4,10 @@
 
 use super::NewWorksheet;
 use crate::sheet::tests::{range, written};
-use crate::sheet::{ColumnWidth, Columns, FrozenPanes, MergedCells, SheetFormat, SheetProtection};
+use crate::sheet::{
+    ColumnWidth, Columns, DataValidation, DataValidations, DataValidationsWriter, FrozenPanes,
+    MergedCells, SheetFormat, SheetProtection, Sqref, ValidationKind, ValidationRule,
+};
 use crate::tests::{Sink, Unreadables};
 use crate::{PartWriter, Row, RowCell, RowsWriter, SpooledRows, WriteError};
 use xlsx_graft_cell::{CellValue, DateSystem};
@@ -51,6 +54,31 @@ fn text(sheet: &mut NewWorksheet) -> String {
     String::from_utf8(out).unwrap()
 }
 
+/// The data validations of one custom rule for each of `formulas`: of `A1`,
+/// or of `B1` when the formula names a sheet.
+fn validations(formulas: &[&str]) -> DataValidations {
+    let mut spools = MemorySpools;
+    let mut writer = DataValidationsWriter::new(&mut spools, u64::MAX);
+    for formula in formulas {
+        let rule = ValidationRule {
+            sqref: Sqref::from(range(if formula.contains('!') { "B1" } else { "A1" })),
+            kind: ValidationKind::Custom((*formula).to_owned()),
+            allow_blank: false,
+            prompt: None,
+            alert: None,
+        };
+        let validation = DataValidation::new(&rule, "Orders", DateSystem::Base1900).unwrap();
+        writer.push(&validation).unwrap();
+    }
+    writer.finish()
+}
+
+/// What the rule of the formula `1` is written as.
+const DATA_VALIDATIONS: &str = r#"<dataValidations count="1"><dataValidation type="custom" sqref="A1"><formula1>1</formula1></dataValidation></dataValidations>"#;
+
+/// What the rule of the formula `S!A1` is written as.
+const EXT_LST: &str = r#"<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main"><x14:dataValidations count="1"><x14:dataValidation type="custom"><x14:formula1><xm:f>S!A1</xm:f></x14:formula1><xm:sqref>B1</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#;
+
 /// A worksheet with every field set, over `rows`.
 fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
     let mut sheet = NewWorksheet::new(strict);
@@ -60,6 +88,7 @@ fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
     sheet.panes = Some(FrozenPanes::new(1, 0).unwrap());
     sheet.merges = Some(MergedCells::new(vec![range("D1:E2")]).unwrap());
     sheet.protection = Some(SheetProtection::default());
+    sheet.validations = Some(validations(&["S!A1", "1"]));
     sheet
 }
 
@@ -89,6 +118,8 @@ fn every_field_is_written_in_the_order_of_the_schema() {
         format!("<sheetData>{body}</sheetData>"),
         written(|out| sheet.protection.as_ref().unwrap().write(out, "")),
         written(|out| sheet.merges.as_ref().unwrap().write(out, "")),
+        DATA_VALIDATIONS.to_owned(),
+        EXT_LST.to_owned(),
         "</worksheet>".to_owned(),
     ]
     .concat();
@@ -130,6 +161,32 @@ fn only_the_fields_set_are_written() {
     let xml = text(&mut sheet);
     assert!(xml.contains("<sheetViews>") && !xml.contains("tabSelected"));
     assert!(!xml.contains("<cols") && !xml.contains("<sheetFormatPr"));
+}
+
+#[test]
+fn data_validations_are_written_only_where_their_form_goes() {
+    let head = format!(r#"{TRANSITIONAL}<dimension ref="A1"/>{VIEWS}<sheetData/>"#);
+    for (formulas, written) in [
+        (&["1"][..], DATA_VALIDATIONS),
+        (&["S!A1"][..], EXT_LST),
+        (&[][..], ""),
+    ] {
+        let mut sheet = NewWorksheet::new(false);
+        sheet.validations = Some(validations(formulas));
+        assert_eq!(text(&mut sheet), format!("{head}{written}</worksheet>"));
+    }
+}
+
+#[test]
+fn a_strict_worksheet_writes_the_data_validations_of_both_forms() {
+    let mut sheet = NewWorksheet::new(true);
+    sheet.validations = Some(validations(&["1", "S!A1"]));
+    assert_eq!(
+        text(&mut sheet),
+        format!(
+            r#"{STRICT}<dimension ref="A1"/>{VIEWS}<sheetData/>{DATA_VALIDATIONS}{EXT_LST}</worksheet>"#
+        )
+    );
 }
 
 #[test]

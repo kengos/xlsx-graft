@@ -1,6 +1,7 @@
 //! Unit tests for the message of `op_invalid` and `op_refused` for each
 //! reason.
 
+use super::refused::rule_message;
 use super::{invalid_message, refused_message};
 use crate::Echo;
 use crate::{OpReason, OpRefusal, OptionalNumber};
@@ -197,6 +198,10 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
         said(FormulaSheetMissing, "Gone"),
         "the formula names the sheet `Gone`, which the workbook does not have"
     );
+    assert_eq!(
+        said(FormulaThresholdOtherSheet, ""),
+        "a point of a color scale, data bar or icon set has a formula that names a sheet, the rule's own sheet included; the engine does not write such a point: refer to a cell without naming its sheet"
+    );
 }
 
 #[test]
@@ -269,6 +274,75 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     assert_eq!(
         said(ArrayNotAtCell, "A3"),
         "the range of an array formula must start at the cell the formula is written in, `A3`"
+    );
+}
+
+#[test]
+fn the_op_reasons_of_the_formulas_of_rules_have_a_sentence() {
+    use OpReason::*;
+    let said =
+        |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint), none());
+    assert_eq!(
+        said(FormulaOtherWorkbook, ""),
+        "a formula of a data validation or conditional format rule refers to another workbook or is a DDE link, which a rule cannot hold"
+    );
+    assert_eq!(
+        said(FormulaThreeDReference, ""),
+        "a formula of a rule holds a reference to a range of sheets (`Sheet1:Sheet3!A1`), which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaStructuredReference, ""),
+        "a formula of a rule holds a structured reference (`Table1[a]`), which a rule cannot: write the range"
+    );
+    assert_eq!(
+        said(FormulaArrayConstant, ""),
+        "a formula of a rule holds an array constant (`{1,2}`), which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaUnionOperator, ""),
+        "a formula of a rule holds the union operator ',' outside the arguments of a function, which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaIntersectionOperator, ""),
+        "a formula of a rule holds whitespace between two values, the intersection operator, which a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaLambdaParameter, ""),
+        "a formula of a data validation rule that names a sheet, the rule's own sheet included, names a LET or LAMBDA parameter, which such a rule cannot"
+    );
+    assert_eq!(
+        said(FormulaRangeOperator, ""),
+        "in a formula of a rule that names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows, or a ':' right before a sheet name follows a name or a cell that has no sheet name directly before it"
+    );
+    assert_eq!(
+        said(FormulaListNotReference, "a defined name"),
+        "the formula of a list that names a sheet, the rule's own sheet included, uses cells, so it must be one reference alone, such as `Lists!$A$1:$A$20`; give any other formula a defined name and write that name"
+    );
+    assert_eq!(
+        said(FormulaOtherSheetRange, "a defined name"),
+        "the formula of the rule names a sheet, the rule's own sheet included, and is a range alone, which a rule that names a sheet cannot be: use one cell or a function of the range, or give the range a defined name and write that name"
+    );
+}
+
+#[test]
+fn the_op_reasons_of_data_validations_and_conditional_formats_have_a_sentence() {
+    use OpReason::*;
+    let said =
+        |reason, hint: &str| invalid_message(reason, &Echo::new(""), &Echo::new(hint), none());
+    assert_eq!(
+        said(KeyNotForType, "top, bottom"),
+        "the key does not go with the rest of the op: `top, bottom` is the values it is taken with, or the key it cannot be given with"
+    );
+    assert_eq!(said(PointsCount, "2 or 3"), "the rule takes 2 or 3 points");
+    assert_eq!(said(MinAfterMax, ""), "`min` is greater than `max`");
+    assert_eq!(
+        said(ListValueComma, ""),
+        "a value of the list holds a comma, which separates the values of a list"
+    );
+    assert_eq!(said(ListValueEmpty, ""), "a value of the list is empty");
+    assert_eq!(
+        invalid_message(ListTooLong, &Echo::new(""), &Echo::new(""), some(255)),
+        "the values of the list, joined by commas, are longer than the 255 UTF-16 code units Excel allows"
     );
 }
 
@@ -428,4 +502,66 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
         refused(CellInFormula, "E1:E10"),
         "the cell is in the range `E1:E10` of a formula, which owns the value of its cells, so the op cannot write a value to it"
     );
+}
+
+#[test]
+fn the_op_refusals_of_data_validations_and_conditional_formats_have_a_sentence() {
+    use OpRefusal::*;
+    let with_max = |reason, max| {
+        let none = OptionalNumber(None);
+        refused_message(reason, &Echo::new(""), some(max), none, none, none, none)
+    };
+    assert_eq!(
+        refused(StyleNotDifferential, "font.size"),
+        "the style has `font.size`, which a conditional format cannot hold"
+    );
+    assert_eq!(
+        with_max(DataValidationsTooMany, 65_536),
+        "the sheets of the session would hold more than 65536 data validations in all"
+    );
+    assert_eq!(
+        with_max(ConditionalFormatsTooMany, 65_536),
+        "the sheets of the session would hold more than 65536 conditional format rules in all"
+    );
+    assert_eq!(
+        refused(RulePartlyInRange, "A1:C10"),
+        "the range covers the range `A1:C10` of a rule in part, and an op removes only the rules whose range it covers whole"
+    );
+    assert_eq!(
+        refused(RemoveDataValidationOnAddedSheet, ""),
+        "`removeDataValidation` removes a data validation the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(RemoveConditionalFormatOnAddedSheet, ""),
+        "`removeConditionalFormat` removes a conditional format the workbook has, and a sheet the session added has none"
+    );
+    assert_eq!(
+        refused(DataValidationMissing, ""),
+        "the sheet has no data validation whose range is inside the range, so there is nothing to remove"
+    );
+    assert_eq!(
+        refused(ConditionalFormatMissing, ""),
+        "the sheet has no conditional format rule whose range is inside the range, so there is nothing to remove"
+    );
+}
+
+#[test]
+fn a_refusal_that_is_not_of_the_rule_ops_has_an_empty_rule_message() {
+    let hint = Echo::new("");
+    assert_eq!(rule_message(OpRefusal::MergeMissing, &hint, none()), "");
+}
+
+#[test]
+fn every_op_refusal_has_a_message_that_is_not_empty() {
+    for reason in OpRefusal::ALL {
+        assert_ne!(refused(*reason, "x"), "", "{reason:?}");
+    }
+}
+
+#[test]
+fn every_op_reason_has_a_message_that_is_not_empty() {
+    for reason in OpReason::ALL {
+        let said = invalid_message(*reason, &Echo::new("x"), &Echo::new("x"), none());
+        assert_ne!(said, "", "{reason:?}");
+    }
 }

@@ -45,7 +45,7 @@ mod names;
 mod pivot;
 #[cfg(test)]
 mod tests;
-mod text;
+pub(super) mod text;
 mod walk;
 
 use super::change::{Change, SheetIds};
@@ -138,7 +138,7 @@ pub(super) fn rewrite<'r, R: Read + Seek>(
     edit: &mut PackageEdit<'r, R>,
     snapshot: &Snapshot,
     state: &State<'_>,
-    (changes, ids): (Vec<Change>, SheetIds),
+    (changes, ids): (Rc<Vec<Change>>, Rc<SheetIds>),
     tabs: BTreeMap<usize, Tabs>,
     removed: &[&PartName],
 ) -> Result<Found, WriteError> {

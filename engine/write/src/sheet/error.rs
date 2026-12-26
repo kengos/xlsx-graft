@@ -57,6 +57,17 @@ pub enum SheetError {
         /// The columns as the caller gave them.
         columns: u16,
     },
+    /// An [`Sqref`](crate::sheet::Sqref) with no cell range.
+    #[error("no cell range is given")]
+    SqrefEmpty,
+    /// More cell ranges than one [`Sqref`](crate::sheet::Sqref) takes.
+    #[error("{count} cell ranges are more than the {limit} one element takes")]
+    SqrefTooMany {
+        /// How many ranges the caller gave.
+        count: usize,
+        /// The most one takes.
+        limit: usize,
+    },
     /// A merged range of one cell.
     #[error("the range {range} is one cell, which cannot be merged")]
     MergeSingleCell {
@@ -95,6 +106,39 @@ pub enum SheetError {
         range: CellRange,
         /// The `ref` of the table it overlaps.
         table: CellRange,
+    },
+    /// A data validation to add that shares a cell with one the sheet holds:
+    /// a cell has one data validation.
+    #[error("the data validation of {range} overlaps the one of {other}")]
+    DataValidationOverlap {
+        /// The range of the rule to add.
+        range: CellRange,
+        /// The range of the rule the sheet holds that it shares a cell with.
+        other: CellRange,
+    },
+    /// A range to remove the data validations of that holds no data
+    /// validation.
+    #[error("no data validation is in {range}")]
+    DataValidationMissing {
+        /// The range, as the caller gave it.
+        range: CellRange,
+    },
+    /// A rule to remove that only partly lies in the range given: a rule is
+    /// removed whole.
+    #[error("only part of the rule of {rule} is in {range}")]
+    RulePartlyInRange {
+        /// The range the caller gave.
+        range: CellRange,
+        /// The smallest range that holds every range of the rule.
+        rule: CellRange,
+    },
+    /// One list of rules of the sheet (that of SpreadsheetML itself or that of
+    /// the x14 extension) has, or would have with the rule to add, more cell
+    /// ranges than are held. The ranges of removed rules count.
+    #[error("a list of rules of the sheet can have at most {limit} cell ranges")]
+    RuleRangesTooMany {
+        /// The most ranges held of one list.
+        limit: usize,
     },
     /// A sheet protection password with no character.
     #[error("the sheet protection password is empty")]

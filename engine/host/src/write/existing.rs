@@ -44,6 +44,7 @@ use self::rows::{RowsWritten, SheetRows};
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
+use super::rules::HeldRules;
 use super::stop::Stop;
 use super::styles::Styles;
 use super::styles_part::Open;
@@ -91,6 +92,9 @@ pub(super) struct ExistingSheet<'s> {
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     clears: Vec<(CellRange, u64)>,
+    /// The data validations and the conditional format rules the rule ops
+    /// gave.
+    rules: HeldRules,
 }
 
 /// The `Stop` for an error of the engine that the ops were checked for.
@@ -120,6 +124,7 @@ impl<'s> ExistingSheet<'s> {
             rows: SheetRows::new(),
             edited: false,
             clears: Vec::new(),
+            rules: HeldRules::default(),
         }
     }
 
@@ -183,6 +188,16 @@ impl<'s> ExistingSheet<'s> {
                 self.edit.unprotect();
                 Ok(())
             }
+            ExistingOp::DataValidation(rule) => self.rules.add_validation(run, rule, totals),
+            ExistingOp::ConditionalFormat(rule) => self.rules.add_format(run, rule, totals),
+            ExistingOp::RemoveDataValidation(range) => {
+                self.rules.remove_validations(range);
+                Ok(())
+            }
+            ExistingOp::RemoveConditionalFormat(range) => {
+                self.rules.remove_formats(range);
+                Ok(())
+            }
         }
     }
 
@@ -228,6 +243,8 @@ impl<'s> ExistingSheet<'s> {
             column_runs: self.widths.len(),
             sheets_with_rows: self.rows.held(),
             row_heights: self.heights.len(),
+            validations: self.rules.validation_count(),
+            conditional_formats: self.rules.format_count(),
         }
     }
 

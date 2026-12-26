@@ -18,6 +18,14 @@ pub(super) const MAX_COLUMN_RUNS: usize = 65_536;
 /// the session keeps the number of each until it saves.
 pub(super) const MAX_ROW_HEIGHTS: usize = 65_536;
 
+/// The most data validations the `dataValidation` ops of a session add to its
+/// sheets in all: the session holds each until it saves.
+pub(super) const MAX_DATA_VALIDATIONS: usize = 65_536;
+
+/// The most conditional format rules the `conditionalFormat` ops of a session
+/// add to its sheets in all: the session holds each until it saves.
+pub(super) const MAX_CONDITIONAL_FORMATS: usize = 65_536;
+
 /// The most sheets of a session that are written rows at once: each holds the
 /// state of a compressor and a buffer, about 0.45 MiB, until the session
 /// saves.
@@ -35,6 +43,10 @@ pub(super) struct Totals {
     pub(super) sheets_with_rows: usize,
     /// The rows of the sheets the workbook had that an op gave a height.
     pub(super) row_heights: usize,
+    /// The data validations that `dataValidation` ops added.
+    pub(super) validations: usize,
+    /// The conditional format rules that `conditionalFormat` ops added.
+    pub(super) conditional_formats: usize,
 }
 
 /// What one sheet of a session holds: the counts [`Totals`] adds up.
@@ -47,6 +59,10 @@ pub(super) struct Held {
     pub(super) sheets_with_rows: usize,
     /// The rows that an op gave a height.
     pub(super) row_heights: usize,
+    /// The data validations that `dataValidation` ops added.
+    pub(super) validations: usize,
+    /// The conditional format rules that `conditionalFormat` ops added.
+    pub(super) conditional_formats: usize,
 }
 
 impl Totals {
@@ -57,6 +73,38 @@ impl Totals {
         self.column_runs -= held.column_runs;
         self.sheets_with_rows -= held.sheets_with_rows;
         self.row_heights -= held.row_heights;
+        self.validations -= held.validations;
+        self.conditional_formats -= held.conditional_formats;
+    }
+
+    /// Counts one more data validation, for the op `run`.
+    ///
+    /// # Errors
+    ///
+    /// `data_validations_too_many` when the sheets of the session hold the
+    /// most already; nothing is counted then.
+    pub(super) fn add_validation(&mut self, run: &Run<'_>) -> Result<(), Stop> {
+        if self.validations >= MAX_DATA_VALIDATIONS {
+            let reason = OpRefusal::DataValidationsTooMany;
+            return Err(too_many(run, "", reason, MAX_DATA_VALIDATIONS));
+        }
+        self.validations += 1;
+        Ok(())
+    }
+
+    /// Counts one more conditional format rule, for the op `run`.
+    ///
+    /// # Errors
+    ///
+    /// `conditional_formats_too_many` when the sheets of the session hold the
+    /// most already; nothing is counted then.
+    pub(super) fn add_format(&mut self, run: &Run<'_>) -> Result<(), Stop> {
+        if self.conditional_formats >= MAX_CONDITIONAL_FORMATS {
+            let reason = OpRefusal::ConditionalFormatsTooMany;
+            return Err(too_many(run, "", reason, MAX_CONDITIONAL_FORMATS));
+        }
+        self.conditional_formats += 1;
+        Ok(())
     }
 
     /// Counts one more merged range, for the op `run`.
@@ -139,3 +187,6 @@ fn too_many(run: &Run<'_>, pointer: &str, reason: OpRefusal, max: usize) -> Stop
     };
     Stop::refused_with(run.line, run.op, pointer, reason, "", extra)
 }
+
+#[cfg(test)]
+mod tests;

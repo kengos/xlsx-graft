@@ -1,15 +1,16 @@
 //! [`WriteError`]: the failures that writing a zip or editing a package can
 //! end in.
 
-use crate::sheet::CellRange;
+mod from;
+
+use crate::sheet::{CellRange, SheetError};
 use std::fmt;
 use std::io;
 use thiserror::Error;
 use xlsx_graft_cell::{CellError, CellRef};
 use xlsx_graft_diagnostics::Diagnostic;
-use xlsx_graft_package::{PackageError, PartName};
+use xlsx_graft_package::PartName;
 use xlsx_graft_spool::SpoolError;
-use xlsx_graft_xml::XmlStreamError;
 
 /// The kind of a formula that owns the value of the cells in its `ref`
 /// (`f@t`, ECMA-376-1:2016 §18.3.1.40). A kind can be added later, so a
@@ -253,41 +254,45 @@ pub enum WriteError {
         /// The part's name, or the `Target` of the external relationship.
         name: String,
     },
+    /// A data validation that a sheet cannot take beside the ones it has:
+    /// [`SheetEdit::add_data_validation`](crate::sheet::SheetEdit::add_data_validation)
+    /// or
+    /// [`DataValidationsWriter::push`](crate::sheet::DataValidationsWriter::push)
+    /// refused it. Nothing was changed. The caller made a mistake, except for
+    /// a [`SheetError::RuleRangesTooMany`] of a part whose own list already
+    /// has more ranges than are held.
+    #[error(transparent)]
+    Sheet(#[from] SheetError),
+    /// [`DataValidationsWriter::push`](crate::sheet::DataValidationsWriter::push)
+    /// or [`SheetEdit::add_data_validation`](crate::sheet::SheetEdit::add_data_validation)
+    /// was given more rules for `dataValidations`, or for the x14 extension,
+    /// than a sheet holds ([MS-OI29500] §2.1.614, [MS-XLSX] §2.6.3). Nothing
+    /// was written, and the writer or the edit is as it was before the call.
+    /// The caller made a mistake.
+    #[error(
+        "a sheet holds at most {limit} data validations in `dataValidations`, and as many in the x14 extension"
+    )]
+    TooManyDataValidations {
+        /// The most.
+        limit: usize,
+    },
+    /// A formula of a data validation has more UTF-16 code units than a
+    /// formula may have, once the renames and deletes made after the rule was
+    /// added are written into it. `PackageEdit::finish` fails. The caller
+    /// made a mistake.
+    #[error(
+        "a formula of the rule added at line {line} is more than {limit} UTF-16 code units once the sheets are renamed or deleted"
+    )]
+    RuleFormulaTooLong {
+        /// The `line` given to
+        /// [`DataValidation::added_after`](crate::sheet::DataValidation::added_after).
+        line: u64,
+        /// The most UTF-16 code units a formula has.
+        limit: usize,
+    },
     /// A rewriter or writer refused the content of a part. The diagnostic
     /// says why, and `PackageEdit::finish` pushes it at the part and returns
     /// `Ok(None)`.
     #[error("the content of a part is refused ({}): {}", .0.code(), .0.message())]
     Invalid(Diagnostic),
-}
-
-impl From<PackageError> for WriteError {
-    fn from(error: PackageError) -> Self {
-        let PackageError::Io(error) = error;
-        Self::from(error)
-    }
-}
-
-impl From<io::Error> for WriteError {
-    /// The [`WriteError`] that `error` carries, when it carries one (as the
-    /// errors of [`DeflateWriter`](crate::DeflateWriter)'s `write` do); any
-    /// other [`io::Error`] as [`WriteError::Io`].
-    fn from(error: io::Error) -> Self {
-        match error.downcast::<Self>() {
-            Ok(carried) => carried,
-            Err(error) => Self::Io(error),
-        }
-    }
-}
-
-impl From<XmlStreamError> for WriteError {
-    /// [`WriteError::Invalid`] for an XML problem of the part, so a
-    /// rewriter can pass it on with `?`; for a failure of the reader or
-    /// writer underneath, what [`WriteError::from`] makes of its
-    /// [`io::Error`].
-    fn from(error: XmlStreamError) -> Self {
-        match error {
-            XmlStreamError::Invalid(diagnostic) => Self::Invalid(diagnostic),
-            XmlStreamError::Io(error) => Self::from(error),
-        }
-    }
 }

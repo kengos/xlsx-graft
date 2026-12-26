@@ -1,7 +1,7 @@
 //! [`AddedOp`]: the content ops a sheet the session added takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp};
+use crate::write::content_op::{CellOp, ContentOp, FormatOp, ValidationOp};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -20,6 +20,10 @@ pub(in super::super) enum AddedOp {
     Freeze(FrozenPanes),
     /// `protectSheet`.
     Protect(SheetProtection),
+    /// `dataValidation`.
+    DataValidation(ValidationOp),
+    /// `conditionalFormat`.
+    ConditionalFormat(FormatOp),
 }
 
 /// The op `op` as an [`AddedOp`], or, for an op a sheet the session added
@@ -53,5 +57,13 @@ pub(in super::super) fn accepted(
         } => Ok(AddedOp::ColumnWidth(first, last, width)),
         ContentOp::Freeze(panes) => Ok(AddedOp::Freeze(panes)),
         ContentOp::Protect(protection) => Ok(AddedOp::Protect(protection)),
+        ContentOp::DataValidation(rule) => Ok(AddedOp::DataValidation(rule)),
+        ContentOp::ConditionalFormat(rule) => Ok(AddedOp::ConditionalFormat(rule)),
+        ContentOp::RemoveDataValidation(_) => {
+            Err(("/op", OpRefusal::RemoveDataValidationOnAddedSheet, ""))
+        }
+        ContentOp::RemoveConditionalFormat(_) => {
+            Err(("/op", OpRefusal::RemoveConditionalFormatOnAddedSheet, ""))
+        }
     }
 }
