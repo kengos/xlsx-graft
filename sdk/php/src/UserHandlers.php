@@ -48,7 +48,8 @@ namespace XlsxGraft;
  * starts. So, in the code that writes and in the code that reads, an aside()
  * that only cleans up has a second call that cleans up then:
  * {@see XlsxReader} calls {@see BookCore::close()} twice, and
- * {@see WriteRun::call()} calls the close() of the run twice.
+ * {@see WriteRun::call()} and the destructor of the run call the close() of the
+ * run twice.
  *
  * Code of the application that runs in `$body` all the same: a class that
  * extends DateTimeZone, an autoloader, and a stream wrapper registered for

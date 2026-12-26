@@ -39,7 +39,12 @@ final class WriteRun
 
     public function __destruct()
     {
-        $this->close();
+        try {
+            $this->close();
+        } finally {
+            // Again, for the reason in call(): after exit() no other code cleans up.
+            $this->close();
+        }
     }
 
     /**
