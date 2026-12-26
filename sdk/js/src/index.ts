@@ -58,7 +58,8 @@ export {
 } from './values.js';
 export { Verifier, type VerifierOptions } from './verifier.js';
 export type { VerifyRules } from './verifyRules.js';
-export { type SheetRequest, Viewer, type ViewerOptions } from './viewer.js';
+export { Viewer, type ViewerOptions } from './viewer.js';
+export type { SheetRequest } from './viewOptions.js';
 export type { WriteBuild } from './writeBuild.js';
 export type { WriteCreateOptions, WriteOpenOptions } from './writeOptions.js';
 export {

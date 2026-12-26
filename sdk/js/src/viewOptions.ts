@@ -1,11 +1,26 @@
 /**
- * Writes the options JSON of a view call, `{"sheet", "sheetIndex", "range",
- * "maxRows", "maxColumns"}`, from a {@link SheetRequest}. Not exported from the
- * package.
+ * The request of `describeSheet`, and the options JSON of a view call written
+ * from it, `{"sheet", "sheetIndex", "range", "maxRows", "maxColumns"}`.
  */
 
 import { MAX_OPTIONS_BYTES } from './verifier.js';
-import type { SheetRequest } from './viewer.js';
+
+/**
+ * Which sheet of a workbook `describeSheet` shows and how much of it, each key
+ * optional; `null` is the same as left out. A wrong value is not checked here:
+ * the engine refuses it, and the call throws a RangeError with the engine's
+ * message.
+ */
+export interface SheetRequest {
+  /** The sheet's name, or its index from 0 when a number; the first sheet when left out. */
+  sheet?: string | number | null;
+  /** The range to show, in A1 form (`"A1:H50"`): the cells shown start at its top left cell and never go past it. Left out, the cells shown start at A1 and run to `maxRows` rows and `maxColumns` columns. */
+  range?: string | null;
+  /** The most rows to show, 1 to 10000; 100 when left out. */
+  maxRows?: number | null;
+  /** The most columns to show, 1 to 1000; 30 when left out. */
+  maxColumns?: number | null;
+}
 
 /**
  * The options JSON of `request`: the keys that have a value, `sheet` as

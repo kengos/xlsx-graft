@@ -12,29 +12,13 @@ import * as pathInput from './pathInput.js';
 import type { Result } from './result.js';
 import type { Tree } from './tree.js';
 import * as viewContent from './viewContent.js';
+import type { SheetRequest } from './viewOptions.js';
 import * as viewOptions from './viewOptions.js';
 import * as viewReport from './viewReport.js';
 
 export interface ViewerOptions {
   /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
   addon?: string;
-}
-
-/**
- * Which sheet of a workbook `describeSheet` shows and how much of it, each key
- * optional; `null` is the same as left out. A wrong value is not checked here:
- * the engine refuses it, and the call throws a RangeError with the engine's
- * message.
- */
-export interface SheetRequest {
-  /** The sheet's name, or its index from 0 when a number; the first sheet when left out. */
-  sheet?: string | number | null;
-  /** The range to show, in A1 form (`"A1:H50"`): the cells shown start at its top left cell and never go past it. Left out, the cells shown start at A1 and run to `maxRows` rows and `maxColumns` columns. */
-  range?: string | null;
-  /** The most rows to show, 1 to 10000; 100 when left out. */
-  maxRows?: number | null;
-  /** The most columns to show, 1 to 1000; 30 when left out. */
-  maxColumns?: number | null;
 }
 
 /**
@@ -65,7 +49,8 @@ export class Viewer {
    * Throws a {@link LibraryNotFoundError} when no engine addon is found or the
    * addon of an older engine lacks the view functions.
    */
-  constructor({ addon }: ViewerOptions = {}) {
+  constructor(options: ViewerOptions = {}) {
+    const { addon } = options;
     const loaded = openAddon({ path: addon }).addon;
     if (
       typeof loaded.treePath !== 'function' ||

@@ -81,8 +81,8 @@ export class Writer {
    * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
    * TypeError for a BigInt or an object that contains itself in the policy.
    */
-  constructor({ policy, addon }: WriterOptions = {}) {
-    this.#engine = writerSetup.call(policy, addon);
+  constructor(options: WriterOptions = {}) {
+    this.#engine = writerSetup.call(options);
     Object.freeze(this);
   }
 

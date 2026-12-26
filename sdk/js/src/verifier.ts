@@ -57,7 +57,8 @@ export class Verifier {
    * the addon of an older engine lacks the verify functions, and a TypeError
    * for a policy that holds a value JSON cannot write (a BigInt, a cycle).
    */
-  constructor({ policy, addon }: VerifierOptions = {}) {
+  constructor(options: VerifierOptions = {}) {
+    const { policy, addon } = options;
     const loaded = openAddon({ path: addon }).addon;
     if (
       typeof loaded.verifyPath !== 'function' ||

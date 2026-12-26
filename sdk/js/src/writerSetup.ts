@@ -21,10 +21,12 @@ export interface WriterOptions {
  * loaded, or it exports no `Write` or `checkPolicy`, and as
  * {@link policyJson.checked} does.
  */
-export function call(
-  policy: Readonly<Record<string, unknown>> | null | undefined,
-  path: string | undefined,
-): { addon: Addon; options: string; lineBytes: number } {
+export function call(options: WriterOptions): {
+  addon: Addon;
+  options: string;
+  lineBytes: number;
+} {
+  const { policy, addon: path } = options;
   const addon = openAddon({ path }).addon;
   if (
     typeof addon.Write?.path !== 'function' ||

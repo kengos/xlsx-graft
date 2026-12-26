@@ -89,10 +89,11 @@ function split<T>(
 
 /** Opens the book `how` opens, from the addon `options` names, and reads it with `read`. */
 function call<T>(
-  { timezone = 'UTC', addon }: ReaderOptions,
+  options: ReaderOptions,
   read: Read<T>,
   how: (addon: Addon) => AddonBook | null,
 ): Result<T> {
+  const { timezone = 'UTC', addon } = options;
   if (typeof read !== 'function') {
     throw new TypeError('a callback is required: the book is closed when it returns');
   }
