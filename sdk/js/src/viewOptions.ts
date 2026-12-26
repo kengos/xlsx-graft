@@ -64,13 +64,10 @@ function refuseLoneSurrogate(value: unknown): unknown {
  * for a key that a request does not have and for a value JSON cannot write.
  */
 export function build(request: SheetRequest): string {
-  optionKeys.check(request, KEYS, 'request');
   // Every value is read before any of them is looked at for a lone surrogate.
-  const read = Object.entries(WRITTEN).map(
-    ([key, written]) => [written, request[key as keyof SheetRequest]] as const,
-  );
-  const given = read.flatMap(([written, value]) => (value == null ? [] : [written(value)]));
-  const options = JSON.stringify(Object.fromEntries(given));
+  const given = Object.entries(optionKeys.given(request, KEYS, 'request'));
+  const written = given.map(([key, value]) => WRITTEN[key as keyof SheetRequest](value));
+  const options = JSON.stringify(Object.fromEntries(written));
   const size = Buffer.byteLength(options);
   if (size > MAX_OPTIONS_BYTES) {
     throw new RangeError(
