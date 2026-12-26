@@ -34,7 +34,7 @@ final class ViewRun
     public static function path(string $cli, string $view, array $options, string $path): Result
     {
         if (str_contains($path, "\0")) {
-            return Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL'));
+            return Result::failure([], CliDiagnostic::nulIn('a path'));
         }
 
         return self::run($cli, $view, $options, '', $path, null);
@@ -66,7 +66,7 @@ final class ViewRun
     {
         foreach ($options as $option) {
             if (str_contains($option, "\0")) {
-                return Result::failure([], new Diagnostic('invalid_arg', 'an argument holds no NUL'));
+                return Result::failure([], CliDiagnostic::nulIn('an argument'));
             }
         }
         $file = null;
@@ -75,7 +75,7 @@ final class ViewRun
                 try {
                     $file = $path = TemporaryFile::write($dir, '.xlsx', $data);
                 } catch (\RuntimeException $e) {
-                    return Result::failure([], new Diagnostic('io', "the workbook could not be written to a temporary file ({$e->getMessage()})"));
+                    return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
                 }
             }
             [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [$view, '--format', 'json', ...$options, '--', $path]);

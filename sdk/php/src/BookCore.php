@@ -58,7 +58,7 @@ final class BookCore
         try {
             $path = TemporaryFile::write($dir, '.xlsx', $data);
         } catch (\RuntimeException $e) {
-            return new Diagnostic('io', "the workbook could not be written to a temporary file ({$e->getMessage()})");
+            return CliDiagnostic::notWritten('the workbook', $e);
         }
 
         return new self($cli, $path, $zone, $path);

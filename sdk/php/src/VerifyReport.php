@@ -6,7 +6,8 @@ namespace XlsxGraft;
 
 /**
  * Reads what `xlsx-graft verify --format json` ended with as a {@see Result}
- * (docs/sdk.md § Verifying (`verify`)).
+ * (docs/sdk.md § Verifying (`verify`)). A verify has no value, and its exit
+ * status 2 prints a result as 0 and 1 do; {@see CliReport} does the reading.
  *
  * @internal
  */
@@ -30,19 +31,6 @@ final class VerifyReport
      */
     public static function read(int $status, ?int $signal, string $stdout, string $stderr): Result
     {
-        if ($signal !== null || $status < 0 || $status > 2) {
-            return Result::failure([], CliDiagnostic::exitStatus($status, $signal, $stderr));
-        }
-        try {
-            $object = CliJson::object($stdout);
-            [$error, $records] = CliJson::report($object);
-        } catch (\UnexpectedValueException) {
-            return Result::failure([], $status === 0
-                ? CliDiagnostic::invalidOutput('a boolean "ok"', trim($stdout))
-                : CliDiagnostic::exitStatus($status, null, $stderr));
-        }
-        $diagnostics = array_column($records, 1);
-
-        return CliJson::bool($object, 'ok') ? Result::ok(null, $diagnostics) : Result::failure($diagnostics, $error);
+        return CliReport::read($status, $signal, $stdout, $stderr, 2, static fn(\stdClass $object): null => null, 'a boolean "ok"');
     }
 }
