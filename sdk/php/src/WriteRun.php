@@ -39,7 +39,12 @@ final class WriteRun
 
     public function __destruct()
     {
-        $this->close();
+        try {
+            $this->close();
+        } finally {
+            // Again, for the reason in call(): after exit() no other code cleans up.
+            $this->close();
+        }
     }
 
     /**
@@ -77,7 +82,12 @@ final class WriteRun
 
             return $run->result($child, $handle);
         } finally {
-            $run->close();
+            try {
+                $run->close();
+            } finally {
+                // Again, for an exception of a signal handler that came before the first call held the signals.
+                $run->close();
+            }
         }
     }
 
@@ -110,8 +120,10 @@ final class WriteRun
      * a process forked from the one that made the run, which it cannot tell
      * where getmypid() is disabled.
      *
-     * No signal handler runs in it ({@see UserHandlers}), so an exception of one
-     * does not leave it half done.
+     * No signal handler runs while it cleans up ({@see UserHandlers}), so an
+     * exception of one does not leave it half done. It can be called again,
+     * after an exception of a signal handler that came before aside() held the
+     * signals left it with nothing done.
      */
     private function close(): void
     {

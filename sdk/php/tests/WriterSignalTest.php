@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace XlsxGraft\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Cli;
 use XlsxGraft\Tests\Support\ChildPhp;
@@ -18,6 +19,29 @@ use XlsxGraft\Tests\Support\WriteCli;
  */
 final class WriterSignalTest extends TestCase
 {
+    /**
+     * PHP code for a child process: once $signalNow is true, the next aside()
+     * of the package sends SIGALRM before it holds the signals, so the signal
+     * handler runs at once. The package calls the function defined here in
+     * place of PHP's own one, and aside() asks it for pcntl_async_signals first.
+     */
+    private const SIGNAL_NOW = <<<'PHP'
+        $signalNow = false;
+        eval(<<<'CODE'
+            namespace XlsxGraft;
+            function function_exists(string $name): bool
+            {
+                if ($GLOBALS['signalNow'] && $name === 'pcntl_async_signals') {
+                    $GLOBALS['signalNow'] = false;
+                    posix_kill(getmypid(), SIGALRM);
+                }
+
+                return \function_exists($name);
+            }
+            CODE);
+
+        PHP;
+
     private string $cli;
 
     private string $dir;
@@ -103,6 +127,70 @@ final class WriterSignalTest extends TestCase
             PHP);
 
         self::assertSame([0, '["time limit",true,0,0]', ''], [$status, $stdout, $stderr]);
+    }
+
+    /** @return iterable<string, array{string, string|null}> how the session ends, and the message of the exception that `build` throws */
+    public static function endsOfASession(): iterable
+    {
+        yield 'build throws' => ['throw', 'of build'];
+        yield 'the CLI saves the workbook' => ['save', null];
+    }
+
+    #[DataProvider('endsOfASession')]
+    public function testAnExceptionOfASignalHandlerBeforeTheCleanupHoldsTheSignalsLeavesNothing(string $end, ?string $ofBuild): void
+    {
+        putenv(Cli::ENV_VAR.'='.WriteCli::recording($this->dir));
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, self::SIGNAL_NOW.<<<'PHP'
+            // The trace of the exception then holds the run of the session, so the destructor of the run, which cleans
+            // up too, does not run while $e is held.
+            ini_set('zend.exception_ignore_args', '0');
+            // The package loads this class when it reads the result of a session, its last step before the cleanup.
+            spl_autoload_register(function ($name) use (&$signalNow) {
+                if ($name === 'XlsxGraft\WriteReport') {
+                    $signalNow = true;
+                }
+            }, prepend: true);
+            pcntl_async_signals(true);
+            pcntl_signal(SIGALRM, fn() => throw new DomainException('time limit'));
+            try {
+                (new XlsxGraft\Writer())->createBytes(function () use ($argv, &$signalNow) {
+                    if ($argv[1] === 'throw') {
+                        // The cleanup is the next step of the package.
+                        $signalNow = true;
+                        throw new LogicException('of build');
+                    }
+                });
+                echo 'createBytes returned';
+            } catch (Exception $e) {
+                $running = XlsxGraft\Tests\Support\Processes::withArgument(getenv('XLSX_GRAFT_CLI'));
+                $folders = glob(sys_get_temp_dir().'/xlsx-graft-*');
+                echo json_encode([$e->getMessage(), $e->getPrevious()?->getMessage(), count($running), count($folders)]);
+            }
+            PHP, [$end]);
+
+        self::assertSame([0, json_encode(['time limit', $ofBuild, 0, 0]), ''], [$status, $stdout, $stderr]);
+    }
+
+    public function testAnExceptionOfASignalHandlerBeforeTheCleanupAfterExitInBuildLeavesNothing(): void
+    {
+        putenv(Cli::ENV_VAR.'='.WriteCli::recording($this->dir));
+        [$status, $stdout] = ChildPhp::run($this->dir, self::SIGNAL_NOW.<<<'PHP'
+            // After exit() only the destructor of the run cleans up.
+            pcntl_async_signals(true);
+            pcntl_signal(SIGALRM, function () {
+                echo 'time limit';
+                throw new DomainException('time limit');
+            });
+            (new XlsxGraft\Writer())->createBytes(function () use (&$signalNow) {
+                $signalNow = true;
+                exit(5);
+            });
+            PHP);
+
+        // PHP reports the exception as uncaught, with the status 255.
+        self::assertSame([255, 'time limit'], [$status, $stdout]);
+        self::assertSame([], Processes::withArgument("{$this->dir}/"));
+        self::assertSame([], glob("{$this->dir}/xlsx-graft-*"));
     }
 
     public function testASignalHandlerThatUsesAnotherWriterWhileASendWaitsDoesNotStopTheSession(): void
