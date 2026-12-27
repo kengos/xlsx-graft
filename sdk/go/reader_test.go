@@ -278,15 +278,20 @@ func TestAFileThatWillNotOpenFailsTheCLIRun(t *testing.T) {
 	}
 }
 
-func TestAPathWithANulIsRefusedBeforeRead(t *testing.T) {
+func TestAnEmptyPathOrOneWithANulIsRefusedBeforeRead(t *testing.T) {
 	engineCLI(t)
-	got, err := Open(context.Background(), "book\x00.xlsx", func(*Book) (int, error) {
-		t.Error("read ran")
-		return 0, nil
-	})
+	for path, message := range map[string]string{
+		"":              "a path must not be empty",
+		"book\x00.xlsx": "a path must not hold a NUL",
+	} {
+		got, err := Open(context.Background(), path, func(*Book) (int, error) {
+			t.Errorf("read ran for %q", path)
+			return 0, nil
+		})
 
-	if want := refused[int](problem("invalid_arg", "a path holds no NUL")); err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("result = %+v, %v; want %+v", got, err, want)
+		if want := refused[int](problem("invalid_arg", message)); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("result for %q = %+v, %v; want %+v", path, got, err, want)
+		}
 	}
 }
 
@@ -299,7 +304,7 @@ func TestASheetNameThatIsNotUTF8OrHoldsANulIsRefused(t *testing.T) {
 		return len(bad) + len(nul), err
 	})
 
-	if want := refused[int](problem("invalid_arg", "a sheet name is UTF-8 text with no NUL")); err != nil || !reflect.DeepEqual(got, want) {
+	if want := refused[int](problem("invalid_arg", "a sheet name must be UTF-8 text and must not hold a NUL")); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("result = %+v, %v; want %+v", got, err, want)
 	}
 }

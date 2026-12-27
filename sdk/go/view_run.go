@@ -11,7 +11,7 @@ import (
 
 // One run of `xlsx-graft tree` or `xlsx-graft describe-sheet` for a [Viewer]
 // (docs/sdk.md § Listing parts (`tree`) and § Describing a sheet
-// (`describe-sheet`)): checking the arguments for a NUL, writing the
+// (`describe-sheet`)): checking the path and the arguments, writing the
 // temporary file, and reading the result the CLI printed.
 
 // view is one of the CLI's views: its command, and how to read the keys it
@@ -43,11 +43,11 @@ var gridView = view[Grid]{
 
 // viewPath shows the workbook at path.
 func viewPath[T any](ctx context.Context, cli string, v view[T], flags []string, path string) (Result[*T], error) {
-	if strings.ContainsRune(path, 0) {
-		return refused[*T](problem("invalid_arg", "a path holds no NUL")), nil
+	if d := pathProblem(path); d != nil {
+		return refused[*T](*d), nil
 	}
 	if hasNUL(flags) {
-		return refused[*T](problem("invalid_arg", "an argument holds no NUL")), nil
+		return refused[*T](problem("invalid_arg", "an argument must not hold a NUL")), nil
 	}
 	return viewRun(ctx, cli, v, flags, path)
 }
@@ -56,7 +56,7 @@ func viewPath[T any](ctx context.Context, cli string, v view[T], flags []string,
 // which is removed when the run ends.
 func viewData[T any](ctx context.Context, cli string, v view[T], flags []string, data []byte) (Result[*T], error) {
 	if hasNUL(flags) {
-		return refused[*T](problem("invalid_arg", "an argument holds no NUL")), nil
+		return refused[*T](problem("invalid_arg", "an argument must not hold a NUL")), nil
 	}
 	path, err := writeTemporary(os.TempDir(), "xlsx-graft-*.xlsx", data)
 	if err != nil {

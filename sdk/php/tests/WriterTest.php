@@ -260,11 +260,22 @@ final class WriterTest extends TestCase
     {
         $build = static fn() => self::fail('build was called');
         $writer = new Writer();
-        $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL'));
+        $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path must not hold a NUL'));
 
         self::assertEquals($expected, $writer->create("out\0.xlsx", $build));
         self::assertEquals($expected, $writer->open("in\0.xlsx", 'out.xlsx', $build));
         self::assertEquals($expected, $writer->open('in.xlsx', "out\0.xlsx", $build));
+    }
+
+    public function testAnEmptyPathIsInvalidArgAndBuildIsNotCalled(): void
+    {
+        $build = static fn() => self::fail('build was called');
+        $writer = new Writer();
+        $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path must not be empty'));
+
+        self::assertEquals($expected, $writer->create('', $build));
+        self::assertEquals($expected, $writer->open('', 'out.xlsx', $build));
+        self::assertEquals($expected, $writer->open('in.xlsx', '', $build));
     }
 
     public function testAPolicyThatCannotBeWrittenAsJsonThrows(): void

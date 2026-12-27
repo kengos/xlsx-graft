@@ -23,8 +23,8 @@ final class WriteReport
      * exception is an ok result of a session in memory whose workbook cannot be
      * read: it becomes an `io` failure with no value.
      *
-     * @param int $status the exit status (-1 when killed by a signal)
-     * @param int|null $signal the number of the signal that killed the CLI, null when it exited
+     * @param int $status the exit status (-1 when a signal killed the CLI or its end could not be read)
+     * @param int|null $signal the number of the signal that killed the CLI, or null
      * @param string $stdout what the CLI printed to stdout
      * @param string $stderr what the CLI printed to stderr, quoted in an `exit_status` message
      * @param string|false|null $workbook the bytes of the workbook written, false when they cannot be read, and

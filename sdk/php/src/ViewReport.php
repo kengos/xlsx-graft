@@ -26,12 +26,14 @@ final class ViewReport
      * reason the CLI wrote to stderr. Exit 0 and 1 print the JSON object of the
      * result: it is the result, successful when its `ok` is true. Its value is
      * set also when `ok` is false. Output that is no such object is
-     * `invalid_output` with exit 0 and `exit_status` with exit 1.
+     * `invalid_output` with exit 0 and `exit_status` with exit 1. When the end
+     * could not be read ({@see CliEnd::unread()}), the object is the result, and
+     * output that is no such object is `exit_status`, also for a refused value.
      *
      * @template V of Tree|Grid
      *
-     * @param int $status the exit status (-1 when killed by a signal)
-     * @param int|null $signal the number of the signal that killed the CLI, null when it exited
+     * @param int $status the exit status (-1 when a signal killed the CLI or its end could not be read)
+     * @param int|null $signal the number of the signal that killed the CLI, or null
      * @param string $stdout what the CLI printed to stdout
      * @param string $stderr what the CLI printed to stderr
      * @param bool $requestable whether exit 2 is a refused value of the caller

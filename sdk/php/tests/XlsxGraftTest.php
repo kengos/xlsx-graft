@@ -55,6 +55,15 @@ final class XlsxGraftTest extends TestCase
         self::assertSame('the CLI exited with status 4: xlsx-graft: broken', $result->diagnostics[0]->message);
     }
 
+    public function testAVersionPrintedWithExit1IsAFailedResult(): void
+    {
+        putenv(Cli::ENV_VAR.'=');
+        $result = XlsxGraft::version(Engine::fakeCli($this->dir, "echo '{\"version\":\"0.0.0\"}'; exit 1"));
+
+        self::assertSame('exit_status', $result->diagnostics[0]->code);
+        self::assertStringStartsWith('the CLI exited with status 1', $result->diagnostics[0]->message);
+    }
+
     public function testACliKilledByASignalIsAFailedResult(): void
     {
         putenv(Cli::ENV_VAR.'=');

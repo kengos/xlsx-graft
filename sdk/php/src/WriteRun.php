@@ -44,8 +44,9 @@ final class WriteRun
 
     /**
      * Runs the session of `$plan`. An exception of `build` is thrown as it is.
-     * `build` is not called when a path holds a NUL or a temporary file cannot
-     * be written, which are failed results, or when the CLI cannot be run.
+     * `build` is not called when a path is empty or holds a NUL, or when a
+     * temporary file cannot be written, which are failed results, or when the
+     * CLI cannot be run.
      *
      * @param callable(WriteSession): mixed $build
      *
@@ -58,8 +59,11 @@ final class WriteRun
      */
     public static function call(WritePlan $plan, callable $build): Result
     {
-        if (str_contains($plan->input.$plan->output, "\0")) {
-            return Result::failure([], CliDiagnostic::nulIn('a path'));
+        foreach ([$plan->input, $plan->output] as $path) {
+            $problem = $path === null ? null : CliPath::problem($path);
+            if ($problem !== null) {
+                return Result::failure([], $problem);
+            }
         }
         $run = new self($plan);
         try {

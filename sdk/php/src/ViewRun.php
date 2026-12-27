@@ -33,8 +33,9 @@ final class ViewRun
      */
     public static function path(string $cli, string $view, array $options, string $path): Result
     {
-        if (str_contains($path, "\0")) {
-            return Result::failure([], CliDiagnostic::nulIn('a path'));
+        $problem = CliPath::problem($path);
+        if ($problem !== null) {
+            return Result::failure([], $problem);
         }
 
         return self::run($cli, $view, $options, '', $path, null);

@@ -91,7 +91,7 @@ final class BookCore
     {
         $this->check();
         if (is_string($which) && (!mb_check_encoding($which, 'UTF-8') || str_contains($which, "\0"))) {
-            $this->fail(new Diagnostic('invalid_arg', 'a sheet name is UTF-8 text with no NUL'));
+            $this->fail(new Diagnostic('invalid_arg', 'a sheet name must be UTF-8 text and must not hold a NUL'));
 
             return null;
         }
@@ -170,7 +170,7 @@ final class BookCore
     private function listSheets(): array
     {
         [$status, $signal, $stdout, $stderr] = CliProcess::run($this->cli, ['sheets', '--format', 'json', '--', $this->path]);
-        if (($status === 0 || $status === 1) && $signal === null) {
+        if (CliEnd::mayHoldResult($status, $signal, 1)) {
             try {
                 $listing = CliJson::object($stdout);
                 $report = CliJson::report($listing);
@@ -182,9 +182,7 @@ final class BookCore
                 // Exit 1 with no object is the host failing, below.
             }
         }
-        $this->fail($status !== 0 || $signal !== null
-            ? CliDiagnostic::exitStatus($status, $signal, $stderr)
-            : CliDiagnostic::invalidOutput('the sheets', trim($stdout)));
+        $this->fail(CliDiagnostic::noResult($status, $signal, 'the sheets', trim($stdout), $stderr));
 
         return [];
     }

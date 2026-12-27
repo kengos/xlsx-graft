@@ -9,16 +9,16 @@ import (
 )
 
 // One run of `xlsx-graft verify` for a [Verifier] (docs/sdk.md § Verifying
-// (`verify`)): checking the arguments for a NUL, writing the temporary files,
+// (`verify`)): checking the path and the arguments, writing the temporary files,
 // building the CLI's arguments, and reading the result the CLI printed.
 
 // verifyPath verifies the workbook at path.
 func (v *Verifier) verifyPath(ctx context.Context, path string, rules VerifyRules) (Result[struct{}], error) {
-	if strings.ContainsRune(path, 0) {
-		return refused[struct{}](problem("invalid_arg", "a path holds no NUL")), nil
+	if d := pathProblem(path); d != nil {
+		return refused[struct{}](*d), nil
 	}
 	if rules.hasNUL() {
-		return refused[struct{}](problem("invalid_arg", "an argument holds no NUL")), nil
+		return refused[struct{}](problem("invalid_arg", "an argument must not hold a NUL")), nil
 	}
 	return v.run(ctx, path, rules)
 }
@@ -27,7 +27,7 @@ func (v *Verifier) verifyPath(ctx context.Context, path string, rules VerifyRule
 // first, which is removed when the run ends.
 func (v *Verifier) verifyData(ctx context.Context, data []byte, rules VerifyRules) (Result[struct{}], error) {
 	if rules.hasNUL() {
-		return refused[struct{}](problem("invalid_arg", "an argument holds no NUL")), nil
+		return refused[struct{}](problem("invalid_arg", "an argument must not hold a NUL")), nil
 	}
 	path, err := writeTemporary(os.TempDir(), "xlsx-graft-*.xlsx", data)
 	if err != nil {

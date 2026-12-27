@@ -237,7 +237,7 @@ final class XlsxReaderTest extends TestCase
     {
         $result = XlsxReader::open("book\0.xlsx", static fn(): never => self::fail('the callback ran'));
 
-        self::assertSame(['invalid_arg', 'a path holds no NUL'], [$result->error?->code, $result->error?->message]);
+        self::assertSame(['invalid_arg', 'a path must not hold a NUL'], [$result->error?->code, $result->error?->message]);
     }
 
     public function testASheetNameThatIsNotUtf8IsRefused(): void
@@ -245,7 +245,14 @@ final class XlsxReaderTest extends TestCase
         $path = Workbook::write($this->dir, [Workbook::worksheet('Data')]);
         $result = XlsxReader::open($path, static fn(Book $book): array => [iterator_to_array($book->sheet("\xff")->rows()), iterator_to_array($book->sheet("a\0")->rows())]);
 
-        self::assertSame('invalid_arg', $result->error?->code);
+        self::assertEquals(new Diagnostic('invalid_arg', 'a sheet name must be UTF-8 text and must not hold a NUL'), $result->error);
+    }
+
+    public function testAnEmptyPathIsRefusedBeforeTheCallback(): void
+    {
+        $result = XlsxReader::open('', static fn(): never => self::fail('the callback ran'));
+
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path must not be empty')), $result);
     }
 
     public function testReadsBytes(): void

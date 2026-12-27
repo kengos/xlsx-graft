@@ -36,7 +36,7 @@ final class Verifier
      * @param string|null $cli the CLI's path, used when `XLSX_GRAFT_CLI` is not set
      *
      * @throws CliNotFoundException when no CLI is found
-     * @throws \InvalidArgumentException when the policy cannot be written as JSON
+     * @throws \InvalidArgumentException when the policy cannot be written as JSON or has two keys of one array that are the same in camelCase
      */
     public function __construct(?array $policy = null, ?string $cli = null)
     {
@@ -51,13 +51,14 @@ final class Verifier
      * value. A workbook that cannot be read, or a temporary file that cannot be written, is an `io` `error`; a fault of the
      * rules is a `rules_invalid` or `target_invalid` diagnostic, and the
      * workbook is not opened. With `failOn: 'warn'` (or the policy's) the
-     * result fails on a warning with no error diagnostic. A path or a rule
-     * holding a NUL is `invalid_arg`, and the CLI is not run. The values are
-     * not checked here: a `failOn` that is not `error` or `warn`, or a value
-     * that is not UTF-8, is refused by the CLI as `exit_status`. A CLI that
-     * gives no result is an `error` too: `exit_status` (it exited with a
-     * status other than 0, 1 and 2, or a signal killed it) or `invalid_output`
-     * (it exited with 0 and printed no result).
+     * result fails on a warning with no error diagnostic. An empty path,
+     * or a path or a rule holding a NUL, is `invalid_arg`, and the CLI is not
+     * run. The values are not checked here: a `failOn` that is not `error` or
+     * `warn`, or a value that is not UTF-8, is refused by the CLI as
+     * `exit_status`. A CLI that gives no result is an `error` too:
+     * `exit_status` (it exited with a status other than 0, 1 and 2, a signal
+     * killed it, or it printed no result and its exit status could not be read)
+     * or `invalid_output` (it exited with 0 and printed no result).
      *
      * @param array<string>|null $targets the versions the workbook must run in (`'excel >= 2016'`); a problem with one is an error
      * @param array<string>|null $bestEffort the versions it should run in; a problem with one is a warning

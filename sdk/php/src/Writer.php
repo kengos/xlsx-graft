@@ -40,10 +40,10 @@ namespace XlsxGraft;
  * is set, with a value, when the engine could not read or write a file (`io`):
  * `build` is called also for an input that cannot be read, since the session
  * reads it.
- * The value is null in these cases alone: a path holds a NUL (`invalid_arg`)
- * or a temporary file cannot be written (`io`), and `build` is not called; the
- * CLI gave no result (`exit_status`, `invalid_output`); or the workbook the CLI
- * wrote cannot be read from its temporary file (`io`).
+ * The value is null in these cases alone: a path is empty or holds a NUL
+ * (`invalid_arg`) or a temporary file cannot be written (`io`), and `build` is
+ * not called; the CLI gave no result (`exit_status`, `invalid_output`); or the
+ * workbook the CLI wrote cannot be read from its temporary file (`io`).
  *
  * An exception that a signal handler throws while the package sends the ops
  * saves nothing ({@see WriteSession}). One that comes once the `save` op is
@@ -68,7 +68,7 @@ final class Writer
      * @param string|null $cli the CLI's path, used when `XLSX_GRAFT_CLI` is not set
      *
      * @throws CliNotFoundException when no CLI is found
-     * @throws \InvalidArgumentException when the policy cannot be written as JSON
+     * @throws \InvalidArgumentException when the policy cannot be written as JSON or has two keys of one array that are the same in camelCase
      */
     public function __construct(?array $policy = null, ?string $cli = null)
     {

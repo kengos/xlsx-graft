@@ -30,7 +30,7 @@ final class CliProcess
     /**
      * @param list<string> $args
      *
-     * @return array{int, int|null, string, string} the exit status (-1 when killed by a signal), the
+     * @return array{int, int|null, string, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                               signal that killed it, stdout and stderr
      *
      * @throws CliNotFoundException when the CLI cannot be run, or no
@@ -84,7 +84,7 @@ final class CliProcess
      * signal handler left the first. A CLI still writing stops at the next
      * output it flushes, finding stdout closed.
      *
-     * @return array{int, int|null, string} the exit status (-1 when killed by a signal), the
+     * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
      */
     public function finish(): array

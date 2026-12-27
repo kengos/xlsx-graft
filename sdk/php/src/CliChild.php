@@ -80,7 +80,7 @@ final class CliChild
      * it before it returned: it goes on where that call stopped, and returns
      * the same once the CLI has ended.
      *
-     * @return array{int, int|null, string} the exit status (-1 when killed by a signal), the
+     * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
      */
     public function wait(): array
