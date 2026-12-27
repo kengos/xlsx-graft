@@ -1,6 +1,14 @@
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import * as opJson from '../src/opJson.js';
+import {
+  bundled,
+  dictionary,
+  extendingNull,
+  inheriting,
+  rawJson,
+  withHidden,
+} from './support/objects.js';
 import { thrown } from './support/thrown.js';
 
 const cyclic: Record<string, unknown> = {};
@@ -128,6 +136,85 @@ describe('opJson.isPlainObject', () => {
   });
 });
 
+describe('opJson.isPlainObject given a prototype of the caller', () => {
+  it('is true when the prototype is the last of its chain and shows no key', () => {
+    const values = [
+      dictionary({ a: 1 }),
+      extendingNull({ a: 1 }),
+      inheriting(withHidden({}, 'a', 1)),
+      inheriting(Object.defineProperty({}, Symbol('x'), { value: 1 })),
+      bundled({ a: 1 }),
+      Math,
+    ];
+    expect(values.map(opJson.isPlainObject)).toEqual(values.map(() => true));
+  });
+
+  it('is false when it shows a key or is not the last, and for a JSON.rawJSON value or an array', () => {
+    const values = [
+      inheriting({ a: 1 }),
+      inheriting({ [Symbol('x')]: 1 }),
+      runInNewContext('Object.create(Object.assign(Object.create(null), { a: 1 }))'),
+      Object.create({}),
+      Object.create(Object.create(Object.create(null))),
+      rawJson('1'),
+      runInNewContext("JSON.rawJSON('1')"),
+      Object.setPrototypeOf([], null),
+    ];
+    expect(values.map(opJson.isPlainObject)).toEqual(values.map(() => false));
+  });
+
+  it('calls no getter of the prototype', () => {
+    const prototype = {
+      get a(): number {
+        throw new Error('a was read');
+      },
+    };
+    expect(opJson.isPlainObject(inheriting(prototype))).toBe(false);
+  });
+
+  it('is true only for an object whose every enumerable key is its own', () => {
+    // A generator of numbers with a fixed seed, so each run makes the same objects.
+    let state = 1;
+    const below = (limit: number): number => {
+      state = (state * 48271) % 2147483647;
+      return state % limit;
+    };
+    const holder = (target: object): object => {
+      for (const key of ['a', 'b', Symbol('x')]) {
+        if (below(3) === 0) {
+          Object.defineProperty(target, key, { value: 1, enumerable: below(2) === 0 });
+        }
+      }
+      return target;
+    };
+    class Money {}
+    const prototypes = [
+      () => Object.prototype,
+      () => null,
+      () => holder(Object.create(null)),
+      () => holder(Object.create(holder(Object.create(null)))),
+      () => runInNewContext('Object.prototype'),
+      () => Money.prototype,
+      () => holder({}),
+    ];
+    const plain = { true: 0, false: 0 };
+    for (let count = 0; count < 2000; count++) {
+      const prototype = prototypes[below(prototypes.length)]?.() ?? null;
+      const value = holder(Object.create(prototype));
+      const isPlain = opJson.isPlainObject(value);
+      plain[`${isPlain}`] += 1;
+      if (isPlain) {
+        const listed: string[] = [];
+        for (const key in value) {
+          listed.push(key);
+        }
+        expect(listed).toEqual(Object.keys(value));
+      }
+    }
+    expect(Math.min(plain.true, plain.false)).toBeGreaterThan(500);
+  });
+});
+
 describe('opJson.kind', () => {
   it('names what a value is', () => {
     const values = [undefined, null, 'a', 1, true, 1n, [], {}, new Date(0), (function* () {})()];
@@ -160,5 +247,48 @@ describe('opJson.kind of an instance of a class', () => {
     [new URL('file:///'), 'a URL instance'],
   ])('puts the article before the name of the class: %o', (value, named) => {
     expect(opJson.kind(value)).toBe(named);
+  });
+});
+
+describe('opJson.kind of an object whose class cannot be named', () => {
+  it.each<[string, object]>([
+    [
+      'the getter `name` throws',
+      {
+        constructor: {
+          get name(): string {
+            throw new Error('name was read');
+          },
+        },
+      },
+    ],
+    [
+      'the getter `constructor` throws',
+      {
+        get constructor(): never {
+          throw new Error('constructor was read');
+        },
+      },
+    ],
+    ['`name` is not a string', { constructor: { name: 5 } }],
+    ['`name` is empty', { constructor: { name: '' } }],
+    ['`constructor` is null', { constructor: null }],
+  ])('is a class instance: %s', (_, prototype) => {
+    expect(opJson.kind(Object.create(prototype))).toBe('a class instance');
+  });
+
+  it('names an object that inherits keys, and a JSON.rawJSON value', () => {
+    expect(opJson.kind(inheriting({ a: 1 }))).toBe('an object that inherits keys');
+    expect(opJson.kind(rawJson('1'))).toBe('a JSON.rawJSON value');
+  });
+});
+
+describe('opJson.symbolKey', () => {
+  it('gives the first own symbol key that is enumerable', () => {
+    const [hidden, first, second] = [Symbol('hidden'), Symbol('first'), Symbol('second')];
+    const value = Object.defineProperty({ a: 1 }, hidden, { value: 1 });
+    expect(opJson.symbolKey(value)).toBeUndefined();
+    expect(opJson.symbolKey(Object.assign(value, { [first]: 1, [second]: 1 }))).toBe(first);
+    expect(opJson.symbolKey(Object.create(value))).toBeUndefined();
   });
 });

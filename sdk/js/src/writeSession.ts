@@ -29,13 +29,14 @@ import type { OpSender } from './opSender.js';
  * one that throws included.
  *
  * Every method throws a TypeError for a value of a type JSON does not have (a
- * BigInt, a function, a symbol, an instance of a class such as a `Map`) and for
- * an object that contains itself. `cell` and the row methods take a `Date`, a
- * `CalendarDate`, a `TimeOfDay` and a `CellError` as the value of a cell.
- * Every method throws a RangeError for NaN, an infinity or a
- * string with a lone surrogate, and a {@link ClosedError} once `build` has
- * ended, or once an exception has interrupted the session while it held or sent
- * an op (its `cause` is that exception).
+ * BigInt, a function, a symbol, an instance of a class such as a `Map`), for an
+ * object that contains itself and for an object with an enumerable key that is a
+ * symbol.
+ * `cell` and the row methods take a `Date`, a `CalendarDate`, a `TimeOfDay` and
+ * a `CellError` as the value of a cell. Every method throws a RangeError for
+ * NaN, an infinity or a string with a lone surrogate, and a {@link ClosedError}
+ * once `build` has ended, or once an exception has interrupted the session
+ * while it held or sent an op (its `cause` is that exception).
  *
  * @example
  * ```ts

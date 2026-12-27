@@ -114,10 +114,15 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
 - The policy and the rules hold only the values JSON has, in plain objects and
   arrays. Any other value throws an error whose message says where it is
   (`"/policy/maxEntries"`): a `TypeError` for a function, a symbol, a BigInt, an
-  instance of a class (a `Map`, a `Set`, a `Date`), an `undefined` or a hole in an
-  array and an object that contains itself, and a `RangeError` for NaN and an
-  infinity. A key of an object whose value is `undefined` is as if it were left
-  out. A `toJSON` method is not called.
+  instance of a class (a `Map`, a `Set`, a `Date`), a value of `JSON.rawJSON`, an
+  `undefined` or a hole in an array and an object that contains itself, and a
+  `RangeError` for NaN and an infinity. A key of an object whose value is
+  `undefined` is as if it were left out. A `toJSON` method is not called. A
+  key of an object that is a symbol throws a `TypeError` when it is enumerable;
+  of an array, only the elements are read. A key that is not enumerable is never
+  refused: a rule or an option is read by its name all the same, and such a key
+  inside the policy or a value is not written. An object that inherits a key that
+  is enumerable is not a plain object.
 - A policy and rules that make more than 2 MiB of JSON throw a `RangeError`.
 - For a path with a lone surrogate, the package reads the file itself (Node.js
   opens the name with U+FFFD in place of the lone surrogate): if it cannot, the
@@ -559,7 +564,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   that workbook had: `XlsxReader` reads `null`.
 - Any other value, such as an array or a `Map`, throws a `TypeError` whose
   message says where it is. A plain object holds only the values JSON has: a
-  `Date` inside one throws a `TypeError`.
+  `Date` inside one throws a `TypeError`, and so does an enumerable key that is a
+  symbol.
 
 ### When a session stops, and the result
 
@@ -644,7 +650,8 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   surrogate in a path, in `default` or in a string given to a method of the
   session
 - in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
-  value JSON does not have, such as a function, a `Map` or NaN
+  value JSON does not have, such as a function, a `Map` or NaN, and an object
+  with an enumerable key that is a symbol
 - in viewing: a value JSON cannot write, such as a BigInt
 - in all of them: a URL that is not a `file:` URL
 

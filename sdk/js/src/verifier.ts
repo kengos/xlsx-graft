@@ -57,15 +57,16 @@ export class Verifier {
 
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
-   * policy, a {@link LibraryNotFoundError} when no engine addon is found or
-   * the addon of an older engine lacks the verify functions, and a TypeError
-   * for `options` or a policy that is not a plain object (for example a `Map`),
-   * for a key of `options` that is not an option and for a policy that holds a
+   * policy, a {@link LibraryNotFoundError} when no engine addon is found or the
+   * addon of an older engine lacks the verify functions, and a TypeError for
+   * `options` or a policy that is not a plain object (for example a `Map`), for
+   * a key of `options` that is not an option and for a policy that holds a
    * value of a type JSON does not have (a function, a BigInt, an instance of a
-   * class such as a `Map` or a `Date`, `undefined` in an array) or an object that
-   * contains itself, and a RangeError for a policy that holds NaN or an
-   * infinity. It looks for the addon after it has checked `options` and the
-   * values of the policy.
+   * class such as a `Map` or a `Date`, `undefined` in an array), an object that
+   * contains itself or an object with an enumerable key that is a symbol, and a
+   * RangeError for
+   * a policy that holds NaN or an infinity. It looks for the addon after it has
+   * checked `options` and the values of the policy.
    */
   constructor(options: VerifierOptions = {}) {
     optionKeys.check(options, KEYS, 'options');
@@ -105,11 +106,12 @@ export class Verifier {
    *
    * Throws a TypeError for `rules` that are not a plain object (for example a
    * `Map`), for a key of `rules` that is not a rule, for a rule that holds a
-   * value of a type JSON does not have (as in the policy) or an object that
-   * contains itself and for a URL that is not a `file:` URL, and a RangeError for
-   * a rule that holds NaN or an infinity and for a policy and rules that make
-   * more than 2 MiB of JSON. When it throws one of these errors, it has not
-   * opened the workbook.
+   * value of a type JSON does not have (as in the policy), an object that
+   * contains itself or an object with an enumerable key that is a symbol, and for
+   * a URL that is
+   * not a `file:` URL, and a RangeError for a rule that holds NaN or an
+   * infinity and for a policy and rules that make more than 2 MiB of JSON. When
+   * it throws one of these errors, it has not opened the workbook.
    */
   verify(path: string | URL, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);

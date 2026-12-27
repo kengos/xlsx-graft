@@ -6,9 +6,9 @@
 import * as opJson from './opJson.js';
 
 /**
- * Checks that `given` is a plain object whose every key is one of `allowed`.
- * Throws a TypeError when it is not. `what` names the object in the message,
- * and `hint` adds to the message for a key that is refused.
+ * Checks that `given` is a plain object whose every enumerable key is one of
+ * `allowed`. Throws a TypeError when it is not. `what` names the object in the
+ * message, and `hint` adds to the message for a string key that is refused.
  *
  * The keys an object inherits are looked at too: one that is no option is
  * named in the message before the object is refused for not being plain.
@@ -31,9 +31,10 @@ export function check(
 }
 
 /**
- * Checks that every key of `given` is one of `allowed`, the keys it inherits
- * too. Throws a TypeError when one is not, with `what` and `hint` as for
- * {@link check}. Whether `given` is a plain object is not looked at.
+ * Checks that every enumerable key of `given` is one of `allowed`: its own,
+ * symbols too, and the string keys it inherits. Throws a TypeError when one is
+ * not, with `what` and `hint` as for {@link check}. Whether `given` is a plain
+ * object is not looked at.
  */
 export function checkKeys(
   given: object,
@@ -45,6 +46,10 @@ export function checkKeys(
     if (!allowed.includes(key)) {
       throw new TypeError(`\`${what}\` has no key \`${key}\`${hint(key)}`);
     }
+  }
+  const symbol = opJson.symbolKey(given);
+  if (symbol !== undefined) {
+    throw new TypeError(`\`${what}\` has no key ${String(symbol)}`);
   }
 }
 
