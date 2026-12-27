@@ -1,7 +1,7 @@
 //! Unit tests for the message of `op_invalid` and `op_refused` for each
 //! reason.
 
-use super::refused::rule_message;
+use super::refused::{rows_message, rule_message};
 use super::{invalid_message, refused_message};
 use crate::Echo;
 use crate::{OpReason, OpRefusal, OptionalNumber};
@@ -308,11 +308,11 @@ fn the_op_reasons_of_the_formulas_of_rules_have_a_sentence() {
     );
     assert_eq!(
         said(FormulaLambdaParameter, ""),
-        "a formula of a data validation rule that names a sheet, the rule's own sheet included, names a LET or LAMBDA parameter, which such a rule cannot"
+        "a formula of a data validation rule names a LET or LAMBDA parameter, which a rule cannot when a formula of it names a sheet, the rule's own sheet included"
     );
     assert_eq!(
         said(FormulaRangeOperator, ""),
-        "in a formula of a rule that names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows, or a ':' right before a sheet name follows a name or a cell that has no sheet name directly before it"
+        "in a formula of a rule where a formula names a sheet, the rule's own sheet included, columns or rows are written with whitespace around their ':', or a ':' outside the arguments of a function does not join, with no whitespace around it, the two cells of one range or two columns or rows, or a ':' right before a sheet name follows a name or a cell that has no sheet name directly before it"
     );
     assert_eq!(
         said(FormulaListNotReference, "a defined name"),
@@ -320,7 +320,7 @@ fn the_op_reasons_of_the_formulas_of_rules_have_a_sentence() {
     );
     assert_eq!(
         said(FormulaOtherSheetRange, "a defined name"),
-        "the formula of the rule names a sheet, the rule's own sheet included, and is a range alone, which a rule that names a sheet cannot be: use one cell or a function of the range, or give the range a defined name and write that name"
+        "a formula of the rule is a range alone, which a rule cannot hold when a formula of it names a sheet, the rule's own sheet included: use one cell or a function of the range, or give the range a defined name and write that name"
     );
 }
 
@@ -516,8 +516,20 @@ fn the_op_refusals_of_data_validations_and_conditional_formats_have_a_sentence()
         "the style has `font.size`, which a conditional format cannot hold"
     );
     assert_eq!(
-        with_max(DataValidationsTooMany, 65_536),
-        "the sheets of the session would hold more than 65536 data validations in all"
+        with_max(DataValidationsTooMany, 65_534),
+        "the sheets of the session, or a list of one sheet, would hold more than 65534 data validations"
+    );
+    assert_eq!(
+        refused(DataValidationOverlap, "A1:C10"),
+        "the range shares a cell with the range `A1:C10` of a data validation, and a cell can have only one"
+    );
+    assert_eq!(
+        with_max(RuleRangesTooMany, 262_144),
+        "the rules of a list of the sheet would have, or already have, more than 262144 cell ranges"
+    );
+    assert_eq!(
+        with_max(FormulaTooLong, 8192),
+        "a formula of the rule is longer than the 8192 UTF-16 code units Excel allows once the sheets it names are renamed or deleted by later ops"
     );
     assert_eq!(
         with_max(ConditionalFormatsTooMany, 65_536),
@@ -564,4 +576,13 @@ fn every_op_reason_has_a_message_that_is_not_empty() {
         let said = invalid_message(*reason, &Echo::new("x"), &Echo::new("x"), none());
         assert_ne!(said, "", "{reason:?}");
     }
+}
+
+#[test]
+fn a_refusal_that_is_not_of_the_row_ops_has_an_empty_rows_message() {
+    let hint = Echo::new("");
+    assert_eq!(
+        rows_message(OpRefusal::MergeMissing, &hint, none(), none()),
+        ""
+    );
 }

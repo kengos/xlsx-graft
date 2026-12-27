@@ -244,16 +244,22 @@ writes NDJSON of `create`, 8 sheets and, on each, lines of nearly 1 MiB (the
 most a line may take): rows with no cell, rows of 16,384 tagged cells, a row
 of cells of strings of 32,767 characters written as `\uXXXX` escapes, rows of
 16,384 cells that are each the string `"a"` written as an escape, and the
-declaration of 16,384 columns; then a `style` with a number format and a
-`setDefinedName` with a formula, each of nearly 1 MiB, and `save`; it also
-writes `ops-worst-policy.json`, the default policy but for `maxFormulaBytes`,
-raised to 1 MiB (the formula of the defined name is nearly 1 MiB). The CLI's
-`write --policy ops-worst-policy.json --output FILE` runs the session from its
-standard input with the default limits (three runs; it fails unless its report
-says `ok`). The session verifies the workbook it writes. Measured on
-2026-12-23 in the same container: 17 MiB here and 18 MiB on CI (about 42 MiB
-of NDJSON); the same session run by the engine's `write_path` directly measured
-17 MiB on 2026-12-15.
+declaration of 16,384 columns; and, on each sheet, 64 `dataValidation` ops with
+a prompt, an alert and a formula of about 8,000 characters, 32 of which name a
+sheet, so each of the two lists of rules of each sheet passes the 8 KiB past
+which it moves to the one temporary file the lists share; then a `style` with
+a number format and a `setDefinedName` with a formula, each of nearly 1 MiB,
+and `save`; it also writes `ops-worst-policy.json`, the default policy but for
+`maxFormulaBytes`, raised to 1 MiB (the formula of the defined name is nearly 1
+MiB). The CLI's `write --policy ops-worst-policy.json --output FILE` runs the
+session from its standard input with the default limits (three runs; it fails
+unless its report says `ok`). The session verifies the workbook it writes.
+Measured on 2026-12-23 in the same container: 17 MiB here and 18 MiB on CI
+(about 42 MiB of NDJSON); the same session run by the engine's `write_path`
+directly measured 17 MiB on 2026-12-15. Those figures are of the session before
+it had `dataValidation` ops. Measured on 2026-12-26 here: 18 MiB without them
+and 19 MiB with them. Measured on 2026-12-26 here, with the lists of rules of
+all the sheets in one temporary file and 8 KiB of each in memory: 17 MiB.
 
 For the CLI's write session of the worst ops the peak is at most
 **32 MiB** (`BENCH_MEMORY_OPS_PEAK_MIB`): the larger of 17 MiB here and

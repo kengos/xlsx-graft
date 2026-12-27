@@ -14,8 +14,11 @@ pub(in crate::write) const ALERT_KEYS: &[&str] = &["show", "style", "title", "me
 /// The most UTF-16 code units of a title.
 const TITLE: usize = 32;
 
-/// The most UTF-16 code units of a message.
-const MESSAGE: usize = 255;
+/// The most UTF-16 code units of the message of a prompt.
+const PROMPT_MESSAGE: usize = 255;
+
+/// The most UTF-16 code units of the message of an alert.
+const ALERT_MESSAGE: usize = 224;
 
 /// The message shown when a cell of the range is selected.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -66,7 +69,7 @@ pub(super) fn prompt(root: &Object<'_>) -> Result<Option<Prompt>, OpFault> {
     };
     object.only(PROMPT_KEYS)?;
     let title = limited(&object, "title", TITLE)?;
-    let message = object.need("message", limited(&object, "message", MESSAGE)?)?;
+    let message = object.need("message", limited(&object, "message", PROMPT_MESSAGE)?)?;
     Ok(Some(Prompt { title, message }))
 }
 
@@ -94,6 +97,6 @@ pub(super) fn alert(root: &Object<'_>) -> Result<Alert, OpFault> {
             .enumerated("style", &STYLES)?
             .unwrap_or(AlertStyle::Stop),
         title: limited(&object, "title", TITLE)?,
-        message: limited(&object, "message", MESSAGE)?,
+        message: limited(&object, "message", ALERT_MESSAGE)?,
     })
 }

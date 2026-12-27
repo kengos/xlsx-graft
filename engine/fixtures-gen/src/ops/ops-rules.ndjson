@@ -1,0 +1,29 @@
+{"op":"create"}
+{"op":"addSheet","name":"Rules"}
+{"op":"addSheet","name":"Lists"}
+{"op":"addSheet","name":"Q1 Data"}
+{"op":"addSheet","name":"Gone"}
+{"op":"rows","sheet":"Rules","rows":[{"cells":["Rule","Cell"]},{"cells":["whole 1 to 10"]},{"cells":["decimal 0 or more, no blank"]},{"cells":["date after 2026-01-01"]},{"cells":["time 09:00 to 17:00"]},{"cells":["text of 20 or less"]},{"cells":["list of values"]},{"cells":["list of a and a space"]},{"cells":["list with spaces, no arrow"]},{"cells":["list of Lists, arrow"]},{"cells":["list of Q1 Data, no arrow"]},{"cells":["custom"]},{"cells":["custom that names Lists"]},{"cells":["date 2026"]},{"cells":["whole up to Lists B1"]},{"cells":["list of a sheet deleted later"]},{"cells":["custom that names a sheet deleted later"]}]}
+{"op":"rows","sheet":"Lists","rows":[{"cells":["Open",100]},{"cells":["Shipped"]},{"cells":["Closed"]}]}
+{"op":"rows","sheet":"Q1 Data","rows":[{"cells":["East"]},{"cells":["West"]},{"cells":["North"]}]}
+{"op":"rows","sheet":"Gone","rows":[{"cells":["Red"]},{"cells":["Blue"]}]}
+{"op":"dataValidation","sheet":"Rules","range":"B2","type":"whole","operator":"between","min":1,"max":10,"prompt":{"title":"Quantity","message":"A whole number from 1 to 10"},"alert":{"style":"stop","title":"Quantity","message":"Enter 1 to 10"}}
+{"op":"dataValidation","sheet":"Rules","range":"B3","type":"decimal","operator":"greaterThanOrEqual","value":0,"allowBlank":false,"alert":{"style":"warning","message":"Below 0"}}
+{"op":"dataValidation","sheet":"Rules","range":"B4","type":"date","operator":"greaterThan","value":{"date":"2026-01-01"},"alert":{"style":"information","message":"Not after 2026-01-01"}}
+{"op":"dataValidation","sheet":"Rules","range":"B5","type":"time","operator":"between","min":{"time":"09:00"},"max":{"time":"17:00"},"alert":{"show":false}}
+{"op":"dataValidation","sheet":"Rules","range":"B6","type":"textLength","operator":"lessThanOrEqual","value":20}
+{"op":"dataValidation","sheet":"Rules","range":"B7","type":"list","values":["Open","Shipped","Closed"]}
+{"op":"dataValidation","sheet":"Rules","range":"B8","type":"list","values":["a"," "]}
+{"op":"dataValidation","sheet":"Rules","range":"B9","type":"list","values":[" lead","trail "],"dropdown":false}
+{"op":"dataValidation","sheet":"Rules","range":"B10","type":"list","formula":"Lists!$A$1:$A$3","dropdown":true}
+{"op":"dataValidation","sheet":"Rules","range":"B11","type":"list","formula":"'Q1 Data'!$A$1:$A$3","dropdown":false}
+{"op":"dataValidation","sheet":"Rules","range":"B12","type":"custom","formula":"LEN(B12)<5"}
+{"op":"dataValidation","sheet":"Rules","range":"B13","type":"custom","formula":"COUNTIF(Lists!$A$1:$A$3,B13)>0"}
+{"op":"dataValidation","sheet":"Rules","range":"B14","type":"date","operator":"between","min":{"date":"2026-01-01"},"max":{"datetime":"2026-12-31T18:00"}}
+{"op":"dataValidation","sheet":"Rules","range":"B15","type":"whole","operator":"lessThanOrEqual","value":{"formula":"Lists!$B$1"}}
+{"op":"dataValidation","sheet":"Rules","range":"B16","type":"list","formula":"Gone!$A$1:$A$2"}
+{"op":"dataValidation","sheet":"Rules","range":"B17","type":"custom","formula":"COUNTIF(Gone!$A$1:$A$2,B17)>0"}
+{"op":"renameSheet","sheet":"Rules","name":"Input Rules"}
+{"op":"renameSheet","sheet":"Lists","name":"Status Lists"}
+{"op":"deleteSheet","sheet":"Gone"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

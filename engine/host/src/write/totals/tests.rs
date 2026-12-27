@@ -11,6 +11,7 @@ fn run(op: &'static str) -> Run<'static> {
         op,
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 
@@ -46,13 +47,13 @@ fn held(validations: usize, conditional_formats: usize) -> Held {
 }
 
 #[test]
-fn the_65536th_data_validation_is_counted_and_the_65537th_is_refused_without_being_counted() {
+fn the_65534th_data_validation_is_counted_and_the_65535th_is_refused_without_being_counted() {
     let mut totals = Totals {
-        validations: 65_535,
+        validations: 65_533,
         ..Totals::default()
     };
     totals.add_validation(&run("dataValidation")).unwrap();
-    assert_eq!(totals.validations, 65_536);
+    assert_eq!(totals.validations, 65_534);
     assert_eq!(
         refusal(
             "dataValidation",
@@ -62,10 +63,10 @@ fn the_65536th_data_validation_is_counted_and_the_65537th_is_refused_without_bei
             "data_validations_too_many".to_owned(),
             String::new(),
             String::new(),
-            Some(65_536)
+            Some(65_534)
         )
     );
-    assert_eq!(totals.validations, 65_536);
+    assert_eq!(totals.validations, 65_534);
 }
 
 #[test]

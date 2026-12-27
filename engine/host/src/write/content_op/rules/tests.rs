@@ -2,7 +2,7 @@
 //! each rule of conditional format, the points and the defaults of the keys
 //! left out. The faults are in `write/tests/rules/`.
 
-use super::bound::{Bound, TagKind};
+use super::bound::Bound;
 use super::conditional::{FormatOp, FormatRule, Period, TextRule};
 use super::messages::{Alert, AlertStyle, Prompt};
 use super::points::{IconSetType, Point, PointKind};
@@ -11,6 +11,7 @@ use super::{Comparison, Operands, Operator};
 use crate::write::content_op::{ContentFault, ContentOp, read};
 use crate::write::fields::Object;
 use crate::write::op;
+use xlsx_graft_cell::{Date, DateTime, Time};
 use xlsx_graft_style::Color;
 use xlsx_graft_write::sheet::CellRange;
 
@@ -60,8 +61,16 @@ fn one(operator: Operator, bound: Bound) -> Comparison {
     }
 }
 
-fn tag(kind: TagKind, text: &str) -> Bound {
-    Bound::Tag(kind, text.to_owned())
+fn formula(text: &str) -> Bound {
+    Bound::Formula(text.to_owned())
+}
+
+fn date(text: &str) -> Bound {
+    Bound::Date(Date::from_iso(text).unwrap())
+}
+
+fn time(text: &str) -> Bound {
+    Bound::Time(Time::from_iso(text).unwrap())
 }
 
 fn red() -> Color {
@@ -86,8 +95,8 @@ fn a_comparison_data_validation_is_its_type_operator_and_bounds() {
         kind: ValidationKind::Whole(Comparison {
             operator: Operator::Between,
             operands: Operands::Two {
-                min: Bound::Number(1.0),
-                max: tag(TagKind::Formula, "Settings!$B$1"),
+                min: Bound::Integer(1),
+                max: formula("Settings!$B$1"),
             },
         }),
         allow_blank: true,
@@ -113,39 +122,36 @@ fn each_type_is_read_with_the_bound_forms_it_takes() {
             operator: Operator::NotBetween,
             operands: Operands::Two {
                 min: Bound::Number(-1.5),
-                max: Bound::Number(2.0),
+                max: Bound::Integer(2),
             },
         })
     );
     assert_eq!(
         kinds(r#","type":"textLength","operator":"lessThanOrEqual","value":0"#),
-        ValidationKind::TextLength(one(Operator::LessThanOrEqual, Bound::Number(0.0)))
+        ValidationKind::TextLength(one(Operator::LessThanOrEqual, Bound::Integer(0)))
     );
     assert_eq!(
         kinds(r#","type":"date","operator":"greaterThan","value":{"date":"2026-01-01"}"#),
-        ValidationKind::Date(one(Operator::GreaterThan, tag(TagKind::Date, "2026-01-01")))
+        ValidationKind::Date(one(Operator::GreaterThan, date("2026-01-01")))
     );
     assert_eq!(
         kinds(r#","type":"date","operator":"lessThan","value":{"datetime":"2026-01-01T01:00"}"#),
         ValidationKind::Date(one(
             Operator::LessThan,
-            tag(TagKind::DateTime, "2026-01-01T01:00")
+            Bound::DateTime(DateTime::from_iso("2026-01-01T01:00").unwrap())
         ))
     );
     assert_eq!(
         kinds(r#","type":"time","operator":"notEqual","value":{"time":"01:00"}"#),
-        ValidationKind::Time(one(Operator::NotEqual, tag(TagKind::Time, "01:00")))
+        ValidationKind::Time(one(Operator::NotEqual, time("01:00")))
     );
     assert_eq!(
         kinds(r#","type":"whole","operator":"greaterThanOrEqual","value":{"formula":"A1"}"#),
-        ValidationKind::Whole(one(
-            Operator::GreaterThanOrEqual,
-            tag(TagKind::Formula, "A1")
-        ))
+        ValidationKind::Whole(one(Operator::GreaterThanOrEqual, formula("A1")))
     );
     assert_eq!(
         kinds(r#","type":"whole","operator":"equal","value":-3"#),
-        ValidationKind::Whole(one(Operator::Equal, Bound::Number(-3.0)))
+        ValidationKind::Whole(one(Operator::Equal, Bound::Integer(-3)))
     );
 }
 
@@ -242,7 +248,7 @@ fn every_operator_is_read_as_its_own() {
     ];
     for (name, operator) in table {
         let keys = format!(r#","type":"whole","operator":"{name}","value":1"#);
-        let expected = ValidationKind::Whole(one(operator, Bound::Number(1.0)));
+        let expected = ValidationKind::Whole(one(operator, Bound::Integer(1)));
         assert_eq!(validation(&keys).kind, expected, "{name}");
     }
     for (name, operator) in [
@@ -253,8 +259,8 @@ fn every_operator_is_read_as_its_own() {
         let expected = ValidationKind::Whole(Comparison {
             operator,
             operands: Operands::Two {
-                min: Bound::Number(1.0),
-                max: Bound::Number(2.0),
+                min: Bound::Integer(1),
+                max: Bound::Integer(2),
             },
         });
         assert_eq!(validation(&keys).kind, expected, "{name}");
@@ -276,14 +282,14 @@ fn a_rule_that_formats_cells_is_read_with_its_style_and_stop_if_true() {
         format(r#","rule":"cellIs","operator":"greaterThan","value":1000,"style":"Red""#),
         styled(FormatRule::CellIs(one(
             Operator::GreaterThan,
-            Bound::Number(1000.0)
+            Bound::Integer(1000)
         )))
     );
     assert_eq!(
         format(r#","rule":"cellIs","operator":"equal","value":{"string":"Closed"},"style":"Red""#),
         styled(FormatRule::CellIs(one(
             Operator::Equal,
-            tag(TagKind::String, "Closed")
+            Bound::Text("Closed".to_owned())
         )))
     );
     assert_eq!(
@@ -293,8 +299,8 @@ fn a_rule_that_formats_cells_is_read_with_its_style_and_stop_if_true() {
         styled(FormatRule::CellIs(Comparison {
             operator: Operator::Between,
             operands: Operands::Two {
-                min: tag(TagKind::Date, "2026-01-01"),
-                max: tag(TagKind::Time, "01:00"),
+                min: date("2026-01-01"),
+                max: time("01:00"),
             },
         }))
     );
@@ -416,7 +422,7 @@ fn a_color_scale_is_its_points_with_their_values_and_colors() {
                 point(PointKind::Min, None, Some(red())),
                 point(
                     PointKind::Percentile,
-                    Some(Bound::Number(50.0)),
+                    Some(Bound::Integer(50)),
                     Some(Color::Theme {
                         index: 4,
                         tint: Some(0.5)
@@ -424,7 +430,7 @@ fn a_color_scale_is_its_points_with_their_values_and_colors() {
                 ),
                 point(
                     PointKind::Formula,
-                    Some(tag(TagKind::Formula, "AVERAGE(A1:A9)")),
+                    Some(formula("AVERAGE(A1:A9)")),
                     Some(Color::Rgb([0xFF, 0x63, 0xBE, 0x7B]))
                 ),
             ]),
@@ -446,8 +452,8 @@ fn a_color_scale_is_its_points_with_their_values_and_colors() {
         found,
         [
             (PointKind::Max, None),
-            (PointKind::Number, Some(Bound::Number(-2.0))),
-            (PointKind::Percent, Some(Bound::Number(10.0))),
+            (PointKind::Number, Some(Bound::Integer(-2))),
+            (PointKind::Percent, Some(Bound::Integer(10))),
         ]
     );
 }
@@ -471,8 +477,8 @@ fn a_data_bar_has_a_color_two_points_or_none_and_shows_its_value_unless_it_is_fa
         bar.rule,
         FormatRule::DataBar {
             points: Some([
-                point(PointKind::Number, Some(Bound::Number(0.0)), None),
-                point(PointKind::Percent, Some(Bound::Number(90.0)), None),
+                point(PointKind::Number, Some(Bound::Integer(0)), None),
+                point(PointKind::Percent, Some(Bound::Integer(90)), None),
             ]),
             color: red(),
             show_value: false
@@ -487,9 +493,9 @@ fn an_icon_set_is_its_name_and_points_and_is_not_reversed_unless_it_is_true() {
         r#","rule":"iconSet","iconSet":"3TrafficLights1","points":{points}"#
     ));
     let expected_points = vec![
-        point(PointKind::Percent, Some(Bound::Number(0.0)), None),
-        point(PointKind::Number, Some(Bound::Number(10.0)), None),
-        point(PointKind::Formula, Some(tag(TagKind::Formula, "B1")), None),
+        point(PointKind::Percent, Some(Bound::Integer(0)), None),
+        point(PointKind::Number, Some(Bound::Integer(10)), None),
+        point(PointKind::Formula, Some(formula("B1")), None),
     ];
     assert_eq!(
         set.rule,

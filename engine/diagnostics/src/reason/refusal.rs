@@ -117,8 +117,8 @@ reasons! {
         /// the part the engine would add is Transitional.
         StylesMissingStrict => "styles_missing_strict",
         /// The styles part would hold more of an item than it may; `hint` is
-        /// the item (`cell_formats`, `fonts`, `fills`, `borders` or
-        /// `number_formats`) and `max` the number.
+        /// the list of the styles part (`cellFormats`, `fonts`, `fills`,
+        /// `borders` or `numberFormats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
         /// A `merge` range of a sheet the workbook has overlaps a table of the
         /// sheet; `hint` is the table's `ref`. Found when the workbook is
@@ -184,7 +184,9 @@ reasons! {
         /// `protection`); `hint` is the first such item, such as `font.size`.
         StyleNotDifferential => "style_not_differential",
         /// A `dataValidation` op would leave the sheets of the session with
-        /// more than `max` data validations that the session added, in all.
+        /// more than `max` data validations that the session added, in all, or
+        /// a list of one sheet with more than `max` data validations, those
+        /// the workbook had included.
         DataValidationsTooMany => "data_validations_too_many",
         /// A `conditionalFormat` op would leave the sheets of the session with
         /// more than `max` conditional format rules that the session added,
@@ -192,7 +194,7 @@ reasons! {
         ConditionalFormatsTooMany => "conditional_formats_too_many",
         /// The `range` of a `removeDataValidation` or `removeConditionalFormat`
         /// op covers a rule's range in part and not whole; `hint` is the
-        /// rule's range, such as `A1:C10`.
+        /// smallest range that holds every range of the rule, such as `A1:C10`.
         RulePartlyInRange => "rule_partly_in_range",
         /// A `removeDataValidation` op names a sheet the session added, which
         /// has no data validation of the workbook to remove.
@@ -206,5 +208,17 @@ reasons! {
         /// The `range` of a `removeConditionalFormat` op has no conditional
         /// format rule of the sheet inside it.
         ConditionalFormatMissing => "conditional_format_missing",
+        /// The range of a `dataValidation` op shares a cell with a data
+        /// validation of the sheet; `hint` is the range of that rule that shares
+        /// the cell.
+        DataValidationOverlap => "data_validation_overlap",
+        /// A list of rules of the sheet would have, or already has, more than
+        /// `max` cell ranges in all.
+        RuleRangesTooMany => "rule_ranges_too_many",
+        /// A formula of a data validation is longer than `max` UTF-16 code
+        /// units once the `renameSheet` and `deleteSheet` ops after its op are
+        /// written into it. Found when the workbook is saved; the op is the
+        /// `dataValidation` that added the rule.
+        FormulaTooLong => "formula_too_long",
     }
 }

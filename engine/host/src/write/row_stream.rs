@@ -6,13 +6,16 @@
 //! the row, the column of its last cell and the number of the first row
 //! written, and nothing else: the memory does not grow with the number of
 //! rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
-//! `replaceRows` op and pushes them to a stream.
+//! `replaceRows` op and pushes them to a stream. The [`Maker`] also makes the
+//! writer of the data validations of a sheet added, and gives the scratch
+//! storage of the rules of a sheet the workbook had.
 
 mod batch;
 
-use super::spools::Spools;
+use super::spools::{SharedSpools, Spools};
 use super::stop::Stop;
 use xlsx_graft_cell::{DateSystem, Written};
+use xlsx_graft_write::sheet::DataValidationsWriter;
 use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
 
 pub(super) use batch::batch;
@@ -21,36 +24,80 @@ pub(super) use batch::batch;
 #[cfg(test)]
 pub(in crate::write) use batch::ROWS_KEYS;
 
-/// What a sheet added, or a sheet the workbook had that `appendRows` or
-/// `replaceRows` writes to, needs to open the writer of its rows when the
-/// first row or cell is given.
+/// The most bytes of the XML of a list of rules that stay in memory, before
+/// they are moved to the temporary file of the lists, for a workbook written
+/// to a file.
+const RULE_SPILL_TO_FILE: u64 = 8 * 1024;
+
+/// What a sheet added, or a sheet the workbook had that an op names, needs to
+/// open the writer of its rows when the first row or cell is given, and to
+/// hold its data validations.
 pub(super) struct Maker<'s> {
     /// Where the writer deflates the rows to once they pass `spill_at`.
     spools: Spools<'s>,
+    /// Where the lists of rules of every sheet of the session are moved to.
+    rule_spools: SharedSpools<'s>,
     /// How many deflated bytes of rows stay in memory.
     spill_at: u64,
+    /// How many bytes of the XML of a list of rules stay in memory.
+    rule_spill_at: u64,
     /// The date system the workbook counts dates in.
     system: DateSystem,
 }
 
 impl<'s> Maker<'s> {
-    /// A maker whose writers deflate into `spools`. For a workbook written to
+    /// A maker whose writers of rows deflate into `spools`, and whose lists of
+    /// rules are moved to `rule_spools`. For a workbook written to
     /// a file the writer spills from the first byte, because a session keeps
     /// the writer of every sheet added, and of every sheet the workbook had
     /// that `appendRows` or `replaceRows` writes to, open at once and the
     /// sheets together would otherwise hold `memory_spill_at` bytes each; for
     /// a workbook written to memory the writer keeps `memory_spill_at` bytes
     /// before it spills, as the host's own scratch storage decides.
-    pub(super) fn new(spools: Spools<'s>, memory_spill_at: u64, system: DateSystem) -> Self {
-        let spill_at = match spools {
-            Spools::Files => 0,
-            Spools::Memory(_) => memory_spill_at,
+    ///
+    /// A list of the data validations of a sheet keeps `memory_spill_at` bytes
+    /// for a workbook written to memory, and the smaller of 8 KiB and
+    /// `memory_spill_at` for one written to a file, because every sheet that
+    /// has a rule keeps that much of each list until the session saves; all the
+    /// lists share one temporary file, so a low limit opens no more files.
+    pub(super) fn new(
+        spools: Spools<'s>,
+        rule_spools: SharedSpools<'s>,
+        memory_spill_at: u64,
+        system: DateSystem,
+    ) -> Self {
+        let (spill_at, rule_spill_at) = match spools {
+            Spools::Files => (0, memory_spill_at.min(RULE_SPILL_TO_FILE)),
+            Spools::Memory(_) => (memory_spill_at, memory_spill_at),
         };
         Self {
             spools,
+            rule_spools,
             spill_at,
+            rule_spill_at,
             system,
         }
+    }
+
+    /// The date system the workbook counts dates in.
+    pub(super) fn system(&self) -> DateSystem {
+        self.system
+    }
+
+    /// The scratch storage of the lists of rules, for the `SheetEdit` of a
+    /// sheet the workbook had.
+    pub(super) fn rule_spools(&self) -> SharedSpools<'s> {
+        self.rule_spools.clone()
+    }
+
+    /// How many bytes of the XML of a list of rules stay in memory.
+    pub(super) fn rule_spill_at(&self) -> u64 {
+        self.rule_spill_at
+    }
+
+    /// A writer of data validations with no rule.
+    pub(super) fn validations(&self) -> DataValidationsWriter<'s> {
+        DataValidationsWriter::with_spools(Box::new(self.rule_spools()), self.rule_spill_at)
     }
 
     /// A writer of rows with no row.

@@ -35,14 +35,13 @@ use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
 pub(in crate::write) use rules::{
-    CONDITIONAL_FORMAT_KEYS, DATA_VALIDATION_KEYS, FormatOp, REMOVE_KEYS, ValidationOp,
+    Alert, AlertStyle, Bound, CONDITIONAL_FORMAT_KEYS, Comparison, DATA_VALIDATION_KEYS, FormatOp,
+    ListSource, Operands, Operator, REMOVE_KEYS, ValidationKind, ValidationOp,
 };
 // The keys of the objects of a `dataValidation` and a `conditionalFormat` op,
 // for the tests that compare them with the JSON Schema of the ops.
 #[cfg(test)]
-pub(in crate::write) use rules::{
-    ALERT_KEYS, Alert, AlertStyle, FormatRule, POINT_KEYS, PROMPT_KEYS, ValidationKind, enum_names,
-};
+pub(in crate::write) use rules::{ALERT_KEYS, FormatRule, POINT_KEYS, PROMPT_KEYS, enum_names};
 // The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
 // that compare them with the JSON Schema of the ops.
 #[cfg(test)]

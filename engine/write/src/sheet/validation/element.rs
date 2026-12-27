@@ -11,14 +11,19 @@ use xlsx_graft_cell::xml_text;
 /// The attributes of the element of `rule` other than `sqref`, in the order
 /// of the schema, each only when it differs from the value of an absent
 /// attribute. Titles and messages have their `_xHHHH_` escapes made.
-/// `dropdown` says whether a list shows its arrow (`None` for no list), and
-/// `extension` whether the element is in the x14 extension.
+/// `dropdown` says whether a list shows its arrow (`None` for no list).
+///
+/// `showDropDown="1"` is written only for a list that hides its arrow, in the
+/// element of SpreadsheetML itself and in the one of the x14 extension alike.
+/// ECMA-376-1:2016 §18.3.1.32 and [MS-XLSX] §2.6.5 give "true" as "show the
+/// arrow", but Excel reads `1` in the element of SpreadsheetML itself as "hide
+/// the arrow". The x14 element is written with the same meaning, and
+/// LibreOffice reads `1` as "hide the arrow" in both elements.
 pub(super) fn attributes(
     rule: &ValidationRule,
     type_name: &str,
     operator: Option<&str>,
     dropdown: Option<bool>,
-    extension: bool,
 ) -> Vec<(&'static str, String)> {
     let one = |written: bool| written.then(|| "1".to_owned());
     let text = |value: Option<&String>| value.map(|value| escaped_attribute(value));
@@ -29,13 +34,12 @@ pub(super) fn attributes(
         AlertStyle::Warning => Some("warning".to_owned()),
         AlertStyle::Information => Some("information".to_owned()),
     });
-    let drop_down = dropdown.is_some_and(|shown| writes_show_drop_down(shown, extension));
     [
         ("type", Some(type_name.to_owned())),
         ("errorStyle", style),
         ("operator", operator.map(str::to_owned)),
         ("allowBlank", one(rule.allow_blank)),
-        ("showDropDown", one(drop_down)),
+        ("showDropDown", one(dropdown == Some(false))),
         ("showInputMessage", one(prompt.is_some())),
         ("showErrorMessage", one(alert.is_some())),
         ("errorTitle", text(alert.and_then(|a| a.title.as_ref()))),
@@ -46,14 +50,6 @@ pub(super) fn attributes(
     .into_iter()
     .filter_map(|(name, value)| value.map(|value| (name, value)))
     .collect()
-}
-
-/// Whether `showDropDown="1"` is written for a list that shows its arrow when
-/// `shown`. The two forms of the element mean the opposite by it: in
-/// SpreadsheetML itself Excel reads `1` as "hide the arrow", while the table
-/// of [MS-XLSX] §2.6.5 gives "true" as "show" for the x14 element.
-fn writes_show_drop_down(shown: bool, extension: bool) -> bool {
-    shown == extension
 }
 
 /// Writes `<dataValidation>` of SpreadsheetML itself, `prefix` before each

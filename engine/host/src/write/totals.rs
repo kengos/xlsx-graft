@@ -19,8 +19,9 @@ pub(super) const MAX_COLUMN_RUNS: usize = 65_536;
 pub(super) const MAX_ROW_HEIGHTS: usize = 65_536;
 
 /// The most data validations the `dataValidation` ops of a session add to its
-/// sheets in all: the session holds each until it saves.
-pub(super) const MAX_DATA_VALIDATIONS: usize = 65_536;
+/// sheets in all: the session holds each until it saves. It is also the most
+/// one list of a sheet holds in Excel, so the two limits are one number.
+pub(super) const MAX_DATA_VALIDATIONS: usize = 65_534;
 
 /// The most conditional format rules the `conditionalFormat` ops of a session
 /// add to its sheets in all: the session holds each until it saves.

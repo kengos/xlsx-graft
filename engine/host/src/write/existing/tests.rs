@@ -5,18 +5,22 @@
 use super::{ExistingOp, ExistingSheet, Finished};
 use crate::rows::Lookups;
 use crate::support::package;
+use crate::write::content_op::{Alert, ValidationKind, ValidationOp};
 use crate::write::op_run::Run;
 use crate::write::row_stream::Maker;
-use crate::write::spools::Spools;
+use crate::write::session::Sink;
+use crate::write::spools::{SharedSpools, Spools, split};
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
 use crate::write::totals::Totals;
-use std::io::Cursor;
+use std::cell::Cell;
+use std::io::{self, Cursor};
 use std::num::NonZeroU32;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
+use xlsx_graft_spool::{MemorySpools, Spool, SpoolFactory};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetEdit};
@@ -33,6 +37,9 @@ pub(super) const LOOKUPS: Lookups<'static> = Lookups {
     dynamic_array: &|| NonZeroU32::MIN,
     formula_results: true,
 };
+
+/// The name of the sheet, which only a `dataValidation` op reads.
+const NAME: fn() -> String = String::new;
 
 /// What an op that is not a `cell` op is read with.
 pub(super) const READING: (&Lookups<'static>, Option<&Style>) = (&LOOKUPS, None);
@@ -53,7 +60,12 @@ pub(super) fn sheet() -> ExistingSheet<'static> {
     let limits = WriteLimits::default();
     let edit = SheetEdit::open(&mut opened, &part, &limits, &mut Diagnostics::new());
     let system = DateSystem::Compatibility1900;
-    let maker = Maker::new(Spools::Files, 1 << 20, system);
+    let maker = Maker::new(
+        Spools::Files,
+        SharedSpools::new(Spools::Files),
+        1 << 20,
+        system,
+    );
     ExistingSheet::new(edit.unwrap().unwrap(), part, system, maker)
 }
 
@@ -80,6 +92,7 @@ pub(super) fn run() -> Run<'static> {
         op: "merge",
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 
@@ -109,6 +122,7 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
             width: Some(1.0),
         },
         READING,
+        &NAME,
         &mut totals,
     );
     assert!(matches!(widths, Err(Stop::Failed(_))));
@@ -119,13 +133,20 @@ fn a_value_the_engine_refuses_is_a_failure_of_the_engine() {
             height: Some(1.0),
         },
         READING,
+        &NAME,
         &mut totals,
     );
     assert!(matches!(heights, Err(Stop::Failed(_))));
     let panes = FrozenPanes::new(1, 1).unwrap();
     assert!(
         sheet
-            .apply(&mut run(), ExistingOp::Freeze(panes), READING, &mut totals)
+            .apply(
+                &mut run(),
+                ExistingOp::Freeze(panes),
+                READING,
+                &NAME,
+                &mut totals
+            )
             .is_ok()
     );
     // Nothing was counted for the values that were refused.
@@ -146,19 +167,19 @@ fn an_unmerge_lowers_the_count_of_the_ranges_held_by_the_sheet_and_by_the_sessio
     let merge = |text: &str| ExistingOp::Merge(range(text));
     for text in ["A1:B2", "D1:E2", "A1:B2", "G1:H2", "J1:K2"] {
         sheet
-            .apply(&mut run(), merge(text), READING, &mut totals)
+            .apply(&mut run(), merge(text), READING, &NAME, &mut totals)
             .unwrap();
     }
     assert_eq!((sheet.held().merges, totals.merges), (5, 5));
     // Both ranges with the corners `A1:B2` are removed by one `unmerge`.
     let unmerge = ExistingOp::Unmerge(range("B2:A1"));
     sheet
-        .apply(&mut run(), unmerge, READING, &mut totals)
+        .apply(&mut run(), unmerge, READING, &NAME, &mut totals)
         .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (3, 3));
     // A range removed and merged again is held once.
     sheet
-        .apply(&mut run(), merge("A1:B2"), READING, &mut totals)
+        .apply(&mut run(), merge("A1:B2"), READING, &NAME, &mut totals)
         .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (4, 4));
     totals.remove(sheet.held());
@@ -170,7 +191,8 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
     let mut ok = sheet();
     let mut totals = Totals::default();
     let merge = ExistingOp::Merge(range("A1:B2"));
-    ok.apply(&mut run(), merge, READING, &mut totals).unwrap();
+    ok.apply(&mut run(), merge, READING, &NAME, &mut totals)
+        .unwrap();
     assert!(finished(ok).is_ok());
     let mut overlapping = sheet();
     for (line, text) in [(3, "A1:B2"), (5, "B2:C3")] {
@@ -179,10 +201,11 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
             op: "merge",
             cuts: Vec::new(),
             formulas: false,
+            changes: 0,
         };
         let merge = ExistingOp::Merge(range(text));
         overlapping
-            .apply(&mut run, merge, READING, &mut totals)
+            .apply(&mut run, merge, READING, &NAME, &mut totals)
             .unwrap();
     }
     let stop = finished(overlapping).err().unwrap();
@@ -222,7 +245,9 @@ fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
         },
     ];
     for op in ops {
-        sheet.apply(&mut run(), op, READING, &mut totals).unwrap();
+        sheet
+            .apply(&mut run(), op, READING, &NAME, &mut totals)
+            .unwrap();
     }
     let counted = |totals: &Totals| (totals.merges, totals.column_runs, totals.row_heights);
     assert_eq!(counted(&totals), (1, 2, 1));
@@ -244,16 +269,64 @@ fn the_range_of_a_merge_that_clears_values_is_counted_and_an_unmerge_removes_it(
     let mut totals = Totals::default();
     let clear = ExistingOp::ClearMerge(range("D1:E2"));
     sheet
-        .apply(&mut run(), clear, READING, &mut totals)
+        .apply(&mut run(), clear, READING, &NAME, &mut totals)
         .unwrap();
     let merge = ExistingOp::Merge(range("G1:H2"));
     sheet
-        .apply(&mut run(), merge, READING, &mut totals)
+        .apply(&mut run(), merge, READING, &NAME, &mut totals)
         .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (2, 2));
     let unmerge = ExistingOp::Unmerge(range("D1:E2"));
     sheet
-        .apply(&mut run(), unmerge, READING, &mut totals)
+        .apply(&mut run(), unmerge, READING, &NAME, &mut totals)
         .unwrap();
     assert_eq!((sheet.held().merges, totals.merges), (1, 1));
+}
+
+/// Spools of memory that count how many were made.
+struct Counting<'a>(&'a Cell<usize>);
+
+impl SpoolFactory for Counting<'_> {
+    fn create(&mut self) -> io::Result<Box<dyn Spool>> {
+        self.0.set(self.0.get() + 1);
+        MemorySpools.create()
+    }
+}
+
+#[test]
+fn the_data_validations_of_an_existing_sheet_spill_at_the_limit_of_the_maker() {
+    let made = Cell::new(0);
+    let mut factory = Counting(&made);
+    let (spools, _) = split(Sink::Bytes(&mut factory));
+    // The rules spill from the first byte, and the parts of the session at
+    // the default limit, which one rule does not reach.
+    let system = DateSystem::Compatibility1900;
+    let maker = Maker::new(spools.clone(), SharedSpools::new(spools), 0, system);
+    let mut package = opened();
+    let name = PartName::parse("/xl/worksheets/sheet1.xml").unwrap();
+    let index = package.parts().iter().position(|part| *part.name() == name);
+    let limits = WriteLimits::default();
+    let mut diagnostics = Diagnostics::new();
+    let made_of = (system, maker);
+    let opened = ExistingSheet::open(
+        &mut package,
+        index.unwrap(),
+        &limits,
+        &mut diagnostics,
+        made_of,
+    );
+    let rule = ValidationOp {
+        range: range("A1"),
+        kind: ValidationKind::Custom("1".to_owned()),
+        allow_blank: true,
+        prompt: None,
+        alert: Alert::Hidden,
+    };
+    let op = ExistingOp::DataValidation(rule);
+    let mut totals = Totals::default();
+    let added = opened
+        .unwrap()
+        .apply(&mut run(), op, READING, &NAME, &mut totals);
+    assert!(added.is_ok());
+    assert_eq!(made.get(), 1);
 }
