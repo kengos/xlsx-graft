@@ -30,8 +30,24 @@ class WriteOpenOptionsTest {
   }
 
   @Test
-  void aDateWhoseYearCannotBeWrittenWithFourDigitsThrowsIllegalArgument() {
-    assertThrows(IllegalArgumentException.class, () -> none.modified(Instant.MAX));
+  void aDateOfAYearOutside1To9999InUtcThrowsIllegalArgument() {
+    Instant first = Instant.parse("0001-01-01T00:00:00Z");
+    Instant last = Instant.parse("9999-12-31T23:59:59.999999999Z");
+
+    assertEquals(
+        "{\"op\":\"save\",\"properties\":{\"modified\":\"0001-01-01T00:00:00Z\"}}",
+        save(none.modified(first)));
+    assertEquals(
+        "{\"op\":\"save\",\"properties\":{\"modified\":\"9999-12-31T23:59:59Z\"}}",
+        save(none.modified(last)));
+    for (Instant at : new Instant[] {first.minusNanos(1), last.plusNanos(1), Instant.MAX}) {
+      assertThrows(IllegalArgumentException.class, () -> none.modified(at));
+    }
+    IllegalArgumentException error =
+        assertThrows(IllegalArgumentException.class, () -> none.modified(first.minusNanos(1)));
+    assertEquals(
+        "`at` is 0000-12-31T23:59:59.999999999Z, whose year in UTC is not from 1 to 9999",
+        error.getMessage());
   }
 
   private static String open(WriteOpenOptions options) {

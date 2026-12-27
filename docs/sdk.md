@@ -2054,9 +2054,10 @@ are sent in chunks.
   `build` that is not callable or that returns a coroutine, a generator, an
   async generator or another awaitable; a value JSON cannot write; a date
   that is neither a `datetime` nor a `str`), `ValueError` (an input or output
-  path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
-  surrogate in an op) and `ClosedError` (a session used after `build`
-  returned), each as the Ruby ones above. A cell value of a type the table
+  path that is not UTF-8, a naive `datetime`, a `datetime` whose year in UTC
+  is outside 1 to 9999, a NaN, an infinity or a lone surrogate in an op) and
+  `ClosedError` (a session used after `build` returned), each as the Ruby
+  ones above. A cell value of a type the table
   of Cell values does not list, and a cell `Mapping` with the key `style`
   (even when its value is `None`) while `style=` is given, raise `TypeError`.
   A cell `Mapping` with the key `op`, `sheet` or `at`, which the `cell` op
@@ -2094,7 +2095,7 @@ are sent in chunks.
   a null `options` of `protectSheet`), `IllegalArgumentException` (an input or
   output path that cannot be encoded as UTF-8 (it holds an unpaired surrogate),
   a rule or a font name that cannot be encoded as UTF-8, a date whose year
-  cannot be written with four digits, a number of `defaultFont` or
+  in UTC is not from 1 to 9999, a number of `defaultFont` or
   `defaultRowHeight` that is NaN, infinite or not a `Byte`, `Short`, `Integer`,
   `Long`, `Float` or `Double`, a policy or an op that JSON cannot write, a
   number of `Cell.number` that is NaN, infinite or not one of those six number

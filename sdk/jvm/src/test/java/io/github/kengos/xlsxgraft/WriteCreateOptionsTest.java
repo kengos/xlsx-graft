@@ -117,26 +117,28 @@ class WriteCreateOptionsTest {
   }
 
   @Test
-  void theFirstAndLastDatesWithAFourDigitYearAreTakenAndTheDatesOutsideThemAreRefused() {
-    WriteCreateOptions options =
-        none.created(Instant.parse("0000-01-01T00:00:00Z"))
-            .modified(Instant.parse("9999-12-31T23:59:59.999999999Z"));
+  void theDatesOfTheYears1To9999InUtcAreTakenAndTheDatesOutsideThemAreRefused() {
+    Instant first = Instant.parse("0001-01-01T00:00:00Z");
+    Instant last = Instant.parse("9999-12-31T23:59:59.999999999Z");
+    WriteCreateOptions options = none.created(first).modified(last);
 
     assertEquals(
-        "{\"op\":\"save\",\"properties\":{\"created\":\"0000-01-01T00:00:00Z\","
+        "{\"op\":\"save\",\"properties\":{\"created\":\"0001-01-01T00:00:00Z\","
             + "\"modified\":\"9999-12-31T23:59:59Z\"}}",
         save(options));
-    Instant before = Instant.parse("0000-01-01T00:00:00Z").minusNanos(1);
-    Instant after = Instant.parse("9999-12-31T23:59:59.999999999Z").plusNanos(1);
-    for (Instant at : new Instant[] {before, after, Instant.MIN, Instant.MAX}) {
+    Instant before = first.minusNanos(1);
+    Instant after = last.plusNanos(1);
+    Instant yearZero = Instant.parse("0000-01-01T00:00:00Z");
+    for (Instant at : new Instant[] {yearZero, before, after, Instant.MIN, Instant.MAX}) {
       assertThrows(IllegalArgumentException.class, () -> none.created(at));
       assertThrows(IllegalArgumentException.class, () -> none.modified(at));
     }
-    IllegalArgumentException error =
-        assertThrows(IllegalArgumentException.class, () -> none.created(after));
     assertEquals(
-        "`at` is +10000-01-01T00:00:00Z, whose year cannot be written with four digits",
-        error.getMessage());
+        "`at` is 0000-12-31T23:59:59.999999999Z, whose year in UTC is not from 1 to 9999",
+        assertThrows(IllegalArgumentException.class, () -> none.created(before)).getMessage());
+    assertEquals(
+        "`at` is +10000-01-01T00:00:00Z, whose year in UTC is not from 1 to 9999",
+        assertThrows(IllegalArgumentException.class, () -> none.modified(after)).getMessage());
   }
 
   private static String create(WriteCreateOptions options) {
