@@ -58,34 +58,36 @@ final class VerifyRun
      */
     private static function run(string $cli, ?string $policy, array $rules, string $dir, string $path, ?string $data): Result
     {
-        foreach ($rules as $rule) {
-            if (str_contains($rule, "\0")) {
-                return Result::failure([], CliDiagnostic::nulIn('an argument'));
-            }
-        }
-        $staged = [];
-        try {
-            if ($data !== null) {
-                try {
-                    $staged[] = $path = TemporaryFile::write($dir, '.xlsx', $data);
-                } catch (\RuntimeException $e) {
-                    return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
+        return UserHandlers::aside(static function () use ($cli, $policy, $rules, $dir, $path, $data): Result {
+            foreach ($rules as $rule) {
+                if (str_contains($rule, "\0")) {
+                    return Result::failure([], CliDiagnostic::nulIn('an argument'));
                 }
             }
-            $arguments = ['verify', '--format', 'json'];
-            if ($policy !== null) {
-                try {
-                    $staged[] = $file = TemporaryFile::write($dir, '.json', $policy);
-                } catch (\RuntimeException $e) {
-                    return Result::failure([], CliDiagnostic::notWritten('the policy', $e));
+            $staged = [];
+            try {
+                if ($data !== null) {
+                    try {
+                        $staged[] = $path = TemporaryFile::write($dir, '.xlsx', $data);
+                    } catch (\RuntimeException $e) {
+                        return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
+                    }
                 }
-                $arguments[] = "--policy={$file}";
-            }
-            [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [...$arguments, ...$rules, '--', $path]);
+                $arguments = ['verify', '--format', 'json'];
+                if ($policy !== null) {
+                    try {
+                        $staged[] = $file = TemporaryFile::write($dir, '.json', $policy);
+                    } catch (\RuntimeException $e) {
+                        return Result::failure([], CliDiagnostic::notWritten('the policy', $e));
+                    }
+                    $arguments[] = "--policy={$file}";
+                }
+                [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [...$arguments, ...$rules, '--', $path]);
 
-            return VerifyReport::read($status, $signal, $stdout, $stderr);
-        } finally {
-            array_map(TemporaryFile::remove(...), $staged);
-        }
+                return VerifyReport::read($status, $signal, $stdout, $stderr);
+            } finally {
+                array_map(TemporaryFile::remove(...), $staged);
+            }
+        });
     }
 }

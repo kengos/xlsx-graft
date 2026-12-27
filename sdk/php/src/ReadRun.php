@@ -91,11 +91,11 @@ final class ReadRun
     }
 
     /**
-     * Closes stdout, the caller having stopped taking rows, and waits for
-     * the CLI to end: what it comes to is not a failure, whatever it is.
+     * Closes stdout, the caller having stopped taking rows, and ends the
+     * CLI: what it comes to is not a failure, whatever it is.
      */
     public function stop(): void
     {
-        $this->process->finish();
+        $this->process->stop();
     }
 }

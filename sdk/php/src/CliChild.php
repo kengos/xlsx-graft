@@ -80,16 +80,21 @@ final class CliChild
      * it before it returned: it goes on where that call stopped, and returns
      * the same once the CLI has ended.
      *
+     * @param bool $handlersRun whether the signal handlers of the application run about every millisecond of the wait
+     *                          when the caller is in {@see UserHandlers::aside()}. What one throws leaves this call,
+     *                          with the CLI still running. A cleanup waits without them
+     *
      * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
      */
-    public function wait(): array
+    public function wait(bool $handlersRun = false): array
     {
         is_resource($this->stdin) && fclose($this->stdin);
         if ($this->ended === null) {
             // stdout closes before the CLI exits, so its status may not be in yet.
             while (($state = proc_get_status($this->process))['running']) {
                 usleep(1000);
+                $handlersRun && UserHandlers::dispatch();
             }
             rewind($this->stderr);
             // Kept before the process and the file are freed, as neither can be read after that.
@@ -99,6 +104,24 @@ final class CliChild
         is_resource($this->stderr) && fclose($this->stderr);
 
         return $this->ended;
+    }
+
+    /**
+     * Ends a CLI that still runs with SIGKILL, waits for it and frees the run.
+     * For a command that only reads, which leaves nothing half done, and never
+     * for `write`. SIGTERM would not do: the CLI inherits it ignored from an
+     * application that ignores it. The signal is sent only while
+     * proc_get_status() says that the CLI runs, so never to another process
+     * that got its id. Where proc_terminate() is disabled, this waits for the
+     * CLI to end by itself. When the CLI is a script that runs the engine
+     * without `exec`, the script is killed and the engine goes on.
+     */
+    public function kill(): void
+    {
+        if ($this->ended === null && function_exists('proc_terminate') && proc_get_status($this->process)['running']) {
+            proc_terminate($this->process, 9);
+        }
+        $this->wait();
     }
 
     /**

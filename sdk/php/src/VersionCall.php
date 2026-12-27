@@ -21,6 +21,12 @@ final class VersionCall
      */
     public static function call(string $cli): Result
     {
+        return UserHandlers::aside(static fn(): Result => self::read($cli));
+    }
+
+    /** @return Result<string> */
+    private static function read(string $cli): Result
+    {
         [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, ['--version', '--format', 'json']);
         if (!CliEnd::mayHoldResult($status, $signal, 0)) {
             return Result::failure([CliDiagnostic::exitStatus($status, $signal, $stderr)]);
