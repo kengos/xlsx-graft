@@ -105,6 +105,11 @@ mod arguments;
 mod cell;
 mod collect;
 mod describe;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no view returns the formula of a cell yet")
+)]
+mod formulas;
 mod request;
 mod text;
 

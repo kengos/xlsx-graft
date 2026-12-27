@@ -931,6 +931,7 @@ name = "xlsx-graft-host"
 version = "0.0.0"
 dependencies = [
  "getrandom",
+ "proptest",
  "serde",
  "serde_json",
  "tempfile",
@@ -938,6 +939,7 @@ dependencies = [
  "xlsx-graft-cell",
  "xlsx-graft-compat",
  "xlsx-graft-diagnostics",
+ "xlsx-graft-formula",
  "xlsx-graft-package",
  "xlsx-graft-read",
  "xlsx-graft-reference",
