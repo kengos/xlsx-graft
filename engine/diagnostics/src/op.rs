@@ -55,9 +55,10 @@ pub(crate) fn invalid_message(
         OpReason::InputGiven => {
             String::from("`create` makes a new workbook, but an input workbook was given")
         }
-        OpReason::InputMissing => {
-            String::from("`open` edits an input workbook, but none was given")
-        }
+        OpReason::InputMissing => String::from(
+            "`open` edits an input workbook, but none was given, or the path or the data given is \
+             empty",
+        ),
         OpReason::CreatedOnOpen => String::from(
             "`properties.created` is set on an opened workbook, whose created date is kept",
         ),
