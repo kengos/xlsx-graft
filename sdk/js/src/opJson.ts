@@ -2,8 +2,9 @@
  * The JSON of an op, or of a value inside one, throwing for a value that
  * JSON.stringify would leave out, or write as another value, without an error
  * (`undefined`, NaN, a `Date`), and for an enumerable symbol key of an
- * object, which it would leave out. -0 is written as 0. The values of the policy
- * and of the rules are checked here too ({@link checked}). Not exported from the
+ * object, which it would leave out. -0 is written as 0. A value is read once,
+ * and what is written is the copy that was checked. The values of the policy and
+ * of the rules are copied here too ({@link checked}). Not exported from the
  * package.
  */
 
@@ -15,8 +16,7 @@
  * NaN, an infinity or a string (a key too) with a lone surrogate.
  */
 export function line(op: unknown): string {
-  check(op, '');
-  return JSON.stringify(op);
+  return JSON.stringify(copy(op, ''));
 }
 
 /**
@@ -25,8 +25,7 @@ export function line(op: unknown): string {
  * `pointer` is where `value` is in the op, for the message of the error.
  */
 export function omitting(value: unknown, pointer = ''): string {
-  check(value, pointer, 'any');
-  return JSON.stringify(value);
+  return JSON.stringify(copy(value, pointer, 'any'));
 }
 
 /**
@@ -36,23 +35,32 @@ export function omitting(value: unknown, pointer = ''): string {
 export type Omitted = 'any' | readonly string[];
 
 /**
+ * A copy of `value` to write as JSON: `value` is read once, and the copy holds
+ * what was read and checked. A key that `omitted` lets be `undefined` is
+ * `undefined` in the copy too. A `toJSON` method is not called: in a plain object
+ * an own enumerable one is refused as any function is, and any other, one of an
+ * array included, is not read.
+ *
  * Throws as {@link line} does for the first value in `value` that must not be
- * written, and returns for a `value` that may be written. `pointer` is where
- * `value` is in the op.
+ * written. `pointer` is where `value` is in the op.
  */
-export function check(value: unknown, pointer: string, omitted: Omitted = []): void {
-  walk(value, pointer, { undefinedKeys: omitted, loneSurrogates: false }, new Set());
+export function copy(value: unknown, pointer: string, omitted: Omitted = []): unknown {
+  return walk(value, pointer, { undefinedKeys: omitted, loneSurrogates: false }, new Set());
 }
 
 /**
- * A copy of `value` to write as JSON: `value` is read once, and the copy holds
- * what was read and checked. A key of an object whose value is `undefined` is
- * left out. A `toJSON` method is not called: in a plain object an own enumerable
- * one is refused as any function is, and any other, one of an array included, is
- * not read. A lone surrogate in a string (a key too) is U+FFFD in the copy: the
- * engine's JSON parser refuses the escape JSON.stringify makes of one
- * (`\ud800`), and a refusal of the options is the engine's INVALID_ARG, which is
- * a bug of this package, not of the caller.
+ * Throws as {@link copy} does for `value`, a string, a number, a boolean or
+ * `null`, which needs no copy: write the {@link copy} of any other value.
+ */
+export function check(value: unknown, pointer: string): void {
+  copy(value, pointer);
+}
+
+/**
+ * As {@link copy} with every key let be `undefined`, but a lone surrogate in a
+ * string (a key too) is U+FFFD in the copy: the engine's JSON parser refuses the
+ * escape JSON.stringify makes of one (`\ud800`), and a refusal of the options is
+ * the engine's INVALID_ARG, which is a bug of this package, not of the caller.
  *
  * Throws as {@link omitting} does for `value`, except for a lone surrogate.
  * `pointer` is where the messages say `value` is.
@@ -95,6 +103,26 @@ function showsNoKey(prototype: object): boolean {
     Object.keys(prototype).length === 0 &&
     symbolKey(prototype) === undefined
   );
+}
+
+/**
+ * An object with the enumerable keys of the plain object `value`, each value
+ * read once and not checked. Throws a TypeError for an enumerable symbol key.
+ * `pointer` is where `value` is in the op.
+ */
+export function shallowCopy(
+  value: Record<string, unknown>,
+  pointer: string,
+): Record<string, unknown> {
+  refuseSymbolKey(value, pointer);
+  return { ...value };
+}
+
+function refuseSymbolKey(value: object, pointer: string): void {
+  const symbol = symbolKey(value);
+  if (symbol !== undefined) {
+    throw new TypeError(`${at(pointer)} has the symbol key ${String(symbol)}`);
+  }
 }
 
 /** The first own symbol key of `value` that is enumerable, if it has one. */
@@ -165,6 +193,13 @@ interface Allowed {
   readonly loneSurrogates: boolean;
 }
 
+// `new Copy()` makes the copy of an object. It inherits nothing, not even the
+// setter of `__proto__`, so any key can be assigned. Object.create(null) is the
+// same, but V8 takes longer to read it and to write it as JSON.
+function Empty(): void {}
+Empty.prototype = Object.create(null);
+const Copy = Empty as unknown as new () => Record<string, unknown>;
+
 // Returns a copy of `value`, made of what the walk read and checked. `seen`
 // holds the objects and arrays that contain `value`.
 function walk(value: unknown, pointer: string, allowed: Allowed, seen: Set<object>): unknown {
@@ -215,18 +250,19 @@ function walkObject(value: object, pointer: string, allowed: Allowed, seen: Set<
   if (!isPlainObject(value)) {
     throw new TypeError(`${at(pointer)} is ${kind(value)}, which is no JSON value`);
   }
-  const symbol = symbolKey(value);
-  if (symbol !== undefined) {
-    throw new TypeError(`${at(pointer)} has the symbol key ${String(symbol)}`);
-  }
-  // With no prototype, so a key named `__proto__` is a key as any other.
-  const copy: Record<string, unknown> = Object.create(null);
+  refuseSymbolKey(value, pointer);
+  const copy = new Copy();
   for (const key of Object.keys(value)) {
     if (!allowed.loneSurrogates && !key.isWellFormed()) {
       throw new RangeError(`${at(pointer)} has a key with a lone surrogate`);
     }
     const member = value[key];
     if (member === undefined && mayBeUndefined(key, allowed)) {
+      // JSON.stringify leaves it out, and a walk of the copy sees it. The copy has
+      // the key already when a lone surrogate before it became U+FFFD.
+      if (!(key in copy)) {
+        copy[key] = undefined;
+      }
       continue;
     }
     copy[key.toWellFormed()] = walk(member, `${pointer}/${escapeKey(key)}`, allowed, seen);

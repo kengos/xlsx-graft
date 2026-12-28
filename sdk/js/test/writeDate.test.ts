@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import * as writeDate from '../src/writeDate.js';
 
@@ -9,6 +10,10 @@ describe('writeDate.text', () => {
     ['9999-12-31T23:59:59.999Z', '9999-12-31T23:59:59Z'],
   ])('writes %s as %s', (given, written) => {
     expect(writeDate.text(new Date(given), 'created')).toBe(written);
+  });
+
+  it('writes a Date of another realm', () => {
+    expect(writeDate.text(runInNewContext('new Date(0)'), 'created')).toBe('1970-01-01T00:00:00Z');
   });
 
   it('returns null for null and undefined', () => {

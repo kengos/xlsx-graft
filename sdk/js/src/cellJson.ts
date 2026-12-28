@@ -4,6 +4,7 @@
  */
 
 import { types } from 'node:util';
+import * as instant from './instant.js';
 import * as opJson from './opJson.js';
 import { CalendarDate, CellError, TimeOfDay } from './values.js';
 import type { Zone } from './zone.js';
@@ -42,18 +43,17 @@ export function of(value: unknown, parent: string, key: string | number, zone: Z
     opJson.check(value, pointer);
   }
   if (value instanceof CalendarDate) {
-    return { date: String(value) };
+    return { date: text(value, `${pointer}/date`) };
   }
   if (value instanceof TimeOfDay) {
-    return { time: String(value) };
+    return { time: text(value, `${pointer}/time`) };
   }
   if (value instanceof CellError) {
     // A text that is undefined would be left out: `{}` is an empty cell.
-    opJson.check(value.text, `${pointer}/error`);
-    return { error: value.text };
+    return { error: opJson.copy(value.text, `${pointer}/error`) };
   }
   if (types.isDate(value)) {
-    return { datetime: datetime(value, pointer, zone) };
+    return { datetime: datetime(instant.of(value), pointer, zone) };
   }
   if (opJson.isPlainObject(value)) {
     return tagged(value, pointer);
@@ -79,11 +79,21 @@ export function isConverted(value: unknown): boolean {
   );
 }
 
-function datetime(date: Date, pointer: string, zone: Zone): string {
-  if (Number.isNaN(date.getTime())) {
+// The text of `value`, read once and checked as any string of an op is.
+function text(value: CalendarDate | TimeOfDay, pointer: string): string {
+  const read = String(value);
+  if (!read.isWellFormed()) {
+    opJson.check(read, pointer);
+  }
+  return read;
+}
+
+// The wall-clock time in `zone` at the time value `at`.
+function datetime(at: number, pointer: string, zone: Zone): string {
+  if (Number.isNaN(at)) {
     throw new RangeError(`${opJson.at(pointer)} is an invalid Date`);
   }
-  const [year, month, day, hour, minute, second, ms] = zone.wall(date) as number[];
+  const [year, month, day, hour, minute, second, ms] = zone.wall(at) as number[];
   if (!(year >= 0 && year <= 9999)) {
     throw new RangeError(
       `${opJson.at(pointer)} is a Date whose year in the zone ${JSON.stringify(zone.name)} ` +
@@ -93,11 +103,11 @@ function datetime(date: Date, pointer: string, zone: Zone): string {
   return `${new CalendarDate(year, month, day)}T${new TimeOfDay(hour, minute, second, ms)}`;
 }
 
-// A shallow copy of a tagged cell, without the keys that may be left out and
-// are undefined.
+// A copy of a tagged cell, without the keys that may be left out and are
+// undefined.
 function tagged(cell: Record<string, unknown>, pointer: string): Record<string, unknown> {
-  const copy = { ...cell };
-  for (const [key, member] of Object.entries(copy)) {
+  const read = opJson.shallowCopy(cell, pointer);
+  for (const [key, member] of Object.entries(read)) {
     if (isConverted(member)) {
       const where = `${pointer}/${opJson.escapeKey(key)}`;
       throw new TypeError(
@@ -108,7 +118,7 @@ function tagged(cell: Record<string, unknown>, pointer: string): Record<string, 
     }
   }
   const omitted = ['style', 'result', 'array'];
-  opJson.check(copy, pointer, omitted);
+  const copy = opJson.copy(read, pointer, omitted) as Record<string, unknown>;
   for (const key of omitted) {
     if (copy[key] === undefined) {
       delete copy[key];

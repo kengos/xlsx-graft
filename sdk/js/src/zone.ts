@@ -66,12 +66,8 @@ export class Zone {
     return found.length === 0 ? 'skipped' : 'repeated';
   }
 
-  /**
-   * The wall-clock time in this zone at `instant`, which must not be an
-   * invalid Date.
-   */
-  wall(instant: Date): WallClock {
-    const at = instant.getTime();
+  /** The wall-clock time in this zone at the time value `at`, which must not be NaN. */
+  wall(at: number): WallClock {
     const local = new Date(at + this.#offset(at));
     return [
       local.getUTCFullYear(),
