@@ -57,10 +57,11 @@ import * as writerSetup from './writerSetup.js';
  * `default` that hold a value of a type JSON does not have (a function, a
  * BigInt, a `Map`, a `Date`), an object that contains itself or an object with
  * an enumerable key that is a symbol; a RangeError for `rules` or a `default`
- * that hold NaN or an infinity, a `default` that holds a string with a lone
- * surrogate, a path with a lone surrogate, an invalid `Date`, a year that is not from 0 to 9999
- * or a zone `Intl` does not take. An async entry rejects the promise it returns
- * for each of these.
+ * that hold NaN or an infinity, `rules` nested more than 100 objects and arrays
+ * deep, a `default` that holds a string with a lone surrogate, a path with a lone
+ * surrogate, an invalid `Date`, a year that is not from 0 to 9999 or a zone
+ * `Intl` does not take. An async entry rejects the promise it returns for each of
+ * these.
  *
  * @example
  * ```ts
@@ -85,8 +86,9 @@ export class Writer {
    * that holds a value of a type JSON does not have (a function, a BigInt, an
    * instance of a class such as a `Map` or a `Date`, `undefined` in an array),
    * an object that contains itself or an object with an enumerable key that is a
-   * symbol, and a RangeError for a policy that holds NaN or an infinity. It looks
-   * for the addon after it has checked `options` and the values of the policy.
+   * symbol, and a RangeError for a policy that holds NaN or an infinity or is
+   * nested more than 100 objects and arrays deep. It looks for the addon after it
+   * has checked `options` and the values of the policy.
    */
   constructor(options: WriterOptions = {}) {
     this.#engine = writerSetup.call(options);

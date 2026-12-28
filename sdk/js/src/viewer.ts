@@ -117,12 +117,13 @@ export class Viewer {
    * only when this package failed to get one, as for {@link Viewer.tree}.
    *
    * Throws a RangeError for a value the engine refuses (`range: 'nope'`,
-   * `maxRows: 0`, `sheet: 1.5`), with the engine's message, and for a `sheet`
-   * or a `range` with a lone surrogate or options of more than 2 MiB, before
-   * the engine is called; a TypeError for a `request` that is not a plain object
-   * (for example a `Map`) and for a key that a request does not have, before the
-   * workbook is opened, and for a value JSON cannot write (a BigInt) or a URL
-   * that is not a `file:` URL.
+   * `maxRows: 0`, `sheet: 1.5`), with the engine's message, and, before the
+   * engine is called, for a value that is NaN, an infinity or a string with a
+   * lone surrogate and for options of more than 2 MiB; a TypeError, before the
+   * workbook is opened, for a `request` that is not a plain object (for example
+   * a `Map`), for a key that a request does not have, for a value that is not a
+   * string, a number or a boolean (`null` and `undefined` are as if the key were
+   * left out) and for a URL that is not a `file:` URL.
    */
   describeSheet(path: string | URL, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);
