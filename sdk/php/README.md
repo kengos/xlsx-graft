@@ -91,7 +91,7 @@ as a day and 2 to the reader.
 
 There is no timeout: stop taking rows to stop a read, which ends the CLI.
 PHP's `max_execution_time` does not count the time spent waiting for the
-CLI, but on Windows.
+CLI, except on Windows.
 
 ## Verifying a workbook
 
@@ -144,7 +144,7 @@ foreach ($result->diagnostics as $d) {
   or `warn`, or a value that is not UTF-8, is refused by the CLI, and the
   result is an `exit_status` error quoting its message.
 - There is no timeout: PHP's `max_execution_time` does not count the time
-  spent waiting for the CLI, but on Windows.
+  spent waiting for the CLI, except on Windows.
 - The CLI reads a path, so each `verify()` writes the policy to a temporary
   file, and `verifyBytes()` the bytes too, each in a directory of its own
   that only your user may enter, the file and its directory removed when the
@@ -267,7 +267,7 @@ A style is laid over the format the cell had: what the style does not give,
 such as a border, stays.
 
 To write many rows, give them as a generator. Here each line of `items.csv` is
-like `a,1`:
+like `a,1`, with no empty line:
 
 ```php
 function items(): \Generator
@@ -374,7 +374,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   callback of `XlsxReader::open`: the session reads the workbook itself.
 - A session used after `$build` ended throws a `ClosedException`.
 - There is no timeout: PHP's `max_execution_time` does not count the time spent
-  waiting for the CLI, but on Windows.
+  waiting for the CLI, except on Windows.
 - The policy, and the workbooks of `createBytes` and `openBytes`, are written to
   a temporary folder that only your user may enter, removed when the call ends.
   On Windows the folder takes the access list of PHP's temporary directory.
@@ -423,7 +423,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   and an empty array is sent. The `null` of `cell`'s `$value`, `columnWidth`'s
   `$width` and `rowHeight`'s `$height` is sent, and removes the value, the width
   or the height. A `null` inside an array is sent too, and the engine refuses it
-  for a key of a style or of `allow`, and for the `row` or the `height` of a
+  for a key of a style, of `allow` or of a column, and for the `row` or the `height` of a
   row: leave out a key that has no value.
 - **To write a style alone, call `styleCell`**: `cell` with a `null` value
   empties the cell. PHP reads an array key that does not exist as `null`, with
@@ -514,7 +514,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   that of the column's cells that the rows write without a style of their own.
 - The `type` of a column says how a plain value is read. Without one, a string
   is a string, a number a number and a boolean a boolean; with `'date'`, the
-  string `'2026-01-15'` is a date. The types are in the reference page
+  string `'2026-01-15'` is a date, and one that names no day, such as
+  `'2026-02-30'`, is refused. The types are in the reference page
   [rows-json](../../engine/reference/pages/rows-json.md). A `CalendarDate` and
   a cell made with `Cell::string` keep their own type in any column, so write
   the header of a `'date'` column with `Cell::string('Day')`: a plain string
@@ -522,9 +523,14 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 - For values that a database or a CSV file gives as strings:
   - No column turns the text of a number into a number: without a type it stays
     a string, and a `'number'` column refuses it. Convert it with `(int)` or
-    `(float)`, which make 0 of a text that is no number, an empty one too.
+    `(float)`. They read only the number a text starts with: `'1,234'` becomes
+    1, and an empty text, or one that starts with no number, becomes 0. Remove
+    the separators, and check the text first (`is_numeric($text)`).
   - A `'datetime'` column does not take `'2026-01-15 18:30:00'`. Give
-    `new \DateTimeImmutable($text)`.
+    `new \DateTimeImmutable($text, new \DateTimeZone('UTC'))`. The zone is not
+    written, and in UTC PHP moves no time, as it does one that daylight saving
+    skips in another zone. Write `null` for an empty text or a `null`: PHP makes
+    the current time of either.
   - A string must be UTF-8, or the call throws an `InvalidArgumentException`.
     Convert another encoding first, as with
     `mb_convert_encoding($text, 'UTF-8', 'SJIS-win')` (the `mbstring`
@@ -568,9 +574,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `Cell::durationSeconds($seconds)`. A `DateInterval` is refused, as it has no
   fixed length. The time between two date-times is
   `Cell::durationSeconds($end->getTimestamp() - $start->getTimestamp())`, or,
-  with the milliseconds,
-  `Cell::durationSeconds((float) $end->format('U.v') - (float) $start->format('U.v'))`.
-  A negative one is refused. `XlsxReader` reads an elapsed time as a `float` of
+  with the milliseconds, that number plus
+  `((int) $end->format('v') - (int) $start->format('v')) / 1000`. A negative one is refused. `XlsxReader` reads an elapsed time as a `float` of
   seconds, so writing `$row->values` back makes it a plain number: write that
   column with `Cell::durationSeconds($value)`. The value read does not say that
   it was an elapsed time, so you must know which column holds one.
@@ -578,6 +583,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   hold every such integer. Write a long identifier as a string, and do not
   convert one with `(int)`, which makes `PHP_INT_MAX` of a text past the range of
   an `int`, or with `(float)`, which rounds it.
+- A string longer than 32,767 UTF-16 code units, the most a cell holds, is cut
+  to that length. The result is still successful, with a `cell_truncated`
+  warning in its `diagnostics`; `failOn: 'warn'` makes it fail.
 - The functions of `Cell` make a cell that says its type, each with the name of
   a style as an optional last argument: `Cell::string`, `number`, `bool`,
   `date`, `time`, `datetime`, `duration`, `durationSeconds` and `error`.
@@ -587,13 +595,14 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   cell or as the `style:` of `cell`, not in both.
 - `Cell::formula('SUM(C2:C3)', $result, array: ..., style: ...)` is a formula,
   written without the `=`: a plain string is never a formula. The optional
-  `$result` is the value it was last calculated to. Excel calculates the
+  `$result` is the value it was last calculated to, a string, a number or a
+  boolean. Excel calculates the
   workbook when it opens it. Until Excel has saved it, `XlsxReader` reads the
   value a formula last had, also when the cells it uses were changed since, and
   `null` for a formula written without a `$result`.
 - When `targets` or `bestEffort` names an application other than Excel, the
-  engine writes no `$result`. When the session writes a formula, or a value to a
-  sheet the opened workbook had, it also removes the values that the formulas of
+  engine writes no `$result`. In that case, when the session writes a formula, or
+  a value to a sheet the opened workbook had, the engine also removes the values that the formulas of
   the opened workbook had. `XlsxReader` reads `null` for them until Excel has
   opened and saved the workbook.
 
@@ -608,7 +617,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   method call on the session that the engine stopped at (every method counts,
   `style` and `rawOp` too, but not `stopped`), and `item` is the number, from 0,
   of the row among those given to that call of `rows`, `appendRows` or
-  `replaceRows`, whatever their keys are. A call that threw an
+  `replaceRows`, whatever their keys are: look it up in a list array. A call that threw an
   `InvalidArgumentException`, or an exception of its rows, counts; one that PHP
   refused itself (an argument missing, of a wrong type or of an unknown name)
   does not.
@@ -618,6 +627,10 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   diagnostics, or `$result->error`, then say why. `item` is `null` for a call of
   any other method, and when the diagnostic points at none of the rows (a fault
   in `columns`, for example). As 0 is a row too, compare `item` with `null`.
+- On Linux with memory pages larger than 4 KiB (some arm64 systems), the package
+  may learn late that the session stopped: `stopped()` may answer `false` right
+  after the op, more rows may be read, and `stop` may be `null`. The diagnostics
+  are the same, and no file is written.
 - The `location['line']` of a diagnostic is a line of what the package sent to
   the engine, not one of your rows or of your code: use `stop`.
 - The result is successful when the engine says the workbook is ok. A session
@@ -652,9 +665,11 @@ callback throws, is:
   stderr).
 - `ClosedException`: a book or a write session used after its callback, and a
   write session that an exception of a signal handler interrupted.
+- `DateInvalidTimeZoneException`, PHP's own: a `timezone` PHP does not know.
 - `InvalidArgumentException`:
   - a `CalendarDate` or a `TimeOfDay` made with a part outside its range
-  - a negative sheet index, and a zone PHP does not know
+  - a negative sheet index
+  - a value given to `describeSheet` that the CLI refuses
   - a policy given to `Verifier` or `Writer` that cannot be written as JSON or
     has two keys that are the same in camelCase
   - a rule that is not a string and, for `Writer`, one that is not UTF-8
@@ -663,8 +678,10 @@ callback throws, is:
     the same in camelCase, and a `$build` that has a `yield` or returns an
     object with a `then` method
   - in a write session, a row or a cell of a kind that
-    [Rows](#rows) and [Cells](#cells) do not list, and an argument that cannot
-    be written as JSON or has two keys that are the same in camelCase
+    [Rows](#rows) and [Cells](#cells) do not list, an argument that cannot be
+    written as JSON or has two keys that are the same in camelCase, a cell array
+    with the key `op`, `sheet` or `at`, and a style given both in a cell array
+    and as the `style:` of `cell`
 
 In an application that ignores SIGCHLD, or waits for its child processes
 itself, PHP may be unable to read the exit status of the CLI. A call then

@@ -40,6 +40,9 @@ function run(string $project): void
             $saved = result($results, $name);
             equal([$saved->success, $saved->error, $saved->diagnostics], [true, null, []], "\${$name}");
         }
+        // The style that `styleCell` gives C4, which the values below do not show.
+        $edited = result($results, 'edited')->value;
+        equal($edited instanceof WriteOutput ? $edited->stylesPart?->cellFormatsAdded : null, 1, 'the number of cell formats $edited adds');
         checkWorkbooks($directory);
         $refused = result($results, 'refused');
         checkRefused($refused);
@@ -148,8 +151,8 @@ function checkWorkbooks(string $directory): void
     $second = [3, ['b', new CalendarDate(2026, 1, 16), 2.0]];
     $total = [4, [null, null, 3.0]];
     equal(contents("{$directory}/out.xlsx"), [['Report', [$header, [2, ['a', $first, 1.0]], $second, $total]]], 'out.xlsx');
-    // The edit gives C4 a style alone, so C4 keeps its formula and the result
-    // the first example gave it, also after C2 changed.
+    // The edit gives C4 a style alone, so C4 still reads as the result the first
+    // example gave its formula, also after C2 changed.
     equal(contents("{$directory}/edited.xlsx"), [['Report', [$header, [2, ['a', $first, 4200.0]], $second, $total]]], 'edited.xlsx');
     equal(contents("{$directory}/imported.xlsx"), [['Items', [[1, ['a', 1.0]], [2, ['b', 2.0]]]]], 'imported.xlsx');
 }
