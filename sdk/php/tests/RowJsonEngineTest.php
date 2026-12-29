@@ -65,6 +65,19 @@ final class RowJsonEngineTest extends TestCase
         ], $this->saved(...[...$styles, '{"op":"rows","sheet":"S","columns":['.implode(',', $columns).'],"rows":['.implode(',', $written).']}']));
     }
 
+    public function testARowWithNoCellTakesItsNumberAndARowWithCellsTakesWhatACellConverts(): void
+    {
+        $written = [];
+        foreach ([['a'], [], ['b'], ['row' => 6, 'cells' => [new CalendarDate(2024, 1, 31)]]] as $i => $row) {
+            $written[] = RowJson::text($row, $i);
+        }
+
+        self::assertSameValue(
+            [new Row(1, ['a']), new Row(3, ['b']), new Row(6, [new CalendarDate(2024, 1, 31)])],
+            $this->saved('{"op":"style","name":"Day","numberFormat":"yyyy-mm-dd"}', '{"op":"rows","sheet":"S","columns":[{"style":"Day"}],"rows":['.implode(',', $written).']}'),
+        );
+    }
+
     public function testTheEngineReadsTheMembersOfACellOp(): void
     {
         $values = ['A1' => 'a', 'B1' => new CalendarDate(2024, 1, 31), 'C1' => Cell::string('007'), 'D1' => ['number' => 2]];

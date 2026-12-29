@@ -78,7 +78,7 @@ final class RowJson
         $names = count(array_filter(array_keys($row), is_string(...)));
 
         return match ($names) {
-            0 => self::NOT_IN_ORDER.', which is no row: put null where a cell is empty; array_values() would move the cells after a gap to other columns',
+            0 => self::NOT_IN_ORDER.', which is no row: put null where a cell is empty, and sort the keys with ksort($row) when they were set out of order; array_values() would move the cells to other columns',
             count($row) => 'is an array with string keys and no "cells", which is no row: give array_values($row), or fetch with PDO::FETCH_NUM, for the cells in order; a row that gives its number or its height is [\'row\' => 5, \'cells\' => [...]]',
             default => 'is an array with both integer and string keys, which is no row: give the cells alone as a list (PDO::FETCH_NUM, not PDO::FETCH_BOTH)',
         };

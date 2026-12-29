@@ -92,7 +92,11 @@ final class OpJson
         };
     }
 
-    /** The exception for a float or a string that {@see self::plain()} does not write. */
+    /**
+     * The exception for a float or a string that {@see self::plain()} does not
+     * write. Each caller has the arm that throws it, because the other arms of
+     * its match return.
+     */
     public static function notPlain(float|string $value, string $pointer): \InvalidArgumentException
     {
         return self::refused($pointer, is_float($value) ? 'is '.var_export($value, true).', which JSON has no number for' : 'is a string that is not UTF-8');

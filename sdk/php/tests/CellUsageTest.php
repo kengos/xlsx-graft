@@ -19,7 +19,10 @@ use XlsxGraft\XlsxReader;
 
 /**
  * What `Cell` returns as a caller writes it, with the public names alone and
- * the engine's real CLI: saved in a workbook and read back.
+ * the engine's real CLI: saved in a workbook and read back. The reader gives
+ * the values alone, so this does not see what the style `Head` sets, the text
+ * and the range of a formula, or that `Cell::value(null)` writes an empty cell
+ * where null writes none; {@see CellTest} has the arrays that ask for them.
  */
 final class CellUsageTest extends TestCase
 {

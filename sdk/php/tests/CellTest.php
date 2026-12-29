@@ -72,8 +72,16 @@ final class CellTest extends TestCase
     #[DataProvider('refused')]
     public function testANumberNoCellHoldsIsRefused(\Closure $make, string $message): void
     {
-        $this->expectExceptionObject(new \InvalidArgumentException($message));
-        $make();
+        // The message writes a float with the digits of this setting.
+        $precision = (string) ini_set('serialize_precision', '-1');
+        try {
+            $make();
+            self::fail('no InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame([\InvalidArgumentException::class, $message], [$e::class, $e->getMessage()]);
+        } finally {
+            ini_set('serialize_precision', $precision);
+        }
     }
 
     public function testNoCellIsMadeWithNew(): void
@@ -98,8 +106,12 @@ final class CellTest extends TestCase
             self::assertInstanceOf(\Closure::class, $loose);
 
             self::assertSame(['duration' => '0:00:36.500'], $loose('36.5'));
-            $this->expectExceptionObject(new \TypeError("XlsxGraft\\Cell::durationSeconds(): Argument #1 (\$seconds) must be of type int|float, string given, called in {$dir}/loose.php on line 3"));
-            $loose('36:15');
+            try {
+                $loose('36:15');
+                self::fail('no TypeError');
+            } catch (\TypeError $e) {
+                self::assertSame([\TypeError::class, "XlsxGraft\\Cell::durationSeconds(): Argument #1 (\$seconds) must be of type int|float, string given, called in {$dir}/loose.php on line 3"], [$e::class, $e->getMessage()]);
+            }
         } finally {
             Engine::removeDir($dir);
         }

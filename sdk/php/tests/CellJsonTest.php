@@ -32,26 +32,27 @@ final class CellJsonTest extends TestCase
         yield 'false' => [false, 'false'];
         yield 'an int' => [-12, '-12'];
         yield '0' => [0, '0'];
+        yield 'an int no float holds' => [PHP_INT_MAX, '9223372036854775807'];
         yield 'a float' => [3.0, '3.0'];
         yield 'a string' => ["日本/\"\n", '"日本/\"\n"'];
         yield 'an empty string' => ['', '""'];
     }
 
-    /** @return iterable<string, array{mixed, string}> the cell and its members, without the braces */
+    /** @return iterable<string, array{mixed, string}> */
     public static function taggedCells(): iterable
     {
-        yield 'a CalendarDate' => [new CalendarDate(2024, 1, 31), '"date":"2024-01-31"'];
-        yield 'a TimeOfDay' => [new TimeOfDay(8, 30, 0, 500), '"time":"08:30:00.500"'];
-        yield 'a CellError' => [new CellError('#N/A'), '"error":"#N/A"'];
-        yield 'a DateTimeImmutable in UTC' => [new \DateTimeImmutable('2024-01-31T08:30:00.123Z'), '"datetime":"2024-01-31T08:30:00.123"'];
-        yield 'a DateTime' => [new \DateTime('2024-01-31T08:30:00Z'), '"datetime":"2024-01-31T08:30:00.000"'];
-        yield 'a date-time with an offset, as its own clock shows it' => [new \DateTimeImmutable('2024-01-01T08:30:00+09:00'), '"datetime":"2024-01-01T08:30:00.000"'];
-        yield 'a date-time in a named zone' => [new \DateTime('2024-07-01 12:00', new \DateTimeZone('America/New_York')), '"datetime":"2024-07-01T12:00:00.000"'];
-        yield 'the part of a millisecond cut off' => [new \DateTimeImmutable('2024-01-31T23:59:59.999999Z'), '"datetime":"2024-01-31T23:59:59.999"'];
-        yield 'the part of a millisecond cut off before 1970' => [new \DateTimeImmutable('1969-12-31T23:59:58.000999Z'), '"datetime":"1969-12-31T23:59:58.000"'];
-        yield 'the first date-time of the year 1' => [new \DateTimeImmutable('0001-01-01T00:00:00Z'), '"datetime":"0001-01-01T00:00:00.000"'];
-        yield 'the year 1 in its own zone, 0 in UTC' => [new \DateTimeImmutable('0001-01-01T00:00:00+09:00'), '"datetime":"0001-01-01T00:00:00.000"'];
-        yield 'the last date-time of the year 9999' => [new \DateTimeImmutable('9999-12-31T23:59:59.999999Z'), '"datetime":"9999-12-31T23:59:59.999"'];
+        yield 'a CalendarDate' => [new CalendarDate(2024, 1, 31), '{"date":"2024-01-31"}'];
+        yield 'a TimeOfDay' => [new TimeOfDay(8, 30, 0, 500), '{"time":"08:30:00.500"}'];
+        yield 'a CellError' => [new CellError('#N/A'), '{"error":"#N/A"}'];
+        yield 'a DateTimeImmutable in UTC' => [new \DateTimeImmutable('2024-01-31T08:30:00.123Z'), '{"datetime":"2024-01-31T08:30:00.123"}'];
+        yield 'a DateTime' => [new \DateTime('2024-01-31T08:30:00Z'), '{"datetime":"2024-01-31T08:30:00.000"}'];
+        yield 'a date-time with an offset, as its own clock shows it' => [new \DateTimeImmutable('2024-01-01T08:30:00+09:00'), '{"datetime":"2024-01-01T08:30:00.000"}'];
+        yield 'a date-time in a named zone' => [new \DateTime('2024-07-01 12:00', new \DateTimeZone('America/New_York')), '{"datetime":"2024-07-01T12:00:00.000"}'];
+        yield 'the part of a millisecond cut off' => [new \DateTimeImmutable('2024-01-31T23:59:59.999999Z'), '{"datetime":"2024-01-31T23:59:59.999"}'];
+        yield 'the part of a millisecond cut off before 1970' => [new \DateTimeImmutable('1969-12-31T23:59:58.000999Z'), '{"datetime":"1969-12-31T23:59:58.000"}'];
+        yield 'the first date-time of the year 1' => [new \DateTimeImmutable('0001-01-01T00:00:00Z'), '{"datetime":"0001-01-01T00:00:00.000"}'];
+        yield 'the year 1 in its own zone, 0 in UTC' => [new \DateTimeImmutable('0001-01-01T00:00:00+09:00'), '{"datetime":"0001-01-01T00:00:00.000"}'];
+        yield 'the last date-time of the year 9999' => [new \DateTimeImmutable('9999-12-31T23:59:59.999999Z'), '{"datetime":"9999-12-31T23:59:59.999"}'];
         yield 'a class that extends DateTimeImmutable, its format() not called' => [
             new class ('2024-01-31T08:30:00.123999+09:00') extends \DateTimeImmutable {
                 public function format(string $format): string
@@ -59,7 +60,7 @@ final class CellJsonTest extends TestCase
                     return '"';
                 }
             },
-            '"datetime":"2024-01-31T08:30:00.123"',
+            '{"datetime":"2024-01-31T08:30:00.123"}',
         ];
         yield 'a class that extends DateTime, its format() not called' => [
             new class ('2024-07-01 12:00:00.999999', new \DateTimeZone('America/New_York')) extends \DateTime {
@@ -68,24 +69,22 @@ final class CellJsonTest extends TestCase
                     return '"';
                 }
             },
-            '"datetime":"2024-07-01T12:00:00.999"',
+            '{"datetime":"2024-07-01T12:00:00.999"}',
         ];
-        yield 'a tagged cell' => [['string' => '007', 'style' => 'Head'], '"string":"007","style":"Head"'];
-        yield 'a tagged cell of Cell' => [Cell::formula('SUM(A1:A2)', 6, style: 'Head'), '"formula":"SUM(A1:A2)","result":6,"style":"Head"'];
-        yield 'keys in snake_case and in camelCase' => [['some_key' => 1, 'otherKey' => ['inner_key' => []]], '"someKey":1,"otherKey":{"innerKey":{}}'];
-        yield 'an int key, which the engine refuses' => [[1 => 'x'], '"1":"x"'];
-        yield 'an int key beside a tag' => [['string' => 'a', 0 => 'b'], '"string":"a","0":"b"'];
-        yield 'a row in the place of a cell' => [['cells' => [1, 2]], '"cells":[1,2]'];
-        yield 'a style that is null' => [['string' => 'a', 'style' => null], '"string":"a","style":null'];
+        yield 'a tagged cell' => [['string' => '007', 'style' => 'Head'], '{"string":"007","style":"Head"}'];
+        yield 'a tagged cell of Cell' => [Cell::formula('SUM(A1:A2)', 6, style: 'Head'), '{"formula":"SUM(A1:A2)","result":6,"style":"Head"}'];
+        yield 'keys in snake_case and in camelCase' => [['some_key' => 1, 'otherKey' => ['inner_key' => []]], '{"someKey":1,"otherKey":{"innerKey":{}}}'];
+        yield 'an int key, sent as it is' => [[1 => 'x'], '{"1":"x"}'];
+        yield 'an int key beside a tag' => [['string' => 'a', 0 => 'b'], '{"string":"a","0":"b"}'];
+        yield 'a row in the place of a cell' => [['cells' => [1, 2]], '{"cells":[1,2]}'];
+        yield 'a style that is null' => [['string' => 'a', 'style' => null], '{"string":"a","style":null}'];
     }
 
     #[DataProvider('plainCells')]
     #[DataProvider('taggedCells')]
     public function testACellOfARowIsWrittenAsJson(mixed $value, string $json): void
     {
-        $plain = $value === null || is_scalar($value);
-
-        self::assertSame($plain ? $json : "{{$json}}", CellJson::of($value, '/rows/3/cells', 2));
+        self::assertSame($json, CellJson::of($value, '/rows/3/cells', 2));
     }
 
     #[DataProvider('plainCells')]
@@ -98,7 +97,19 @@ final class CellJsonTest extends TestCase
     #[DataProvider('taggedCells')]
     public function testTheMembersOfATaggedCellAreThoseOfACellOp(mixed $value, string $json): void
     {
-        self::assertSame($json, implode(',', CellJson::members($value, null)));
+        self::assertSame($json, '{'.implode(',', CellJson::members($value, null)).'}');
+    }
+
+    public function testAFloatIsWrittenWithAllItsDigitsWhateverTheSettings(): void
+    {
+        $precision = (string) ini_set('serialize_precision', '5');
+        try {
+            $written = [CellJson::of(0.1 + 0.2, '/rows/3/cells', 2), CellJson::of(Cell::number(0.1 + 0.2), '/rows/3/cells', 2), CellJson::members(0.1 + 0.2, null)];
+        } finally {
+            ini_set('serialize_precision', $precision);
+        }
+
+        self::assertSame(['0.30000000000000004', '{"number":0.30000000000000004}', ['value' => '"value":0.30000000000000004']], $written);
     }
 
     /** @return iterable<string, array{mixed, string|null, array<array-key, string>}> */
@@ -147,10 +158,12 @@ final class CellJsonTest extends TestCase
         yield 'a TimeOfDay in a tagged cell' => [['time' => new TimeOfDay(8, 0, 0, 0)], 'the value at "/rows/3/cells/2/time" is of the type XlsxGraft\TimeOfDay, '.$tagged];
         yield 'a CellError in a tagged cell, its key in snake_case' => [['style' => 'Head', 'some_key' => new CellError('#N/A')], 'the value at "/rows/3/cells/2/someKey" is of the type XlsxGraft\CellError, '.$tagged];
         yield 'a DateTimeImmutable in a tagged cell, its key escaped' => [['a/b~' => $utc], 'the value at "/rows/3/cells/2/a~1b~0" is of the type DateTimeImmutable, '.$tagged];
+        yield 'a DateTime in a tagged cell' => [['datetime' => new \DateTime('2024-01-31T00:00:00Z')], 'the value at "/rows/3/cells/2/datetime" is of the type DateTime, '.$tagged];
         yield 'a closure in a tagged cell' => [['string' => static fn() => 1], 'the value at "/rows/3/cells/2/string" is of the type Closure, which this package does not write as JSON'];
         yield 'a CalendarDate deeper in a tagged cell' => [['a' => ['b' => new CalendarDate(2024, 1, 31)]], 'the value at "/rows/3/cells/2/a/b" is of the type XlsxGraft\CalendarDate, which this package does not write as JSON'];
         yield 'two keys that are the same in camelCase' => [['some_key' => 1, 'someKey' => 2], self::AT.' has two keys that are both someKey in camelCase'];
         yield 'a key that is not UTF-8' => [["\xff" => 1], self::AT.' has a key that is not UTF-8'];
+        yield 'a CalendarDate under a key that is not UTF-8' => [["date\xff" => new CalendarDate(2024, 1, 31)], self::AT.' has a key that is not UTF-8'];
     }
 
     #[DataProvider('refusedCells')]

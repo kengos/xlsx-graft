@@ -26,7 +26,8 @@ namespace XlsxGraft;
  * format: give it a style whose `numberFormat` is one.
  *
  * In this version of the package, {@see WriteSession::rawOp()} is the one
- * method that takes such an array, in the `cells` of a row.
+ * method that takes such an array: in the `cells` of a row, or as the keys of a
+ * `cell` op beside `op`, `sheet` and `at`.
  */
 final class Cell
 {

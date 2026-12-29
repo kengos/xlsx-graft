@@ -21,7 +21,8 @@ final class DurationTextTest extends TestCase
         yield 'a float' => [3723.25, '1:02:03.250'];
         yield 'a float whose product is just below the millisecond' => [1.001, '0:00:01.001'];
         yield 'half a millisecond' => [0.0005, '0:00:00.001'];
-        yield 'the float below half a millisecond' => [0.00049999999999999994, '0:00:00.000'];
+        yield 'a product one float below 500.5 milliseconds, which round() of PHP 8.3 rounds up' => [0.5005, '0:00:00.500'];
+        yield 'a product one float above -500.5 milliseconds' => [-0.5005, '-0:00:00.500'];
         yield 'minus half a millisecond' => [-0.0005, '-0:00:00.001'];
         yield 'less than minus half a millisecond' => [-0.0004, '0:00:00.000'];
         yield 'rounded up to a minute' => [59.9995, '0:01:00.000'];
@@ -57,7 +58,15 @@ final class DurationTextTest extends TestCase
     #[DataProvider('refused')]
     public function testSecondsThatAreNoLengthOrTooLongAreRefused(int|float $seconds, string $message): void
     {
-        $this->expectExceptionObject(new \InvalidArgumentException($message));
-        DurationText::ofSeconds($seconds);
+        // The message writes a float with the digits of this setting.
+        $precision = (string) ini_set('serialize_precision', '-1');
+        try {
+            DurationText::ofSeconds($seconds);
+            self::fail('no InvalidArgumentException');
+        } catch (\InvalidArgumentException $e) {
+            self::assertSame([\InvalidArgumentException::class, $message], [$e::class, $e->getMessage()]);
+        } finally {
+            ini_set('serialize_precision', $precision);
+        }
     }
 }

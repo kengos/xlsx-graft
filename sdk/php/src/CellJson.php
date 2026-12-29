@@ -20,7 +20,7 @@ final class CellJson
      *
      * @throws \InvalidArgumentException for a value that is no cell, and as {@see OpJson::named()} for an array
      */
-    public static function of(mixed $value, string $parent, int|string $key): string
+    public static function of(mixed $value, string $parent, int $key): string
     {
         $plain = OpJson::plain($value);
         if ($plain !== null) {
@@ -97,12 +97,19 @@ final class CellJson
     {
         array_is_list($cell) && throw OpJson::refused($pointer, "is a list array, which is no cell: a cell is one value, or a tagged cell such as ['string' => '007']");
         foreach ($cell as $key => $member) {
-            if ($member instanceof \DateTimeInterface || $member instanceof CalendarDate || $member instanceof TimeOfDay || $member instanceof CellError) {
+            // A key that is not UTF-8 stays out of the message: OpJson::members() refuses it below.
+            if (self::isConverted($member) && OpJson::plain((string) $key) !== null) {
                 throw OpJson::refused(OpJson::pointer($pointer, CamelCase::key((string) $key)), 'is of the type '.get_debug_type($member).", which a tagged cell does not take: give it as the cell itself, or write its text with Cell::date('2024-01-31'), Cell::time, Cell::datetime or Cell::error");
             }
         }
 
         return OpJson::members($cell, $pointer);
+    }
+
+    /** Whether `$value` is of a class that {@see self::tagged()} writes as a tagged cell. */
+    private static function isConverted(mixed $value): bool
+    {
+        return $value instanceof CalendarDate || $value instanceof TimeOfDay || $value instanceof CellError || $value instanceof \DateTimeInterface;
     }
 
     /** What is wrong with `$value`, an object or a resource that is no cell, and what to give in its place. */
