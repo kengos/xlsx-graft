@@ -140,6 +140,79 @@ final class WriteSession
     }
 
     /**
+     * Writes rows to a sheet the session added. A row is a list array of cells
+     * from column A, or an array with `cells` and, if wanted, its `row` number
+     * and its `height`:
+     *
+     * ```php
+     * $book->rows('Sales', [['tea', 3], ['row' => 5, 'height' => 30, 'cells' => ['coffee', 5]]]);
+     * ```
+     *
+     * A cell is null (no cell), a string, a bool, an int, a float, a
+     * {@see CalendarDate}, a {@see TimeOfDay}, a \DateTimeInterface (its clock
+     * time in its own zone, cut to the millisecond), a {@see CellError} or a
+     * tagged cell, the array that a function of {@see Cell} returns. The
+     * reference page `rows-json` says how the engine reads it.
+     *
+     * In this version of the package, a row method sends all rows of a call as
+     * one op, held with the other ops: the memory used grows with the rows of
+     * the call, a call whose rows make a line longer than the policy's
+     * `maxOpsLineBytes` (1 MiB when the policy sets none) stops the session with
+     * `too_large`, and when reading the rows throws, no row of the call is
+     * sent. An op that a generator given as `$rows` writes on this session is
+     * sent before the rows of the call.
+     *
+     * The ops held are sent before `$rows` are read, and `$rows` are not read
+     * once the engine has stopped the session.
+     *
+     * @param iterable<mixed> $rows the rows, read one at a time; their keys are not used
+     * @param array<mixed>|null $columns the type and the style of the columns from A, one array for each:
+     *                                   `[['type' => 'date', 'style' => 'Day'], []]`
+     *
+     * @throws \InvalidArgumentException for a row that is no array of one of the two forms, a value no cell takes,
+     *                                   `$columns` that are not a list array of arrays, and as every method does
+     * @throws ClosedException as every method does
+     * @throws \Throwable what reading `$rows` throws, the same instance
+     */
+    public function rows(string $sheet, iterable $rows, ?array $columns = null): void
+    {
+        $this->ops->sendRows('rows', $sheet, $rows, $columns);
+    }
+
+    /**
+     * Writes rows after the last row of a sheet the workbook had, as
+     * {@see self::rows()} does.
+     *
+     * @param iterable<mixed> $rows
+     * @param array<mixed>|null $columns
+     *
+     * @throws \InvalidArgumentException as {@see self::rows()} does
+     * @throws ClosedException as every method does
+     * @throws \Throwable what reading `$rows` throws, the same instance
+     */
+    public function appendRows(string $sheet, iterable $rows, ?array $columns = null): void
+    {
+        $this->ops->sendRows('appendRows', $sheet, $rows, $columns);
+    }
+
+    /**
+     * Writes rows in place of the rows of a sheet the workbook had, as
+     * {@see self::rows()} does. A later call on the same sheet writes after the
+     * rows of the one before it.
+     *
+     * @param iterable<mixed> $rows
+     * @param array<mixed>|null $columns
+     *
+     * @throws \InvalidArgumentException as {@see self::rows()} does
+     * @throws ClosedException as every method does
+     * @throws \Throwable what reading `$rows` throws, the same instance
+     */
+    public function replaceRows(string $sheet, iterable $rows, ?array $columns = null): void
+    {
+        $this->ops->sendRows('replaceRows', $sheet, $rows, $columns);
+    }
+
+    /**
      * Writes `$value` to one cell: null empties the cell, and to write a style
      * and keep the value, call {@see self::styleCell()}.
      *
@@ -201,7 +274,8 @@ final class WriteSession
 
     /**
      * Gives the row `$row` of a sheet the workbook had the height `$height` in
-     * points; null removes the height.
+     * points; null removes the height. A row of a sheet the session added takes its
+     * height from the `height` of the row given to {@see self::rows()}.
      */
     public function rowHeight(string $sheet, int $row, int|float|null $height): void
     {

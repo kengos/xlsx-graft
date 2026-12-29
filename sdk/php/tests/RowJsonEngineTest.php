@@ -18,9 +18,8 @@ use XlsxGraft\TimeOfDay;
 use XlsxGraft\XlsxReader;
 
 /**
- * That the engine reads what RowJson and CellJson write. It calls the
- * package's own classes, as no method of the session takes a row or a cell
- * value yet, and gives their text as it is to the engine's real CLI.
+ * That the engine reads what RowJson and CellJson write: it calls the package's
+ * own classes and gives their text as it is to the engine's real CLI.
  */
 final class RowJsonEngineTest extends TestCase
 {

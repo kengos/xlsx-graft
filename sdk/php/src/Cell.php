@@ -25,9 +25,7 @@ namespace XlsxGraft;
  * {@see XlsxReader} reads it as one, unless the format of its cell is a date
  * format: give it a style whose `numberFormat` is one.
  *
- * In this version of the package, {@see WriteSession::rawOp()} is the one
- * method that takes such an array: in the `cells` of a row, or as the keys of a
- * `cell` op beside `op`, `sheet` and `at`.
+ * {@see WriteSession::cell()} and the row methods take such an array as a cell.
  */
 final class Cell
 {

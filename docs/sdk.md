@@ -1720,15 +1720,15 @@ are sent in chunks.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET: PascalCase,
-    `SetSheetState`; Java and JavaScript: the op's own camelCase name,
+    `SetSheetState`; Java, JavaScript and PHP: the op's own camelCase name,
     `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
     table in the engine's reference pages `write-ops-workbook` and
     `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first when the
     op has one. Its optional keys are keyword (named) arguments (Python:
-    keyword-only arguments; .NET: optional arguments whose default is `null`,
-    which can be given by name). Java has no keyword arguments: the optional
-    keys are the last arguments of a longer overload
+    keyword-only arguments; .NET and PHP: optional arguments whose default is
+    `null`, which can be given by name). Java has no keyword arguments: the
+    optional keys are the last arguments of a longer overload
     (`addSheet(name, position)`, `merge(sheet, range, clearValues)`; the
     `columns` of the row methods are an `Iterable` of `Map`s), except that
     `freezePanes(sheet, rows, columns)` has no shorter overload (pass `null`
@@ -1754,7 +1754,11 @@ are sent in chunks.
     sent, and options that are `null` or `undefined` give no key. A required
     argument that is `null` is sent as `null`, and one that is `undefined`
     throws `TypeError`, as do a key the options do not have and options that
-    are not a plain object.
+    are not a plain object. In PHP, as in .NET, `null` for an optional argument
+    is not sent, given by position or by name, and `null` for the `$value` of
+    `cell`, the `$width` of `columnWidth` or the `$height` of `rowHeight` is
+    sent as `null`. Any other value is sent, an empty array (`{}`), an empty
+    string, 0 and `false` too.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
@@ -1764,7 +1768,9 @@ are sent in chunks.
     JavaScript's `cell` always takes a value, and one that is `undefined`
     throws `TypeError`; `styleCell(sheet, at, style, { replaceFormat })` writes
     the style alone, and a `style` of it that is `null` or `undefined` throws
-    `TypeError`.
+    `TypeError`. PHP's `cell` always takes a value too: one that is left out is
+    PHP's own `ArgumentCountError`, and `null` empties the cell.
+    `styleCell($sheet, $at, $style, replaceFormat:)` writes the style alone.
   - In .NET, the cell `JsonObject` given to `Cell` must not have the keys `op`,
     `sheet` or `at`, which the method sets (`ArgumentException`). Its
     `replaceFormat` key and the `replaceFormat` argument are both sent, and the
@@ -1774,12 +1780,17 @@ are sent in chunks.
     `Map`'s key, so the key is sent once. In JavaScript, the cell object given
     to `cell` must not have the keys `op`, `sheet` or `at` (`TypeError`), and a
     `replaceFormat` of the options that is not `null` is sent in place of the
-    object's key, so the key is sent once.
+    object's key, so the key is sent once. In PHP, the array given to `cell`
+    must not have the keys `op`, `sheet` or `at` (`InvalidArgumentException`),
+    and a `$replaceFormat` that is not null, `false` too, is sent in place of the
+    array's key, so the key is sent once.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
     (`font:`, `allow:`, and the Hashes inside) may be snake_case or camelCase,
     and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
     the maps given to the methods of `StyleFormat` and `ProtectOptions`, the
-    `Map` given to `cell` and each `Map` of `columns`). `rawOp` renames no key.
+    `Map` given to `cell` and each `Map` of `columns`; PHP: the string keys of
+    every array but that of `rawOp`: two that are the same in camelCase throw
+    `InvalidArgumentException`). `rawOp` renames no key.
     JavaScript renames no key either: the keys inside a value (`font`, `allow`,
     the objects inside, each of `columns`, a tagged cell and a row object) are
     the engine's camelCase names only, and the engine refuses another spelling
@@ -1791,11 +1802,7 @@ are sent in chunks.
   - A method returns nothing. Once the session has stopped, a method
     sends nothing.
 
-  An op that has no method is written with `raw_op`. In this version PHP's
-  session has no op method but `rawOp`, so it is not in the table below. What
-  follows about rows and cell values does not apply to it, except the PHP row
-  of the table of Cell values and PHP's `Cell`: `rawOp` takes what PHP's `Cell`
-  returns, and converts no cell value.
+  An op that has no method is written with `raw_op`.
 
   | SDK | Methods |
   | --- | --- |
@@ -1804,6 +1811,7 @@ are sent in chunks.
   | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)` |
   | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
   | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
+  | PHP | `addSheet($name, $position = null)`, `renameSheet($sheet, $name)`, `deleteSheet($sheet)`, `moveSheet($sheet, $position)`, `setSheetState($sheet, $state)`, `activateSheet($sheet)`, `setDefinedName($name, $formula, $scope = null)`, `removeDefinedName($name, $scope = null)`, `style($name, $font = null, $fill = null, $border = null, $numberFormat = null, $alignment = null, $protection = null)`, `rows($sheet, $rows, $columns = null)`, `appendRows($sheet, $rows, $columns = null)`, `replaceRows($sheet, $rows, $columns = null)`, `cell($sheet, $at, $value, $style = null, $replaceFormat = null)`, `styleCell($sheet, $at, $style, $replaceFormat = null)`, `merge($sheet, $range, $clearValues = null)`, `unmerge($sheet, $range)`, `columnWidth($sheet, $columns, $width)`, `rowHeight($sheet, $row, $height)`, `freezePanes($sheet, $rows = null, $columns = null)`, `protectSheet($sheet, $password = null, $salt = null, $spinCount = null, $allow = null)`, `unprotectSheet($sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
   row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
@@ -1840,7 +1848,21 @@ are sent in chunks.
   `row` or a `height` that is `undefined` is left out). Any other element (a
   string, a number, `null`, the `Row` a reader gives) throws `TypeError`. The
   session of an `Async` method also takes an async iterable as the rows.
-  `columns` is an array of `{type, style}` objects.
+  `columns` is an array of `{type, style}` objects. In PHP the rows are an
+  `iterable` (an array, a generator or another `Traversable`), whose keys are
+  not used. A row is a list array of cells (its keys are 0, 1, 2 and so on, in
+  that order; `[]` is a row with no cell) or an array with the key `cells`
+  (`['row' => 5, 'height' => 30, 'cells' => [...]]`), whose keys are sent in
+  camelCase and whose `cells` are a list array, or null, which the engine
+  refuses. Any other array and any other element throws
+  `InvalidArgumentException`: an array with string keys and no `cells` (such as
+  a row of `PDO::FETCH_ASSOC`), an array with both integer and string keys
+  (`PDO::FETCH_BOTH`), an array with a gap in its keys (closing the gap would
+  move cells to other columns), a `stdClass`, a string, null, the `Row` a reader
+  gives. `$columns` is a list array of `['type' => ..., 'style' => ...]` arrays,
+  `[]` for a column that declares nothing. `$columns` that are not a list array,
+  which would give a declaration to another column, and a column that is not an
+  array throw `InvalidArgumentException`; the engine judges what a column holds.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when
@@ -1864,16 +1886,24 @@ are sent in chunks.
   empty then remove all of them); a later call on the same sheet writes after
   the last row the `replaceRows` op before it on the same sheet wrote.
 
+  In this version of the package, a row method of PHP sends all rows of a call
+  as one op, held with the other ops: the memory used grows with the rows of the
+  call, a call whose rows make a line longer than the policy's `maxOpsLineBytes`
+  (1 MiB when the policy sets none) stops the session with `too_large`, and when
+  reading the rows throws, no row of the call is sent. An op that the generator
+  of the rows writes on the same session is then sent before the rows of the
+  call.
+
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
   when the engine stops the session at that line it reads no more rows (the
   row that closed the line has been read and is not sent). .NET does not call
   `GetEnumerator` when the session has stopped, Java does not call `iterator()`
   and JavaScript does not call `[Symbol.iterator]()` or
-  `[Symbol.asyncIterator]()`. In JavaScript, an op that the iterator of the rows
-  writes on the same session is written after the op lines already sent and
-  before the line not yet sent; an op that the iterator of an async iterable
-  writes throws `TypeError` and is not sent. When the iterator of a synchronous
+  `[Symbol.asyncIterator]()`; in PHP no code of a generator runs. In
+  JavaScript, an op that the iterator of the rows writes on the same session is
+  written after the op lines already sent and before the line not yet sent; an
+  op that the iterator of an async iterable writes throws `TypeError` and is not sent. When the iterator of a synchronous
   iterable calls a row method given an async iterable, all the lines of the rows
   of that synchronous iterable are sent before those of the async one.
 
@@ -1885,7 +1915,8 @@ are sent in chunks.
   stopped). JavaScript sends `null` as `"rows":null` too, and throws
   `TypeError` for every other value that is not an iterable, and for a string,
   and also for an async iterable given to the session of a synchronous method;
-  it throws also when the session has stopped. A cell the SDK refuses in the
+  it throws also when the session has stopped. In PHP a value that is not an
+  `iterable` is PHP's own `TypeError`. A cell the SDK refuses in the
   middle of the rows raises as for any value, and so does an exception raised by
   the caller's own `each` (Python, Java and JavaScript: iterator; .NET:
   enumerator): the op lines completed before that row have been sent; a block
@@ -1943,7 +1974,13 @@ are sent in chunks.
   | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 1 to 9999, is a `RangeError`. An instance of a class derived from `Date` is written as the instant it holds, here and in `created` and `modified`: its own methods are not called |
   | JavaScript | `CellError` | `{"error":"#N/A"}` |
   | JavaScript | a plain object | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, unchanged; its other values are not converted (a `Date` inside it is refused). A `style`, `result` or `array` that is `undefined` is left out |
-  | PHP | an array that `Cell` returns, in the `cells` of a row given to `rawOp` | the tagged cell as it is |
+  | PHP | `null` | `null`: a row writes no cell; `cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
+  | PHP | `string`, `bool`, `int`, a finite `float` | the value as it is, read by the column's type; `cell` sends it as `{"value":...}`. A `float` is written with the fewest digits that read back as it, whatever the ini settings are |
+  | PHP | `CalendarDate` | `{"date":"YYYY-MM-DD"}` |
+  | PHP | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}` |
+  | PHP | `DateTimeInterface` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the zone is left out, not converted to UTC), truncated to milliseconds. One whose year in its zone is not from 1 to 9999 throws `InvalidArgumentException` |
+  | PHP | `CellError` | `{"error":"#N/A"}` |
+  | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
@@ -2029,7 +2066,9 @@ are sent in chunks.
   JavaScript truncate: PHP reads an elapsed time as a `float` of seconds, and
   truncation would write some of the values read one millisecond short. One
   that is still negative after the rounding is sent with `-`, which the engine
-  refuses. A row given to `rawOp` is an array with `cells`.
+  refuses. `cell` and the row methods take what `Cell` returns; `rawOp` takes it
+  too, but converts no cell value (a `CalendarDate` given to `rawOp` is
+  refused), and a row given to `rawOp` is an array with `cells`.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
@@ -2066,13 +2105,15 @@ are sent in chunks.
   `$result->value?->stop`, a `WriteOutputStop` with `call` and `item`) says which
   call of the block the engine stopped the session at: `call` counts the op
   methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
-  and Java's, JavaScript's and PHP's `rawOp`; .NET's `StyleCell` and Java's and
-  JavaScript's `styleCell` count as one call; in Java and JavaScript, a call
-  that threw is counted too, and in PHP a call that threw an
-  `InvalidArgumentException` is); `item` says which element of the rows given to a
+  and Java's, JavaScript's and PHP's `rawOp`; .NET's `StyleCell` and Java's,
+  JavaScript's and PHP's `styleCell` count as one call; in Java and JavaScript, a
+  call that threw is counted too, and in PHP a call that threw an
+  `InvalidArgumentException` or an exception of the rows it was given is, but not
+  one that PHP refused itself: an argument missing, of a wrong type or of an
+  unknown name); `item` says which element of the rows given to a
   row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
   `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`; PHP:
-  an `?int`, always null in this version, whose session has no row method):
+  an `?int`, always null in this version):
   when the diagnostic's `location.line` is a line of a row method's ops and its
   `location.pointer` is `/rows/N` or a pointer under it (`/rows/N/cells/0`),
   `item` is the number of the element the line starts at plus N. It is nil when
@@ -2369,15 +2410,23 @@ are sent in chunks.
   that is not UTF-8, arrays nested more than 512 deep, and a resource or an
   object, such as a `DateTimeInterface` or an enum, except a `stdClass` in
   `rawOp`; a `build` that returns a generator or an object with a `then`
-  method; a value of `Cell::number` or `Cell::value` or a result of
+  method; in the arguments of the other op methods, what `default` refuses; a
+  cell value the table of Cell values does not list, such as a `DateInterval`, an
+  enum, a `Stringable`, a list array or an empty array, and a date-time whose
+  year is not from 1 to 9999; a cell array that has the key `style` while the
+  `$style` argument is given too, and one that has the key `op`, `sheet` or `at`;
+  an element of the rows that is not a row, `cells` of a row that are not a list
+  array or null, `$columns` that are not a list array, and a column that is not
+  an array; a value of `Cell::number` or `Cell::value` or a result of
   `Cell::formula` that is NAN or INF; seconds of `Cell::durationSeconds` that
   are NAN or INF or whose milliseconds an `int` does not hold),
   `CliNotFoundException` (no CLI is found, in the constructor, or it cannot be
   started) and `ClosedException` (a session used after its `build`
   ended, an op that a signal handler writes while the session holds or sends an
-  op, and an interrupted session, above). An argument of a wrong type, and a
-  named argument the method does not have, are PHP's own `TypeError` and
-  `Error`. The errors for the arguments of a `Writer`'s method are thrown before
-  the CLI starts, so `build` is not called; those of `rawOp` are thrown to
-  `build`, also once the session has stopped. A path that is not UTF-8 is not
-  refused: it goes to the CLI as it is.
+  op, and an interrupted session, above). An argument of a wrong type, one
+  that is missing, and a named argument the method does not have, are PHP's own
+  `TypeError`, `ArgumentCountError` and `Error`. The errors for the arguments of
+  a `Writer`'s method are thrown before the CLI starts, so `build` is not called;
+  those of an op method are thrown to `build`, also once the session has stopped,
+  except for the rows and their cells: a row method reads no rows then. A path
+  that is not UTF-8 is not refused: it goes to the CLI as it is.
