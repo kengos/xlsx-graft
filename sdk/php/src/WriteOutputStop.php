@@ -16,11 +16,12 @@ final readonly class WriteOutputStop
      * @internal the package makes it
      *
      * @param int $call which call of the op methods in `build` wrote the op the session stopped at, counted
-     *                  from 0; a call that threw an \InvalidArgumentException is counted too
+     *                  from 0; a call that threw an \InvalidArgumentException or an exception of the rows it
+     *                  was given is counted too, and one that PHP refused itself (an argument missing, of a
+     *                  wrong type or of an unknown name) is not
      * @param int|null $item which element of the rows given to a row method the session stopped at, counted
      *                       from 0; null for a call of another method, and when the diagnostic does not
-     *                       point at a row or a value in one; always null in this version, whose session has
-     *                       no row method
+     *                       point at a row or a value in one; always null in this version
      */
     public function __construct(
         public int $call,

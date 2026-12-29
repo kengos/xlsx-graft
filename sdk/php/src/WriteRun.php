@@ -77,7 +77,7 @@ final class WriteRun
                 return Result::failure([], $child);
             }
             $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, OpsLineLimit::of($plan->policy)), $plan->first);
-            WriteBuild::check($build(new WriteSession($handle)), $plan->entry);
+            WriteBuild::check($build(new WriteSession(new OpSender($handle))), $plan->entry);
             $handle->finish($plan->save);
 
             return $run->result($child, $handle);

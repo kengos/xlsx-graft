@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace XlsxGraft\Tests\Support;
 
+use XlsxGraft\Cli;
+use XlsxGraft\Writer;
+use XlsxGraft\WriteSession;
+
 /**
  * A fake CLI for the write tests. It keeps its arguments and everything it
  * reads from its standard input in files, prints a result, and exits.
@@ -39,5 +43,28 @@ final class WriteCli
         $lines = explode("\n", (string) file_get_contents("{$dir}/ops"));
 
         return array_values(array_filter($lines, static fn(string $line): bool => trim($line, ' ') !== ''));
+    }
+
+    /**
+     * The lines a session of `create` sends for the ops `$build` writes, the
+     * `create` and the `save` op included, as {@see self::ops()} gives them.
+     *
+     * @param callable(WriteSession): mixed $build
+     *
+     * @return list<string>
+     */
+    public static function sent(callable $build): array
+    {
+        $cli = Engine::cli();
+        $dir = Engine::tempDir();
+        putenv(Cli::ENV_VAR.'=');
+        try {
+            (new Writer(cli: self::recording($dir)))->create('out.xlsx', $build);
+
+            return self::ops($dir);
+        } finally {
+            putenv(Cli::ENV_VAR."={$cli}");
+            Engine::removeDir($dir);
+        }
     }
 }

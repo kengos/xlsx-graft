@@ -14,8 +14,8 @@ namespace XlsxGraft;
  * ```php
  * $writer = new Writer();
  * $result = $writer->create('out.xlsx', function (WriteSession $book): void {
- *     $book->rawOp(['op' => 'addSheet', 'name' => 'Sheet1']);
- *     $book->rawOp(['op' => 'rows', 'sheet' => 'Sheet1', 'rows' => [['cells' => ['tea', 3]]]]);
+ *     $book->addSheet('Sheet1');
+ *     $book->rows('Sheet1', [['tea', 3]]);
  * }, created: new DateTimeImmutable());
  * foreach ($result->diagnostics as $d) {
  *     fwrite(STDERR, "{$d->severity} {$d->code}: {$d->message}\n");
