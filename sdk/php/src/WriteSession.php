@@ -28,8 +28,13 @@ namespace XlsxGraft;
  */
 final class WriteSession
 {
+    private readonly OpSender $ops;
+
     /** @internal the package makes it */
-    public function __construct(private readonly WriteHandle $handle) {}
+    public function __construct(WriteHandle $handle)
+    {
+        $this->ops = new OpSender($handle);
+    }
 
     /**
      * Writes one op with the engine's own names, given as an array:
@@ -50,8 +55,7 @@ final class WriteSession
      */
     public function rawOp(array $op): void
     {
-        $number = $this->handle->nextNumber();
-        $this->handle->line(OpJson::line($op), $number);
+        $this->ops->send(static fn(): string => OpJson::line($op));
     }
 
     /**
@@ -74,6 +78,6 @@ final class WriteSession
      */
     public function stopped(): bool
     {
-        return $this->handle->stopped();
+        return $this->ops->stopped();
     }
 }
