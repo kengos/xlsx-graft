@@ -124,6 +124,47 @@ final class OpJsonTest extends TestCase
         OpJson::line(['a' => $object]);
     }
 
+    public function testMembersWritesEachMemberOfNamedByItsKeyInCamelCase(): void
+    {
+        self::assertSame(
+            ['numberFormat' => '"numberFormat":"a_b"', 5 => '"5":null', 'a/é' => '"a/é":[{"innerKey":{}},1]'],
+            OpJson::members(['number_format' => 'a_b', 5 => null, 'a/é' => [['inner_key' => []], 1]], '/x'),
+        );
+        self::assertSame([], OpJson::members([], '/x'));
+    }
+
+    public function testMembersRefusesWhatNamedRefusesWithItsPlace(): void
+    {
+        self::assertRefused('the value at "/x/a~1b~0" is NAN, which JSON has no number for', static fn() => OpJson::members(['a/b~' => NAN], '/x'));
+        self::assertRefused('the value at "/x" has two keys that are both numberFormat in camelCase', static fn() => OpJson::members(['number_format' => 1, 'numberFormat' => 1], '/x'));
+        self::assertRefused('the value at "/x/a" nests arrays and objects more than 512 deep', static fn() => OpJson::members(['a' => self::nested(512)], '/x'));
+        self::assertSame(['a' => '"a":'.str_repeat('[', 511).'1'.str_repeat(']', 511)], OpJson::members(['a' => self::nested(511)], '/x'));
+    }
+
+    /** @return iterable<string, array{mixed, string|null}> */
+    public static function plainValues(): iterable
+    {
+        yield 'null' => [null, 'null'];
+        yield 'true' => [true, 'true'];
+        yield 'false' => [false, 'false'];
+        yield 'an int' => [-3, '-3'];
+        yield 'a float' => [3.0, '3.0'];
+        yield 'a string' => ['é/', '"é/"'];
+        yield 'an empty string' => ['', '""'];
+        yield 'NAN' => [NAN, null];
+        yield '-INF' => [-INF, null];
+        yield 'a string that is not UTF-8' => ["\xff", null];
+        yield 'an array' => [[], null];
+        yield 'an object' => [new \stdClass(), null];
+        yield 'a resource' => [STDIN, null];
+    }
+
+    #[DataProvider('plainValues')]
+    public function testPlainWritesAValueThatIsNotAnArrayOrAnObject(mixed $value, ?string $json): void
+    {
+        self::assertSame($json, OpJson::plain($value));
+    }
+
     /** An array nested `$depth` deep around the number 1. */
     private static function nested(int $depth): mixed
     {
