@@ -17,15 +17,14 @@ final class WriteStop
      * severity is `error`.
      *
      * @param list<Diagnostic> $diagnostics the `diagnostics` of the result
-     * @param callable(int): ?int $callAt the number of the call that wrote a line of the send in which the
-     *                                    session stopped, or null
+     * @param callable(int): ?LineOrigin $originAt as {@see WriteHandle::originAt()}
      */
-    public static function of(array $diagnostics, callable $callAt): ?WriteOutputStop
+    public static function of(array $diagnostics, callable $originAt): ?WriteOutputStop
     {
         foreach ($diagnostics as $diagnostic) {
             if ($diagnostic->severity === 'error') {
                 $line = $diagnostic->location['line'] ?? null;
-                $call = is_int($line) ? $callAt($line) : null;
+                $call = is_int($line) ? $originAt($line)?->call : null;
 
                 return $call === null ? null : new WriteOutputStop($call, null);
             }

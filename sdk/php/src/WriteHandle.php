@@ -29,14 +29,14 @@ final class WriteHandle
     /** The lines held, each with its line break. */
     private string $lines = '';
 
-    /** @var list<int|null> the number of the call that wrote each line held; null for a line no call wrote */
-    private array $numbers = [];
+    /** @var list<LineOrigin> where each line held comes from */
+    private array $origins = [];
 
     /** How many lines the CLI took, the blank ones included. */
     private int $sent = 0;
 
-    /** @var list<int|null> `$numbers` of the lines of the send in which the session stopped */
-    private array $stoppedNumbers = [];
+    /** @var list<LineOrigin> `$origins` of the lines of the send in which the session stopped */
+    private array $stoppedOrigins = [];
 
     private bool $stopped = false;
 
@@ -54,7 +54,7 @@ final class WriteHandle
     /** @param string $first the `create` or `open` op, without a line break */
     public function __construct(private readonly WritePipe $pipe, string $first)
     {
-        $this->hold($first, null);
+        $this->hold($first, new LineOrigin(null, null));
     }
 
     /**
@@ -82,7 +82,7 @@ final class WriteHandle
             if ($this->stopped) {
                 return;
             }
-            $this->hold($json, $number);
+            $this->hold($json, new LineOrigin($number, null));
             strlen($this->lines) < self::CHUNK_BYTES || $this->flush();
         });
     }
@@ -136,14 +136,13 @@ final class WriteHandle
     }
 
     /**
-     * The number of the call that wrote line `$line` of the session, counted
-     * from 1 as the engine's diagnostics count it, the blank lines included.
-     * Null when the line is not in the send in which the session stopped, and
-     * when no call wrote it.
+     * Where line `$line` of the session comes from, counted from 1 as the
+     * engine's diagnostics count it, the blank lines included. Null when the
+     * line is not one of the lines of the send in which the session stopped.
      */
-    public function callAt(int $line): ?int
+    public function originAt(int $line): ?LineOrigin
     {
-        return $this->stoppedNumbers[$line - $this->sent - 1] ?? null;
+        return $this->stoppedOrigins[$line - $this->sent - 1] ?? null;
     }
 
     private function ended(): bool
@@ -184,25 +183,25 @@ final class WriteHandle
         }
     }
 
-    private function hold(string $json, ?int $number): void
+    private function hold(string $json, LineOrigin $origin): void
     {
         $this->lines .= "{$json}\n";
-        $this->numbers[] = $number;
+        $this->origins[] = $origin;
     }
 
     /** Sends the lines held, if any. */
     private function flush(): void
     {
-        if ($this->numbers === []) {
+        if ($this->origins === []) {
             return;
         }
         if ($this->pipe->send($this->lines)) {
-            $this->sent += count($this->numbers) + $this->pipe->blankLines;
+            $this->sent += count($this->origins) + $this->pipe->blankLines;
         } else {
             $this->stopped = true;
-            $this->stoppedNumbers = $this->numbers;
+            $this->stoppedOrigins = $this->origins;
         }
         $this->lines = '';
-        $this->numbers = [];
+        $this->origins = [];
     }
 }

@@ -6,6 +6,7 @@ namespace XlsxGraft\Tests;
 
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Diagnostic;
+use XlsxGraft\LineOrigin;
 use XlsxGraft\Tests\Support\SameValue;
 use XlsxGraft\WriteOutputStop;
 use XlsxGraft\WriteStop;
@@ -22,7 +23,7 @@ final class WriteStopTest extends TestCase
     {
         $diagnostics = [self::diagnostic('warn', ['line' => 2]), self::diagnostic('error', ['line' => 4])];
 
-        self::assertSameValue(new WriteOutputStop(6, null), WriteStop::of($diagnostics, $this->callAt(6)));
+        self::assertSameValue(new WriteOutputStop(6, null), WriteStop::of($diagnostics, $this->originAt(6)));
         self::assertSame([4], $this->asked);
     }
 
@@ -30,14 +31,14 @@ final class WriteStopTest extends TestCase
     {
         $diagnostics = [self::diagnostic('error', ['line' => 4]), self::diagnostic('error', ['line' => 5])];
 
-        self::assertSameValue(new WriteOutputStop(0, null), WriteStop::of($diagnostics, $this->callAt(0)));
+        self::assertSameValue(new WriteOutputStop(0, null), WriteStop::of($diagnostics, $this->originAt(0)));
         self::assertSame([4], $this->asked);
     }
 
     public function testThereIsNoStopWithoutAnError(): void
     {
-        self::assertNull(WriteStop::of([], $this->callAt(0)));
-        self::assertNull(WriteStop::of([self::diagnostic('warn', ['line' => 2]), self::diagnostic('notice', ['line' => 3])], $this->callAt(0)));
+        self::assertNull(WriteStop::of([], $this->originAt(0)));
+        self::assertNull(WriteStop::of([self::diagnostic('warn', ['line' => 2]), self::diagnostic('notice', ['line' => 3])], $this->originAt(0)));
         self::assertSame([], $this->asked);
     }
 
@@ -45,24 +46,24 @@ final class WriteStopTest extends TestCase
     {
         $diagnostics = [self::diagnostic('error', []), self::diagnostic('error', ['line' => 5])];
 
-        self::assertNull(WriteStop::of($diagnostics, $this->callAt(0)));
-        self::assertNull(WriteStop::of([self::diagnostic('error', ['line' => '5'])], $this->callAt(0)));
+        self::assertNull(WriteStop::of($diagnostics, $this->originAt(0)));
+        self::assertNull(WriteStop::of([self::diagnostic('error', ['line' => '5'])], $this->originAt(0)));
         self::assertSame([], $this->asked);
     }
 
     public function testThereIsNoStopForALineThatNoCallWrote(): void
     {
-        self::assertNull(WriteStop::of([self::diagnostic('error', ['line' => 1])], $this->callAt(null)));
+        self::assertNull(WriteStop::of([self::diagnostic('error', ['line' => 1])], $this->originAt(null)));
         self::assertSame([1], $this->asked);
     }
 
-    /** @return callable(int): ?int a `callAt` that answers `$call` and keeps the lines asked for */
-    private function callAt(?int $call): callable
+    /** @return callable(int): LineOrigin an `originAt` that answers a line the call `$call` wrote and keeps the lines asked for */
+    private function originAt(?int $call): callable
     {
-        return function (int $line) use ($call): ?int {
+        return function (int $line) use ($call): LineOrigin {
             $this->asked[] = $line;
 
-            return $call;
+            return new LineOrigin($call, null);
         };
     }
 

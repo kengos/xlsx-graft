@@ -27,7 +27,7 @@ final class WriteSessionTest extends TestCase
         $session->rawOp(['op' => 'b']);
         self::assertTrue($session->stopped());
 
-        self::assertSame([null, 0, 2], [$handle->callAt(1), $handle->callAt(2), $handle->callAt(3)]);
+        self::assertSame([null, 0, 2], [$handle->originAt(1)?->call, $handle->originAt(2)?->call, $handle->originAt(3)?->call]);
         self::assertSame(3, $handle->nextNumber());
     }
 }
