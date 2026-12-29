@@ -123,18 +123,24 @@ final class CliJson
         }
         $diagnostics = [];
         foreach (self::objects($object, 'diagnostics') as $record) {
-            $diagnostics[] = [(string) json_encode($record), new Diagnostic(
-                self::string($record, 'code'),
-                self::string($record, 'message'),
-                self::string($record, 'severity'),
-                self::map(self::field($record, 'args')),
-                self::map(self::field($record, 'location')),
-                self::nullableMap(self::field($record, 'decidedBy')),
-                self::nullableMap(self::field($record, 'fix')),
-            )];
+            $diagnostics[] = [(string) json_encode($record), self::diagnostic($record)];
         }
 
         return [$error, $diagnostics];
+    }
+
+    /** The diagnostic that one record of `diagnostics` or `carriedDiagnostics` is. */
+    public static function diagnostic(\stdClass $record): Diagnostic
+    {
+        return new Diagnostic(
+            self::string($record, 'code'),
+            self::string($record, 'message'),
+            self::string($record, 'severity'),
+            self::map(self::field($record, 'args')),
+            self::map(self::field($record, 'location')),
+            self::nullableMap(self::field($record, 'decidedBy')),
+            self::nullableMap(self::field($record, 'fix')),
+        );
     }
 
     private static function asObject(mixed $value): \stdClass
