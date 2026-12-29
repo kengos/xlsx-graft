@@ -1792,8 +1792,10 @@ are sent in chunks.
     sends nothing.
 
   An op that has no method is written with `raw_op`. In this version PHP's
-  session has no op method but `rawOp`, so it is not in the table below, and
-  what follows about rows and cell values does not apply to it.
+  session has no op method but `rawOp`, so it is not in the table below. What
+  follows about rows and cell values does not apply to it, except the PHP row
+  of the table of Cell values and PHP's `Cell`: `rawOp` takes what PHP's `Cell`
+  returns, and converts no cell value.
 
   | SDK | Methods |
   | --- | --- |
@@ -1941,6 +1943,7 @@ are sent in chunks.
   | JavaScript | `Date` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, the wall-clock time in the session's `timezone` (UTC when left out). The two instants of an hour that a daylight-saving change repeats are written as the same text. An invalid `Date`, and one whose year in that zone is not from 1 to 9999, is a `RangeError`. An instance of a class derived from `Date` is written as the instant it holds, here and in `created` and `modified`: its own methods are not called |
   | JavaScript | `CellError` | `{"error":"#N/A"}` |
   | JavaScript | a plain object | a tagged cell of the reference page `rows-json`, its keys, and the keys of the objects inside it, unchanged; its other values are not converted (a `Date` inside it is refused). A `style`, `result` or `array` that is `undefined` is left out |
+  | PHP | an array that `Cell` returns, in the `cells` of a row given to `rawOp` | the tagged cell as it is |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
@@ -2010,6 +2013,23 @@ are sent in chunks.
   `rawOp` takes it too, but converts no cell value (a `Date` given to `rawOp`
   is refused), and a row given to `rawOp` is an object with `cells`, as
   `rows-json` describes it.
+
+  PHP's `Cell` has the same functions (`Cell::string`, `Cell::number`,
+  `Cell::bool`, `Cell::date`, `Cell::time`, `Cell::datetime`,
+  `Cell::duration`, `Cell::error` and `Cell::value`, each
+  `($value, ?string $style = null)`, and
+  `Cell::formula($text, $result = null, $array = null, $style = null)`). Each
+  returns an array whose keys are the engine's names, and a `$style`, a
+  `$result` or an `$array` that is null adds no key. These functions convert
+  nothing: `Cell::duration` takes a text such as `'36:15:00'`, and no
+  `DateInterval`, which has no fixed length.
+  `Cell::durationSeconds($seconds, ?string $style = null)` takes an `int` or a
+  `float` of seconds and writes it as `"h:mm:ss.sss"`. It rounds the seconds to
+  the nearest millisecond, a half away from zero, where Python, .NET, Java and
+  JavaScript truncate: PHP reads an elapsed time as a `float` of seconds, and
+  truncation would write some of the values read one millisecond short. One
+  that is still negative after the rounding is sent with `-`, which the engine
+  refuses. A row given to `rawOp` is an array with `cells`.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
@@ -2349,8 +2369,11 @@ are sent in chunks.
   that is not UTF-8, arrays nested more than 512 deep, and a resource or an
   object, such as a `DateTimeInterface` or an enum, except a `stdClass` in
   `rawOp`; a `build` that returns a generator or an object with a `then`
-  method), `CliNotFoundException` (no CLI is found, in the constructor, or it
-  cannot be started) and `ClosedException` (a session used after its `build`
+  method; a value of `Cell::number` or `Cell::value` or a result of
+  `Cell::formula` that is NAN or INF; seconds of `Cell::durationSeconds` that
+  are NAN or INF or whose milliseconds an `int` does not hold),
+  `CliNotFoundException` (no CLI is found, in the constructor, or it cannot be
+  started) and `ClosedException` (a session used after its `build`
   ended, an op that a signal handler writes while the session holds or sends an
   op, and an interrupted session, above). An argument of a wrong type, and a
   named argument the method does not have, are PHP's own `TypeError` and

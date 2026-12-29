@@ -57,14 +57,67 @@ final class OpJson
         return (new self(true, $pointer))->ofArray($value, $pointer, 1);
     }
 
-    private function of(mixed $value, string $pointer, int $depth): string
+    /**
+     * The members of `$value` as {@see self::named()} writes them, each
+     * `"key":value`, by their keys in camelCase and in their order, for a
+     * caller that adds or replaces one before it joins them. A list array is
+     * not checked for, and its keys are written as those of any other array.
+     *
+     * @param array<mixed> $value
+     * @param string $pointer where `$value` is in the line, as a JSON pointer, for the message of the exception
+     *
+     * @return array<array-key, string>
+     *
+     * @throws \InvalidArgumentException as {@see self::named()} does
+     */
+    public static function members(array $value, string $pointer): array
+    {
+        return (new self(true, $pointer))->membersOf($value, $pointer, 1);
+    }
+
+    /**
+     * `$value` when it is null, a bool, an int, a finite float or a string
+     * that is UTF-8, as JSON; null for any other value. It takes no pointer,
+     * so the caller builds one only for a value that needs it.
+     */
+    public static function plain(mixed $value): ?string
     {
         return match (true) {
             $value === null => 'null',
             is_bool($value) => $value ? 'true' : 'false',
             is_int($value) => (string) $value,
-            is_float($value) => self::ofFloat($value, $pointer),
-            is_string($value) => self::ofText($value) ?? throw self::refused($pointer, 'is a string that is not UTF-8'),
+            is_float($value) => self::ofFloat($value),
+            is_string($value) => self::ofText($value),
+            default => null,
+        };
+    }
+
+    /**
+     * The exception for a float or a string that {@see self::plain()} does not
+     * write. Each caller has the arm that throws it, because the other arms of
+     * its match return.
+     */
+    public static function notPlain(float|string $value, string $pointer): \InvalidArgumentException
+    {
+        return self::refused($pointer, is_float($value) ? 'is '.var_export($value, true).', which JSON has no number for' : 'is a string that is not UTF-8');
+    }
+
+    /** The exception for the value at the JSON pointer `$pointer`, `$why` saying what is wrong with it. */
+    public static function refused(string $pointer, string $why): \InvalidArgumentException
+    {
+        return new \InvalidArgumentException("the value at \"{$pointer}\" {$why}");
+    }
+
+    /** The JSON pointer of the member `$key` of the value at `$pointer`. */
+    public static function pointer(string $pointer, string $key): string
+    {
+        return $pointer.'/'.strtr($key, ['~' => '~0', '/' => '~1']);
+    }
+
+    private function of(mixed $value, string $pointer, int $depth): string
+    {
+        return self::plain($value) ?? match (true) {
+            is_float($value), is_string($value) => throw self::notPlain($value, $pointer),
             is_array($value) => $this->ofArray($value, $pointer, $depth),
             !$this->named && is_object($value) && $value::class === \stdClass::class => $this->ofObject(get_object_vars($value), $pointer, $depth),
             default => throw self::refused($pointer, 'is of the type '.get_debug_type($value).', which this package does not write as JSON'),
@@ -92,16 +145,26 @@ final class OpJson
     /** @param array<mixed> $members */
     private function ofObject(array $members, string $pointer, int $depth): string
     {
+        return '{'.implode(',', $this->membersOf($members, $pointer, $depth)).'}';
+    }
+
+    /**
+     * @param array<mixed> $members
+     *
+     * @return array<array-key, string>
+     */
+    private function membersOf(array $members, string $pointer, int $depth): array
+    {
         $this->checkDepth($pointer, $depth);
         $written = [];
         foreach ($members as $key => $value) {
             $key = $this->named ? CamelCase::key((string) $key) : (string) $key;
             $name = self::ofText($key) ?? throw self::refused($pointer, 'has a key that is not UTF-8');
             isset($written[$key]) && throw self::refused($pointer, "has two keys that are both {$key} in camelCase");
-            $written[$key] = $name.':'.$this->of($value, $pointer.'/'.strtr($key, ['~' => '~0', '/' => '~1']), $depth + 1);
+            $written[$key] = $name.':'.$this->of($value, self::pointer($pointer, $key), $depth + 1);
         }
 
-        return '{'.implode(',', $written).'}';
+        return $written;
     }
 
     /** `$text` as a JSON string, or null when it is not UTF-8. */
@@ -116,11 +179,13 @@ final class OpJson
      * The shortest decimal that reads back as `$value`, with a fraction or an
      * exponent, so 3.0 is not written as an integer. The precision -1 asks
      * for it whatever the ini settings are, and `h` writes a point whatever
-     * the locale is.
+     * the locale is. Null for NAN and INF, which JSON has no number for.
      */
-    private static function ofFloat(float $value, string $pointer): string
+    private static function ofFloat(float $value): ?string
     {
-        is_finite($value) || throw self::refused($pointer, 'is '.var_export($value, true).', which JSON has no number for');
+        if (!is_finite($value)) {
+            return null;
+        }
         $digits = sprintf('%.*h', -1, $value);
 
         return strpbrk($digits, '.e') === false ? "{$digits}.0" : $digits;
@@ -134,10 +199,5 @@ final class OpJson
 
             throw self::refused("{$this->root}/{$first}", 'nests arrays and objects more than '.self::DEPTH.' deep');
         }
-    }
-
-    private static function refused(string $pointer, string $why): \InvalidArgumentException
-    {
-        return new \InvalidArgumentException("the value at \"{$pointer}\" {$why}");
     }
 }
