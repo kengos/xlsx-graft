@@ -707,6 +707,9 @@ option is not used, also when the addon the variable names cannot be loaded or
 lacks a function this package calls. The message of the `LibraryNotFoundError`
 then says which of the three named the addon, and how to set that right.
 
+On Linux the engine needs glibc 2.36 or newer. An older one is not checked at
+install time, and the engine may fail to load.
+
 Node.js 24 or newer. No dependencies.
 
 ## Development

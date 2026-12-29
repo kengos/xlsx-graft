@@ -432,8 +432,9 @@ The package never downloads anything. It loads the first of:
    build's output), or beside the application itself (what a publish for one
    runtime writes)
 
-The libraries are built for glibc Linux, macOS and Windows x64; on Alpine (musl)
-the library is found and fails to load, and the error says so.
+The libraries are built for Linux with glibc 2.36 or newer, macOS and Windows
+x64; on Alpine (musl) the library is found and fails to load, and the error says
+so.
 
 .NET 10 or newer. No dependencies.
 

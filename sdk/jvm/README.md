@@ -651,8 +651,9 @@ The package never downloads anything. It loads the first of:
    its classifier (`linux-x86-64`, `linux-aarch64`, `darwin-aarch64`,
    `darwin-x86-64`, `win32-x86-64`)
 
-The libraries are built for glibc Linux, macOS and Windows x64; on Alpine (musl)
-the library is found and fails to load, and the error says so.
+The libraries are built for Linux with glibc 2.36 or newer, macOS and Windows
+x64; on Alpine (musl) the library is found and fails to load, and the error says
+so.
 
 Java 8 or newer. One dependency, JNA. On Java 24 and later, JNA's loading of
 a native library prints a warning unless the application runs with
