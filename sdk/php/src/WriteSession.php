@@ -153,19 +153,19 @@ final class WriteSession
      * tagged cell, the array that a function of {@see Cell} returns. The
      * reference page `rows-json` says how the engine reads it.
      *
-     * In this version of the package, a row method sends all rows of a call as
-     * one op, held with the other ops: the memory used grows with the rows of
-     * the call, and a call whose rows make a line longer than the policy's
-     * `maxOpsLineBytes` (1 MiB when the policy sets none) stops the session with
-     * `too_large`, so give the rows of a large sheet in several calls. When a
-     * row or a cell is refused, or reading `$rows` throws, no row of the call
-     * is sent. An op that a generator given as `$rows` writes on this session
-     * is sent before the rows of the call.
+     * The rows are read one at a time and sent as one or more ops, each once it
+     * is complete, so the memory used does not grow with the number of rows.
+     * When a row or a cell is refused, or reading `$rows` throws, the ops
+     * completed before have been sent: a `build` that catches the exception and
+     * goes on saves their rows, and nothing is saved when the exception leaves
+     * `build`. An op that a generator given as `$rows` writes on this session is
+     * sent after the ops completed and before the one that is not.
      *
      * The ops held are sent before `$rows` are read, and `$rows` are not read
-     * when the engine has stopped the session by then. So each call of a row method
-     * waits for the engine: give the rows of a sheet in few calls, not one call
-     * for each row.
+     * when the engine has stopped the session by then. No more of them is read
+     * once the engine has stopped the session at one of their ops. So each call
+     * of a row method waits for the engine: give the rows of a sheet in few
+     * calls, not one call for each row.
      *
      * @param iterable<mixed> $rows the rows, read one at a time; their keys are not used
      * @param array<mixed>|null $columns the type and the style of the columns from A, one array for each:

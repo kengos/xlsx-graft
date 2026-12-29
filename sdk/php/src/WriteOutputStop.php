@@ -21,7 +21,7 @@ final readonly class WriteOutputStop
      *                  wrong type or of an unknown name) is not
      * @param int|null $item which element of the rows given to a row method the session stopped at, counted
      *                       from 0; null for a call of another method, and when the diagnostic does not
-     *                       point at a row or a value in one; always null in this version
+     *                       point at a row or a value in one
      */
     public function __construct(
         public int $call,

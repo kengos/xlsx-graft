@@ -72,17 +72,18 @@ final class WriteHandle
     /**
      * Holds the line `$json` (without a line break) that the call `$number`
      * wrote, and sends the lines held when they are 64 KiB or more. Does
-     * nothing when the engine has stopped the session.
+     * nothing when the engine has stopped the session. `$firstItem` is given for
+     * a line of a row method, as {@see LineOrigin::$firstItem}.
      *
      * @throws ClosedException once the session has ended or was interrupted, and while lines are held or sent
      */
-    public function line(string $json, ?int $number): void
+    public function line(string $json, ?int $number, ?int $firstItem = null): void
     {
-        $this->run(function () use ($json, $number): void {
+        $this->run(function () use ($json, $number, $firstItem): void {
             if ($this->stopped) {
                 return;
             }
-            $this->hold($json, new LineOrigin($number, null));
+            $this->hold($json, new LineOrigin($number, $firstItem));
             strlen($this->lines) < self::CHUNK_BYTES || $this->flush();
         });
     }

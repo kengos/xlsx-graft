@@ -50,18 +50,68 @@ final class WriteCli
      * `create` and the `save` op included, as {@see self::ops()} gives them.
      *
      * @param callable(WriteSession): mixed $build
+     * @param array<string, mixed>|null $policy the policy of the writer
      *
      * @return list<string>
      */
-    public static function sent(callable $build): array
+    public static function sent(callable $build, ?array $policy = null): array
+    {
+        return self::record($build, $policy, self::ops(...));
+    }
+
+    /**
+     * The sends of a session of `create`: the lines of each, and how many
+     * lines of spaces alone follow them.
+     *
+     * @param callable(WriteSession): mixed $build
+     * @param array<string, mixed>|null $policy the policy of the writer
+     *
+     * @return list<array{list<string>, int}>
+     */
+    public static function sends(callable $build, ?array $policy = null): array
+    {
+        return self::record($build, $policy, static function (string $dir): array {
+            $sends = [];
+            $lines = [];
+            $blank = 0;
+            foreach (explode("\n", substr((string) file_get_contents("{$dir}/ops"), 0, -1)) as $line) {
+                if (trim($line, ' ') === '') {
+                    $blank++;
+                    continue;
+                }
+                if ($blank > 0) {
+                    $sends[] = [$lines, $blank];
+                    [$lines, $blank] = [[], 0];
+                }
+                $lines[] = $line;
+            }
+            $sends[] = [$lines, $blank];
+
+            return $sends;
+        });
+    }
+
+    /**
+     * What `$read` returns for the directory of a recording CLI once a
+     * session of `create` with it has ended.
+     *
+     * @template T
+     *
+     * @param callable(WriteSession): mixed $build
+     * @param array<string, mixed>|null $policy
+     * @param callable(string): T $read
+     *
+     * @return T
+     */
+    private static function record(callable $build, ?array $policy, callable $read): mixed
     {
         $cli = Engine::cli();
         $dir = Engine::tempDir();
         putenv(Cli::ENV_VAR.'=');
         try {
-            (new Writer(cli: self::recording($dir)))->create('out.xlsx', $build);
+            (new Writer(policy: $policy, cli: self::recording($dir)))->create('out.xlsx', $build);
 
-            return self::ops($dir);
+            return $read($dir);
         } finally {
             putenv(Cli::ENV_VAR."={$cli}");
             Engine::removeDir($dir);
