@@ -5,7 +5,7 @@ import { constants, runInThisContext } from 'node:vm';
 
 /** `target` with the property `key`, which `Object.keys` does not list. */
 export function withHidden<T extends object>(target: T, key: string, value: unknown): T {
-  return Object.defineProperty(target, key, { value, enumerable: false });
+  return Object.defineProperty(target, key, { value, enumerable: false, configurable: true });
 }
 
 class List extends Array<unknown> {

@@ -34,23 +34,17 @@ export function call(outcome: Outcome): Result<null> {
 
 function parsed(json: string): Result<null> {
   try {
-    // Every object and array of the result is frozen, as a diagnostic's args or fix may nest.
-    const report = engineDiagnostics.object(
-      JSON.parse(json, (_key, value) => Object.freeze(value)),
-    );
-    const records = engineDiagnostics.field(report, 'diagnostics');
+    const report = engineDiagnostics.parse(json);
+    const records = engineDiagnostics.list(report, 'diagnostics');
     const ok = engineDiagnostics.field(report, 'ok');
-    if (!Array.isArray(records) || typeof ok !== 'boolean') {
-      throw new TypeError('`diagnostics` is not an array or `ok` is not a boolean');
+    if (typeof ok !== 'boolean') {
+      throw new TypeError('`ok` is not a boolean');
     }
-    const diagnostics = records.map((record) => engineDiagnostics.diagnostic(record));
+    const diagnostics = records.map(engineDiagnostics.diagnostic);
     if (ok) {
       return Result.ok(null, diagnostics);
     }
-    return Result.failure(
-      diagnostics,
-      engineDiagnostics.failure(engineDiagnostics.field(report, 'error')),
-    );
+    return Result.failure(diagnostics, engineDiagnostics.failure(report));
   } catch (error) {
     return Result.failure([], reportErrors.unreadable(error));
   }
