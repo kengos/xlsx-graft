@@ -10,7 +10,8 @@ namespace XlsxGraft;
  * writer saves when `build` returns. The package makes it, not its caller.
  *
  * Each method but {@see self::rawOp()} and {@see self::stopped()} writes the op
- * of the same name, which the engine's reference pages `write-ops-workbook` and `write-ops-content`
+ * of the same name ({@see self::styleCell()} writes a `cell` op), which the
+ * engine's reference pages `write-ops-workbook` and `write-ops-content`
  * describe (`xlsx-graft reference write-ops-content`). Give the arguments that
  * may be left out by name. One that is null is not sent, and any other value
  * is, an empty array or an empty string too. The string keys of an array may be
@@ -136,6 +137,40 @@ final class WriteSession
             'alignment' => $alignment,
             'protection' => $protection,
         ]));
+    }
+
+    /**
+     * Writes `$value` to one cell: null empties the cell, and to write a style
+     * and keep the value, call {@see self::styleCell()}.
+     *
+     * Only a cell of a sheet the workbook had can be emptied; on a sheet the
+     * session added, the engine refuses a null with no `$style`.
+     *
+     * @param string $at the cell, such as `'B3'`
+     * @param mixed $value null, a string, a bool, an int, a float, a {@see CalendarDate}, a {@see TimeOfDay}, a
+     *                     \DateTimeInterface (its clock time in its own zone, cut to the millisecond), a
+     *                     {@see CellError}, or a tagged cell, the array that a function of {@see Cell} returns
+     * @param string|null $style the name of a style that {@see self::style()} declared
+     * @param bool|null $replaceFormat true gives the cell the format of the style alone, in place of its own; true
+     *                                 or false is sent in place of the `replaceFormat` of a tagged cell
+     *
+     * @throws \InvalidArgumentException for a value no cell takes, a tagged cell with the key `op`, `sheet` or `at`,
+     *                                   a style given both in a tagged cell and as `$style`, and as every method does
+     * @throws ClosedException as every method does
+     */
+    public function cell(string $sheet, string $at, mixed $value, ?string $style = null, ?bool $replaceFormat = null): void
+    {
+        $this->ops->send(static fn(): string => CellOp::cell($sheet, $at, $value, $style, $replaceFormat));
+    }
+
+    /**
+     * Writes the style named `$style` to the cell `$at` and keeps the cell's
+     * value. A true `$replaceFormat` gives the cell the format of the style
+     * alone, in place of its own.
+     */
+    public function styleCell(string $sheet, string $at, string $style, ?bool $replaceFormat = null): void
+    {
+        $this->ops->send(static fn(): string => CellOp::style($sheet, $at, $style, $replaceFormat));
     }
 
     /**
