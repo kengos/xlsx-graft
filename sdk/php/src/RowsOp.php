@@ -30,7 +30,7 @@ final class RowsOp
         if ($columns === null) {
             return $head;
         }
-        array_is_list($columns) || throw OpJson::refused('/columns', "is an array whose keys are not 0, 1, 2 and so on in order, but the columns are a list array with one array for each column, such as [['type' => 'date'], []]");
+        array_is_list($columns) || throw OpJson::refused('/columns', OpJson::NOT_IN_ORDER.", but the columns are a list array with one array for each column, such as [['type' => 'date'], []]");
         $written = [];
         foreach ($columns as $i => $column) {
             $pointer = "/columns/{$i}";

@@ -11,8 +11,6 @@ namespace XlsxGraft;
  */
 final class RowJson
 {
-    private const NOT_IN_ORDER = 'is an array whose keys are not 0, 1, 2 and so on in order';
-
     /**
      * `$row`, a list array of cells or an array with `cells`, as JSON. The
      * keys of an array with `cells` are written in camelCase and in their
@@ -47,7 +45,7 @@ final class RowJson
     {
         $parent = "{$pointer}/cells";
         if (!is_array($cells) || !array_is_list($cells)) {
-            $what = is_array($cells) ? self::NOT_IN_ORDER : 'is of the type '.get_debug_type($cells);
+            $what = is_array($cells) ? OpJson::NOT_IN_ORDER : 'is of the type '.get_debug_type($cells);
 
             throw OpJson::refused($parent, "{$what}, but the cells of a row are a list array, [] for a row with no cell");
         }
@@ -78,7 +76,7 @@ final class RowJson
         $names = count(array_filter(array_keys($row), is_string(...)));
 
         return match ($names) {
-            0 => self::NOT_IN_ORDER.', which is no row: put null where a cell is empty, and sort the keys with ksort($row) when they were set out of order; array_values() would move the cells to other columns',
+            0 => OpJson::NOT_IN_ORDER.', which is no row: put null where a cell is empty, and sort the keys with ksort($row) when they were set out of order; array_values() would move the cells to other columns',
             count($row) => 'is an array with string keys and no "cells", which is no row: give array_values($row), or fetch with PDO::FETCH_NUM, for the cells in order; a row that gives its number or its height is [\'row\' => 5, \'cells\' => [...]]',
             default => 'is an array with both integer and string keys, which is no row: give the cells alone as a list (PDO::FETCH_NUM, not PDO::FETCH_BOTH)',
         };

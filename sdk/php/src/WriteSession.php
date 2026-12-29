@@ -43,13 +43,8 @@ namespace XlsxGraft;
  */
 final class WriteSession
 {
-    private readonly OpSender $ops;
-
     /** @internal the package makes it */
-    public function __construct(WriteHandle $handle)
-    {
-        $this->ops = new OpSender($handle);
-    }
+    public function __construct(private readonly OpSender $ops) {}
 
     /** Adds the sheet `$name`, at `$position`, counted from 1, or after the last sheet. */
     public function addSheet(string $name, ?int $position = null): void

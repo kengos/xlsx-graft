@@ -15,6 +15,9 @@ namespace XlsxGraft;
  */
 final class OpJson
 {
+    /** What is wrong with an array that is to be a list array and is none, for {@see self::refused()}. */
+    public const NOT_IN_ORDER = 'is an array whose keys are not 0, 1, 2 and so on in order';
+
     /** The deepest nesting of arrays and objects written, the one {@see VerifierPolicy} takes. */
     private const DEPTH = 512;
 

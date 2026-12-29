@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace XlsxGraft\Tests;
 
 use PHPUnit\Framework\TestCase;
+use XlsxGraft\OpSender;
 use XlsxGraft\Tests\Support\WrittenStream;
 use XlsxGraft\WriteHandle;
 use XlsxGraft\WritePipe;
@@ -16,7 +17,7 @@ final class WriteSessionTest extends TestCase
     public function testACallOfRawOpThatThrewIsCountedAndStoppedIsNot(): void
     {
         $handle = new WriteHandle(new WritePipe(WrittenStream::open(static fn(string $data): int => 0), 65536), 'first');
-        $session = new WriteSession($handle);
+        $session = new WriteSession(new OpSender($handle));
         $session->rawOp(['op' => 'a']);
         try {
             $session->rawOp(['op' => NAN]);
