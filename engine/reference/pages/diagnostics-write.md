@@ -49,7 +49,7 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `missing_save` | The ops end without a `save`; `line` is the line after the last. | empty | none |
 | `line_after_save` | An op follows the `save`. | empty | none |
 | `input_given` | `create` makes a new workbook, but an input workbook was given to the session. | empty | `/op` |
-| `input_missing` | `open` edits an input workbook, but none was given to the session. | empty | `/op` |
+| `input_missing` | `open` edits an input workbook, but none was given to the session, or the path or the data given is empty. | empty | `/op` |
 | `created_on_open` | `save` gives `properties.created` for a workbook that was opened, whose created date is kept. | empty | `/properties/created` |
 | `no_sheet_added` | A workbook made by `create` has no sheet until an `addSheet` adds the first one (the built-in `Sheet1` is replaced by it). In a created workbook, a `renameSheet`, `deleteSheet`, `moveSheet`, `setSheetState`, `activateSheet`, `setDefinedName` or `removeDefinedName` op, or `save`, comes before the first `addSheet`. A `style` op is allowed there, and an op name the engine does not know is `unknown_value`. | `addSheet` | `/op` for an op, none for `save` |
 | `style_name_taken` | A `style` op gives a name an earlier `style` op declared. Names are compared as written, letter case included. | empty | `/name` |

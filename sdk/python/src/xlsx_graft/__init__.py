@@ -13,8 +13,9 @@ call of :class:`Writer` made wrongly: a ``build`` that is not callable or
 returns a coroutine, a generator, an async generator or another awaitable, a
 date that is not a ``datetime`` or a ``str``, or a value JSON cannot write
 (``TypeError``); a
-path that is not UTF-8, a naive ``datetime``, or a NaN, an infinity or a lone
-surrogate in an op (``ValueError``).
+path that is not UTF-8, a naive ``datetime``, a ``datetime`` whose year in UTC
+is outside 1 to 9999, or a NaN, an infinity or a lone surrogate in an op
+(``ValueError``).
 
 Example::
 
