@@ -1757,8 +1757,8 @@ are sent in chunks.
     are not a plain object. In PHP, as in .NET, `null` for an optional argument
     is not sent, given by position or by name, and `null` for the `$value` of
     `cell`, the `$width` of `columnWidth` or the `$height` of `rowHeight` is
-    sent as `null`. Any other value is sent, an empty array (`{}`), an empty
-    string, 0 and `false` too.
+    sent as `null`. Any other value is sent, an empty array (`{}`; `[]` for the
+    `$columns` of a row method), an empty string, 0 and `false` too.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
@@ -1888,11 +1888,12 @@ are sent in chunks.
 
   In this version of the package, a row method of PHP sends all rows of a call
   as one op, held with the other ops: the memory used grows with the rows of the
-  call, a call whose rows make a line longer than the policy's `maxOpsLineBytes`
-  (1 MiB when the policy sets none) stops the session with `too_large`, and when
-  reading the rows throws, no row of the call is sent. An op that the generator
-  of the rows writes on the same session is then sent before the rows of the
-  call.
+  call, and a call whose rows make a line longer than the policy's
+  `maxOpsLineBytes` (1 MiB when the policy sets none) stops the session with
+  `too_large`, so give the rows of a large sheet in several calls. When the SDK
+  refuses a row or a cell, or reading the rows throws, no row of the call is
+  sent. An op that the generator of the rows writes on the same session is then
+  sent before the rows of the call.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
@@ -1903,9 +1904,10 @@ are sent in chunks.
   `[Symbol.asyncIterator]()`; in PHP no code of a generator runs. In
   JavaScript, an op that the iterator of the rows writes on the same session is
   written after the op lines already sent and before the line not yet sent; an
-  op that the iterator of an async iterable writes throws `TypeError` and is not sent. When the iterator of a synchronous
-  iterable calls a row method given an async iterable, all the lines of the rows
-  of that synchronous iterable are sent before those of the async one.
+  op that the iterator of an async iterable writes throws `TypeError` and is not
+  sent. When the iterator of a synchronous iterable calls a row method given an
+  async iterable, all the lines of the rows of that synchronous iterable are
+  sent before those of the async one.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,

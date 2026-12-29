@@ -146,6 +146,27 @@ final class WriteSessionStopTest extends TestCase
         self::assertSameValue(self::stopped(self::missing(6), 2), $result);
     }
 
+    public function testAnOpOfTheRowsThatStopsTheSessionIsTheCallAndTheRowsAreNotSent(): void
+    {
+        $stopped = null;
+        $result = (new Writer())->createBytes(static function (WriteSession $book) use (&$stopped): void {
+            $book->addSheet('S');
+            $rows = (static function () use ($book, &$stopped): \Generator {
+                yield [1];
+                $book->renameSheet('None', 'T');
+                $stopped = $book->stopped();
+                yield [2];
+            })();
+            $book->rows('S', $rows);
+            $book->addSheet('Never');
+        });
+
+        self::assertTrue($stopped);
+        // Line 5: `create`, `addSheet`, the two lines of spaces of the send before the rows, `renameSheet`.
+        // Call 2: `rows` is call 1, though its op comes after the one its rows write.
+        self::assertSameValue(self::stopped(self::missing(5), 2), $result);
+    }
+
     public function testAnArgumentIsStillCheckedOnceTheSessionHasStopped(): void
     {
         $result = (new Writer())->createBytes(static function (WriteSession $book): void {

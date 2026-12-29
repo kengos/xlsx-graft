@@ -23,8 +23,9 @@ namespace XlsxGraft;
  *
  * A method does not check what the engine takes: an op that is not valid, or
  * that the engine refuses, stops the session, and the {@see Result} of the
- * writer's call says why. Once the session has stopped, an op is still checked
- * for what cannot be written as JSON, and is not sent.
+ * writer's call says why. Once the session has stopped, an op is not sent. Its
+ * arguments are still checked for what cannot be written as JSON, except the
+ * rows of a row method, which are not read then.
  *
  * Every method throws an \InvalidArgumentException for a value that cannot be
  * written as JSON: NAN, INF, a string or a key that is not UTF-8 and, in an
@@ -46,7 +47,10 @@ final class WriteSession
     /** @internal the package makes it */
     public function __construct(private readonly OpSender $ops) {}
 
-    /** Adds the sheet `$name`, at `$position`, counted from 1, or after the last sheet. */
+    /**
+     * Adds the sheet `$name` at `$position`, counted from 1, or after the last
+     * sheet when it is left out.
+     */
     public function addSheet(string $name, ?int $position = null): void
     {
         $this->ops->send(static fn(): string => OpLine::text('addSheet', ['name' => $name], ['position' => $position]));
@@ -151,14 +155,17 @@ final class WriteSession
      *
      * In this version of the package, a row method sends all rows of a call as
      * one op, held with the other ops: the memory used grows with the rows of
-     * the call, a call whose rows make a line longer than the policy's
+     * the call, and a call whose rows make a line longer than the policy's
      * `maxOpsLineBytes` (1 MiB when the policy sets none) stops the session with
-     * `too_large`, and when reading the rows throws, no row of the call is
-     * sent. An op that a generator given as `$rows` writes on this session is
-     * sent before the rows of the call.
+     * `too_large`, so give the rows of a large sheet in several calls. When a
+     * row or a cell is refused, or reading `$rows` throws, no row of the call
+     * is sent. An op that a generator given as `$rows` writes on this session
+     * is sent before the rows of the call.
      *
      * The ops held are sent before `$rows` are read, and `$rows` are not read
-     * once the engine has stopped the session.
+     * once the engine has stopped the session. So each call of a row method
+     * waits for the engine: give the rows of a sheet in few calls, not one call
+     * for each row.
      *
      * @param iterable<mixed> $rows the rows, read one at a time; their keys are not used
      * @param array<mixed>|null $columns the type and the style of the columns from A, one array for each:

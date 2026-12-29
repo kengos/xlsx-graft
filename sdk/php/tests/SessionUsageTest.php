@@ -119,16 +119,33 @@ final class SessionUsageTest extends TestCase
             ]],
             [new SheetInfo(1, 'Notes', SheetKind::Worksheet, SheetState::Hidden), []],
         ], self::read($workbook));
-        self::assertSame(['C1:D1'], self::grid($workbook)->merges);
+        $text = static fn(string $ref, string $value): GridCell => new GridCell($ref, 'string', $value, false);
+        $number = static fn(string $ref, float $value): GridCell => new GridCell($ref, 'number', $value, false);
+        $date = static fn(string $ref, string $value): GridCell => new GridCell($ref, 'date', $value, false);
+        self::assertSameValue(new Grid(
+            new SheetInfo(0, 'Sales', SheetKind::Worksheet, SheetState::Visible),
+            'A1:D4',
+            'A1:C4',
+            'A1:C4',
+            new GridTruncated(false, false, false),
+            true,
+            [
+                new GridRow(1, [$text('A1', 'Item'), $text('B1', 'Count'), $text('C1', 'Sold')]),
+                new GridRow(2, [$text('A2', 'tea'), $number('B2', 3.0), $date('C2', '2026-12-23')]),
+                new GridRow(3, [$text('A3', 'coffee'), $number('B3', 5.0), $date('C3', '2026-12-24')]),
+                new GridRow(4, [$text('A4', 'Total'), $number('B4', 8.0), $date('C4', '2026-12-25')]),
+            ],
+            ['C1:D1'],
+        ), self::grid($workbook));
     }
 
     public function testACallerEditsAWorkbookAndReadsItBack(): void
     {
         $result = (new Writer())->open(Engine::fixture('merged.xlsx'), $path = Engine::tempDir().'/out.xlsx', self::edit(...));
-        $workbook = (string) file_get_contents($path);
-        Engine::removeDir(dirname($path));
 
         self::assertSameValue(Result::ok(new WriteOutput(null, [new WriteOutputSheet('Sheet1', false, 9, 11, 'appendRows')], new WriteOutputStylesPart(5, 1), [], null)), $result);
+        $workbook = (string) file_get_contents($path);
+        Engine::removeDir(dirname($path));
         $text = static fn(string $ref, string $value): GridCell => new GridCell($ref, 'string', $value, false);
         $number = static fn(string $ref, float $value): GridCell => new GridCell($ref, 'number', $value, false);
         self::assertSameValue(new Grid(
@@ -171,9 +188,14 @@ final class SessionUsageTest extends TestCase
         $used = [];
         foreach (['fill', 'edit', 'replace'] as $name) {
             $body = new \ReflectionMethod(self::class, $name);
-            $source = implode('', array_slice($lines, (int) $body->getStartLine(), (int) $body->getEndLine() - (int) $body->getStartLine()));
-            preg_match_all('/\$book->(\w+)\(/', $source, $found);
-            $used = [...$used, ...$found[1]];
+            $source = '<?php '.implode('', array_slice($lines, (int) $body->getStartLine(), (int) $body->getEndLine() - (int) $body->getStartLine()));
+            // Tokens, so that a call in a comment is not counted.
+            $tokens = array_values(array_filter(\PhpToken::tokenize($source), static fn(\PhpToken $token): bool => !$token->isIgnorable()));
+            foreach ($tokens as $i => $token) {
+                if ($token->is(T_VARIABLE) && $token->text === '$book' && isset($tokens[$i + 2]) && $tokens[$i + 1]->is(T_OBJECT_OPERATOR)) {
+                    $used[] = $tokens[$i + 2]->text;
+                }
+            }
         }
         $used = array_values(array_unique(array_diff($used, ['stopped'])));
         $methods = array_map(static fn(\ReflectionMethod $method): string => $method->name, (new \ReflectionClass(WriteSession::class))->getMethods(\ReflectionMethod::IS_PUBLIC));

@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\CalendarDate;
 use XlsxGraft\Cell;
+use XlsxGraft\ClosedException;
 use XlsxGraft\Tests\Support\Refusal;
 use XlsxGraft\Tests\Support\WriteCli;
 use XlsxGraft\WriteSession;
@@ -30,7 +31,7 @@ final class WriteSessionRowsTest extends TestCase
         yield 'columns of appendRows' => [static fn(WriteSession $book) => $book->appendRows('S', [], columns: [[]]), '{"op":"appendRows","sheet":"S","columns":[{}],"rows":[]}'];
         yield 'columns of replaceRows' => [static fn(WriteSession $book) => $book->replaceRows('S', [], columns: [[]]), '{"op":"replaceRows","sheet":"S","columns":[{}],"rows":[]}'];
         yield 'no columns, which are sent' => [static fn(WriteSession $book) => $book->rows('S', [], columns: []), '{"op":"rows","sheet":"S","columns":[],"rows":[]}'];
-        yield 'a column with a snake_case key, and one that the engine refuses' => [static fn(WriteSession $book) => $book->rows('S', [], columns: [['no_such' => []], ['date']]), '{"op":"rows","sheet":"S","columns":[{"noSuch":{}},["date"]],"rows":[]}'];
+        yield 'a column with a snake_case key, which is sent in camelCase, and a column that is a list array, which is sent as it is' => [static fn(WriteSession $book) => $book->rows('S', [], columns: [['no_such' => []], ['date']]), '{"op":"rows","sheet":"S","columns":[{"noSuch":{}},["date"]],"rows":[]}'];
         yield 'no rows' => [static fn(WriteSession $book) => $book->rows('S', []), '{"op":"rows","sheet":"S","rows":[]}'];
         yield 'a row that gives its number and its height' => [static fn(WriteSession $book) => $book->rows('S', [['row' => 5, 'height' => 30, 'cells' => [Cell::string('007')]]]), '{"op":"rows","sheet":"S","rows":[{"row":5,"height":30,"cells":[{"string":"007"}]}]}'];
         yield 'values that a cell converts' => [static fn(WriteSession $book) => $book->rows('S', [[new CalendarDate(2024, 1, 31)], []]), '{"op":"rows","sheet":"S","rows":[{"cells":[{"date":"2024-01-31"}]},{"cells":[]}]}'];
@@ -135,6 +136,40 @@ final class WriteSessionRowsTest extends TestCase
         });
 
         self::assertSame(['{"op":"create"}', '{"op":"style","name":"Late"}', '{"op":"rows","sheet":"S","rows":[{"cells":[1]},{"cells":[{"number":2,"style":"Late"}]}]}', '{"op":"save"}'], $lines);
+    }
+
+    public function testTheRowsMayAskWhetherTheSessionHasStopped(): void
+    {
+        $stopped = null;
+        $lines = WriteCli::sent(static function (WriteSession $book) use (&$stopped): void {
+            $rows = (static function () use ($book, &$stopped): \Generator {
+                yield [1];
+                $book->style('Late');
+                $stopped = $book->stopped();
+                yield [2];
+            })();
+            $book->rows('S', $rows);
+        });
+
+        self::assertFalse($stopped);
+        self::assertSame(['{"op":"create"}', '{"op":"style","name":"Late"}', '{"op":"rows","sheet":"S","rows":[{"cells":[1]},{"cells":[2]}]}', '{"op":"save"}'], $lines);
+    }
+
+    public function testARowMethodUsedAfterBuildEndedThrowsBeforeItLooksAtItsArguments(): void
+    {
+        $kept = null;
+        WriteCli::sent(static function (WriteSession $book) use (&$kept): void {
+            $kept = $book;
+        });
+        self::assertInstanceOf(WriteSession::class, $kept);
+
+        $thrown = null;
+        try {
+            $kept->rows('S', self::unread(), columns: ['date']);
+        } catch (ClosedException $e) {
+            $thrown = [$e->getMessage(), $e->getPrevious()];
+        }
+        self::assertSame(['the write session has ended: use it only inside build', null], $thrown);
     }
 
     /**

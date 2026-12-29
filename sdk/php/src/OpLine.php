@@ -16,7 +16,9 @@ final class OpLine
      * The op `$op` as one line of JSON, with the keys `op`, those of
      * `$required` and those of `$given`, in that order. A null of `$required`
      * is written as null, and one of `$given` is left out. An array is written
-     * as {@see OpJson::named()} does.
+     * as {@see OpJson::named()} does, as the value at the pointer of its key,
+     * so it may nest as deep as one given to `named`. The keys are the
+     * engine's names, already in camelCase.
      *
      * @param array<string, mixed> $required
      * @param array<string, mixed> $given

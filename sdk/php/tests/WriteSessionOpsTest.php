@@ -24,12 +24,13 @@ final class WriteSessionOpsTest extends TestCase
     {
         yield 'addSheet' => [static fn(WriteSession $book) => $book->addSheet('S'), '{"op":"addSheet","name":"S"}'];
         yield 'addSheet with a position' => [static fn(WriteSession $book) => $book->addSheet('S', position: 2), '{"op":"addSheet","name":"S","position":2}'];
-        yield 'addSheet at 0, which the engine judges' => [static fn(WriteSession $book) => $book->addSheet('S', position: 0), '{"op":"addSheet","name":"S","position":0}'];
-        yield 'addSheet at -1, which the engine judges' => [static fn(WriteSession $book) => $book->addSheet('S', position: -1), '{"op":"addSheet","name":"S","position":-1}'];
+        yield 'addSheet at 0, which is sent as it is' => [static fn(WriteSession $book) => $book->addSheet('S', position: 0), '{"op":"addSheet","name":"S","position":0}'];
+        yield 'addSheet at -1, which is sent as it is' => [static fn(WriteSession $book) => $book->addSheet('S', position: -1), '{"op":"addSheet","name":"S","position":-1}'];
         yield 'renameSheet' => [static fn(WriteSession $book) => $book->renameSheet('S', 'T'), '{"op":"renameSheet","sheet":"S","name":"T"}'];
         yield 'deleteSheet' => [static fn(WriteSession $book) => $book->deleteSheet('S'), '{"op":"deleteSheet","sheet":"S"}'];
         yield 'moveSheet' => [static fn(WriteSession $book) => $book->moveSheet('S', 3), '{"op":"moveSheet","sheet":"S","position":3}'];
         yield 'setSheetState' => [static fn(WriteSession $book) => $book->setSheetState('S', 'very_hidden'), '{"op":"setSheetState","sheet":"S","state":"very_hidden"}'];
+        yield 'setSheetState with a state in another spelling, which is sent as it is' => [static fn(WriteSession $book) => $book->setSheetState('S', ' Very_Hidden '), '{"op":"setSheetState","sheet":"S","state":" Very_Hidden "}'];
         yield 'activateSheet' => [static fn(WriteSession $book) => $book->activateSheet('S'), '{"op":"activateSheet","sheet":"S"}'];
         yield 'setDefinedName' => [static fn(WriteSession $book) => $book->setDefinedName('N', 'S!$A$1'), '{"op":"setDefinedName","name":"N","formula":"S!$A$1"}'];
         yield 'setDefinedName with a scope' => [static fn(WriteSession $book) => $book->setDefinedName('N', 'S!$A$1', scope: 'S'), '{"op":"setDefinedName","name":"N","formula":"S!$A$1","scope":"S"}'];

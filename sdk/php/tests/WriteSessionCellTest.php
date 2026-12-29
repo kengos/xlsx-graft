@@ -41,7 +41,7 @@ final class WriteSessionCellTest extends TestCase
         yield 'an array with replace_format, sent where it is' => [static fn(WriteSession $book) => $book->cell('S', 'A1', ['replace_format' => true, 'number' => 5, 'style' => 'Head']), '"replaceFormat":true,"number":5,"style":"Head"'];
         yield 'an array with replaceFormat and the argument, which is sent in its place' => [static fn(WriteSession $book) => $book->cell('S', 'A1', ['replaceFormat' => true, 'number' => 5, 'style' => 'Head'], replaceFormat: false), '"number":5,"style":"Head","replaceFormat":false'];
         yield 'an array with replace_format and the argument' => [static fn(WriteSession $book) => $book->cell('S', 'A1', ['replace_format' => null, 'number' => 5], replaceFormat: true), '"number":5,"replaceFormat":true'];
-        yield 'an array with a key the engine does not know' => [static fn(WriteSession $book) => $book->cell('S', 'A1', ['no_such' => []]), '"noSuch":{}'];
+        yield 'an array with a key of its own, which is sent in camelCase' => [static fn(WriteSession $book) => $book->cell('S', 'A1', ['no_such' => []]), '"noSuch":{}'];
         yield 'styleCell' => [static fn(WriteSession $book) => $book->styleCell('S', 'A1', 'Head'), '"style":"Head"'];
         yield 'styleCell with replaceFormat' => [static fn(WriteSession $book) => $book->styleCell('S', 'A1', 'Head', replaceFormat: true), '"style":"Head","replaceFormat":true'];
         yield 'styleCell with a false replaceFormat' => [static fn(WriteSession $book) => $book->styleCell('S', 'A1', 'Head', replaceFormat: false), '"style":"Head","replaceFormat":false'];
@@ -71,6 +71,7 @@ final class WriteSessionCellTest extends TestCase
         yield 'NAN' => [static fn(WriteSession $book) => $book->cell('S', 'A1', NAN), 'the value at "/value" is NAN, which JSON has no number for'];
         yield 'a style that is not UTF-8' => [static fn(WriteSession $book) => $book->cell('S', 'A1', 1, style: "\xff"), 'the value at "/style" is a string that is not UTF-8'];
         yield 'a reference that is not UTF-8' => [static fn(WriteSession $book) => $book->cell('S', "\xff", 1), 'the value at "/at" is a string that is not UTF-8'];
+        yield 'a reference that is not UTF-8 with a value that is no cell, the reference first' => [static fn(WriteSession $book) => $book->cell('S', "\xff", NAN), 'the value at "/at" is a string that is not UTF-8'];
         yield 'a style of styleCell that is not UTF-8' => [static fn(WriteSession $book) => $book->styleCell('S', 'A1', "\xff"), 'the value at "/style" is a string that is not UTF-8'];
     }
 
