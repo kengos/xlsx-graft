@@ -1908,7 +1908,8 @@ are sent in chunks.
   before the line not yet sent. When the engine stops the session at such an
   op, the row method reads rows until the next op line is complete (or the rows
   end) and then no more, and the engine does not read that line; an iterator
-  that asks `stopped()` (JavaScript: `stopped`) after the op learns it at once.
+  that asks `stopped()` (JavaScript: `stopped`) after the op learns it at once
+  (PHP: unless the pipe holds more than 64 KiB, below).
   In JavaScript, an op that the iterator of an async iterable writes throws
   `TypeError` and is not sent. When the iterator of a synchronous iterable
   calls a row method given an async iterable, all the lines of the rows of that
