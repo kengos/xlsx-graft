@@ -13,7 +13,7 @@
  * of a sheet request that the engine refuses (`maxRows: 0`), a string with a lone
  * surrogate in one or sheet request options of more than 2 MiB, and a TypeError
  * for the other mistakes, such as a value of a type JSON does not have, a URL that
- * is not a `file:` URL, or a key that the object given does not take.
+ * Node.js makes no path of, or a key that the object given does not take.
  * {@link Writer} lists what its calls throw.
  * NaN or an infinity in a policy, in rules or in a sheet request is a RangeError,
  * and so are a policy and rules nested more than 100 objects and arrays deep.
@@ -27,7 +27,8 @@ export class XlsxGraftError extends Error {
 }
 
 /**
- * No engine addon could be found or loaded.
+ * No engine addon could be found or loaded, or the one found lacks a function
+ * this package calls.
  *
  * A configuration mistake, not a failed call, so it is thrown rather than
  * returned as a `Result`.

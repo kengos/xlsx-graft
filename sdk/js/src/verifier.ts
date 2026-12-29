@@ -4,7 +4,7 @@
  */
 
 import { type Addon, open as openAddon } from './addon.js';
-import { LibraryNotFoundError } from './errors.js';
+import * as bytes from './bytes.js';
 import * as optionKeys from './optionKeys.js';
 import { MAX_OPTIONS_BYTES } from './optionsLimit.js';
 import * as pathInput from './pathInput.js';
@@ -27,8 +27,8 @@ export interface VerifierOptions {
    * checks any other.
    */
   policy?: Readonly<Record<string, unknown>> | null;
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link VerifierOptions}. */
@@ -57,33 +57,25 @@ export class Verifier {
 
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
-   * policy, a {@link LibraryNotFoundError} when no engine addon is found or the
-   * addon of an older engine lacks the verify functions, and a TypeError for
+   * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
+   * cannot be loaded, or it lacks a function this class calls, and a TypeError for
    * `options` or a policy that is not a plain object (for example a `Map`), for
    * a key of `options` that is not an option and for a policy that holds a
    * value of a type JSON does not have (a function, a BigInt, an instance of a
    * class such as a `Map` or a `Date`, `undefined` in an array), an object that
    * contains itself or an object with an enumerable key that is a symbol, and a
    * RangeError for a policy that holds NaN or an infinity or is nested more than
-   * 100 objects and arrays deep. It looks for the addon after it has checked
-   * `options` and the values of the policy.
+   * 100 objects and arrays deep. An `addon` that is not a string is a TypeError
+   * too. It checks `options` and the values of the policy, then the type of
+   * `addon`, and then looks for the addon, which checks the policy.
    */
   constructor(options: VerifierOptions = {}) {
     optionKeys.check(options, KEYS, 'options');
     const { policy, addon } = options;
     const json = policyJson.json(policy);
-    const loaded = openAddon({ path: addon }).addon;
-    if (
-      typeof loaded.verifyPath !== 'function' ||
-      typeof loaded.verifyBytes !== 'function' ||
-      typeof loaded.checkPolicy !== 'function'
-    ) {
-      throw new LibraryNotFoundError(
-        'the engine addon exports no `verifyPath`, `verifyBytes` or `checkPolicy`',
-      );
-    }
-    this.#addon = loaded;
-    this.#policy = policyJson.checked(loaded, json);
+    const loaded = openAddon({ path: addon, calls: ['verifyPath', 'verifyBytes', 'checkPolicy'] });
+    this.#addon = loaded.addon;
+    this.#policy = policyJson.checked(loaded.addon, json);
     Object.freeze(this);
   }
 
@@ -108,10 +100,11 @@ export class Verifier {
    * `Map`), for a key of `rules` that is not a rule, for a rule that holds a
    * value of a type JSON does not have (as in the policy), an object that
    * contains itself or an object with an enumerable key that is a symbol, and for
-   * a URL that is not a `file:` URL, and a RangeError for a rule that holds NaN
-   * or an infinity, for rules nested more than 100 objects and arrays deep and
-   * for a policy and rules that make more than 2 MiB of JSON. When it throws one
-   * of these errors, it has not opened the workbook.
+   * a `path` that is neither a string nor a URL that Node.js makes a path of (one
+   * that is not a `file:` URL is not), and a RangeError for a rule that holds NaN
+   * or an infinity, for rules nested more than 100 objects and arrays deep and for
+   * a policy and rules that make more than 2 MiB of JSON. When it throws one of
+   * these errors, it has not opened the workbook.
    */
   verify(path: string | URL, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);
@@ -128,13 +121,12 @@ export class Verifier {
    * `data` does not change during it. A `SharedArrayBuffer` another thread
    * writes during the call is the caller's to prevent.
    *
-   * Throws as {@link Verifier.verify} does.
+   * Throws as {@link Verifier.verify} does, and a TypeError for `data` that is
+   * not a Uint8Array, once it has checked `rules`.
    */
   verifyBytes(data: Uint8Array, rules: VerifyRules = {}): Result<null> {
     const options = this.#options(rules);
-    // A view of the same memory, as the addon takes a Buffer.
-    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-    return verifyReport.call(this.#addon.verifyBytes(buffer, options));
+    return verifyReport.call(this.#addon.verifyBytes(bytes.view(data), options));
   }
 
   // The options JSON: the policy and the rules the caller gave, by the

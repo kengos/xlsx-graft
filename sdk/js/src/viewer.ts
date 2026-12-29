@@ -6,7 +6,7 @@
  */
 
 import { type Addon, open as openAddon } from './addon.js';
-import { LibraryNotFoundError } from './errors.js';
+import * as bytes from './bytes.js';
 import type { Grid } from './grid.js';
 import * as optionKeys from './optionKeys.js';
 import * as pathInput from './pathInput.js';
@@ -18,8 +18,8 @@ import * as viewOptions from './viewOptions.js';
 import * as viewReport from './viewReport.js';
 
 export interface ViewerOptions {
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link ViewerOptions}. */
@@ -50,26 +50,19 @@ export class Viewer {
   readonly #addon: Addon;
 
   /**
-   * Throws a {@link LibraryNotFoundError} when no engine addon is found or the
-   * addon of an older engine lacks the view functions, and, before it looks for
-   * the addon, a TypeError for `options` that are not a plain object (for
-   * example a `Map`) and for a key of `options` that is not an option.
+   * Throws a {@link LibraryNotFoundError} when no engine addon is found, it
+   * cannot be loaded, or it lacks a function this class calls, and, before it
+   * looks for the addon, a TypeError for `options` that are not a plain object
+   * (for example a `Map`), for a key of `options` that is not an option and for
+   * an `addon` that is not a string.
    */
   constructor(options: ViewerOptions = {}) {
     optionKeys.check(options, KEYS, 'options');
     const { addon } = options;
-    const loaded = openAddon({ path: addon }).addon;
-    if (
-      typeof loaded.treePath !== 'function' ||
-      typeof loaded.treeBytes !== 'function' ||
-      typeof loaded.describeSheetPath !== 'function' ||
-      typeof loaded.describeSheetBytes !== 'function'
-    ) {
-      throw new LibraryNotFoundError(
-        'the engine addon exports no `treePath`, `treeBytes`, `describeSheetPath` or `describeSheetBytes`',
-      );
-    }
-    this.#addon = loaded;
+    this.#addon = openAddon({
+      path: addon,
+      calls: ['treePath', 'treeBytes', 'describeSheetPath', 'describeSheetBytes'],
+    }).addon;
     Object.freeze(this);
   }
 
@@ -87,7 +80,8 @@ export class Viewer {
    * surrogate the engine cannot be given the name, so this package reads the
    * file and shows its bytes.
    *
-   * Throws a TypeError for a URL that is not a `file:` URL.
+   * Throws a TypeError for a `path` that is neither a string nor a URL that
+   * Node.js makes a path of (one that is not a `file:` URL is not).
    */
   tree(path: string | URL): Result<Tree> {
     return pathInput.call(
@@ -102,9 +96,11 @@ export class Viewer {
    * place for the call and not copied: JavaScript waits on the call, so `data`
    * does not change during it. A `SharedArrayBuffer` another thread writes
    * during the call is the caller's to prevent.
+   *
+   * Throws a TypeError for `data` that is not a Uint8Array.
    */
   treeBytes(data: Uint8Array): Result<Tree> {
-    return viewReport.call(this.#addon.treeBytes(view(data), ''), viewContent.tree);
+    return viewReport.call(this.#addon.treeBytes(bytes.view(data), ''), viewContent.tree);
   }
 
   /**
@@ -123,7 +119,7 @@ export class Viewer {
    * workbook is opened, for a `request` that is not a plain object (for example
    * a `Map`), for a key that a request does not have, for a value that is not a
    * string, a number or a boolean (`null` and `undefined` are as if the key were
-   * left out) and for a URL that is not a `file:` URL.
+   * left out) and for a `path` as {@link Viewer.tree} does.
    */
   describeSheet(path: string | URL, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);
@@ -138,15 +134,14 @@ export class Viewer {
    * As {@link Viewer.describeSheet}, the workbook being the bytes of `data`,
    * read in place as {@link Viewer.treeBytes} reads it.
    *
-   * Throws as {@link Viewer.describeSheet} does.
+   * Throws as {@link Viewer.describeSheet} does, and a TypeError for `data` that
+   * is not a Uint8Array, once it has checked `request`.
    */
   describeSheetBytes(data: Uint8Array, request: SheetRequest = {}): Result<Grid> {
     const options = viewOptions.build(request);
-    return viewReport.call(this.#addon.describeSheetBytes(view(data), options), viewContent.grid);
+    return viewReport.call(
+      this.#addon.describeSheetBytes(bytes.view(data), options),
+      viewContent.grid,
+    );
   }
-}
-
-// A view of the same memory, as the addon takes a Buffer.
-function view(data: Uint8Array): Buffer {
-  return Buffer.from(data.buffer, data.byteOffset, data.byteLength);
 }

@@ -296,7 +296,7 @@ describe('new Viewer', () => {
   it('throws LibraryNotFoundError for an addon that lacks a view function', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Viewer()).toThrow(LibraryNotFoundError);
-    expect(() => new Viewer()).toThrow(/exports no `treePath`/);
+    expect(() => new Viewer()).toThrow(/exports no `treePath`, `treeBytes`, /);
   });
 
   it('fails every call with a panic error for an addon whose functions panic', () => {

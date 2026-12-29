@@ -76,8 +76,8 @@ export type { CellValue, TaggedCell, WriteRow } from './writeValues.js';
 export { type Read, type ReaderOptions, XlsxReader } from './xlsxReader.js';
 
 export interface VersionOptions {
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
 
 /** The keys of {@link VersionOptions}. */
@@ -86,9 +86,10 @@ const VERSION_KEYS: readonly (keyof VersionOptions)[] = ['addon'];
 /**
  * The engine's version, such as `"0.0.0"`, on success.
  *
- * Throws a {@link LibraryNotFoundError} when no engine addon is found, and,
- * before it looks for one, a TypeError for `options` that are not a plain object
- * (for example a `Map`) and for a key of `options` that is not an option.
+ * Throws a {@link LibraryNotFoundError} when no engine addon is found, it cannot
+ * be loaded, or it exports no `version`, and, before it looks for one, a TypeError
+ * for `options` that are not a plain object (for example a `Map`), for a key of
+ * `options` that is not an option and for an `addon` that is not a string.
  */
 export function version(options: VersionOptions = {}): Result<string> {
   optionKeys.check(options, VERSION_KEYS, 'options');
