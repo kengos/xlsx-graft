@@ -6,11 +6,8 @@ namespace XlsxGraft;
 
 /**
  * The value of the {@see Result} of a write session ({@see Writer}), of a
- * failed one too.
- *
- * This version of the package fills only `workbook`: `sheets` and
- * `carriedDiagnostics` are always empty, and `stylesPart` and `stop` are
- * always null.
+ * failed one too. A result that is not successful has no workbook, sheet or
+ * styles part.
  */
 final readonly class WriteOutput
 {
@@ -20,11 +17,14 @@ final readonly class WriteOutput
      * @param string|null $workbook the bytes of the workbook that `createBytes` or `openBytes` wrote, when the
      *                              result is successful; null for `create` and `open`, which write a file, and
      *                              for a result that failed
-     * @param list<WriteOutputSheet> $sheets the sheets of the workbook written, in its order (not filled in this version)
-     * @param WriteOutputStylesPart|null $stylesPart the styles part of the workbook written (not filled in this version)
+     * @param list<WriteOutputSheet> $sheets the sheets of the workbook written, in its order
+     * @param WriteOutputStylesPart|null $stylesPart the styles part of the workbook written
      * @param list<Diagnostic> $carriedDiagnostics the findings of the workbook written that the input workbook had
-     *                                             too (not filled in this version)
-     * @param WriteOutputStop|null $stop where the engine stopped the session (not filled in this version)
+     *                                             too; empty when the workbook written was not verified
+     * @param WriteOutputStop|null $stop the call of `build` that wrote the op the engine stopped the session at;
+     *                                   null when the session did not stop at such an op, and when the write that
+     *                                   sent the op succeeded all the same (a pipe to the CLI that holds more than
+     *                                   64 KiB)
      */
     public function __construct(
         public ?string $workbook,

@@ -14,6 +14,7 @@ use XlsxGraft\Result;
 use XlsxGraft\Tests\Support\ChildPhp;
 use XlsxGraft\Tests\Support\Engine;
 use XlsxGraft\Tests\Support\Processes;
+use XlsxGraft\Tests\Support\SameValue;
 use XlsxGraft\Tests\Support\WriteCli;
 use XlsxGraft\WriteOutput;
 use XlsxGraft\Writer;
@@ -27,6 +28,8 @@ use XlsxGraft\WriteSession;
  */
 final class WriterEndsTest extends TestCase
 {
+    use SameValue;
+
     private string $cli;
 
     private string $dir;
@@ -262,8 +265,9 @@ final class WriterEndsTest extends TestCase
     {
         yield 'exit 3 is exit_status' => ['echo oops >&2; exit 3', 'exit_status', 'the CLI exited with status 3: oops'];
         yield 'a signal is exit_status' => ['kill -9 $$', 'exit_status', 'the CLI was killed by signal 9'];
-        yield 'exit 0 with no JSON is invalid_output' => ['echo nope', 'invalid_output', 'the CLI printed no JSON object with a boolean "ok": nope'];
-        yield 'exit 0 with no ok is invalid_output' => ['echo "{}"', 'invalid_output', 'the CLI printed no JSON object with a boolean "ok": {}'];
+        yield 'exit 0 with no JSON is invalid_output' => ['echo nope', 'invalid_output', 'the CLI printed no JSON object with a boolean "ok" and the sheets, the styles part and the carried diagnostics of the workbook written: nope'];
+        yield 'exit 0 with no ok is invalid_output' => ['echo "{}"', 'invalid_output', 'the CLI printed no JSON object with a boolean "ok" and the sheets, the styles part and the carried diagnostics of the workbook written: {}'];
+        yield 'exit 0 with ok and nothing written is invalid_output' => ['echo \'{"ok":true,"error":null,"diagnostics":[]}\'', 'invalid_output', 'the CLI printed no JSON object with a boolean "ok" and the sheets, the styles part and the carried diagnostics of the workbook written: {"ok":true,"error":null,"diagnostics":[]}'];
         yield 'exit 1 with no JSON is exit_status' => ['echo "xlsx-graft: failed" >&2; exit 1', 'exit_status', 'the CLI exited with status 1: xlsx-graft: failed'];
         yield 'exit 2 with no stdout is exit_status' => ['echo "error: unexpected argument" >&2; exit 2', 'exit_status', 'the CLI exited with status 2: error: unexpected argument'];
     }
@@ -273,7 +277,7 @@ final class WriterEndsTest extends TestCase
     {
         putenv(Cli::ENV_VAR.'='.Engine::fakeCli($this->dir, 'cat > /dev/null; '.$body));
 
-        self::assertEquals(Result::failure([], new Diagnostic($code, $message)), (new Writer())->createBytes(static fn() => null));
+        self::assertSameValue(Result::failure([], new Diagnostic($code, $message)), (new Writer())->createBytes(static fn() => null));
     }
 
     public function testStoppedIsTrueOnceTheCliHasEndedWithNoResult(): void
@@ -285,14 +289,14 @@ final class WriterEndsTest extends TestCase
         });
 
         self::assertTrue($stopped);
-        self::assertEquals(Result::failure([], new Diagnostic('exit_status', 'the CLI was killed by signal 9')), $result);
+        self::assertSameValue(Result::failure([], new Diagnostic('exit_status', 'the CLI was killed by signal 9')), $result);
     }
 
     public function testAWorkbookThatTheCliDidNotLeaveIsAnIoError(): void
     {
         putenv(Cli::ENV_VAR.'='.WriteCli::recording($this->dir));
 
-        self::assertEquals(
+        self::assertSameValue(
             Result::failure([], new Diagnostic('io', 'the workbook could not be read from the temporary file the CLI wrote it to')),
             (new Writer())->createBytes(static fn() => null),
         );
@@ -302,7 +306,7 @@ final class WriterEndsTest extends TestCase
     {
         // The CLI prints the whole result first and reads its input after.
         $body = 'printf "%s" \'{"ok":false,"error":null,"diagnostics":[{"code":"c","severity":"error","message":"\'; head -c 300000 /dev/zero | tr "\0" x; '
-            .'echo \'","args":{},"location":{},"decidedBy":null,"fix":null}]}\'; cat > /dev/null; exit 1';
+            .'echo \'","args":{},"location":{},"decidedBy":null,"fix":null}],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]}\'; cat > /dev/null; exit 1';
         putenv(Cli::ENV_VAR.'='.Engine::fakeCli($this->dir, $body));
         $result = (new Writer())->create('out.xlsx', static function (WriteSession $book): void {
             for ($i = 0; $i < 10; $i++) {
@@ -311,7 +315,7 @@ final class WriterEndsTest extends TestCase
         });
 
         $diagnostic = new Diagnostic('c', str_repeat('x', 300000));
-        self::assertEquals(Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], null)), $result);
     }
 
     public function testAUserErrorHandlerThatThrowsIsNotCalledByThePackageAndIsSetAgainAfterwards(): void
@@ -363,7 +367,7 @@ final class WriterEndsTest extends TestCase
             restore_error_handler();
         }
 
-        self::assertEquals(Result::failure([], new Diagnostic('exit_status', 'the CLI exited with status 3')), $result);
+        self::assertSameValue(Result::failure([], new Diagnostic('exit_status', 'the CLI exited with status 3')), $result);
     }
 
     private static function currentErrorHandler(): ?callable

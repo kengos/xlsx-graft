@@ -897,9 +897,12 @@ that stdin reads its end at once: an SDK that calls it sends the ops there.
   exit 0, 1 and 2 alike, one line however the session ended**, and once it is
   printed stderr is empty. Exit 2 with no object (stdout empty, clap's
   message on stderr) is a command line the SDK built wrong.
-- **What is a result**: exit 0, 1 or 2 with the object, a result
-  (successful when `ok`). Exit 0 with no object, or one without `ok`, is
-  `invalid_output`.
+- **What is a result**: exit 0, 1 or 2 with the object, a result (successful
+  when `ok`). Exit 0 with no object, or one without `ok`, is `invalid_output`.
+  PHP reads `sheets`, `stylesPart` and `carriedDiagnostics` too, each key as the
+  type the contract gives it: an object whose keys are missing or of another
+  type is `invalid_output` (exit 0) or `exit_status` (exit 1 or 2), with no
+  value.
 
 ### Listing parts (`tree`)
 
@@ -2031,7 +2034,7 @@ are sent in chunks.
   > `true` is always right. Where the pipe to the CLI holds more than 64 KiB
   > (Linux with a page size above 4 KiB), `stopped()` may still be false right
   > after that op, and is true at a later call; the result of the session is the
-  > same either way.
+  > same either way, except that its `stop` is then null.
 
   This promise is verified on Linux with pages of 4 KiB (`make sdk:verify:php`),
   and on no other system.
@@ -2039,14 +2042,17 @@ are sent in chunks.
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
   `WriteOutputStop` with `call()` and `item()`, JavaScript
-  `result.value?.stop`, a `WriteOutputStop` with `call` and `item`) says which
+  `result.value?.stop`, a `WriteOutputStop` with `call` and `item`, PHP
+  `$result->value?->stop`, a `WriteOutputStop` with `call` and `item`) says which
   call of the block the engine stopped the session at: `call` counts the op
   methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
-  and Java's and JavaScript's `rawOp`; .NET's `StyleCell` and Java's and
+  and Java's, JavaScript's and PHP's `rawOp`; .NET's `StyleCell` and Java's and
   JavaScript's `styleCell` count as one call; in Java and JavaScript, a call
-  that threw is counted too); `item` says which element of the rows given to a
+  that threw is counted too, and in PHP a call that threw an
+  `InvalidArgumentException` is); `item` says which element of the rows given to a
   row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
-  `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`):
+  `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`; PHP:
+  an `?int`, always null in this version, whose session has no row method):
   when the diagnostic's `location.line` is a line of a row method's ops and its
   `location.pointer` is `/rows/N` or a pointer under it (`/rows/N/cells/0`),
   `item` is the number of the element the line starts at plus N. It is nil when
@@ -2061,7 +2067,9 @@ are sent in chunks.
   no `location.line` (a part of the input workbook that cannot be read, or an
   `io` error), and when it did not stop. The SDK adds it to the value, not to
   the diagnostics: the `location.line` of a diagnostic is the line of the
-  NDJSON the SDK sent.
+  NDJSON the SDK sent. In PHP it is also null when the write of the send that
+  held that op succeeded, which can happen where the pipe to the CLI holds more
+  than 64 KiB (above).
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
   SDK's own `null_arg`, `unknown_status` and `diagnostics_unreadable`, as for
@@ -2097,9 +2105,7 @@ are sent in chunks.
   null only when the CLI gave no result (`exit_status`, `invalid_output`, as for
   [`write`](#writing-write)), when `build` was not called (above), and when the
   workbook of `createBytes` or `openBytes` cannot be read from its temporary
-  file (`io`). In this version PHP fills only `workbook`: `sheets` and
-  `carriedDiagnostics` are always empty, and `stylesPart` and `stop` are always
-  null.
+  file (`io`).
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |

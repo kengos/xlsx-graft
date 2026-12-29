@@ -13,6 +13,7 @@ use XlsxGraft\GridTruncated;
 use XlsxGraft\SheetInfo;
 use XlsxGraft\SheetKind;
 use XlsxGraft\SheetState;
+use XlsxGraft\Tests\Support\SameValue;
 use XlsxGraft\Tree;
 use XlsxGraft\TreePart;
 use XlsxGraft\TreeRelationship;
@@ -28,6 +29,8 @@ use XlsxGraft\ViewContent;
  */
 final class ViewContentTest extends TestCase
 {
+    use SameValue;
+
     private const REL_PART = '{"id":"rId1","type":"type-1","target":{"part":"/target-1"},"extra":1}';
 
     private const REL_EXTERNAL = '{"id":"rId2","type":"type-2","target":{"external":"external-2"}}';
@@ -146,11 +149,5 @@ final class ViewContentTest extends TestCase
                 $this->addToAssertionCount(1);
             }
         }
-    }
-
-    /** The values and their types: a float 2.0 is not the int 2, which `assertEquals` would not tell. */
-    private static function assertSameValue(mixed $expected, mixed $actual): void
-    {
-        self::assertSame(var_export($expected, true), var_export($actual, true));
     }
 }

@@ -63,7 +63,7 @@ final class WriteSession
      * session. A `true` is always right. Where the pipe to the CLI holds more
      * than 64 KiB (Linux with a page size above 4 KiB), `stopped()` may still be
      * false right after that op, and is true at a later call; the result of the
-     * session is the same either way.
+     * session is the same either way, except that its `stop` is then null.
      *
      * It is true too once the CLI has ended for another reason, and, with
      * nothing sent, once the session was interrupted. In a signal handler that

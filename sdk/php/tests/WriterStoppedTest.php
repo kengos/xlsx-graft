@@ -8,7 +8,10 @@ use PHPUnit\Framework\TestCase;
 use XlsxGraft\Diagnostic;
 use XlsxGraft\Result;
 use XlsxGraft\Tests\Support\Engine;
+use XlsxGraft\Tests\Support\SameValue;
 use XlsxGraft\WriteOutput;
+use XlsxGraft\WriteOutputSheet;
+use XlsxGraft\WriteOutputStylesPart;
 use XlsxGraft\Writer;
 use XlsxGraft\WriteSession;
 
@@ -18,6 +21,8 @@ use XlsxGraft\WriteSession;
  */
 final class WriterStoppedTest extends TestCase
 {
+    use SameValue;
+
     private string $dir;
 
     protected function setUp(): void
@@ -63,7 +68,7 @@ final class WriterStoppedTest extends TestCase
             $answers[] = $book->stopped();
         });
         self::assertSame([false, false], $answers);
-        self::assertEquals(Result::ok(new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::ok(new WriteOutput(null, [new WriteOutputSheet('S', true, null, null, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
     }
 
     public function testStoppedIsTrueUnderAPolicyThatTakesLinesOf1Byte(): void
@@ -74,7 +79,7 @@ final class WriterStoppedTest extends TestCase
         });
 
         self::assertTrue($stopped);
-        self::assertEquals(Result::failure([new Diagnostic(
+        self::assertSameValue(Result::failure([new Diagnostic(
             'op_invalid',
             'the line is longer than the 1 bytes an op may take',
             'error',

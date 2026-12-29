@@ -107,10 +107,17 @@ final class WriteRun
         [$status, $signal, $stderr] = $child->wait();
         $this->child = null;
 
-        return UserHandlers::aside(function () use ($child, $status, $signal, $stderr): Result {
+        return UserHandlers::aside(function () use ($child, $handle, $status, $signal, $stderr): Result {
             rewind($child->stdout);
 
-            return WriteReport::read($status, $signal, (string) stream_get_contents($child->stdout), $stderr, $this->files->workbook());
+            return WriteReport::read(
+                $status,
+                $signal,
+                (string) stream_get_contents($child->stdout),
+                $stderr,
+                $this->files->workbook(),
+                static fn(array $diagnostics): ?WriteOutputStop => WriteStop::of($diagnostics, $handle->callAt(...)),
+            );
         });
     }
 
