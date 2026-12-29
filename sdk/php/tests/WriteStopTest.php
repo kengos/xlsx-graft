@@ -97,6 +97,13 @@ final class WriteStopTest extends TestCase
         self::assertSameValue(new WriteOutputStop(6, null), WriteStop::of($diagnostics, $this->originAt(6)));
     }
 
+    public function testANumberThatNoIntHoldsIsNoItemAlsoInTheFirstLineOfTheRows(): void
+    {
+        $diagnostics = [self::diagnostic('error', ['line' => 4, 'pointer' => '/rows/99999999999999999999'])];
+
+        self::assertSameValue(new WriteOutputStop(6, null), WriteStop::of($diagnostics, $this->originAt(6, 0)));
+    }
+
     /** @return callable(int): LineOrigin an `originAt` that answers a line the call `$call` wrote and keeps the lines asked for */
     private function originAt(?int $call, ?int $firstItem = null): callable
     {

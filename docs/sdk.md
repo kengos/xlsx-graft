@@ -1869,50 +1869,56 @@ are sent in chunks.
   array throw `InvalidArgumentException`; the engine judges what a column holds.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
-  the iterable; .NET: with `foreach`, which disposes of the enumerator when
-  the SDK stops reading the rows; JavaScript: with `for...of`, or with
+  the iterable; .NET: with `foreach`, which disposes of the enumerator when the
+  SDK stops reading the rows; JavaScript: with `for...of`, or with
   `for await...of` for an async iterable, which call the iterator's `return()`
-  when the SDK stops reading the rows; PHP: with `foreach`, which does not end a
-  generator: the SDK keeps no reference to it, so its `finally` blocks run when
-  the row method returns unless the caller holds the generator) and sends them
-  as the lines of one or more ops of the same name on the same sheet, each with
-  the `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a
-  size the SDK chooses, or at most the policy's `maxOpsLineBytes` when the
-  policy's value is smaller (the engine's limit is the policy's
-  `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is closed before
-  the row that would make it longer than this limit; a row that alone makes a
-  line longer than the limit is sent alone, and the engine decides whether it
-  is too large (`too_large`). The SDK keeps no row it has sent, so the memory
-  used does not grow with the number of rows. Splitting changes no meaning:
-  the engine numbers a row that leaves out `row` after the last row written,
-  across the ops of the session (for `replaceRows`, the first op starts at row
-  1 and a later op follows the last row of the `replaceRows` op before it on
-  the same sheet). Rows that are empty are one op with no rows. The first
-  `replaceRows` op of the session on a sheet replaces its rows (rows that are
-  empty then remove all of them); a later call on the same sheet writes after
-  the last row the `replaceRows` op before it on the same sheet wrote.
+  when the SDK stops reading the rows; PHP: with `foreach`, which does not end
+  a generator: the SDK keeps no reference to it, so its `finally` blocks run
+  when the row method returns unless the caller holds the generator; when the
+  row method throws, the exception may hold the generator too
+  (`zend.exception_ignore_args` is off), and they run once the exception is
+  dropped) and sends them as the lines of one or more ops of the same name on
+  the same sheet, each with the `op`, `sheet`, `columns` (when given) and
+  `rows` keys, and each at most a size the SDK chooses, or at most the policy's
+  `maxOpsLineBytes` when the policy's value is smaller (the engine's limit is
+  the policy's `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is
+  closed before the row that would make it longer than this limit; a row that
+  alone makes a line longer than the limit is sent alone, and the engine
+  decides whether it is too large (`too_large`). The SDK keeps no row it has
+  sent, so the memory used does not grow with the number of rows. Splitting
+  changes no meaning: the engine numbers a row that leaves out `row` after the
+  last row written, across the ops of the session (for `replaceRows`, the first
+  op starts at row 1 and a later op follows the last row of the `replaceRows`
+  op before it on the same sheet). Rows that are empty are one op with no rows.
+  The first `replaceRows` op of the session on a sheet replaces its rows (rows
+  that are empty then remove all of them); a later call on the same sheet
+  writes after the last row the `replaceRows` op before it on the same sheet
+  wrote.
 
   A row method first sends the ops the SDK holds, and reads no rows when the
   session has stopped. It sends each op line once the line is complete, and
-  when the engine stops the session at that line it reads no more rows (the
-  row that closed the line has been read and is not sent). .NET does not call
+  when the engine stops the session at that line it reads no more rows (the row
+  that closed the line has been read and is not sent). .NET does not call
   `GetEnumerator` when the session has stopped, Java does not call `iterator()`
   and JavaScript does not call `[Symbol.iterator]()` or
   `[Symbol.asyncIterator]()`; in PHP no code of a generator runs and
   `getIterator()` of an `IteratorAggregate` is not called. In JavaScript and
   PHP, an op that the iterator of the rows (PHP: the generator or iterator)
   writes on the same session is written after the op lines already sent and
-  before the line not yet sent. In PHP, when the engine stops the session at
-  such an op, the row method reads rows until the next op line is complete and
-  then no more, and the engine does not read that line. In JavaScript, an op
-  that the iterator of an async iterable writes throws `TypeError` and is not
-  sent. When the iterator of a synchronous iterable calls a row method given an
-  async iterable, all the lines of the rows of that synchronous iterable are
-  sent before those of the async one.
+  before the line not yet sent. When the engine stops the session at such an
+  op, the row method reads rows until the next op line is complete (or the rows
+  end) and then no more, and the engine does not read that line; an iterator
+  that asks `stopped()` (JavaScript: `stopped`) after the op learns it at once.
+  In JavaScript, an op that the iterator of an async iterable writes throws
+  `TypeError` and is not sent. When the iterator of a synchronous iterable
+  calls a row method given an async iterable, all the lines of the rows of that
+  synchronous iterable are sent before those of the async one.
 
-  In PHP each op line of a row method is one send, with its lines of spaces
-  after it (see Stopping, below), so a policy with a small `maxOpsLineBytes`
-  makes a row method slow.
+  In PHP a row method makes one send for each op line, and lines of spaces
+  follow each send (see Stopping, below), so a policy with a small
+  `maxOpsLineBytes` makes a row method slow. Where the pipe to the CLI holds
+  more than 64 KiB, a row method, as `stopped()` does, may learn that the
+  session has stopped only at a later op line, and reads rows until then.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
@@ -1931,10 +1937,10 @@ are sent in chunks.
   JavaScript and PHP: a `build` that catches it) and goes on saves those rows,
   and the rows read after the last completed line are not sent; when the
   exception leaves the block (Python, .NET, Java, JavaScript and PHP: `build`),
-  nothing is saved. In JavaScript, saving those rows holds for a synchronous iterable only: for an async iterable the
-  row method rejects, and nothing is saved, also when `build` catches the
-  exception. Where the engine stopped, counted in the elements of the rows the
-  caller gave, is `stop.item` (below).
+  nothing is saved. In JavaScript, saving those rows holds for a synchronous
+  iterable only: for an async iterable the row method rejects, and nothing is
+  saved, also when `build` catches the exception. Where the engine stopped,
+  counted in the elements of the rows the caller gave, is `stop.item` (below).
 - **Cell values.** A cell of a row, and the `value` of `cell`, is a
   value of the language. The SDK sends it as follows:
 

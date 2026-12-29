@@ -29,7 +29,9 @@ namespace XlsxGraft;
  *   {@see WriteHandle}, which records the exception that interrupts a session.
  * - `$body` calls no code of the application, such as `build`.
  * - An op method makes the JSON of its op outside aside(): an exception of a
- *   signal handler then reaches `build` with nothing of that op sent.
+ *   signal handler then reaches `build` with nothing of that op sent. A row
+ *   method does so for each of its op lines: the lines before are sent or held
+ *   then, and the one being made is dropped.
  *
  * The code that reads a workbook (the version, a verification, the views, and
  * the sheets and rows of a book) keeps these rules instead:

@@ -14,7 +14,7 @@ final readonly class LineOrigin
     /**
      * @param int|null $call the number of the call of an op method that wrote the line; null for a line no call wrote
      * @param int|null $firstItem which element of the rows given to that call the first row of the line is, from 0;
-     *                            null for a line of no row method
+     *                            0 for a line of a row method that holds no row, null for a line of no row method
      */
     public function __construct(
         public ?int $call,

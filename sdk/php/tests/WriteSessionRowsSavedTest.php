@@ -84,9 +84,11 @@ final class WriteSessionRowsSavedTest extends TestCase
     public function testAppendRowsAndReplaceRowsWriteTheRowsOfAllTheirOpLines(): void
     {
         $five = static fn(): \Generator => Rows::numbers(5, 1);
+        copy(Engine::fixture('merged.xlsx'), $this->path);
+        $before = $this->read('Sheet1');
         $result = self::limited(100)->open(Engine::fixture('merged.xlsx'), $this->path, static fn(WriteSession $book) => $book->appendRows('Sheet1', $five()));
         self::assertSameValue(self::saved(new WriteOutputSheet('Sheet1', false, 9, 13, 'appendRows'), 4), $result);
-        self::assertSameValue(self::numbered(range(1, 5), 9), array_slice($this->read('Sheet1'), -5));
+        self::assertSameValue([...$before, ...self::numbered(range(1, 5), 9)], $this->read('Sheet1'));
 
         $result = self::limited(100)->open(Engine::fixture('merged.xlsx'), $this->path, static fn(WriteSession $book) => $book->replaceRows('Sheet1', $five()));
         self::assertSameValue(self::saved(new WriteOutputSheet('Sheet1', false, 1, 5, 'replaceRows'), 4), $result);
@@ -216,8 +218,13 @@ final class WriteSessionRowsSavedTest extends TestCase
             $book->addSheet('S');
             $book->rows('S', [[1], [2], ['row' => 1048576, 'cells' => [3]], [4]]);
         });
-        self::assertSameValue(new WriteOutputStop(1, 3), $result->value?->stop);
-        self::assertSame([['line' => 3518, 'pointer' => '/rows/0']], array_map(static fn(Diagnostic $diagnostic): array => $diagnostic->location, $result->diagnostics));
+        self::assertSameValue(self::stopped(new Diagnostic(
+            'op_invalid',
+            'the op has a value that is out of range; it must be 1 to 1048576',
+            'error',
+            ['reason' => 'out_of_range', 'op' => 'rows', 'hint' => '1 to 1048576'],
+            ['line' => 3518, 'pointer' => '/rows/0'],
+        ), 1, 3), $result);
     }
 
     public function testThereIsNoItemForAFaultInTheColumnsForRawOpAndForAnOpBeforeTheRows(): void
@@ -237,13 +244,25 @@ final class WriteSessionRowsSavedTest extends TestCase
                 $book->addSheet('S');
                 $build($book);
             });
-            $found[] = [$result->diagnostics[0]->location['pointer'] ?? null, $result->value?->stop];
+            $found[] = $result;
         }
 
         self::assertSameValue([
-            ['/columns/0/type', new WriteOutputStop(1, null)],
-            ['/rows/1/cells/0', new WriteOutputStop(1, null)],
-            ['', new WriteOutputStop(1, null)],
+            self::stopped(new Diagnostic(
+                'op_invalid',
+                'a value of the op `rows` is not one its key takes',
+                'error',
+                ['reason' => 'unknown_value', 'op' => 'rows', 'hint' => ''],
+                ['line' => 5, 'pointer' => '/columns/0/type'],
+            ), 1, null),
+            self::stopped(self::unknownKey(3, '/rows/1/cells/0'), 1, null),
+            self::stopped(new Diagnostic(
+                'op_invalid',
+                'the op has no `name`',
+                'error',
+                ['reason' => 'required', 'op' => 'addSheet', 'hint' => 'name'],
+                ['line' => 3, 'pointer' => ''],
+            ), 1, null),
         ], $found);
         self::assertSame(0, $read);
     }

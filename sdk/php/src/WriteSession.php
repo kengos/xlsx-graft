@@ -162,10 +162,11 @@ final class WriteSession
      * sent after the ops completed and before the one that is not.
      *
      * The ops held are sent before `$rows` are read, and `$rows` are not read
-     * when the engine has stopped the session by then. No more of them is read
-     * once the engine has stopped the session at one of their ops. So each call
-     * of a row method waits for the engine: give the rows of a sheet in few
-     * calls, not one call for each row.
+     * when the engine has stopped the session by then. Each call of a row method
+     * therefore waits for the engine: give the rows of a sheet in few calls,
+     * not one call for each row. No more of them is read once the package has
+     * learned, as {@see self::stopped()} does, that the engine has stopped the
+     * session at one of their ops.
      *
      * @param iterable<mixed> $rows the rows, read one at a time; their keys are not used
      * @param array<mixed>|null $columns the type and the style of the columns from A, one array for each:
