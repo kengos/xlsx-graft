@@ -2435,4 +2435,11 @@ are sent in chunks.
   a `Writer`'s method are thrown before the CLI starts, so `build` is not called;
   those of an op method are thrown to `build`, also once the session has stopped,
   except for the rows and their cells: a row method reads no rows then. A path
-  that is not UTF-8 is not refused: it goes to the CLI as it is.
+  that is not UTF-8 is not refused: it goes to the CLI as it is. The message of
+  an `InvalidArgumentException` for the policy, the `default` or an op quotes at
+  most 200 characters of a key of the caller's arrays, or of the JSON pointer
+  that holds it, cut between characters (and marked `...`). Each run of control
+  and format characters, line and paragraph separators, private-use characters
+  and code points for which the PCRE library of the PHP has no character is
+  written as one space; of a policy key that is not UTF-8, the printable ASCII
+  alone is quoted.
