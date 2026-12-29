@@ -52,7 +52,7 @@ final class VerifierPolicy
         foreach ($array as $key => $value) {
             $key = is_string($key) ? CamelCase::key($key) : $key;
             // Not isset(): the value of the first of the two keys can be null.
-            array_key_exists($key, $camelized) && throw new \InvalidArgumentException("the policy has two keys that are both {$key} in camelCase");
+            array_key_exists($key, $camelized) && throw new \InvalidArgumentException('the policy has two keys that are both '.Quoted::of((string) $key).' in camelCase');
             $camelized[$key] = is_array($value) ? self::camelized($value, $depth + 1) : $value;
         }
 

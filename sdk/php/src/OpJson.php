@@ -105,10 +105,14 @@ final class OpJson
         return self::refused($pointer, is_float($value) ? 'is '.var_export($value, true).', which JSON has no number for' : 'is a string that is not UTF-8');
     }
 
-    /** The exception for the value at the JSON pointer `$pointer`, `$why` saying what is wrong with it. */
+    /**
+     * The exception for the value at the JSON pointer `$pointer`, `$why` saying
+     * what is wrong with it. The pointer holds keys of the caller's data, so
+     * the whole of it is quoted ({@see Quoted}); `$why` is written as it is.
+     */
     public static function refused(string $pointer, string $why): \InvalidArgumentException
     {
-        return new \InvalidArgumentException("the value at \"{$pointer}\" {$why}");
+        return new \InvalidArgumentException('the value at "'.Quoted::of($pointer)."\" {$why}");
     }
 
     /** The JSON pointer of the member `$key` of the value at `$pointer`. */
@@ -163,7 +167,7 @@ final class OpJson
         foreach ($members as $key => $value) {
             $key = $this->named ? CamelCase::key((string) $key) : (string) $key;
             $name = self::ofText($key) ?? throw self::refused($pointer, 'has a key that is not UTF-8');
-            isset($written[$key]) && throw self::refused($pointer, "has two keys that are both {$key} in camelCase");
+            isset($written[$key]) && throw self::refused($pointer, 'has two keys that are both '.Quoted::of($key).' in camelCase');
             $written[$key] = $name.':'.$this->of($value, self::pointer($pointer, $key), $depth + 1);
         }
 

@@ -15,6 +15,12 @@ final class Quoted
     /** How much of a text a message quotes, in characters. */
     private const LIMIT = 200;
 
+    /** `$text` on one line and cut, for a message that quotes it as it is. */
+    public static function of(string $text): string
+    {
+        return self::cut(self::oneLine($text));
+    }
+
     /**
      * `$text` with each run of control and format characters and of line and
      * paragraph separators as one space. Text that is not UTF-8 keeps its

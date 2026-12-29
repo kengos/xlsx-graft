@@ -2435,4 +2435,8 @@ are sent in chunks.
   a `Writer`'s method are thrown before the CLI starts, so `build` is not called;
   those of an op method are thrown to `build`, also once the session has stopped,
   except for the rows and their cells: a row method reads no rows then. A path
-  that is not UTF-8 is not refused: it goes to the CLI as it is.
+  that is not UTF-8 is not refused: it goes to the CLI as it is. The message of
+  an `InvalidArgumentException` for the policy, the `default` or an op quotes at
+  most 200 characters of a key of the caller's arrays, or of the JSON pointer
+  that holds it, cut between characters (and marked `...`), with control and format
+  characters and line and paragraph separators written as spaces.

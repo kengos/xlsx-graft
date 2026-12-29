@@ -37,4 +37,12 @@ final class QuotedTest extends TestCase
         self::assertSame(str_repeat('表', 200).'...', Quoted::cut(str_repeat('表', 201)));
         self::assertSame(str_repeat('x', 199).'😀...', Quoted::cut(str_repeat('x', 199).'😀é'));
     }
+
+    public function testOfPutsTheTextOnOneLineAndThenCutsIt(): void
+    {
+        self::assertSame(' a b ', Quoted::of("\na\x1b\u{2029}b "));
+        self::assertSame(str_repeat('表', 199).' ', Quoted::of(str_repeat('表', 199)."\r\n"));
+        self::assertSame(' '.str_repeat('表', 199).'...', Quoted::of("\r\n".str_repeat('表', 200)));
+        self::assertSame(' '.str_repeat('x', 199).'...', Quoted::of("\xff\xfe".str_repeat('x', 200)));
+    }
 }
