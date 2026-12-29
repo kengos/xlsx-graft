@@ -1689,9 +1689,10 @@ are sent in chunks.
     the objects inside, each of `columns`, a tagged cell and a row object) are
     the engine's camelCase names only, and the engine refuses another spelling
     (`unknown_key`).
-  - The SDK does not check the content of a value: a value the engine
-    does not take ends the session with an `op_invalid` or `op_refused`
-    diagnostic.
+  - The SDK does not check the content of a value (only a class of its own
+    for a date or a time checks its parts, when it is made): a value the
+    engine does not take ends the session with an `op_invalid` or
+    `op_refused` diagnostic.
   - A method returns nothing. Once the session has stopped, a method
     sends nothing.
 
@@ -2050,8 +2051,9 @@ are sent in chunks.
   is a file), an op or rules JSON cannot write, a cell of a class the table of
   Cell values does not list (Ruby: a Symbol, a BigDecimal or a DateTime, for
   example; a DateTime too, although it is a Date), a cell Hash that has `style`
-  while the `style:` keyword is given too, and a cell Hash with a key the `cell`
-  op sets itself (`op`, `sheet`, `at`) (Ruby `ArgumentError`), and a session
+  while the `style:` keyword is given too, a cell Hash with a key the `cell`
+  op sets itself (`op`, `sheet`, `at`), and a part of a `TimeOfDay` that is not
+  an Integer in its range (when it is made) (Ruby `ArgumentError`), and a session
   object used after its block ended (Ruby `ClosedError`). A setup with no engine
   library raises `LibraryNotFound`; the C ABI's INVALID_ARG, which only a call
   the SDK built wrongly gets, raises `Error`.
@@ -2060,9 +2062,10 @@ are sent in chunks.
   `build` that is not callable or that returns a coroutine, a generator, an
   async generator or another awaitable; a value JSON cannot write; a date
   that is neither a `datetime` nor a `str`), `ValueError` (an input or output
-  path that is not UTF-8, a naive `datetime`, a NaN, an infinity or a lone
-  surrogate in an op) and `ClosedError` (a session used after `build`
-  returned), each as the Ruby ones above. A cell value of a type the table
+  path that is not UTF-8, a naive `datetime`, a `datetime` whose year in UTC
+  is outside 1 to 9999, a NaN, an infinity or a lone surrogate in an op) and
+  `ClosedError` (a session used after `build` returned), each as the Ruby
+  ones above. A cell value of a type the table
   of Cell values does not list, and a cell `Mapping` with the key `style`
   (even when its value is `None`) while `style=` is given, raise `TypeError`.
   A cell `Mapping` with the key `op`, `sheet` or `at`, which the `cell` op
@@ -2100,7 +2103,7 @@ are sent in chunks.
   a null `options` of `protectSheet`), `IllegalArgumentException` (an input or
   output path that cannot be encoded as UTF-8 (it holds an unpaired surrogate),
   a rule or a font name that cannot be encoded as UTF-8, a date whose year
-  cannot be written with four digits, a number of `defaultFont` or
+  in UTC is not from 1 to 9999, a number of `defaultFont` or
   `defaultRowHeight` that is NaN, infinite or not a `Byte`, `Short`, `Integer`,
   `Long`, `Float` or `Double`, a policy or an op that JSON cannot write, a
   number of `Cell.number` that is NaN, infinite or not one of those six number

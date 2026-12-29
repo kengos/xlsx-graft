@@ -76,7 +76,7 @@ Makes a new workbook from the engine's built-in blank one, and takes no input wo
 
 ## open
 
-Edits the input workbook the session is given. A session without an input workbook is `input_missing`.
+Edits the input workbook the session is given. A session without an input workbook, or with an empty path or empty data for one, is `input_missing`.
 
 | Key | Type | Meaning |
 | --- | --- | --- |

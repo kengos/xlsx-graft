@@ -100,7 +100,7 @@ fn every_op_reason_has_a_sentence_that_uses_its_hint_where_it_has_one() {
     );
     assert_eq!(
         said(InputMissing, ""),
-        "`open` edits an input workbook, but none was given"
+        "`open` edits an input workbook, but none was given, or the path or the data given is empty"
     );
     assert_eq!(
         said(CreatedOnOpen, ""),

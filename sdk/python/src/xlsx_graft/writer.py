@@ -136,7 +136,8 @@ class Writer:
         that is not UTF-8 (the engine takes no other path, and the package
         cannot read the output file and send its bytes as :class:`Verifier
         <xlsx_graft.Verifier>` does for an input, since the output is a file
-        to be written), a naive ``datetime``,
+        to be written), a naive ``datetime``, a ``datetime`` whose year in UTC
+        is outside 1 to 9999,
         and a NaN, an infinity or a lone surrogate in a value;
         :class:`~xlsx_graft.SessionInterruptedError` when ``build`` caught an
         exception that came while the session held or sent an op, and then
