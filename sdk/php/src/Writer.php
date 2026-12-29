@@ -95,7 +95,7 @@ final class Writer
      * @return Result<WriteOutput>
      *
      * @throws \InvalidArgumentException before the CLI starts, for a rule that is not a string or not UTF-8, a
-     *                                   date whose year in UTC is not from 0 to 9999, and a `$default` that
+     *                                   date whose year in UTC is not from 1 to 9999, and a `$default` that
      *                                   cannot be written as JSON or has two keys that are the same in
      *                                   camelCase; and for a `$build` that returned a generator or an object
      *                                   with a `then` method

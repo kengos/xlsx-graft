@@ -2344,7 +2344,7 @@ are sent in chunks.
   has two keys of one array that are the same in camelCase, in the
   constructor; an element of `targets`, `bestEffort`, `allowFunctions` or
   `allowParts` that is not a string; a rule that is not UTF-8; a date whose year
-  in UTC is not from 0 to 9999; a `default` with two keys of one array that are
+  in UTC is not from 1 to 9999; a `default` with two keys of one array that are
   the same in camelCase; in `default` or `rawOp`, NAN, INF, a string or a key
   that is not UTF-8, arrays nested more than 512 deep, and a resource or an
   object, such as a `DateTimeInterface` or an enum, except a `stdClass` in

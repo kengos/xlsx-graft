@@ -17,7 +17,7 @@ final class WriteDate
      *
      * @param string $name the argument that holds the date, quoted in the exception
      *
-     * @throws \InvalidArgumentException when the year in UTC is not from 0 to 9999, which four digits cannot write
+     * @throws \InvalidArgumentException when the year in UTC is not from 1 to 9999, the years the engine takes
      */
     public static function text(?\DateTimeInterface $date, string $name): ?string
     {
@@ -26,7 +26,7 @@ final class WriteDate
         }
         $utc = \DateTimeImmutable::createFromInterface($date)->setTimezone(new \DateTimeZone('UTC'));
         $year = (int) $utc->format('Y');
-        $year >= 0 && $year <= 9999 || throw new \InvalidArgumentException("{$name} is in the year {$year} in UTC, which is not from 0 to 9999");
+        $year >= 1 && $year <= 9999 || throw new \InvalidArgumentException("{$name} is in the year {$year} in UTC, which is not from 1 to 9999");
 
         return $utc->format('Y-m-d\TH:i:s\Z');
     }
