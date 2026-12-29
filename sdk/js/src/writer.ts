@@ -39,14 +39,14 @@ import * as writerSetup from './writerSetup.js';
  * When `build` catches an exception that interrupted the session and returns,
  * the entry throws a {@link ClosedError}.
  *
- * The result is successful when the engine's `ok` is true; its diagnostics are
- * the engine's. `error` is set when the engine made no session (`build` is
- * then not called) and when the host or the engine failed. `error` is `null`
- * when an op was not valid or the workbook did not verify: no file is written
- * and the diagnostics say why. Its value is a {@link WriteOutput}, also when
- * the result failed; it is `null` only when the engine made no session, or
- * returned no result JSON (it panicked, for example) or one the package could
- * not read.
+ * The result is successful when the engine's `ok` is true and its `error` is
+ * null; its diagnostics are the engine's. `error` is set when the engine made no
+ * session (`build` is then not called) and when the host or the engine failed.
+ * `error` is `null` when an op was not valid or the workbook did not verify: no
+ * file is written and the diagnostics say why. Its value is a
+ * {@link WriteOutput}, also when the result failed; it is `null` only when the
+ * engine made no session, or returned no result JSON (it panicked, for example)
+ * or one the package could not read.
  *
  * Every entry checks its arguments before it starts the session and calls
  * `build`. It throws a TypeError for a `build` that is not a function, options

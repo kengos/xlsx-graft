@@ -82,16 +82,16 @@ export class Verifier {
   /**
    * Verifies the workbook at `path`, a path or a `file:` URL.
    *
-   * The result is successful when the engine's `ok` is true, and it has no
-   * value (`value` is `null`). A file that cannot be read is an `io` `error`.
-   * A fault of the rules is a `rules_invalid` or `target_invalid` diagnostic,
-   * and the workbook is not opened. With `failOn: 'warn'` a result fails on a
-   * warning with no error diagnostic. For a path that is not well-formed
-   * UTF-16 (a lone surrogate) the engine cannot be given the name, so this
-   * package reads the file and verifies its bytes: Node.js opens the name with
-   * U+FFFD in place of the lone surrogate. If this package cannot read the
-   * file, the result has an `io` `error` and the engine does not check the
-   * rules.
+   * The result is successful when the engine's `ok` is true and its `error` is
+   * null, and it has no value (`value` is `null`). A file that cannot be read is
+   * an `io` `error`. A fault of the rules is a `rules_invalid` or
+   * `target_invalid` diagnostic, and the workbook is not opened. With
+   * `failOn: 'warn'` a result fails on a warning with no error diagnostic. For a
+   * path that is not well-formed UTF-16 (a lone surrogate) the engine cannot be
+   * given the name, so this package reads the file and verifies its bytes:
+   * Node.js opens the name with U+FFFD in place of the lone surrogate. If this
+   * package cannot read the file, the result has an `io` `error` and the engine
+   * does not check the rules.
    *
    * A lone surrogate in a string of the rules is written as U+FFFD, and the
    * engine checks that string as it checks any other.
