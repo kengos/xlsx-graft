@@ -17,7 +17,7 @@ final class WriteSessionTest extends TestCase
     public function testACallOfRawOpThatThrewIsCountedAndStoppedIsNot(): void
     {
         $handle = new WriteHandle(new WritePipe(WrittenStream::open(static fn(string $data): int => 0), 65536), 'first');
-        $session = new WriteSession(new OpSender($handle));
+        $session = new WriteSession(new OpSender($handle, 65536));
         $session->rawOp(['op' => 'a']);
         try {
             $session->rawOp(['op' => NAN]);
@@ -27,7 +27,7 @@ final class WriteSessionTest extends TestCase
         $session->rawOp(['op' => 'b']);
         self::assertTrue($session->stopped());
 
-        self::assertSame([null, 0, 2], [$handle->callAt(1), $handle->callAt(2), $handle->callAt(3)]);
+        self::assertSame([null, 0, 2], [$handle->originAt(1)?->call, $handle->originAt(2)?->call, $handle->originAt(3)?->call]);
         self::assertSame(3, $handle->nextNumber());
     }
 }

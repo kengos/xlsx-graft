@@ -7,6 +7,7 @@ namespace XlsxGraft\Tests;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\ClosedException;
+use XlsxGraft\LineOrigin;
 use XlsxGraft\Tests\Support\WrittenStream;
 use XlsxGraft\WriteHandle;
 use XlsxGraft\WritePipe;
@@ -173,7 +174,7 @@ final class WriteHandleTest extends TestCase
         self::assertSame([$count, $count, $limit, $last], [$pipe->blankLines, count($lengths), max($lengths), $lengths[$count - 1]]);
     }
 
-    public function testCallAtGivesTheCallThatWroteALineOfTheSendTheSessionStoppedIn(): void
+    public function testOriginAtGivesTheCallThatWroteALineOfTheSendTheSessionStoppedIn(): void
     {
         $sends = 0;
         $handle = $this->handle(static function (string $data) use (&$sends): int {
@@ -182,7 +183,7 @@ final class WriteHandleTest extends TestCase
         self::assertSame(0, $handle->nextNumber());
         $handle->line('a', 0);
         self::assertFalse($handle->stopped());
-        self::assertNull($handle->callAt(2), 'no send has stopped the session');
+        self::assertNull($handle->originAt(2), 'no send has stopped the session');
         self::assertSame(1, $handle->nextNumber());
         self::assertSame(2, $handle->nextNumber());
         $handle->line('b', 1);
@@ -191,16 +192,32 @@ final class WriteHandleTest extends TestCase
         self::assertTrue($handle->stopped());
 
         // Line 1 is the first line, 2 is `a`, 3 and 4 are blank, and `b` is 5.
-        self::assertSame([null, null, null, null, 1, 2, 2, null], array_map($handle->callAt(...), range(1, 8)));
+        self::assertSame([null, null, null, null, 1, 2, 2, null], array_map(static fn(int $line): ?int => $handle->originAt($line)?->call, range(1, 8)));
     }
 
-    public function testCallAtGivesNoCallForTheFirstLineOfTheSession(): void
+    public function testOriginAtGivesTheFirstItemOfALineOfTheSendTheSessionStoppedInAlone(): void
+    {
+        $sends = 0;
+        $handle = $this->handle(static function (string $data) use (&$sends): int {
+            return ++$sends === 1 ? strlen($data) : 0;
+        });
+        $handle->line('a', 0, 0);
+        self::assertFalse($handle->stopped());
+        $handle->line('b', 1);
+        $handle->line('c', 0, 3916);
+        self::assertTrue($handle->stopped());
+
+        // Line 1 is the first line, 2 is `a` of the send before, 3 and 4 are blank.
+        self::assertEquals([null, null, null, null, new LineOrigin(1, null), new LineOrigin(0, 3916), null], array_map($handle->originAt(...), range(1, 7)));
+    }
+
+    public function testOriginAtGivesNoCallForTheFirstLineOfTheSession(): void
     {
         $handle = $this->handle(static fn(string $data): int => 0);
         $handle->line('a', 0);
         $handle->finish('save');
 
-        self::assertSame([null, 0, null], array_map($handle->callAt(...), [1, 2, 3]));
+        self::assertSame([null, 0, null], array_map(static fn(int $line): ?int => $handle->originAt($line)?->call, [1, 2, 3]));
     }
 
     public function testAnExceptionOfTheWriteInterruptsTheSession(): void

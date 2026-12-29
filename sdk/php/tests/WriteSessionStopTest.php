@@ -48,7 +48,7 @@ final class WriteSessionStopTest extends TestCase
             $book->addSheet('Never');
         });
 
-        self::assertSameValue(self::stopped(self::missing(10), 8), $result);
+        self::assertSameValue(self::stopped(self::missing(12), 8), $result);
     }
 
     public function testACallThatPhpRefusesIsNotCounted(): void
@@ -92,7 +92,7 @@ final class WriteSessionStopTest extends TestCase
         ), 0), $result);
     }
 
-    public function testTheStopAtARowIsTheCallOfTheRowMethodWithNoItem(): void
+    public function testTheStopAtARowIsTheCallOfTheRowMethodAndTheRow(): void
     {
         $result = (new Writer())->createBytes(static function (WriteSession $book): void {
             $book->addSheet('S');
@@ -106,14 +106,14 @@ final class WriteSessionStopTest extends TestCase
             'error',
             ['reason' => 'style_undeclared', 'op' => 'rows', 'hint' => ''],
             ['line' => 5, 'pointer' => '/rows/1/cells/0'],
-        ), 1), $result);
+        ), 1, 1), $result);
     }
 
-    public function testTheRowsOfACallThatMakeALineTooLongStopTheSession(): void
+    public function testARowThatAloneMakesALineTooLongStopsTheSessionAtNoItem(): void
     {
         $result = (new Writer(policy: ['max_ops_line_bytes' => 100]))->createBytes(static function (WriteSession $book): void {
             $book->addSheet('S');
-            $book->rows('S', array_fill(0, 10, ['a']));
+            $book->rows('S', [[str_repeat('a', 100)]]);
         });
 
         self::assertSameValue(self::stopped(new Diagnostic(
@@ -142,8 +142,8 @@ final class WriteSessionStopTest extends TestCase
         });
 
         self::assertSame(['before'], $read);
-        // Line 6: `create`, `addSheet`, the two lines of spaces of the send before `rows`, `rows`, `renameSheet`.
-        self::assertSameValue(self::stopped(self::missing(6), 2), $result);
+        // Line 8: `create`, `addSheet`, two lines of spaces, `rows`, two lines of spaces, `renameSheet`.
+        self::assertSameValue(self::stopped(self::missing(8), 2), $result);
     }
 
     public function testAnOpOfTheRowsThatStopsTheSessionIsTheCallOfTheStop(): void
@@ -182,10 +182,10 @@ final class WriteSessionStopTest extends TestCase
         self::assertSameValue(self::stopped(self::missing(3), 1), $result);
     }
 
-    /** @return Result<WriteOutput> the failed result of a session that `$diagnostic` stopped at the call `$call` */
-    private static function stopped(Diagnostic $diagnostic, int $call): Result
+    /** @return Result<WriteOutput> the failed result of a session that `$diagnostic` stopped at the call `$call` and the element `$item` of its rows */
+    private static function stopped(Diagnostic $diagnostic, int $call, ?int $item = null): Result
     {
-        return Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], new WriteOutputStop($call, null)));
+        return Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], new WriteOutputStop($call, $item)));
     }
 
     /** The diagnostic of a `renameSheet` op at line `$line` for the sheet `None`, which is not there. */

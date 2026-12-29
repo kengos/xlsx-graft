@@ -13,7 +13,7 @@ use XlsxGraft\Tests\Support\Refusal;
 use XlsxGraft\Tests\Support\WriteCli;
 use XlsxGraft\WriteSession;
 
-/** What the row methods send and read, seen by a CLI that records the lines. */
+/** What the row methods send and read when the rows of a call fit in one op, seen by a CLI that records the lines. */
 final class WriteSessionRowsTest extends TestCase
 {
     use Refusal;
@@ -42,7 +42,7 @@ final class WriteSessionRowsTest extends TestCase
 
     /** @param callable(WriteSession): void $write */
     #[DataProvider('calls')]
-    public function testARowMethodSendsTheRowsOfACallAsOneOp(callable $write, string $line): void
+    public function testARowMethodSendsRowsThatFitInOneOpAsOneOp(callable $write, string $line): void
     {
         self::assertSame(['{"op":"create"}', $line, '{"op":"save"}'], WriteCli::sent($write));
     }
@@ -66,7 +66,7 @@ final class WriteSessionRowsTest extends TestCase
 
     /** @param callable(WriteSession): void $write */
     #[DataProvider('refused')]
-    public function testARowMethodThatRefusesAnArgumentSendsNoRowOfTheCall(callable $write, string $message): void
+    public function testARowMethodThatRefusesAnArgumentSendsNoRowOfTheOpNotComplete(callable $write, string $message): void
     {
         $lines = WriteCli::sent(static function (WriteSession $book) use ($write, $message): void {
             $book->addSheet('Before');
@@ -77,7 +77,7 @@ final class WriteSessionRowsTest extends TestCase
         self::assertSame(['{"op":"create"}', '{"op":"addSheet","name":"Before"}', '{"op":"addSheet","name":"After"}', '{"op":"save"}'], $lines);
     }
 
-    public function testAnExceptionOfTheRowsLeavesTheMethodAsItIsAndNoRowOfTheCallIsSent(): void
+    public function testAnExceptionOfTheRowsLeavesTheMethodAsItIsAndNoRowOfTheOpNotCompleteIsSent(): void
     {
         $mine = new \RuntimeException('mine');
         $rows = (static function () use ($mine): \Generator {

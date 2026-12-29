@@ -76,8 +76,9 @@ final class WriteRun
             if ($child instanceof Diagnostic) {
                 return Result::failure([], $child);
             }
-            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, OpsLineLimit::of($plan->policy)), $plan->first);
-            WriteBuild::check($build(new WriteSession(new OpSender($handle))), $plan->entry);
+            $lineLimit = OpsLineLimit::of($plan->policy);
+            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, $lineLimit), $plan->first);
+            WriteBuild::check($build(new WriteSession(new OpSender($handle, $lineLimit))), $plan->entry);
             $handle->finish($plan->save);
 
             return $run->result($child, $handle);
@@ -116,7 +117,7 @@ final class WriteRun
                 (string) stream_get_contents($child->stdout),
                 $stderr,
                 $this->files->workbook(),
-                static fn(array $diagnostics): ?WriteOutputStop => WriteStop::of($diagnostics, $handle->callAt(...)),
+                static fn(array $diagnostics): ?WriteOutputStop => WriteStop::of($diagnostics, $handle->originAt(...)),
             );
         });
     }

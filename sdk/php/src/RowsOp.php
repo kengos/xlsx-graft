@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * The line of a `rows`, `appendRows` or `replaceRows` op.
+ * What the lines of one call of `rows`, `appendRows` or `replaceRows` have in
+ * common; {@see RowsOpLines} adds the rows.
  *
  * @internal
  */
@@ -39,27 +40,5 @@ final class RowsOp
         }
 
         return $head.',"columns":['.implode(',', $written).']';
-    }
-
-    /**
-     * The whole line that starts with `$head` and has all of `$rows`. It reads
-     * `$rows`, which runs code of the caller when they are a generator, so it
-     * is not to be called in {@see UserHandlers::aside()}. The keys of `$rows`
-     * are not used.
-     *
-     * @param string $head as {@see self::head()} returns it
-     * @param iterable<mixed> $rows
-     *
-     * @throws \InvalidArgumentException as {@see RowJson::text()} does
-     * @throws \Throwable what reading `$rows` throws
-     */
-    public static function line(string $head, iterable $rows): string
-    {
-        $written = [];
-        foreach ($rows as $row) {
-            $written[] = RowJson::text($row, count($written));
-        }
-
-        return $head.',"rows":['.implode(',', $written).']}';
     }
 }

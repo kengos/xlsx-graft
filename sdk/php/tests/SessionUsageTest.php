@@ -180,6 +180,24 @@ final class SessionUsageTest extends TestCase
         ], self::read($workbook));
     }
 
+    public function testACallerFindsTheRecordTheEngineStoppedAt(): void
+    {
+        $records = array_map(static fn(int $i): array => ['id' => 1000 + $i, 'sold' => $i === 6789 ? '2026-13-23' : '2026-12-23'], range(0, 9999));
+        $result = (new Writer())->createBytes(static function (WriteSession $book) use ($records): void {
+            $book->addSheet('Sales');
+            $book->rows('Sales', (static function () use ($records): \Generator {
+                foreach ($records as $record) {
+                    yield [$record['id'], Cell::date($record['sold'])];
+                }
+            })());
+        });
+
+        self::assertTrue($result->failed());
+        $item = $result->value?->stop?->item;
+        self::assertIsInt($item);
+        self::assertSame(['id' => 7789, 'sold' => '2026-13-23'], $records[$item]);
+    }
+
     /** That the three sessions above call every op method, so a method that is added is used here too. */
     public function testTheSessionsOfTheseTestsCallEveryOpMethod(): void
     {
