@@ -20,6 +20,7 @@ final class QuotedTest extends TestCase
         yield 'an escape of a terminal' => ["a\x1b[31mb", 'a [31mb'];
         yield 'format characters' => ["a\u{202E}b\u{200F}c\u{FEFF}d", 'a b c d'];
         yield 'line and paragraph separators' => ["a\u{2028}b\u{2029}c", 'a b c'];
+        yield 'a private-use character and a noncharacter' => ["a\u{E000}b\u{FFFF}c", 'a b c'];
         yield 'one at each end' => ["\na\n", ' a '];
         yield 'text that is not UTF-8 keeps its printable ASCII' => ["\xffa ~\xfe\xfd表\nb\x7f", ' a ~ b '];
     }
@@ -36,6 +37,13 @@ final class QuotedTest extends TestCase
         self::assertSame(str_repeat('表', 200), Quoted::cut(str_repeat('表', 200)));
         self::assertSame(str_repeat('表', 200).'...', Quoted::cut(str_repeat('表', 201)));
         self::assertSame(str_repeat('x', 199).'😀...', Quoted::cut(str_repeat('x', 199).'😀é'));
+        self::assertSame(str_repeat("\n", 200).'...', Quoted::cut(str_repeat("\n", 201)));
+    }
+
+    public function testCutBoundsALineThatIsNotUtf8InBytes(): void
+    {
+        self::assertSame(str_repeat("\xff", 200), Quoted::cut(str_repeat("\xff", 200)));
+        self::assertSame(str_repeat("\xff", 200).'...', Quoted::cut(str_repeat("\xff", 201)));
     }
 
     public function testOfPutsTheTextOnOneLineAndThenCutsIt(): void

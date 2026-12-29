@@ -22,18 +22,27 @@ final class Quoted
     }
 
     /**
-     * `$text` with each run of control and format characters and of line and
-     * paragraph separators as one space. Text that is not UTF-8 keeps its
-     * printable ASCII alone.
+     * `$text` with each run of the characters of the general category C
+     * (control, format, private-use and those the PCRE library has no character
+     * for) and of line and paragraph separators as one space. Text that is not
+     * UTF-8 keeps its printable ASCII alone.
      */
     public static function oneLine(string $text): string
     {
         return preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', ' ', $text) ?? (string) preg_replace('/[^\x20-\x7e]+/', ' ', $text);
     }
 
-    /** The start of `$line`, which is UTF-8 and longer than the limit, and `...`; a shorter one as it is. The cut is never through a character. */
+    /**
+     * The start of `$line` and `...` when it is longer than the limit, a
+     * shorter one as it is. The cut is never through a character; a line that
+     * is not UTF-8, which {@see self::oneLine()} never returns, is cut in bytes.
+     */
     public static function cut(string $line): string
     {
-        return preg_match('/^.{'.self::LIMIT.'}(?=.)/su', $line, $head) === 1 ? $head[0].'...' : $line;
+        return match (preg_match('/^.{'.self::LIMIT.'}(?=.)/su', $line, $head)) {
+            1 => $head[0].'...',
+            0 => $line,
+            default => strlen($line) > self::LIMIT ? substr($line, 0, self::LIMIT).'...' : $line,
+        };
     }
 }

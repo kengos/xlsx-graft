@@ -2438,5 +2438,8 @@ are sent in chunks.
   that is not UTF-8 is not refused: it goes to the CLI as it is. The message of
   an `InvalidArgumentException` for the policy, the `default` or an op quotes at
   most 200 characters of a key of the caller's arrays, or of the JSON pointer
-  that holds it, cut between characters (and marked `...`), with control and format
-  characters and line and paragraph separators written as spaces.
+  that holds it, cut between characters (and marked `...`). Each run of control
+  and format characters, line and paragraph separators, private-use characters
+  and code points for which the PCRE library of the PHP has no character is
+  written as one space; of a policy key that is not UTF-8, the printable ASCII
+  alone is quoted.
