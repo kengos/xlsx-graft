@@ -51,6 +51,13 @@ final class WriterTest extends TestCase
         self::assertSame(['Sheet1' => [['a', 1.0]]], self::read("{$this->dir}/out.xlsx"));
     }
 
+    public function testCreateTakesACreatedDateInTheYear1(): void
+    {
+        $result = (new Writer())->create("{$this->dir}/out.xlsx", self::sheet1(...), created: new \DateTimeImmutable('0001-01-01T00:00:00Z'));
+
+        self::assertSameValue(Result::ok(new WriteOutput(null, [new WriteOutputSheet('Sheet1', true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
+    }
+
     public function testCreateBytesReturnsTheWorkbookAsBytes(): void
     {
         $result = (new Writer())->createBytes(self::sheet1(...));
@@ -227,8 +234,9 @@ final class WriterTest extends TestCase
         }
         yield 'a rule that is not UTF-8' => [['targets' => ["\xff"]], 'the value at "/rules/targets/0" is a string that is not UTF-8'];
         yield 'a failOn that is not UTF-8' => [['failOn' => "\xff"], 'the value at "/rules/failOn" is a string that is not UTF-8'];
-        yield 'a created date after the year 9999' => [['created' => new \DateTimeImmutable('9999-12-31T23:00:00-05:00')], 'created is in the year 10000 in UTC, which is not from 0 to 9999'];
-        yield 'a modified date before the year 0' => [['modified' => new \DateTimeImmutable('-000001-12-31T00:00:00Z')], 'modified is in the year -1 in UTC, which is not from 0 to 9999'];
+        yield 'a created date after the year 9999' => [['created' => new \DateTimeImmutable('9999-12-31T23:00:00-05:00')], 'created is in the year 10000 in UTC, which is not from 1 to 9999'];
+        yield 'a created date in the year 0' => [['created' => new \DateTimeImmutable('0000-06-01T00:00:00Z')], 'created is in the year 0 in UTC, which is not from 1 to 9999'];
+        yield 'a modified date in the year -1' => [['modified' => new \DateTimeImmutable('-000001-12-31T00:00:00Z')], 'modified is in the year -1 in UTC, which is not from 1 to 9999'];
         yield 'a default that holds NAN' => [['default' => ['row_height' => NAN]], 'the value at "/default/rowHeight" is NAN, which JSON has no number for'];
         yield 'a default that holds an object' => [['default' => ['font' => new \stdClass()]], 'the value at "/default/font" is of the type stdClass, which this package does not write as JSON'];
         yield 'a default with two keys that are the same in camelCase' => [['default' => ['row_height' => 1, 'rowHeight' => 2]], 'the value at "/default" has two keys that are both rowHeight in camelCase'];
