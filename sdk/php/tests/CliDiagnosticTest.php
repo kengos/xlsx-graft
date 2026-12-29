@@ -38,6 +38,11 @@ final class CliDiagnosticTest extends TestCase
         self::assertSame($reason.str_repeat('表', 200).'...', CliDiagnostic::exitStatus(1, null, str_repeat('表', 250))->message);
     }
 
+    public function testTheSpacesAtTheEndsOfTheOutputAreNotCounted(): void
+    {
+        self::assertSame('the CLI exited with status 1: '.str_repeat('x', 200), CliDiagnostic::exitStatus(1, null, "\x1b \n".str_repeat('x', 200)." \u{2028}")->message);
+    }
+
     public function testKeepsTheQuoteOnOneLine(): void
     {
         self::assertSame('the CLI exited with status 1: a b c d', CliDiagnostic::exitStatus(1, null, "a\r\nb\u{2028}c\u{2029}d\u{202E}\t")->message);

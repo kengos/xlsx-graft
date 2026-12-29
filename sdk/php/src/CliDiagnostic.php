@@ -16,9 +16,6 @@ namespace XlsxGraft;
  */
 final class CliDiagnostic
 {
-    /** How much of the CLI's output a message quotes, in characters. */
-    public const LIMIT = 200;
-
     /**
      * A run without the result the call reads: `invalid_output` when the CLI
      * exited with 0, and `exit_status` when it ended any other way.
@@ -76,22 +73,14 @@ final class CliDiagnostic
     }
 
     /**
-     * `$reason`, followed by the start of `$output` when there is any.
-     *
-     * Control characters and line or paragraph separators become spaces, so
-     * the quote stays on one line, and
-     * output that is not UTF-8 keeps its printable ASCII alone. The cut is in
-     * characters, never through one.
+     * `$reason`, followed by the start of `$output` as {@see Quoted} writes it,
+     * when there is any. The spaces at its ends are removed before the cut, so
+     * they take none of the characters quoted.
      */
     private static function quoting(string $reason, string $output): string
     {
-        $text = trim(preg_replace('/[\p{C}\p{Zl}\p{Zp}]+/u', ' ', $output) ?? (string) preg_replace('/[^\x20-\x7e]+/', ' ', $output));
-        if ($text === '') {
-            return $reason;
-        }
+        $text = trim(Quoted::oneLine($output));
 
-        $cut = preg_match('/^.{'.self::LIMIT.'}(?=.)/su', $text, $head) === 1 ? $head[0].'...' : $text;
-
-        return "{$reason}: {$cut}";
+        return $text === '' ? $reason : "{$reason}: ".Quoted::cut($text);
     }
 }
