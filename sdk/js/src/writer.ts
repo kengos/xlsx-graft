@@ -60,7 +60,7 @@ import * as writerSetup from './writerSetup.js';
  * that is a symbol; a RangeError for `rules` or a `default` that hold NaN or an
  * infinity, `rules` nested more than 100 objects and arrays deep, a `default`
  * that holds a string with a lone surrogate, a path with a lone surrogate, an
- * invalid `Date`, a year that is not from 0 to 9999 or a zone `Intl` does not
+ * invalid `Date`, a year that is not from 1 to 9999 or a zone `Intl` does not
  * take. An async entry rejects the promise it returns for each of these.
  *
  * @example

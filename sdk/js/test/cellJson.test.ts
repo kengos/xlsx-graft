@@ -48,21 +48,25 @@ describe('cellJson.of', () => {
     expect(json(runInNewContext('new Date(0)'))).toBe('{"datetime":"1970-01-01T00:00:00.000"}');
   });
 
-  it('takes the years 0 to 9999 of the wall clock in the zone', () => {
+  it('takes the years 1 to 9999 of the wall clock in the zone', () => {
     expect(json(new Date('9999-12-31T23:59:59.999Z'))).toBe(
       '{"datetime":"9999-12-31T23:59:59.999"}',
     );
-    expect(json(new Date('0000-01-01T00:00:00Z'))).toBe('{"datetime":"0000-01-01T00:00:00.000"}');
+    expect(json(new Date('0001-01-01T00:00:00Z'))).toBe('{"datetime":"0001-01-01T00:00:00.000"}');
+    expect(json(new Date('0000-12-31T23:00:00Z'), new Zone('+09:00'))).toBe(
+      '{"datetime":"0001-01-01T08:00:00.000"}',
+    );
   });
 
   it.each<[string, Date, Zone, string]>([
     ['the year 10000 by the zone', new Date('9999-12-31T23:59:59.999Z'), tokyo, 'Asia/Tokyo'],
-    ['the year -1 by the zone', new Date('0000-01-01T00:00:00Z'), newYork, 'America/New_York'],
+    ['the year 0 by the zone', new Date('0001-01-01T00:00:00Z'), newYork, 'America/New_York'],
+    ['the year 0', new Date('0000-12-31T23:59:59.999Z'), utc, 'UTC'],
     ['the year 10000', new Date('+010000-01-01T00:00:00Z'), utc, 'UTC'],
   ])('refuses a Date of %s', (_, date, zone, name) => {
     expect(thrown(() => json(date, zone))).toEqual([
       'RangeError',
-      `${at} is a Date whose year in the zone "${name}" is not from 0 to 9999`,
+      `${at} is a Date whose year in the zone "${name}" is not from 1 to 9999`,
     ]);
   });
 
@@ -129,14 +133,9 @@ describe('cellJson.of', () => {
     ],
     ['a lone surrogate', '\uD800', ['RangeError', `${at} is a string with a lone surrogate`]],
     [
-      'a CellError with no text',
-      new CellError(undefined as never),
-      ['TypeError', 'the value at "/rows/0/cells/2/error" is undefined, which is no JSON value'],
-    ],
-    [
-      'a CellError whose text is an object with a key that is undefined',
-      new CellError({ a: undefined } as never),
-      ['TypeError', 'the value at "/rows/0/cells/2/error/a" is undefined, which is no JSON value'],
+      'a CellError whose text has a lone surrogate',
+      new CellError('\uD800'),
+      ['RangeError', 'the value at "/rows/0/cells/2/error" is a string with a lone surrogate'],
     ],
     [
       'a tag that is undefined',

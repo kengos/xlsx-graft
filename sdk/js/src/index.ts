@@ -35,6 +35,7 @@ import * as versionCall from './versionCall.js';
 export { AsyncWriteSession } from './asyncWriteSession.js';
 export { Book, Sheet } from './book.js';
 export { Cell } from './cell.js';
+export { CalendarDate, CellError, TimeOfDay } from './cellClasses.js';
 export { Diagnostic, type DiagnosticFields } from './diagnostic.js';
 export {
   ClosedError,
@@ -48,13 +49,10 @@ export { Result } from './result.js';
 export type { StyleFormat } from './styleFormat.js';
 export { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 export {
-  CalendarDate,
-  CellError,
   Row,
   SheetInfo,
   type SheetKind,
   type SheetState,
-  TimeOfDay,
   type Value,
 } from './values.js';
 export { Verifier, type VerifierOptions } from './verifier.js';
