@@ -1757,8 +1757,9 @@ are sent in chunks.
     are not a plain object. In PHP, as in .NET, `null` for an optional argument
     is not sent, given by position or by name, and `null` for the `$value` of
     `cell`, the `$width` of `columnWidth` or the `$height` of `rowHeight` is
-    sent as `null`. Any other value is sent, an empty array (`{}`; `[]` for the
-    `$columns` of a row method), an empty string, 0 and `false` too.
+    sent as `null`. Any other value of an optional argument is sent, an empty
+    array (`{}`; `[]` for the `$columns` of a row method), an empty string, 0
+    and `false` too.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
@@ -1789,8 +1790,11 @@ are sent in chunks.
     and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
     the maps given to the methods of `StyleFormat` and `ProtectOptions`, the
     `Map` given to `cell` and each `Map` of `columns`; PHP: the string keys of
-    every array but that of `rawOp`: two that are the same in camelCase throw
-    `InvalidArgumentException`). `rawOp` renames no key.
+    an array given as a named argument, of each array of `$columns`, of a
+    tagged cell and of a row with `cells`, and of the arrays inside them: two
+    of one array that are the same in camelCase throw
+    `InvalidArgumentException`; the keys of the `$rows` themselves are not
+    used). `rawOp` renames no key.
     JavaScript renames no key either: the keys inside a value (`font`, `allow`,
     the objects inside, each of `columns`, a tagged cell and a row object) are
     the engine's camelCase names only, and the engine refuses another spelling

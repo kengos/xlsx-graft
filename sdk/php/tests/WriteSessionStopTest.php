@@ -146,7 +146,7 @@ final class WriteSessionStopTest extends TestCase
         self::assertSameValue(self::stopped(self::missing(6), 2), $result);
     }
 
-    public function testAnOpOfTheRowsThatStopsTheSessionIsTheCallAndTheRowsAreNotSent(): void
+    public function testAnOpOfTheRowsThatStopsTheSessionIsTheCallOfTheStop(): void
     {
         $stopped = null;
         $result = (new Writer())->createBytes(static function (WriteSession $book) use (&$stopped): void {

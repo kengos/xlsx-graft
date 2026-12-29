@@ -163,7 +163,7 @@ final class WriteSession
      * is sent before the rows of the call.
      *
      * The ops held are sent before `$rows` are read, and `$rows` are not read
-     * once the engine has stopped the session. So each call of a row method
+     * when the engine has stopped the session by then. So each call of a row method
      * waits for the engine: give the rows of a sheet in few calls, not one call
      * for each row.
      *
