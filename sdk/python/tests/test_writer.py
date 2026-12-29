@@ -4,10 +4,12 @@ import inspect
 import os
 from datetime import UTC, date, datetime, timedelta, timezone
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 from unittest.mock import create_autospec
+from zipfile import ZipFile
 
 import pytest
 
@@ -52,6 +54,11 @@ def nothing(book: WriteSession) -> None:
 def add_sheet_and_row(book: WriteSession) -> None:
     book.raw_op({"op": "addSheet", "name": "Sheet1"})
     book.raw_op({"op": "rows", "sheet": "Sheet1", "rows": [{"cells": ["a", 1]}]})
+
+
+def core_properties(workbook: bytes) -> str:
+    with ZipFile(BytesIO(workbook)) as archive:
+        return archive.read("docProps/core.xml").decode()
 
 
 def rows_of(workbook: Path | bytes, sheet: str) -> list[tuple[Any, ...]]:
@@ -664,6 +671,43 @@ class TestDates:
         with pytest.raises(ValueError, match=r"modified.*naive"):
             writer.open(TABLE, output, nothing, modified=naive)
         assert spy.made == []
+
+    def test_has_the_engine_write_the_first_and_the_last_moment_of_the_years_1_to_9999(
+        self, writer: Writer
+    ) -> None:
+        first = datetime(1, 1, 1, tzinfo=UTC)
+        last = datetime(9999, 12, 31, 23, 59, 59, 999999, tzinfo=UTC)
+
+        made = writer.create_bytes(add_sheet_and_row, created=first, modified=last)
+        assert made.success
+        assert made.value is not None
+        assert made.value.workbook is not None
+        edited = writer.open_bytes(made.value.workbook, nothing, modified=first)
+        assert edited.success
+        assert edited.value is not None
+        assert edited.value.workbook is not None
+
+        created = core_properties(made.value.workbook)
+        assert ">0001-01-01T00:00:00Z</dcterms:created>" in created
+        assert ">9999-12-31T23:59:59Z</dcterms:modified>" in created
+        assert ">0001-01-01T00:00:00Z</dcterms:modified>" in core_properties(edited.value.workbook)
+
+    def test_raises_value_error_for_a_year_outside_1_to_9999_in_utc_before_it_makes_a_handle(
+        self, writer: Writer, spy: Spy, output: Path
+    ) -> None:
+        early = datetime(1, 1, 1, tzinfo=timezone(timedelta(hours=9)))
+        late = datetime(9999, 12, 31, 20, tzinfo=timezone(timedelta(hours=-9)))
+        message = "%s: is in a year outside 1 to 9999 in UTC"
+        with pytest.raises(ValueError, match=message % "created"):
+            writer.create(output, nothing, created=early)
+        with pytest.raises(ValueError, match=message % "modified"):
+            writer.create_bytes(nothing, modified=late)
+        with pytest.raises(ValueError, match=message % "modified"):
+            writer.open(TABLE, output, nothing, modified=early)
+        with pytest.raises(ValueError, match=message % "modified"):
+            writer.open_bytes(b"", nothing, modified=late)
+        assert spy.made == []
+        assert not output.exists()
 
     @pytest.mark.parametrize("value", [date(2026, 12, 15), 20261215, 1.5])
     def test_raises_type_error_for_a_date_that_is_neither_a_datetime_nor_a_str(

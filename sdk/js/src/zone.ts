@@ -7,6 +7,8 @@
  * an offset (`+09:00`).
  */
 
+import * as opJson from './opJson.js';
+
 const DAY = 86_400_000;
 
 /**
@@ -25,8 +27,14 @@ export class Zone {
   readonly name: string;
   readonly #format: Intl.DateTimeFormat | null;
 
-  /** Throws a RangeError for a zone `Intl.DateTimeFormat` does not take. */
+  /**
+   * Throws a TypeError for a `name`, the caller's `timezone`, that is not a
+   * string, and a RangeError for a zone `Intl.DateTimeFormat` does not take.
+   */
   constructor(name: string) {
+    if (typeof name !== 'string') {
+      throw new TypeError(`\`timezone\` is ${opJson.kind(name)}, not a string`);
+    }
     let format: Intl.DateTimeFormat;
     try {
       format = new Intl.DateTimeFormat('en-US', {
@@ -66,12 +74,8 @@ export class Zone {
     return found.length === 0 ? 'skipped' : 'repeated';
   }
 
-  /**
-   * The wall-clock time in this zone at `instant`, which must not be an
-   * invalid Date.
-   */
-  wall(instant: Date): WallClock {
-    const at = instant.getTime();
+  /** The wall-clock time in this zone at the time value `at`, which must not be NaN. */
+  wall(at: number): WallClock {
     const local = new Date(at + this.#offset(at));
     return [
       local.getUTCFullYear(),

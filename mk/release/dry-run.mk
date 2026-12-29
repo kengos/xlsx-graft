@@ -28,7 +28,9 @@
 #   release:dry-run:go          the zip the Go proxy makes of the module
 #   release:dry-run:workflow    the publish workflow runs by hand only, in the
 #                               `release` environment, with the credentials
-#                               each job needs and no more
+#                               each job needs and no more, and a job that holds
+#                               a credential runs only the steps and the scripts
+#                               listed in the script that checks the workflow
 #                               (scripts/release/check-publish-workflow.rb)
 #   release:dry-run             every registry's dry run, the publish workflow's
 #                               check, and version:check

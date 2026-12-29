@@ -30,15 +30,16 @@ export function text(row: unknown, index: number, zone: Zone): string {
         `cells, or an object with cells, row and height${hint}`,
     );
   }
-  const copy = { ...row };
-  const given = copy.cells;
+  const read = opJson.shallowCopy(row, pointer);
+  const given = read.cells;
   if (given !== null && !Array.isArray(given)) {
     throw new TypeError(
       `${opJson.at(`${pointer}/cells`)} is ${opJson.kind(given)}, but the cells of a row are ` +
         'an array, [] for a row with no cell',
     );
   }
-  opJson.check({ ...copy, cells: null }, pointer, ['row', 'height']);
+  const omitted = ['row', 'height'];
+  const copy = opJson.copy({ ...read, cells: null }, pointer, omitted) as Record<string, unknown>;
   copy.cells = given === null ? null : cells(given, pointer, zone);
   return JSON.stringify(copy);
 }

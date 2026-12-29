@@ -4,7 +4,7 @@
  * what each key of a tagged cell means.
  */
 
-import type { CalendarDate, CellError, TimeOfDay } from './values.js';
+import type { CalendarDate, CellError, TimeOfDay } from './cellClasses.js';
 
 /**
  * A cell written as an object, with one tag at most (`value`, `string`,

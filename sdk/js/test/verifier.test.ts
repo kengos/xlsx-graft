@@ -9,9 +9,17 @@ import {
   PolicyInvalidError,
   type Result,
   Verifier,
+  type VerifierOptions,
   type VerifyRules,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { counting, withHidden, writtenAsOne } from './support/objects.js';
+import {
+  REFUSED_POLICY_OPTIONS,
+  REFUSED_POLICY_VALUES,
+  REFUSED_RULE_VALUES,
+} from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 
 const MACRO = fixture('macro.xlsm');
 const TABLE = fixture('table.xlsx');
@@ -21,6 +29,45 @@ const MAX_OPTIONS_BYTES = 2 << 20;
 function codes(result: Result<null>): string[] {
   return result.diagnostics.map((d) => d.code);
 }
+
+/** The code and the `key` of each diagnostic of the PolicyInvalidError for `policy`. */
+function policyFaults(policy: Record<string, unknown>): unknown[][] {
+  try {
+    new Verifier({ policy });
+  } catch (error) {
+    expect(error).toBeInstanceOf(PolicyInvalidError);
+    return (error as PolicyInvalidError).diagnostics.map((d) => [d.code, d.args.key]);
+  }
+  throw new Error('nothing was thrown');
+}
+
+// Each entry: the description for the test name, rules that the SDK throws a
+// TypeError for before the workbook is opened, and the message of that TypeError.
+const REFUSED_RULES: [string, unknown, string][] = [
+  [
+    'rules with a key that is not a rule',
+    { target: ['excel >= 2016'] },
+    '`rules` has no key `target`',
+  ],
+  [
+    'rules with a key that is not a rule, the value of that key being undefined',
+    { target: undefined },
+    '`rules` has no key `target`',
+  ],
+  [
+    'rules that are a Map',
+    new Map([['targets', ['excel >= 2016']]]),
+    '`rules` is a Map instance, not a plain object',
+  ],
+  [
+    'rules that inherit a rule from another object',
+    Object.create({ targets: ['excel >= 2016'] }),
+    '`rules` is an Object instance, not a plain object',
+  ],
+  ['rules that are a string', 'warn', '`rules` is not an object'],
+  ['rules that are an array', ['excel >= 2016'], '`rules` is not an object'],
+  ['rules that are null', null, '`rules` is not an object'],
+];
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -67,6 +114,31 @@ describe('Verifier#verify', () => {
     expect(rules?.args).toMatchObject({ reason: 'prefixed' });
   });
 
+  it.each(REFUSED_RULES)(
+    'throws a TypeError for %s, and does not open the workbook',
+    (_, rules, message) => {
+      // A path with no file: opening it would give an `io` result and throw nothing.
+      const call = () => verifier.verify('/nowhere/book.xlsx', rules as VerifyRules);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it('throws a TypeError for a key that is not a rule before it reads the file of a path with a lone surrogate', () => {
+    const rules = { target: ['excel >= 2016'] } as VerifyRules;
+    const call = () => verifier.verify('/nowhere/\uD800.xlsx', rules);
+    expect(thrown(call)).toEqual(['TypeError', '`rules` has no key `target`']);
+  });
+
+  it('verifies the workbook when the rules are an empty object', () => {
+    const result = verifier.verify(TABLE, {});
+    expect([result.success, result.error, result.diagnostics, result.value]).toEqual([
+      true,
+      null,
+      [],
+      null,
+    ]);
+  });
+
   it('treats a rule that is null as left out', () => {
     const rules: VerifyRules = {
       targets: null,
@@ -103,9 +175,43 @@ describe('Verifier#verify', () => {
     expect(codes(result)).toEqual(['target_invalid']);
   });
 
-  it('throws a TypeError for a rule JSON cannot write', () => {
-    const rules = { targets: [1n as unknown as string] };
-    expect(() => verifier.verify(TABLE, rules)).toThrow(TypeError);
+  it.each(REFUSED_RULE_VALUES)(
+    'throws for rules that hold a value JSON does not have, and does not open the workbook: %s',
+    (_, rules, type, message) => {
+      const call = () => verifier.verify('/nowhere/book.xlsx', rules as VerifyRules);
+      expect(thrown(call)).toEqual([type, message]);
+    },
+  );
+
+  it('leaves the type of a JSON value to the engine, also in an object with an undefined key', () => {
+    for (const allowFunctions of [5, { a: undefined }, [{ a: undefined }]]) {
+      const rules = { allowFunctions } as unknown as VerifyRules;
+      expect(codes(verifier.verify(TABLE, rules))).toEqual(['rules_invalid']);
+    }
+  });
+
+  it('treats a rule that is undefined as left out', () => {
+    const rules = { targets: undefined, allowParts: undefined } as unknown as VerifyRules;
+    expect(verifier.verify(TABLE, rules).success).toBe(true);
+    expect(codes(verifier.verify(MACRO, rules))).toEqual(['part_denied', 'part_denied']);
+  });
+
+  it.each(writtenAsOne('macro').slice(1))(
+    'writes the elements of a rule that is %s, not what its toJSON returns',
+    (_, allowParts) => {
+      expect(verifier.verify(MACRO, { allowParts: allowParts as string[] }).success).toBe(true);
+    },
+  );
+
+  it('takes a rule whose key is not enumerable', () => {
+    const rules = withHidden({}, 'allowParts', ['macro']);
+    expect(verifier.verify(MACRO, rules).success).toBe(true);
+  });
+
+  it('reads the value of a rule once', () => {
+    const { object, reads } = counting('allowFunctions', ['SEQUENCE']);
+    expect(verifier.verify(TABLE, object).success).toBe(true);
+    expect(reads()).toBe(1);
   });
 
   it('calls the engine with options of exactly 2 MiB, and throws a RangeError for one byte more', () => {
@@ -149,6 +255,19 @@ describe('Verifier#verifyBytes', () => {
     expect(codes(result)).toEqual(['part_denied', 'part_denied']);
   });
 
+  it.each(REFUSED_RULES)('throws a TypeError for %s', (_, rules, message) => {
+    const call = () => verifier.verifyBytes(readFileSync(TABLE), rules as VerifyRules);
+    expect(thrown(call)).toEqual(['TypeError', message]);
+  });
+
+  it.each(REFUSED_RULE_VALUES)(
+    'throws for rules that hold a value JSON does not have: %s',
+    (_, rules, type, message) => {
+      const call = () => verifier.verifyBytes(readFileSync(TABLE), rules as VerifyRules);
+      expect(thrown(call)).toEqual([type, message]);
+    },
+  );
+
   it('takes the rules of the call', () => {
     const result = verifier.verifyBytes(readFileSync(MACRO), { allowParts: ['macro'] });
     expect(result.success).toBe(true);
@@ -156,6 +275,24 @@ describe('Verifier#verifyBytes', () => {
 });
 
 describe('new Verifier', () => {
+  it.each(REFUSED_POLICY_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Verifier(options as VerifierOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it.each(REFUSED_POLICY_VALUES)(
+    'throws for a policy that holds a value JSON does not have, before it looks for the addon: %s',
+    (_, options, type, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Verifier(options as VerifierOptions);
+      expect(thrown(call)).toEqual([type, message]);
+    },
+  );
+
   it('is frozen, and verifies under the engine defaults for a null policy', () => {
     const verifier = new Verifier({ policy: null });
     expect(Object.isFrozen(verifier)).toBe(true);
@@ -215,6 +352,14 @@ describe('new Verifier', () => {
     ]);
   });
 
+  it('does not call checkPolicy when no policy is given', () => {
+    // An addon whose `checkPolicy` fails: calling it throws a PolicyInvalidError.
+    vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'verify-panic.cjs'));
+    for (const options of [{}, { policy: null }]) {
+      expect(() => new Verifier(options)).not.toThrow();
+    }
+  });
+
   it('does not rename the policy keys: a snake_case key is one the engine does not know', () => {
     let thrown: unknown;
     try {
@@ -243,22 +388,53 @@ describe('new Verifier', () => {
     }
   });
 
-  it('throws a TypeError for a policy that refers to itself, with or without a lone surrogate in a key', () => {
-    const plain: Record<string, unknown> = { maxEntries: 1 };
-    plain.self = plain;
-    expect(() => new Verifier({ policy: plain })).toThrow(TypeError);
+  it('throws a TypeError for a policy that refers to itself and has a lone surrogate in a key', () => {
     const lone: Record<string, unknown> = { '\uD800': 1 };
     lone.self = lone;
-    expect(() => new Verifier({ policy: lone })).toThrow(TypeError);
+    expect(thrown(() => new Verifier({ policy: lone }))).toEqual([
+      'TypeError',
+      'the value at "/policy/self" refers to an object that contains it',
+    ]);
   });
 
-  it('throws a TypeError for a policy JSON cannot write', () => {
-    expect(() => new Verifier({ policy: { maxEntries: 1n } })).toThrow(TypeError);
+  it.each(writtenAsOne(1))(
+    'gives the engine what a policy value that is %s holds, not what its toJSON returns',
+    (_, maxEntries) => {
+      expect(policyFaults({ maxEntries })).toEqual([['policy_invalid', 'maxEntries']]);
+    },
+  );
+
+  it('reads a value of the policy once', () => {
+    const { object, reads } = counting('maxEntries', 1);
+    const verifier = new Verifier({ policy: object as Record<string, unknown> });
+    expect(verifier.verify(TABLE).success).toBe(false);
+    expect(reads()).toBe(1);
+  });
+
+  it('leaves out a policy key that is undefined, at any depth', () => {
+    expect(new Verifier({ policy: { maxEntries: undefined } }).verify(TABLE).success).toBe(true);
+    expect(policyFaults({ maxEntries: { a: undefined } })).toEqual([
+      ['policy_invalid', 'maxEntries'],
+    ]);
+  });
+
+  it('takes one object as the value of two keys, and the engine reports each', () => {
+    const shared = {};
+    expect(policyFaults({ maxEntries: shared, maxFormulaBytes: shared })).toEqual([
+      ['policy_invalid', 'maxEntries'],
+      ['policy_invalid', 'maxFormulaBytes'],
+    ]);
+  });
+
+  it('gives the engine a policy key named __proto__ as any other key', () => {
+    expect(policyFaults(JSON.parse('{"__proto__":1}'))).toEqual([['policy_invalid', '__proto__']]);
   });
 
   it('throws LibraryNotFoundError for an addon with no verify functions', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Verifier()).toThrow(LibraryNotFoundError);
-    expect(() => new Verifier()).toThrow(/exports no `verifyPath`/);
+    expect(() => new Verifier()).toThrow(
+      /exports no `verifyPath`, `verifyBytes`, or `checkPolicy`; /,
+    );
   });
 });

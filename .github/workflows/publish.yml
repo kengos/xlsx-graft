@@ -7,8 +7,14 @@ name: Publish
 # so one failed upload is started again alone, and only when the repository is
 # kengos's, so a fork skips instead of failing.
 #
-# Every job but `prepare` runs in the `release` environment, which holds the
-# required reviewer: nothing is published before a person approves. The trusted
+# Every job that publishes runs in the `release` environment, which holds the
+# required reviewer: nothing is published before a person approves, and `prepare`
+# fails when the environment has no required reviewer. `prepare`, `crates-build`
+# and `pypi-check` publish nothing and hold no credential of a registry, only the
+# read-only GITHUB_TOKEN. The dependencies of the crates are compiled in
+# `crates-build`, and twine, which is downloaded from PyPI, runs in `pypi-check`,
+# because the code of a dependency or of a downloaded tool can use every
+# credential of the job it runs in. The trusted
 # publishers of crates.io, RubyGems, PyPI, npm and NuGet are registered for the
 # owner `kengos`, the repository `xlsx-graft`, THIS FILE'S NAME and the
 # environment `release` (renaming the file breaks all five). Each of them
@@ -31,6 +37,9 @@ name: Publish
 # artifact again (a job runs on a runner of its own) and checks it against the
 # checksum that `prepare` output; the crates, Packagist and Go jobs publish the
 # repository's source at the tag and download nothing.
+#
+# scripts/release/check-publish-workflow.rb (`make release:dry-run:workflow`) lists
+# the steps and the scripts each job may run, and fails on any other.
 #
 # `dry_run` (the default) runs each registry's job up to the last action before
 # the registry is touched, and mints no credential. `fail_if_published` turns
@@ -140,6 +149,22 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "registries=$selected" >> "$GITHUB_OUTPUT"
 
+      # When a job names an environment that does not exist, GitHub creates it without
+      # a reviewer, and the job starts without an approval. This step is skipped in a
+      # fork, where every publishing job is skipped too.
+      - name: Check that the release environment has a required reviewer
+        if: github.repository_owner == 'kengos'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          reviewers=$(gh api "repos/$REPOSITORY/environments/release" \
+            --jq '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[]?] | length') \
+            || { echo "cannot read the environment 'release' with the GitHub API; if it does not exist, create it with a required reviewer (docs/release.md)" >&2; exit 1; }
+          [ "$reviewers" -gt 0 ] \
+            || { echo "the environment 'release' has no required reviewer (docs/release.md)" >&2; exit 1; }
+          echo "required reviewers of the release environment: $reviewers"
+
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
           name: packages
@@ -158,11 +183,37 @@ jobs:
           scripts/check-versions.sh
           echo "sums=$(sha256sum dist/release/packages/SHA256SUMS | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
+  # Compiles each crate from its .crate, as a user's cargo would. The build scripts
+  # and the proc macros of the dependencies run here, where there is no credential.
+  crates-build:
+    name: Build the crates
+    needs: prepare
+    if: github.repository_owner == 'kengos' && contains(format(' {0} ', needs.prepare.outputs.registries), ' crates ')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust
+        run: |
+          rust=$(sed -n 's/^RUST_VERSION *:= *\(.*\)$/\1/p' Makefile)
+          rustup toolchain install "$rust" --profile minimal --no-self-update
+          rustup default "$rust"
+          cargo --version
+
+      - name: Build every crate that is published
+        working-directory: engine
+        run: cargo publish --workspace --dry-run --locked
+
   # crates.io: the crates of scripts/release/crates.txt, in that order, from the
-  # tag's source (no --allow-dirty; the packages are not used).
+  # tag's source (no --allow-dirty; the packages are not used). This job compiles
+  # no crate: the job crates-build has compiled them on another runner.
   crates:
     name: crates.io
-    needs: prepare
+    needs: [prepare, crates-build]
     if: github.repository_owner == 'kengos' && contains(format(' {0} ', needs.prepare.outputs.registries), ' crates ')
     runs-on: ubuntu-24.04
     environment: release
@@ -178,7 +229,7 @@ jobs:
       - name: Install the pinned Rust
         run: |
           rust=$(sed -n 's/^RUST_VERSION *:= *\(.*\)$/\1/p' Makefile)
-          rustup toolchain install "$rust" --profile minimal
+          rustup toolchain install "$rust" --profile minimal --no-self-update
           rustup default "$rust"
           cargo --version
 
@@ -266,9 +317,33 @@ jobs:
             push_gem "$gem"
           done
 
+  # twine is downloaded from PyPI, so it runs in this job, which holds no credential
+  # of a registry.
+  pypi-check:
+    name: Check the wheels
+    needs: prepare
+    if: github.repository_owner == 'kengos' && contains(format(' {0} ', needs.prepare.outputs.registries), ' pypi ')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/fetch-packages
+        with:
+          run-id: ${{ inputs.artifacts_run_id }}
+          sums: ${{ needs.prepare.outputs.sums }}
+          token: ${{ github.token }}
+
+      - name: Check the wheels
+        run: pipx run twine==7.0.0 check --strict dist/release/packages/python/*.whl
+
   pypi:
     name: PyPI
-    needs: prepare
+    needs: [prepare, pypi-check]
     if: github.repository_owner == 'kengos' && contains(format(' {0} ', needs.prepare.outputs.registries), ' pypi ')
     runs-on: ubuntu-24.04
     environment: release
@@ -286,10 +361,6 @@ jobs:
           run-id: ${{ inputs.artifacts_run_id }}
           sums: ${{ needs.prepare.outputs.sums }}
           token: ${{ github.token }}
-
-      - name: Check the wheels
-        if: ${{ inputs.dry_run }}
-        run: pipx run twine check --strict dist/release/packages/python/*.whl
 
       # skip-existing: a run that is started again after a failure skips the
       # wheels already on PyPI, which it would otherwise refuse.
@@ -322,10 +393,11 @@ jobs:
           token: ${{ github.token }}
 
       # npm's OIDC exchange needs npm 11.5.1 or newer, on a Node.js that carries it.
+      # One exact version, not the newest of the day.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
-          check-latest: true
+          node-version: '24.22.1'
+          package-manager-cache: false
 
       # No token and no .npmrc: npm finds the OIDC environment itself and, the
       # repository and the packages being public, adds provenance.
@@ -455,6 +527,11 @@ jobs:
           GPG_PASSPHRASE: ${{ !inputs.dry_run && secrets.GPG_PASSPHRASE || '' }}
           CENTRAL_API_TOKEN: ${{ !inputs.dry_run && secrets.CENTRAL_API_TOKEN || '' }}
         run: |
+          if [ "$DRY_RUN" != true ]; then
+            for name in CENTRAL_API_TOKEN GPG_PRIVATE_KEY GPG_PASSPHRASE; do
+              [ -n "${!name}" ] || { echo "the secret $name of the release environment is empty" >&2; exit 1; }
+            done
+          fi
           export GNUPGHOME="$RUNNER_TEMP/gnupg"
           mkdir -m 700 "$GNUPGHOME"
           if [ "$DRY_RUN" = true ]; then
@@ -505,6 +582,10 @@ jobs:
           DRY_RUN: ${{ inputs.dry_run }}
           SPLIT_REPO_TOKEN: ${{ !inputs.dry_run && secrets.SPLIT_REPO_TOKEN || '' }}
         run: |
+          if [ "$DRY_RUN" != true ] && [ -z "$SPLIT_REPO_TOKEN" ]; then
+            echo "the secret SPLIT_REPO_TOKEN of the release environment is empty" >&2
+            exit 1
+          fi
           git config user.name 'github-actions[bot]'
           git config user.email 'github-actions[bot]@users.noreply.github.com'
           if [ "$DRY_RUN" = true ]; then

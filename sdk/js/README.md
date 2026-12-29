@@ -24,6 +24,9 @@ for (const d of result.diagnostics) console.error(`${d.severity} ${d.code}: ${d.
 - `XlsxReader.openBytes(uint8Array, ...)` reads a workbook from its bytes,
   copied when called. `open` takes a path or a `file:` URL. The options
   (`timezone`, `addon`) may be left out: `XlsxReader.open(path, (book) => ...)`.
+  A key that is not one of these throws a `TypeError` (`timzone` for
+  `timezone`), and so do options that are not a plain object (a `Map`), before
+  the workbook is opened.
 - `book.sheet` takes a name (letter case aside) or an index (from 0, hidden
   sheets and chartsheets counted); the first sheet when given neither. To
   look for a sheet, look in `book.sheets()`: a sheet asked for and refused
@@ -89,25 +92,44 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   policy file as the CLI's `--policy`, read with `JSON.parse`, works). The
   engine checks it there: a policy it does not take throws a
   `PolicyInvalidError`, whose `diagnostics` say what is wrong (for each key, a
-  `policy_invalid` diagnostic).
+  `policy_invalid` diagnostic). The options are `policy` and `addon`: another
+  key throws a `TypeError` (`polcy` for `policy`), and so do options or a policy
+  that is not a plain object (a `Map`). A `policy` of `null` is as if it were
+  left out.
 - `verify(path, rules)` and `verifyBytes(uint8Array, rules)` take the rules of
   the call as an object, each key optional: `targets`, `bestEffort`,
   `allowFunctions`, `allowParts` (arrays of strings) and `failOn` (`'warn'` to
-  fail on a warning too). `verify` takes a path or a `file:` URL.
+  fail on a warning too). A key that is not one of these throws a `TypeError`
+  (`target` for `targets`), and so do rules that are not a plain object (a
+  `Map`), before the workbook is opened. `verify` takes a path or a `file:` URL.
   `verifyBytes` reads the array in place for the call, not copied.
-- The result is successful when the engine's `ok` is true: no error
-  diagnostic, and with `failOn: 'warn'` (the call's or the policy's) no
-  warning either, so such a result can fail with no error diagnostic.
+- The result is successful when the engine's `ok` is true and its `error` is
+  null: no error diagnostic, and with `failOn: 'warn'` (the call's or the
+  policy's) no warning either, so such a result can fail with no error
+  diagnostic.
   `result.value` is always `null`; `result.diagnostics` has what was found.
   `result.error` is set when the file cannot be read (`io`) or the call
   itself failed (`panic`, `null_arg`, `unknown_status`,
   `diagnostics_unreadable`). A fault of the rules is a `rules_invalid` or
   `target_invalid` diagnostic, and the workbook is not opened.
-- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`;
-  a value JSON cannot write (a BigInt, a cycle) throws a `TypeError`. For a
-  path with a lone surrogate, the package reads the file itself (Node.js opens
-  the name with U+FFFD in place of the lone surrogate): if it cannot, the
-  result is the `io` error and the rules are not checked.
+- The policy and the rules hold only the values JSON has, in plain objects and
+  arrays. Any other value throws an error whose message says where it is
+  (`"/policy/maxEntries"`): a `TypeError` for a function, a symbol, a BigInt, an
+  instance of a class (a `Map`, a `Set`, a `Date`), a value of `JSON.rawJSON`, an
+  `undefined` or a hole in an array and an object that contains itself, and a
+  `RangeError` for NaN and an infinity. A key of an object whose value is
+  `undefined` is as if it were left out. A `toJSON` method is not called. A
+  key of an object that is a symbol throws a `TypeError` when it is enumerable;
+  of an array, only the elements are read. A key that is not enumerable is never
+  refused: a rule or an option is read by its name all the same, and such a key
+  inside the policy or a value is not written. An object that inherits a key that
+  is enumerable is not a plain object.
+- A policy and rules that make more than 2 MiB of JSON throw a `RangeError`, and
+  so do a policy or rules nested more than 100 objects and arrays deep, the
+  policy or the rules themselves being the first.
+- For a path with a lone surrogate, the package reads the file itself (Node.js
+  opens the name with U+FFFD in place of the lone surrogate): if it cannot, the
+  result is the `io` error and the engine does not check the rules.
 - A lone surrogate in a string of the policy or the rules is written as
   U+FFFD, and the engine checks that string as it checks any other (a
   `policy_invalid`, `target_invalid` or `rules_invalid` diagnostic).
@@ -140,8 +162,10 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
 - `request` is an object, each key optional: `sheet` (a name, or a number for
   an index from 0; the first sheet without it), `range` (an A1 range such as
   `'A1:H50'`), `maxRows` (1 to 10000, 100 without it) and `maxColumns` (1 to
-  1000, 30 without it). A view takes no policy: the limits are the CLI's
-  defaults.
+  1000, 30 without it). A key that is not one of these throws a `TypeError`
+  (`maxRow` for `maxRows`), and so does a request that is not a plain object (a
+  `Map`), before the workbook is opened. A view takes no policy: the limits are
+  the CLI's defaults.
 - The value is a `Tree` or a `Grid`, frozen objects with one attribute for
   each key of the engine's JSON (see `Tree`, `TreePart`, `TreeRelationship`,
   `TreeTarget`, `Grid`, `GridTruncated`, `GridRow` and `GridCell`). Their lists
@@ -151,16 +175,20 @@ if (result.error) console.error(`${result.error.code}: ${result.error.message}`)
   error. Names and text are made for display (control characters removed, long
   text cut), so they are not exact; read the rows with `XlsxReader` for exact
   values.
-- The result is successful when the engine's `ok` is true, and its `value` is
-  set also when it is not: a workbook with errors gives what could be read, a
+- The result is successful when the engine's `ok` is true and its `error` is
+  null. `result.value` is set also when it is not: a workbook with errors gives
+  what could be read, a
   sheet that is not found (`error.code` `sheet_not_found`) gives a `Grid`
   whose `sheet` is `null`. `value` is `null` only when the call itself failed
   (`panic`, `null_arg`, `unknown_status`, `diagnostics_unreadable`, or `io`
   for a path with a lone surrogate whose file the package cannot read).
 - A value the engine refuses (`range: 'nope'`, `maxRows: 0`, `sheet: 1.5`)
-  throws a `RangeError` with the engine's message. So do a `sheet` or `range`
-  with a lone surrogate and options of more than 2 MiB, before the engine is
-  called; a value JSON cannot write (a BigInt) throws a `TypeError`.
+  throws a `RangeError` with the engine's message. Before the engine is called,
+  a value that is NaN, an infinity or a string with a lone surrogate, and options
+  of more than 2 MiB, throw a `RangeError`; a value that is not a string, a
+  number or a boolean (a function, a symbol, a BigInt, an array, an object, also
+  `new String('Data')`) throws a `TypeError`. A key whose value is `null` or
+  `undefined` is as if it were left out.
 - A viewer does not change once it is made. A worker thread makes its own.
 
 ## Writing a workbook
@@ -271,8 +299,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 
 - `new Writer({ policy, addon })` takes the host's policy, as `Verifier` does,
   and the path of the engine addon, both optional; a policy the engine does not
-  take throws a `PolicyInvalidError`. A writer has these methods, an argument in
-  brackets being optional:
+  take throws a `PolicyInvalidError`. Another key throws a `TypeError`, and so do
+  options or a policy that is not a plain object. A writer has these methods, an
+  argument in brackets being optional:
 
   ```text
   create(output, [options], build)          createAsync(output, [options], build)
@@ -293,7 +322,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
     protected with a password gets a random salt unless you give the `salt` too.
   - `timezone`: the zone whose wall-clock time a `Date` in a cell is written in,
     UTC by default. It does not change `created` and `modified`. `null` throws a
-    `RangeError`; for the other options it is as if the key were left out.
+    `TypeError`; for the other options it is as if the key were left out.
   - `rules`: the rules of the call, an object as `verify` takes it
     (`{ rules: { targets: ['excel >= 2016'] } }`).
   - `default`, for a new workbook only: its `font` (`name` and `size`) and its
@@ -400,7 +429,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   Give a row of an added sheet its height with the key `height` of a row object
   given to `rows`.
 - The package does not check the content of a value; the engine does, and stops
-  the session for one it does not take.
+  the session for one it does not take. The package reads each value once and
+  writes what it read; a `toJSON` method is not called.
 - `style(name, format)` declares a style, once and before a cell or a column
   uses its name. The name is for this session only: a session that opens the
   workbook later declares its styles again. The `format` has the keys `font`,
@@ -510,7 +540,12 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   00:00 on January 16 with `{ timezone: 'Asia/Tokyo' }`. To write what
   `XlsxReader` read with a `timezone`, give the same one here. For a day alone,
   write a `CalendarDate` (its month is from 1), and for a time alone
-  `new TimeOfDay(18, 30, 0, 0)` (hour, minute, second, millisecond).
+  `new TimeOfDay(18, 30, 0, 0)` (hour, minute, second, millisecond). Both throw a
+  `RangeError` for a date or a time that does not exist, such as February 30, and
+  a `TypeError` for a part that is not a number. The year of a date is from 1 to
+  9999, also for a `Date`.
+- An instance of a class derived from `Date` is written as the instant it holds:
+  its own methods are not called. The same goes for `created` and `modified`.
 - A JavaScript number does not hold every integer past 2^53 (`2 ** 53`). The
   engine refuses such an integer (`inexact_integer`) between -2^63 and 2^64, and
   writes one outside that range, or at an end of it, rounded, with no
@@ -542,7 +577,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   that workbook had: `XlsxReader` reads `null`.
 - Any other value, such as an array or a `Map`, throws a `TypeError` whose
   message says where it is. A plain object holds only the values JSON has: a
-  `Date` inside one throws a `TypeError`.
+  `Date` inside one throws a `TypeError`, and so does an enumerable key that is a
+  symbol.
 
 ### When a session stops, and the result
 
@@ -563,7 +599,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   any other method, and when the diagnostic points at none of the rows given to
   the call (a fault in `columns`, for example). As 0 is a row too, compare
   `item` with `null`.
-- The result is successful when the engine's `ok` is true. A session that
+- The result is successful when the engine's `ok` is true and its `error` is
+  null. A session that
   stopped, or whose workbook did not verify, fails with `diagnostics` and no
   `error`, so look at `result.success`, not at `result.error` alone.
   `result.error` is set when the host or the engine failed (`io`, `panic`,
@@ -603,26 +640,53 @@ callback (`ClosedError`), a policy the engine does not take, given to a
 wrongly, which the engine refuses (`XlsxGraftError`: a bug of the package), and
 a call made wrongly (a `TypeError` or a `RangeError`):
 
-- in reading: no callback, one that returns a promise, a zone `Intl` does not
-  take, a sheet that is neither a name nor an index
-- in verifying: a policy and rules of more than 2 MiB of JSON
-- in viewing: a value of a sheet request the engine refuses, options of more
-  than 2 MiB, a sheet or range with a lone surrogate
+- in `version`, `new Verifier`, `new Viewer` and `new Writer`: options that are
+  not a plain object, a key that is not an option, a policy that is not a plain
+  object
+- in `new Diagnostic`: a key that a diagnostic does not have, a `code`,
+  `severity` or `message` that is not a string, an `args`, `location`,
+  `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
+  or that holds a value JSON does not have, NaN, an infinity, an object with an
+  enumerable key that is a symbol or an object that contains itself
+- in `new CalendarDate`, `new TimeOfDay` and `new CellError`: a part that is not a
+  number, a number that no date or time has there, a `text` that is not a string
+- in reading: no callback, one that returns a promise, options that are not a
+  plain object, a key that is not an option, a zone `Intl` does not take, `data`
+  that is not a `Uint8Array`, a sheet that is neither a name nor an index
+- in verifying: a policy and rules of more than 2 MiB of JSON, rules that are
+  not a plain object, a key that is not a rule, `data` that is not a
+  `Uint8Array`
+- in viewing: a sheet request that is not a plain object, a key a request does
+  not have, a value of one the engine refuses, a value that is not a string, a
+  number or a boolean, NaN, an infinity, a string with a lone surrogate, options
+  of more than 2 MiB, `data` that is not a `Uint8Array`
 - in writing: a `build` that is not a function, or that returns a promise to a
-  synchronous method or none to an `Async` one, a key the options do not have,
-  `data` that is not a `Uint8Array`, rows that are not an iterable, a row that
-  is neither an array nor a row object, an `undefined` where a value is needed,
-  a cell of a type that is not in the table of § Cells, a style given twice, an
-  op while the rows of an async iterable are read, a date of the options that is
-  not a `Date`, an invalid `Date`, a zone `Intl` does not take, NaN, an
-  infinity, a lone surrogate in a path, in `default` or in a string given to a
-  method of the session
-- in verifying, viewing and writing: a value JSON cannot write
-- in all of them: a URL that is not a `file:` URL
+  synchronous method or none to an `Async` one, options or rules that are not a
+  plain object, a key the options or the rules do not have, `data` that is not a
+  `Uint8Array`, rows that are not an iterable, a row that is neither an array nor
+  a row object, an `undefined` where a value is needed, a cell of a type that is
+  not in the table of § Cells, a style given twice, an op while the rows of an
+  async iterable are read, a date of the options that is not a `Date`, a `Date`
+  that is invalid or whose year is not from 1 to 9999, a zone `Intl` does not
+  take, NaN, an infinity, a lone surrogate in a path, in `default` or in a string
+  given to a method of the session
+- in `version`, the three constructors and `XlsxReader`: an `addon` that is not a
+  string, also when `XLSX_GRAFT_ADDON` is set (`null` and an empty string are as
+  if it were left out)
+- in reading and in writing: a `timezone` that is not a string
+- in the policy (`new Verifier`, `new Writer`), in verifying and in writing: a
+  value JSON does not have, such as a function, a `Map` or NaN, an object with an
+  enumerable key that is a symbol, and a policy or rules nested more than 100
+  objects and arrays deep
+- in all of them: a path that is neither a string nor a `file:` URL, and a URL that
+  Node.js makes no path of, such as one that is not a `file:` URL, one with `%2F` or
+  one with a `%` that is not the escape of UTF-8 text; which others there are depends
+  on the operating system. Make the URL of a file with `pathToFileURL` of
+  `node:url`, which escapes its name (one with a lone surrogate has no URL)
 
-`new Writer` throws its own, a policy or an addon it cannot use, and a method of
-a write session throws inside `build`. A `Writer`'s method throws the rest; an
-`Async` one rejects its promise instead.
+`new Writer` throws its own, for options, a policy or an addon it cannot use, and
+a method of a write session throws inside `build`. A `Writer`'s method throws
+the rest; an `Async` one rejects its promise instead.
 
 The package is ESM; `require('xlsx-graft')` loads it as well, through
 Node.js's `require()` of ES modules.
@@ -632,10 +696,19 @@ Node.js's `require()` of ES modules.
 The package never downloads anything. It loads the first of:
 
 1. the path in `XLSX_GRAFT_ADDON` (an empty value counts as unset)
-2. the `addon` option, as in `version({ addon: '/path/to/xlsx_graft.node' })`
+2. the `addon` option of `version`, `Verifier`, `Writer`, `Viewer` and
+   `XlsxReader`: `{ addon: '/path/to/xlsx_graft.node' }`
 3. the addon of this platform's package, `@xlsx-graft/<os>-<cpu>[-gnu|-msvc]`,
    which npm installs with this package (as an optional dependency) on Linux
    (glibc) x64 and arm64, macOS x64 and arm64, and Windows x64
+
+It loads only the first one set: when `XLSX_GRAFT_ADDON` is set, the `addon`
+option is not used, also when the addon the variable names cannot be loaded or
+lacks a function this package calls. The message of the `LibraryNotFoundError`
+then says which of the three named the addon, and how to set that right.
+
+On Linux the engine needs glibc 2.36 or newer. An older one is not checked at
+install time, and the engine may fail to load.
 
 Node.js 24 or newer. No dependencies.
 

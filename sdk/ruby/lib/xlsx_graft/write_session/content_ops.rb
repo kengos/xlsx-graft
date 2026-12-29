@@ -9,9 +9,9 @@ module XlsxGraft
     # keys the op may leave out as keywords; a keyword that is nil is not
     # sent, while a positional argument that is nil is sent as null. The keys
     # of a keyword's Hash, and of the Hashes inside it, are sent as camelCase.
-    # The SDK does not check the content of a value: the engine does, and ends
-    # the session with an `op_invalid` or `op_refused` diagnostic for one it
-    # does not take.
+    # The SDK does not check the content of a value (only {TimeOfDay} checks its
+    # parts, when it is made): the engine does, and ends the session with an
+    # `op_invalid` or `op_refused` diagnostic for one it does not take.
     #
     # A Symbol value is written as its name by the json gem 2.10 or newer; the
     # json 2.9.1 that Ruby 3.4 ships refuses it, and the method raises

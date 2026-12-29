@@ -71,7 +71,7 @@ foreach ($result->diagnostics as $d) {
 | string | `string` |
 | number | `float` |
 | boolean | `true` / `false` |
-| date | `XlsxGraft\CalendarDate` (`year`, `month` from 1, `day`) |
+| date | `XlsxGraft\CalendarDate` (`year` 1 to 9999, `month` from 1, `day`) |
 | time of day | `XlsxGraft\TimeOfDay` (`hour`, `minute`, `second`, `millisecond`) |
 | date-time | `DateTimeImmutable`, the wall-clock time in `timezone` (UTC by default) |
 | elapsed time | `float` of seconds, not wrapped at a day |
@@ -83,9 +83,11 @@ daylight saving skips or has twice, stops the read with
 `datetime_unrepresentable`, where PHP would move it without a word. A date
 alone and a time of day are not `DateTimeImmutable`s, which would put them
 at a midnight or on a day the workbook never gave; `(string)` of either is
-its ISO 8601 form (`2024-01-31`, `18:00:00.000`). An elapsed time is
-seconds rather than a `DateInterval`, which cannot be compared and leaves
-26 hours as 26 hours or as a day and 2 to the reader.
+its ISO 8601 form (`2024-01-31`, `18:00:00.000`). Making either with a part
+outside its range, as February 30 or an hour 24, throws an
+`InvalidArgumentException`. An elapsed time is seconds rather than a
+`DateInterval`, which cannot be compared and leaves 26 hours as 26 hours or
+as a day and 2 to the reader.
 
 There is no timeout: stop taking rows to stop a read, which ends the CLI.
 PHP's `max_execution_time` does not count the time spent waiting for the
@@ -232,10 +234,12 @@ if ($result->success) {
 Calls return a `Result` rather than throwing. What throws is a CLI that is
 missing or cannot be run (`CliNotFoundException`), a PHP that cannot start
 one included (`proc_open` disabled, or no temporary file for its stderr), a
-book used after its callback (`ClosedException`), a negative sheet index,
-a zone PHP does not know, a policy given to `Verifier` or `Writer` that
-cannot be written as JSON or has two keys that are the same in camelCase, and
-a rule that is not a string (`InvalidArgumentException`).
+`CalendarDate` or a `TimeOfDay` made with a part outside its range
+(`InvalidArgumentException`), a book used after its callback
+(`ClosedException`), a negative sheet index, a zone PHP does not know, a
+policy given to `Verifier` or `Writer` that cannot be written as JSON or has
+two keys that are the same in camelCase, and a rule that is not a string
+(`InvalidArgumentException`).
 
 In an application that ignores SIGCHLD, or waits for its child processes
 itself, PHP may be unable to read the exit status of the CLI. A call then
@@ -255,6 +259,9 @@ The package never downloads anything. It runs the first of:
 
 A name with no directory in it, in `XLSX_GRAFT_CLI` or passed, is looked up
 on `PATH` by the system.
+
+On Linux the CLI of a release needs glibc 2.36 or newer; it does not run on
+Alpine (musl).
 
 Under PHP-FPM, whose pools clear the environment by default
 (`clear_env = yes`), set `env[XLSX_GRAFT_CLI]` or `env[PATH]` in the pool, or

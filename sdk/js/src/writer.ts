@@ -39,27 +39,29 @@ import * as writerSetup from './writerSetup.js';
  * When `build` catches an exception that interrupted the session and returns,
  * the entry throws a {@link ClosedError}.
  *
- * The result is successful when the engine's `ok` is true; its diagnostics are
- * the engine's. `error` is set when the engine made no session (`build` is
- * then not called) and when the host or the engine failed. `error` is `null`
- * when an op was not valid or the workbook did not verify: no file is written
- * and the diagnostics say why. Its value is a {@link WriteOutput}, also when
- * the result failed; it is `null` only when the engine made no session, or
- * returned no result JSON (it panicked, for example) or one the package could
- * not read.
+ * The result is successful when the engine's `ok` is true and its `error` is
+ * null; its diagnostics are the engine's. `error` is set when the engine made no
+ * session (`build` is then not called) and when the host or the engine failed.
+ * `error` is `null` when an op was not valid or the workbook did not verify: no
+ * file is written and the diagnostics say why. Its value is a
+ * {@link WriteOutput}, also when the result failed; it is `null` only when the
+ * engine made no session, or returned no result JSON (it panicked, for example)
+ * or one the package could not read.
  *
  * Every entry checks its arguments before it starts the session and calls
  * `build`. It throws a TypeError for a `build` that is not a function, options
- * that are not an object, options with a key that is not an option (the rules
- * go under `rules`), `rules` that are not an object, that have a key that is
- * not a rule, or that hold a BigInt or an object that contains itself, a date
- * that is not a `Date`, a path that is not a string or a `file:` URL, `data`
- * that is not a Uint8Array, or a `default` that holds a value of a type JSON
- * does not have (a BigInt, a `Date`) or an object that contains itself; a
- * RangeError for a `default` that holds NaN, an infinity or a string with a
- * lone surrogate, a path with a lone surrogate, an invalid `Date`, a year that
- * is not from 0 to 9999 or a zone `Intl` does not take. An async entry rejects
- * the promise it returns for each of these.
+ * that are not a plain object, options with a key that is not an option (the
+ * rules go under `rules`), `rules` that are not a plain object or that have a
+ * key that is not a rule, a `timezone` that is not a string, a date that is not a
+ * `Date`, a path that is not a string or a `file:` URL, a URL that Node.js makes
+ * no path of, `data` that is not a Uint8Array, or `rules` or a `default` that
+ * hold a value of a type JSON does not have (a function, a BigInt, a `Map`, a
+ * `Date`), an object that contains itself or an object with an enumerable key
+ * that is a symbol; a RangeError for `rules` or a `default` that hold NaN or an
+ * infinity, `rules` nested more than 100 objects and arrays deep, a `default`
+ * that holds a string with a lone surrogate, a path with a lone surrogate, an
+ * invalid `Date`, a year that is not from 1 to 9999 or a zone `Intl` does not
+ * take. An async entry rejects the promise it returns for each of these.
  *
  * @example
  * ```ts
@@ -78,11 +80,19 @@ export class Writer {
   /**
    * Throws a {@link PolicyInvalidError} when the engine does not take the
    * policy, a {@link LibraryNotFoundError} when no engine addon is found, it
-   * cannot be loaded, or it exports no `Write` or `checkPolicy`, and a
-   * TypeError for a BigInt or an object that contains itself in the policy.
+   * cannot be loaded, or it lacks a function this class calls, and a
+   * TypeError for `options` or a policy that is not a plain object (for example
+   * a `Map`), for a key of `options` that is not an option and for a policy
+   * that holds a value of a type JSON does not have (a function, a BigInt, an
+   * instance of a class such as a `Map` or a `Date`, `undefined` in an array),
+   * an object that contains itself or an object with an enumerable key that is a
+   * symbol, and a RangeError for a policy that holds NaN or an infinity or is
+   * nested more than 100 objects and arrays deep. An `addon` that is not a string
+   * is a TypeError too. It checks `options` and the values of the policy, then the
+   * type of `addon`, and then looks for the addon, which checks the policy.
    */
-  constructor({ policy, addon }: WriterOptions = {}) {
-    this.#engine = writerSetup.call(policy, addon);
+  constructor(options: WriterOptions = {}) {
+    this.#engine = writerSetup.call(options);
     Object.freeze(this);
   }
 

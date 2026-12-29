@@ -11,7 +11,13 @@
 # FAIL_IF_PUBLISHED=true a published crate fails the run instead. The token is
 # CARGO_REGISTRY_TOKEN (the OIDC exchange of the workflow). With --dry-run no
 # crate is published and no token is needed: each crate's state is printed and
-# `cargo publish --workspace --dry-run` runs.
+# `cargo publish --workspace --dry-run --no-verify` runs.
+#
+# This script runs with the crates.io token in its environment, so it compiles
+# nothing (--no-verify): the build scripts and the proc macros of the dependencies
+# could read the token. The job crates-build of publish.yml compiles the crates
+# first, without the token. Do not add a command to this script that compiles code
+# or runs a downloaded tool.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -52,10 +58,10 @@ for crate in $crates; do
         echo "$crate $version: not on crates.io, would be published"
     else
         echo "$crate $version: publishing"
-        cargo publish -p "$crate" --locked
+        cargo publish -p "$crate" --locked --no-verify
     fi
 done
 
 if [ "$dry" = true ]; then
-    cargo publish --workspace --dry-run --locked
+    cargo publish --workspace --dry-run --locked --no-verify
 fi
