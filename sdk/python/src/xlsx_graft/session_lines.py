@@ -42,7 +42,8 @@ def save_line(*, created: object = None, modified: object = None) -> bytes:
 
     A date is an aware ``datetime``, written in UTC to the second
     (``2026-12-15T00:00:00Z``), or a ``str``, written as it is. Raises
-    ``ValueError`` for a naive ``datetime``, whose time zone is unknown, and
+    ``ValueError`` for a naive ``datetime``, whose time zone is unknown, or an
+    aware one whose year in UTC is outside 1 to 9999, and
     ``TypeError`` for any other type, a ``date`` included.
     """
     dates = {"created": _date(created, "created"), "modified": _date(modified, "modified")}
@@ -66,7 +67,11 @@ def _date(value: object, name: str) -> str | None:
                 "or datetime.now().astimezone()"
             )
             raise ValueError(message)
-        utc = value.astimezone(UTC)
+        try:
+            utc = value.astimezone(UTC)
+        except OverflowError:
+            message = f"{name}: is in a year outside 1 to 9999 in UTC"
+            raise ValueError(message) from None
         return (
             f"{utc.year:04d}-{utc.month:02d}-{utc.day:02d}"
             f"T{utc.hour:02d}:{utc.minute:02d}:{utc.second:02d}Z"

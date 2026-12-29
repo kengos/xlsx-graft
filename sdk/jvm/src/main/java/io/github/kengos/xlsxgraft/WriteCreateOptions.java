@@ -93,7 +93,7 @@ public final class WriteCreateOptions {
    *
    * @param at the date; null to give none
    * @return the new options
-   * @throws IllegalArgumentException the year of {@code at} cannot be written with four digits
+   * @throws IllegalArgumentException the year of {@code at} in UTC is not from 1 to 9999
    */
   public WriteCreateOptions created(Instant at) {
     return new WriteCreateOptions(font, rowHeight, date(at), modified, rules);
@@ -105,7 +105,7 @@ public final class WriteCreateOptions {
    *
    * @param at the date; null to give none
    * @return the new options
-   * @throws IllegalArgumentException the year of {@code at} cannot be written with four digits
+   * @throws IllegalArgumentException the year of {@code at} in UTC is not from 1 to 9999
    */
   public WriteCreateOptions modified(Instant at) {
     return new WriteCreateOptions(font, rowHeight, created, date(at), rules);
