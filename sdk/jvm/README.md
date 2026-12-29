@@ -381,7 +381,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `WriteCreateOptions` has `defaultFont(name, size)` and
   `defaultRowHeight(height)` (the font and the row height of the new workbook),
   `created(at)` and `modified(at)` (the dates written to the workbook, each a
-  `java.time.Instant`, cut to the second) and `rules(VerifyRules)` (the rules
+  `java.time.Instant` of the years 1 to 9999 in UTC, cut to the second) and `rules(VerifyRules)` (the rules
   of the call, as for `Verifier`). A `WriteOpenOptions`, for `open` and
   `openBytes`, has `modified(at)` and `rules(VerifyRules)` only. Neither
   changes: each method returns a new one. For a new workbook, when you give one
@@ -651,8 +651,9 @@ The package never downloads anything. It loads the first of:
    its classifier (`linux-x86-64`, `linux-aarch64`, `darwin-aarch64`,
    `darwin-x86-64`, `win32-x86-64`)
 
-The libraries are built for glibc Linux, macOS and Windows x64; on Alpine (musl)
-the library is found and fails to load, and the error says so.
+The libraries are built for Linux with glibc 2.36 or newer, macOS and Windows
+x64; on Alpine (musl) the library is found and fails to load, and the error says
+so.
 
 Java 8 or newer. One dependency, JNA. On Java 24 and later, JNA's loading of
 a native library prints a warning unless the application runs with

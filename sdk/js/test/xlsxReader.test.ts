@@ -9,6 +9,7 @@ import {
   CellError,
   ClosedError,
   LibraryNotFoundError,
+  type ReaderOptions,
   type Result,
   type Row,
   SheetInfo,
@@ -16,6 +17,8 @@ import {
   XlsxReader,
 } from '../src/index.js';
 import { engineAddon, PACKAGE_ROOT } from './support/engine.js';
+import { NO_ADDON } from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 import * as workbook from './support/workbook.js';
 
 const DATA =
@@ -30,6 +33,37 @@ const BYTES = workbook.xlsx(
   workbook.chartsheet('Chart'),
   workbook.worksheet('Hidden', '', 'veryHidden'),
 );
+
+// Each entry: the description for the test name, options that the SDK throws a
+// TypeError for, and the message of that TypeError.
+const REFUSED_OPTIONS: [string, unknown, string][] = [
+  [
+    'options with a key that is not an option',
+    { timzone: 'Asia/Tokyo', addon: NO_ADDON },
+    '`options` has no key `timzone`',
+  ],
+  [
+    'options with a key that is not an option, the value of that key being undefined',
+    { timzone: undefined, addon: NO_ADDON },
+    '`options` has no key `timzone`',
+  ],
+  [
+    'options with a key that is not an option and a zone Intl does not take',
+    { timzone: 'Asia/Tokyo', timezone: 'Mars/Olympus' },
+    '`options` has no key `timzone`',
+  ],
+  [
+    'options that are a Map',
+    new Map([['timezone', 'Asia/Tokyo']]),
+    '`options` is a Map instance, not a plain object',
+  ],
+  [
+    'options that inherit an option from another object',
+    Object.create({ timezone: 'Asia/Tokyo', addon: NO_ADDON }),
+    '`options` is an Object instance, not a plain object',
+  ],
+  ['options that are a string', 'Asia/Tokyo', '`options` is not an object'],
+];
 
 function rowsOf(data: Uint8Array, which: string | number = 0, timezone = 'UTC'): Result<Row[]> {
   return XlsxReader.openBytes(data, { timezone }, (book) => [...book.sheet(which).rows()]);
@@ -50,6 +84,22 @@ afterEach(() => {
 });
 
 describe('XlsxReader.openBytes', () => {
+  it.each(REFUSED_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon, and does not call the callback',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const read = vi.fn();
+      const call = () => XlsxReader.openBytes(BYTES, options as ReaderOptions, read);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+      expect(read).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes options that are null as left out', () => {
+    const result = XlsxReader.openBytes(BYTES, null as never, (book) => book.sheets().length);
+    expect([result.success, result.value]).toEqual([true, 3]);
+  });
+
   it("gives each row with its number and its values from column A, and the callback's value", () => {
     const result = rowsOf(BYTES, 'data');
     expect(result.success).toBe(true);
@@ -279,6 +329,17 @@ describe('a mistake in the caller', () => {
     expect(() => XlsxReader.openBytes(BYTES, {} as never)).toThrow(/a callback is required/);
   });
 
+  it('throws the TypeError for a missing callback before it checks the options', () => {
+    const options = { timzone: 'Asia/Tokyo' } as ReaderOptions;
+    const message = 'a callback is required: the book is closed when it returns';
+    for (const call of [
+      () => XlsxReader.open('/nowhere/book.xlsx', options, undefined as never),
+      () => XlsxReader.openBytes(BYTES, options, undefined as never),
+    ]) {
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    }
+  });
+
   it('throws a TypeError, the book closed, for a callback that returns a promise', () => {
     let kept: Book | undefined;
     expect(() =>
@@ -298,7 +359,65 @@ describe('a mistake in the caller', () => {
   });
 });
 
+describe('the order the arguments are checked in', () => {
+  const url = new URL('https://example.com/book.xlsx');
+  const noCallback = 'a callback is required: the book is closed when it returns';
+  const noKey = '`options` has no key `timzone`';
+  const noZone =
+    'timezone "Mars/Olympus" is no zone Intl takes (RangeError: Invalid time zone specified: Mars/Olympus)';
+  const open = XlsxReader.open as (...args: unknown[]) => unknown;
+  const openBytes = XlsxReader.openBytes as (...args: unknown[]) => unknown;
+  const read = vi.fn();
+  const misspelled = { timzone: 'Asia/Tokyo' };
+  const mars = { timezone: 'Mars/Olympus' };
+
+  it.each<[string, () => unknown, string, string]>([
+    ['open: no callback, a URL', () => open(url), 'TypeError', noCallback],
+    ['open: a wrong key, a URL', () => open(url, misspelled, read), 'TypeError', noKey],
+    ['open: a wrong zone, a URL', () => open(url, mars, read), 'RangeError', noZone],
+    ['openBytes: no callback, no data', () => openBytes(null), 'TypeError', noCallback],
+    [
+      'openBytes: a wrong key, no data',
+      () => openBytes(null, misspelled, read),
+      'TypeError',
+      noKey,
+    ],
+    ['openBytes: a wrong zone, no data', () => openBytes(null, mars, read), 'RangeError', noZone],
+  ])('reports the callback or the options first (%s)', (_, call, name, message) => {
+    vi.stubEnv('XLSX_GRAFT_ADDON', '');
+    expect(thrown(call)).toEqual([name, message]);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => unknown]>([
+    ['open: a URL that is not a file: URL', () => open(url, read)],
+    ['openBytes: no data', () => openBytes(null, read)],
+  ])('reports the workbook before it looks for the addon (%s)', (_, call) => {
+    vi.stubEnv('XLSX_GRAFT_ADDON', '');
+    expect(call).toThrow(TypeError);
+    expect(read).not.toHaveBeenCalled();
+  });
+});
+
 describe('XlsxReader.open', () => {
+  it.each(REFUSED_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon, and does not call the callback',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const read = vi.fn();
+      const call = () => XlsxReader.open('/nowhere/book.xlsx', options as ReaderOptions, read);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+      expect(read).not.toHaveBeenCalled();
+    },
+  );
+
+  it('takes options that are null as left out', () => {
+    const path = join(scratch(), 'book.xlsx');
+    writeFileSync(path, BYTES);
+    const result = XlsxReader.open(path, null as never, (book) => book.sheets().length);
+    expect([result.success, result.value]).toEqual([true, 3]);
+  });
+
   it('reads the workbook at a path or a file URL', () => {
     const path = join(scratch(), 'book.xlsx');
     writeFileSync(path, BYTES);

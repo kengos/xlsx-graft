@@ -17,11 +17,19 @@ import {
   WriteOutputStop,
   WriteOutputStylesPart,
   Writer,
+  type WriterOptions,
   type WriteSession,
   XlsxGraftError,
   XlsxReader,
 } from '../src/index.js';
 import { fixture, PACKAGE_ROOT } from './support/engine.js';
+import { counting, writtenAsOne } from './support/objects.js';
+import {
+  REFUSED_POLICY_OPTIONS,
+  REFUSED_POLICY_VALUES,
+  REFUSED_RULE_VALUES,
+} from './support/refusedOptions.js';
+import { thrown } from './support/thrown.js';
 import { type Spy, spyOnWrite } from './support/writeSpy.js';
 
 const TABLE = fixture('table.xlsx');
@@ -336,6 +344,21 @@ describe('Writer#open and Writer#openBytes', () => {
     );
   });
 
+  it.each([
+    ['data', () => writer.openBytes(new Uint8Array(), nothing)],
+    ['path', () => writer.open('', output(), nothing)],
+  ])('fails for empty %s with a message that says it is empty', (_, call) => {
+    const result = call();
+    expect(result.success).toBe(false);
+    expect(result.diagnostics.map(({ code, args, message }) => [code, args, message])).toEqual([
+      [
+        'op_invalid',
+        { reason: 'input_missing', op: 'open', hint: '' },
+        '`open` edits an input workbook, but none was given, or the path or the data given is empty',
+      ],
+    ]);
+  });
+
   it('calls build and fails with an io error for an input that cannot be read', () => {
     const path = output();
     const build = vi.fn();
@@ -385,7 +408,7 @@ describe('the arguments of an entry', () => {
       '`rules` has no key `target`',
     ],
     ['a zone Intl does not take', { timezone: 'Nowhere' }, RangeError, 'timezone "Nowhere"'],
-    ['a zone that is null', { timezone: null }, RangeError, 'timezone null'],
+    ['a zone that is null', { timezone: null }, TypeError, '`timezone` is null, not a string'],
     ['a date that is a string', { created: '2026-12-15' }, TypeError, '`created` is not a Date'],
     ['a date that is a number', { modified: 0 }, TypeError, '`modified` is not a Date'],
     ['an invalid Date', { modified: new Date(Number.NaN) }, RangeError, '`modified`'],
@@ -400,6 +423,12 @@ describe('the arguments of an entry', () => {
       { default: { rowHeight: Number.NaN } },
       RangeError,
       '/default/rowHeight',
+    ],
+    [
+      'a default with a lone surrogate',
+      { default: { font: { name: '\uD800' } } },
+      RangeError,
+      'the value at "/default/font/name" is a string with a lone surrogate',
     ],
     [
       'options that are a Map',
@@ -425,6 +454,15 @@ describe('the arguments of an entry', () => {
     expect(call).toThrow(message);
     expect([spy.made, build.mock.calls]).toEqual([[], []]);
   });
+
+  it.each(REFUSED_RULE_VALUES)(
+    'throws for rules that hold a value JSON does not have, before the session is started: %s',
+    (_, rules, type, message) => {
+      const call = () => writer.createBytes({ rules } as WriteCreateOptions, build);
+      expect(thrown(call)).toEqual([type, message]);
+      expect([spy.made, build.mock.calls]).toEqual([[], []]);
+    },
+  );
 
   it('refuses a key of the prototype of the options that is no option', () => {
     const options = Object.create({ create: 1 }) as WriteCreateOptions;
@@ -462,6 +500,27 @@ describe('the arguments of an entry', () => {
   it('refuses an input or data that is null, and does not create a workbook', () => {
     expect(() => writer.open(null as never, path, build)).toThrow(TypeError);
     expect(() => writer.openBytes(null as never, build)).toThrow('`data` is not a Uint8Array');
+    expect([spy.made, build.mock.calls]).toEqual([[], []]);
+  });
+
+  it('reports the options, then the zone, then the path or the data, then the values of the options', () => {
+    const web = new URL('https://example.com/out.xlsx');
+    const values = { rules: { targets: [1n] }, default: { rowHeight: 1n } } as never;
+    const rules = { rules: { targets: [1n] } } as never;
+    const zone = { timezone: 'Nowhere', rules: { targets: [1n] } } as never;
+    expect(() => writer.create(web, { ...(zone as object), key: 1 } as never, build)).toThrow(
+      '`options` has no key `key`',
+    );
+    expect(() => writer.create(web, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.openBytes(null as never, zone, build)).toThrow('timezone "Nowhere"');
+    expect(() => writer.create(web, values, build)).toThrow('must be of scheme file');
+    expect(() => writer.create('\uD800.xlsx', values, build)).toThrow('`output`');
+    expect(() => writer.open(web, path, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.open(TABLE, web, rules, build)).toThrow('must be of scheme file');
+    expect(() => writer.openBytes(null as never, rules, build)).toThrow(
+      '`data` is not a Uint8Array',
+    );
+    expect(() => writer.create(path, values, build)).toThrow('/default/rowHeight');
     expect([spy.made, build.mock.calls]).toEqual([[], []]);
   });
 
@@ -545,7 +604,11 @@ describe('the async entries', () => {
         '`options` has no key `unknown`',
       ],
       [() => writer.openAsync(TABLE, '\uD800', build), RangeError, '`output`'],
-      [() => writer.openAsync(null as never, output(), build), TypeError, 'path'],
+      [
+        () => writer.openAsync(null as never, output(), build),
+        TypeError,
+        '`input` is null, not a string',
+      ],
       [() => writer.openBytesAsync(null as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.openBytesAsync('PK' as never, build), TypeError, '`data` is not a Uint8Array'],
       [() => writer.createBytesAsync(5 as never), TypeError, '`build` is not a function'],
@@ -640,6 +703,47 @@ describe('a session interrupted while it sends', () => {
 });
 
 describe('new Writer', () => {
+  it.each(REFUSED_POLICY_OPTIONS)(
+    'throws a TypeError for %s, before it looks for the addon',
+    (_, options, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Writer(options as WriterOptions);
+      expect(thrown(call)).toEqual(['TypeError', message]);
+    },
+  );
+
+  it.each(REFUSED_POLICY_VALUES)(
+    'throws for a policy that holds a value JSON does not have, before it looks for the addon: %s',
+    (_, options, type, message) => {
+      vi.stubEnv('XLSX_GRAFT_ADDON', '');
+      const call = () => new Writer(options as WriterOptions);
+      expect(thrown(call)).toEqual([type, message]);
+    },
+  );
+
+  it('reads a value of the policy and of the rules once', () => {
+    const policy = counting('maxEntries', 1000);
+    const rules = counting('allowFunctions', ['SEQUENCE']);
+    const writer = new Writer({ policy: policy.object as Record<string, unknown> });
+    writer.createBytes({ rules: rules.object }, nothing);
+    expect(spy.sent()).toBe(
+      '{"op":"create","rules":{"functions":{"allow":["SEQUENCE"]}}}\n{"op":"save"}\n',
+    );
+    expect([policy.reads(), rules.reads()]).toEqual([1, 1]);
+  });
+
+  it.each(writtenAsOne(1))(
+    'gives the engine what a policy value that is %s holds, not what its toJSON returns',
+    (_, maxEntries) => {
+      const thrown = thrownBy(() => new Writer({ policy: { maxEntries } }));
+      expect(thrown).toBeInstanceOf(PolicyInvalidError);
+      const { diagnostics } = thrown as PolicyInvalidError;
+      expect(diagnostics.map((d) => [d.code, d.args.key])).toEqual([
+        ['policy_invalid', 'maxEntries'],
+      ]);
+    },
+  );
+
   it('is frozen, and takes a null policy', () => {
     const writer = new Writer({ policy: null });
     expect(Object.isFrozen(writer)).toBe(true);
@@ -699,6 +803,8 @@ describe('new Writer', () => {
   it('throws a LibraryNotFoundError for an addon with no write sessions', () => {
     vi.stubEnv('XLSX_GRAFT_ADDON', join(PACKAGE_ROOT, 'test', 'fixtures', 'version-only.cjs'));
     expect(() => new Writer()).toThrow(LibraryNotFoundError);
-    expect(() => new Writer()).toThrow('the engine addon exports no `Write` or `checkPolicy`');
+    expect(() => new Writer()).toThrow(
+      'version-only.cjs exports no `Write.path`, `Write.bytes`, or `checkPolicy`; ',
+    );
   });
 });

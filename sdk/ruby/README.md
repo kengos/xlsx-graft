@@ -217,10 +217,10 @@ and keeps the cell's value, in this example the formula in B4.
   A keyword left out or nil is not sent, and a positional nil is sent as
   `null` (`column_width("Data", "B", nil)` removes the width). The keys of
   a Hash such as `font:` or `allow:` may be snake_case or camelCase. A
-  method returns nil. The gem does not check the content of a value; the
-  engine does, and stops the session for one it does not take. An op that
-  has no method is written with `raw_op(hash)`, with the engine's names as
-  they are.
+  method returns nil. The gem does not check the content of a value (only
+  an `XlsxGraft::TimeOfDay` checks its parts, when it is made); the engine
+  does, and stops the session for one it does not take. An op that has no method is written with
+  `raw_op(hash)`, with the engine's names as they are.
 - `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
   read one at a time, each row an Array of cells, or a Hash
   `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of
@@ -250,8 +250,9 @@ and keeps the cell's value, in this example the formula in B4.
   opened workbook had, and on a sheet the session added the engine refuses it
   without a `style:`: `required`), a String, an Integer, a Float, true or
   false (read by the column's type), a Date, a Time (written as its
-  own wall-clock time, not converted to UTC), an `XlsxGraft::TimeOfDay`,
-  an `XlsxGraft::CellError`, or a Hash with a tag
+  own wall-clock time, not converted to UTC), an `XlsxGraft::TimeOfDay`
+  (`hour:` an Integer from 0 to 23, `minute:` and `second:` from 0 to 59,
+  `millisecond:` from 0 to 999), an `XlsxGraft::CellError`, or a Hash with a tag
   (`{ formula: "SUM(B2:B3)", result: 3 }`). The functions of `XlsxGraft::Cell`
   build the Hash: `Cell.string`, `number`, `bool`, `date`, `time`,
   `datetime`, `duration`, `error`, `value` and `formula`. `cell(sheet, at,
@@ -279,7 +280,8 @@ and keeps the cell's value, in this example the formula in B4.
   cell of a class the gem does not convert (a Symbol, a BigDecimal or a
   DateTime, for example), a cell Hash that has `style` while `style:` is
   given too, and a cell Hash with a key the `cell` op sets itself (`op`,
-  `sheet`, `at`) raise `ArgumentError`.
+  `sheet`, `at`) raise `ArgumentError`. So do `XlsxGraft::TimeOfDay.new` and
+  `with` for a part that is not an Integer in its range (`7.0`, `"7"`, `24`).
 - A writer does not change once it is made: share one between threads, each
   making sessions of its own.
 - An exception can interrupt the book while it holds or sends an op
@@ -337,6 +339,9 @@ The gem for a platform ships the library, so `gem install xlsx_graft` needs no
 engine of its own on Linux (glibc), macOS and Windows x64. On any other
 platform RubyGems installs the gem with no engine, and loading it raises an
 error that names the three ways above.
+
+On Linux the engine needs glibc 2.36 or newer. An older one is not checked at
+install time, and the engine may fail to load.
 
 Ruby 3.4 or newer.
 

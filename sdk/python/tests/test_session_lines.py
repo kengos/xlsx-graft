@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone, tzinfo
 from typing import Any
 
 import pytest
@@ -82,6 +82,73 @@ class TestSaveLine:
         assert session_lines.save_line(modified=moment) == (
             f'{{"op":"save","properties":{{"modified":"{written}"}}}}'.encode()
         )
+
+    @pytest.mark.parametrize(
+        ("moment", "written"),
+        [
+            (datetime(1, 1, 1, 9, tzinfo=PLUS_9), "0001-01-01T00:00:00Z"),
+            (datetime(9999, 12, 31, 18, 59, 59, 999999, tzinfo=MINUS_5), "9999-12-31T23:59:59Z"),
+        ],
+    )
+    def test_writes_the_first_and_the_last_moment_of_the_years_1_to_9999_in_utc(
+        self, moment: datetime, written: str
+    ) -> None:
+        assert (
+            session_lines.save_line(created=moment, modified=moment)
+            == (
+                f'{{"op":"save","properties":{{"created":"{written}","modified":"{written}"}}}}'
+            ).encode()
+        )
+
+    @pytest.mark.parametrize(
+        "moment",
+        [
+            datetime(1, 1, 1, 8, 59, 59, 999999, tzinfo=PLUS_9),
+            datetime(9999, 12, 31, 19, tzinfo=MINUS_5),
+        ],
+    )
+    def test_raises_value_error_for_a_year_outside_1_to_9999_in_utc_naming_the_date(
+        self, moment: datetime
+    ) -> None:
+        for name in ("created", "modified"):
+            with pytest.raises(ValueError, match=r"in a year outside") as error:
+                session_lines.save_line(**{name: moment})
+            assert str(error.value) == f"{name}: is in a year outside 1 to 9999 in UTC"
+            assert error.value.__cause__ is None
+            assert error.value.__suppress_context__
+
+    def test_raises_the_overflow_error_of_a_time_zone_that_raises_it_as_it_is(self) -> None:
+        class Overflowing(tzinfo):
+            def utcoffset(self, _: datetime | None) -> timedelta | None:
+                raise OverflowError("mine")
+
+            def dst(self, _: datetime | None) -> timedelta | None:
+                return None
+
+            def tzname(self, _: datetime | None) -> str | None:
+                return None
+
+        with pytest.raises(OverflowError, match="mine"):
+            session_lines.save_line(created=datetime(2026, 12, 15, tzinfo=Overflowing()))
+
+    def test_raises_another_error_of_a_time_zone_in_the_conversion_as_it_is(self) -> None:
+        class FailsTheSecondTime(tzinfo):
+            calls = 0
+
+            def utcoffset(self, _: datetime | None) -> timedelta | None:
+                self.calls += 1
+                if self.calls > 1:
+                    raise ValueError("mine")
+                return timedelta(0)
+
+            def dst(self, _: datetime | None) -> timedelta | None:
+                return None
+
+            def tzname(self, _: datetime | None) -> str | None:
+                return None
+
+        with pytest.raises(ValueError, match=r"\Amine\Z"):
+            session_lines.save_line(created=datetime(2026, 12, 15, tzinfo=FailsTheSecondTime()))
 
     def test_raises_value_error_for_a_naive_datetime_naming_the_date(self) -> None:
         naive = datetime(2026, 12, 15)

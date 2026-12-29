@@ -1,10 +1,11 @@
 /** Opens a workbook to read its sheets' rows, through the engine addon. */
 
-import { fileURLToPath } from 'node:url';
 import { type Addon, type AddonBook, open as openAddon } from './addon.js';
 import { Book } from './book.js';
 import { BookCore } from './bookCore.js';
-import { LibraryNotFoundError } from './errors.js';
+import * as bytes from './bytes.js';
+import * as fileName from './fileName.js';
+import * as optionKeys from './optionKeys.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 import { Zone } from './zone.js';
@@ -16,9 +17,12 @@ export interface ReaderOptions {
    * (`+09:00`). The workbook's are wall-clock times with no zone.
    */
   timezone?: string;
-  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set. */
-  addon?: string;
+  /** The engine addon's path, used when `XLSX_GRAFT_ADDON` is not set; `null` is as if left out. */
+  addon?: string | null;
 }
+
+/** The keys of {@link ReaderOptions}. */
+const KEYS: readonly (keyof ReaderOptions)[] = ['timezone', 'addon'];
 
 /** What the callback is handed the book in. */
 export type Read<T> = (book: Book) => T;
@@ -34,9 +38,15 @@ export type Read<T> = (book: Book) => T;
  * workbook or a sheet asked for is refused, or the engine fails; and
  * without, when a problem stopped a sheet's rows, its diagnostic an error.
  *
- * Throws a `LibraryNotFoundError` when no engine addon is found, a
- * RangeError for a zone `Intl` does not take, and a TypeError when `read` is
- * not a function or returns a promise.
+ * Throws a `LibraryNotFoundError` when no engine addon is found, it cannot be
+ * loaded, or it lacks a function this package calls, a RangeError for a zone
+ * `Intl` does not take, and a TypeError when `read` is not a function or returns a
+ * promise, when `options` are not a plain object (for example a `Map`), for a key
+ * of `options` that is not an option, for a `timezone` or an `addon` that is not a
+ * string and for a `path` that is neither a string nor a URL that Node.js makes a
+ * path of (one that is not a `file:` URL is not). It checks `read`, then `options`
+ * and `timezone`, then `path`, then the type of `addon`, all before it looks for
+ * the addon and opens the workbook.
  *
  * @example
  * ```ts
@@ -56,11 +66,17 @@ function open<T>(
   ...rest: [Read<T>] | [ReaderOptions | undefined, Read<T>]
 ): Result<T> {
   const [options, read] = split(rest);
-  const name = typeof path === 'string' ? path : fileURLToPath(path);
-  return call(options, read, (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null));
+  return call(options, read, () => {
+    const name = fileName.of(path, 'path');
+    return (addon) => (name.isWellFormed() ? addon.Book.openPath(name) : null);
+  });
 }
 
-/** As {@link open}, the workbook being the bytes of `data`, which the engine copies. */
+/**
+ * As {@link open}, the workbook being the bytes of `data`, which the engine
+ * copies. It throws a TypeError for `data` that is not a Uint8Array, checked
+ * where `open` checks `path`.
+ */
 function openBytes<T>(data: Uint8Array, read: Read<T>): Result<T>;
 function openBytes<T>(
   data: Uint8Array,
@@ -72,9 +88,10 @@ function openBytes<T>(
   ...rest: [Read<T>] | [ReaderOptions | undefined, Read<T>]
 ): Result<T> {
   const [options, read] = split(rest);
-  // A view of the same memory, as the addon takes a Buffer.
-  const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
-  return call(options, read, (addon) => addon.Book.openBytes(buffer));
+  return call(options, read, () => {
+    const buffer = bytes.view(data);
+    return (addon) => addon.Book.openBytes(buffer);
+  });
 }
 
 /** Reads a workbook: `XlsxReader.open(path, ...)` or `XlsxReader.openBytes(data, ...)`. */
@@ -87,21 +104,24 @@ function split<T>(
   return rest.length === 1 ? [{}, rest[0]] : [rest[0] ?? {}, rest[1]];
 }
 
-/** Opens the book `how` opens, from the addon `options` names, and reads it with `read`. */
+/**
+ * Opens a book from the addon `options` names and reads it with `read`.
+ * `source` checks the caller's path or data and returns what opens the book.
+ */
 function call<T>(
-  { timezone = 'UTC', addon }: ReaderOptions,
+  options: ReaderOptions,
   read: Read<T>,
-  how: (addon: Addon) => AddonBook | null,
+  source: () => (addon: Addon) => AddonBook | null,
 ): Result<T> {
   if (typeof read !== 'function') {
     throw new TypeError('a callback is required: the book is closed when it returns');
   }
+  optionKeys.check(options, KEYS, 'options');
+  const { timezone = 'UTC', addon } = options;
   const zone = new Zone(timezone);
-  const loaded = openAddon({ path: addon }).addon;
-  if (typeof loaded.Book?.openPath !== 'function' || typeof loaded.Book.openBytes !== 'function') {
-    throw new LibraryNotFoundError('the engine addon exports no `Book`');
-  }
-  return reading(how(loaded), zone, read);
+  const how = source();
+  const loaded = openAddon({ path: addon, calls: ['Book.openPath', 'Book.openBytes'] });
+  return reading(how(loaded.addon), zone, read);
 }
 
 /**

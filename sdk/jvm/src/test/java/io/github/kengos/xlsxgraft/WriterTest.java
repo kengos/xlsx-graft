@@ -13,6 +13,8 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -29,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -491,6 +495,55 @@ class WriterTest {
   }
 
   @Test
+  void theFirstAndTheLastDateOfTheYears1To9999AreWrittenByTheEngine() throws IOException {
+    Instant first = Instant.parse("0001-01-01T00:00:00Z");
+    Instant last = Instant.parse("9999-12-31T23:59:59.999999999Z");
+
+    Result<WriteOutput> made =
+        spy.writer()
+            .createBytes(
+                WriteCreateOptions.none().created(first).modified(last),
+                session -> session.rawOp(addSheet("Sheet1")));
+    assertSavedInMemory(made, Arrays.asList(added("Sheet1")));
+    String created = part(made.value().workbook(), "docProps/core.xml");
+    Result<WriteOutput> edited =
+        spy.writer()
+            .openBytes(
+                made.value().workbook(), WriteOpenOptions.none().modified(first), session -> {});
+    assertSavedInMemory(edited, Arrays.asList(had("Sheet1")));
+    String modified = part(edited.value().workbook(), "docProps/core.xml");
+
+    assertTrue(created.contains(">0001-01-01T00:00:00Z</dcterms:created>"), created);
+    assertTrue(created.contains(">9999-12-31T23:59:59Z</dcterms:modified>"), created);
+    assertTrue(modified.contains(">0001-01-01T00:00:00Z</dcterms:modified>"), modified);
+  }
+
+  @Test
+  void aDateOfTheYear0ThrowsIllegalArgumentToTheCallerOfTheWriterAndNoHandleIsMade() {
+    Path output = dir.resolve("out.xlsx");
+    Instant yearZero = Instant.parse("0001-01-01T00:00:00Z").minusNanos(1);
+    List<Boolean> built = new ArrayList<>();
+    WriteBuild<RuntimeException> build = session -> built.add(true);
+    Writer writer = spy.writer();
+
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> writer.create(output, WriteCreateOptions.none().created(yearZero), build));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> writer.createBytes(WriteCreateOptions.none().modified(yearZero), build));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> writer.open(output, output, WriteOpenOptions.none().modified(yearZero), build));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> writer.openBytes(new byte[0], WriteOpenOptions.none().modified(yearZero), build));
+    assertEquals(Collections.emptyList(), built);
+    assertEquals(Collections.emptyList(), spy.calls);
+    assertFalse(Files.exists(output));
+  }
+
+  @Test
   void rawOpSendsTheKeysUnchangedAndTextAsUtf8AndLargeNumbersAsJsonNumbers() {
     spy.writer()
         .createBytes(
@@ -558,6 +611,22 @@ class WriterTest {
         .api()
         .xlsx_graft_book_open_path(
             path, new SizeT(path.length), new com.sun.jna.ptr.PointerByReference());
+  }
+
+  private static String part(byte[] workbook, String name) throws IOException {
+    try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(workbook))) {
+      for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+        if (entry.getName().equals(name)) {
+          ByteArrayOutputStream text = new ByteArrayOutputStream();
+          byte[] buffer = new byte[1024];
+          for (int length = zip.read(buffer); length >= 0; length = zip.read(buffer)) {
+            text.write(buffer, 0, length);
+          }
+          return new String(text.toByteArray(), StandardCharsets.UTF_8);
+        }
+      }
+    }
+    throw new AssertionError("no part " + name);
   }
 
   // A success of a session over a file: every part of the Result and every accessor of its value.

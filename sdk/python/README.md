@@ -223,7 +223,8 @@ and keeps the cell's value, in this example the formula in B4.
   call as keyword arguments, each optional: `targets=`, `best_effort=`,
   `allow_functions=`, `allow_parts=` and `fail_on=`; the dates `save` writes
   as `created=` and `modified=` (an aware `datetime` is written in UTC to the
-  second, a `str` as it is; a naive `datetime` raises `ValueError`; `open`
+  second, a `str` as it is; a naive `datetime`, or one whose year in UTC is
+  outside 1 to 9999, raises `ValueError`; `open`
   and `open_bytes` take `modified=` only); and, for `create` and
   `create_bytes`, `default=` (the `default` of the `create` op, such as
   `{"font": {"name": "Yu Gothic", "size": 11}, "row_height": 20}`). Without
@@ -328,7 +329,8 @@ and keeps the cell's value, in this example the formula in B4.
   `str`, a value JSON cannot write, a cell of a type the package does not
   convert (a `Decimal`, for example), and a cell mapping that has `style`
   while `style=` is given too raise `TypeError`. A path that is not UTF-8, a
-  naive `datetime`, a NaN, an infinity or a lone surrogate in a value, and a
+  naive `datetime`, a `datetime` whose year in UTC is outside 1 to 9999, a
+  NaN, an infinity or a lone surrogate in a value, and a
   cell mapping with a key the `cell` op sets itself (`op`, `sheet`, `at`)
   raise `ValueError`.
 - A writer does not change once it is made: share one between threads, each

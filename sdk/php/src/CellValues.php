@@ -54,9 +54,9 @@ final class CellValues
             // is the same number.
             'number' => is_float($value) || is_int($value) ? (float) $value : self::refuse($type),
             'boolean' => is_bool($value) ? $value : self::refuse($type),
-            'date' => new CalendarDate(...self::parts(self::DATE, $type, $value)),
-            'time' => new TimeOfDay(...self::parts(self::TIME, $type, $value)),
-            'datetime' => self::moment(self::parts(self::DATE.'T'.self::TIME, $type, $value), $zone),
+            'date' => self::date($type, ...self::parts(self::DATE, $type, $value)),
+            'time' => self::time($type, ...self::parts(self::TIME, $type, $value)),
+            'datetime' => self::moment($type, self::parts(self::DATE.'T'.self::TIME, $type, $value), $zone),
             'elapsed' => is_int($value) ? $value / 1000.0 : self::refuse($type),
             'error' => is_string($value) ? new CellError($value) : self::refuse($type),
             default => new Diagnostic('unknown_value', "the CLI returned a value of type {$type}, which this package does not know"),
@@ -75,18 +75,37 @@ final class CellValues
         return array_values(array_map(intval(...), array_slice($parts, 1)));
     }
 
-    /** @param list<int> $wall */
-    private static function moment(array $wall, Zone $zone): \DateTimeImmutable|Diagnostic
+    private static function date(string $type, int ...$parts): CalendarDate
     {
+        try {
+            return new CalendarDate(...$parts);
+        } catch (\InvalidArgumentException) {
+            self::refuse($type);
+        }
+    }
+
+    private static function time(string $type, int ...$parts): TimeOfDay
+    {
+        try {
+            return new TimeOfDay(...$parts);
+        } catch (\InvalidArgumentException) {
+            self::refuse($type);
+        }
+    }
+
+    /** @param list<int> $wall */
+    private static function moment(string $type, array $wall, Zone $zone): \DateTimeImmutable|Diagnostic
+    {
+        // PHP would move a day the month does not have on to the next month.
+        $date = self::date($type, ...array_slice($wall, 0, 3));
+        $time = self::time($type, ...array_slice($wall, 3));
         $placed = $zone->place(...$wall);
         if ($placed instanceof \DateTimeImmutable) {
             return $placed;
         }
-        [$year, $month, $day, $hour, $minute, $second, $ms] = $wall;
-        $shown = new CalendarDate($year, $month, $day).' '.new TimeOfDay($hour, $minute, $second, $ms);
         $why = $placed === 'skipped' ? 'its daylight saving skips it' : 'it has it twice';
 
-        return new Diagnostic('datetime_unrepresentable', "{$shown} cannot be placed in {$zone->zone->getName()}: {$why}");
+        return new Diagnostic('datetime_unrepresentable', "{$date} {$time} cannot be placed in {$zone->zone->getName()}: {$why}");
     }
 
     private static function refuse(string $type): never
