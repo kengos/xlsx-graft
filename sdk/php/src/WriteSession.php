@@ -9,13 +9,27 @@ namespace XlsxGraft;
  * write are written on it. It has no way to save or close the session: the
  * writer saves when `build` returns. The package makes it, not its caller.
  *
- * In this version of the package, {@see self::rawOp()} is the one method that
- * writes an op.
+ * Each method but {@see self::rawOp()} and {@see self::stopped()} writes the op
+ * of the same name, which the engine's reference pages `write-ops-workbook` and `write-ops-content`
+ * describe (`xlsx-graft reference write-ops-content`). Give the arguments that
+ * may be left out by name. One that is null is not sent, and any other value
+ * is, an empty array or an empty string too. The string keys of an array may be
+ * snake_case or camelCase.
+ *
+ * A sheet is named as the workbook names it, letter case aside. Some ops take
+ * only a sheet the session added, or only one the workbook had: the engine
+ * refuses the op for the other kind.
  *
  * A method does not check what the engine takes: an op that is not valid, or
  * that the engine refuses, stops the session, and the {@see Result} of the
  * writer's call says why. Once the session has stopped, an op is still checked
  * for what cannot be written as JSON, and is not sent.
+ *
+ * Every method throws an \InvalidArgumentException for a value that cannot be
+ * written as JSON: NAN, INF, a string or a key that is not UTF-8 and, in an
+ * array other than a row, an object or a resource, arrays nested more than 512
+ * deep, and two keys of one array that are the same in camelCase. The call is
+ * counted in the `stop` of the result ({@see WriteOutputStop}).
  *
  * Every method throws a {@see ClosedException} once `build` has ended. An
  * exception that leaves the package while it holds or sends an op, such as one
@@ -34,6 +48,159 @@ final class WriteSession
     public function __construct(WriteHandle $handle)
     {
         $this->ops = new OpSender($handle);
+    }
+
+    /** Adds the sheet `$name`, at `$position`, counted from 1, or after the last sheet. */
+    public function addSheet(string $name, ?int $position = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('addSheet', ['name' => $name], ['position' => $position]));
+    }
+
+    /** Gives the sheet `$sheet` the name `$name`. */
+    public function renameSheet(string $sheet, string $name): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('renameSheet', ['sheet' => $sheet, 'name' => $name]));
+    }
+
+    /** Deletes the sheet `$sheet`. */
+    public function deleteSheet(string $sheet): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('deleteSheet', ['sheet' => $sheet]));
+    }
+
+    /** Moves the sheet `$sheet` to `$position`, counted from 1. */
+    public function moveSheet(string $sheet, int $position): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('moveSheet', ['sheet' => $sheet, 'position' => $position]));
+    }
+
+    /** Makes the sheet `$sheet` `'visible'`, `'hidden'` or `'veryHidden'`. */
+    public function setSheetState(string $sheet, string $state): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('setSheetState', ['sheet' => $sheet, 'state' => $state]));
+    }
+
+    /** Makes the sheet `$sheet` the active sheet. */
+    public function activateSheet(string $sheet): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('activateSheet', ['sheet' => $sheet]));
+    }
+
+    /**
+     * Sets the defined name `$name` to `$formula`, written without a leading
+     * `=`, for the sheet `$scope` or, when it is left out, for the workbook.
+     */
+    public function setDefinedName(string $name, string $formula, ?string $scope = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('setDefinedName', ['name' => $name, 'formula' => $formula], ['scope' => $scope]));
+    }
+
+    /**
+     * Removes the defined name `$name` of the sheet `$scope` or, when it is
+     * left out, of the workbook.
+     */
+    public function removeDefinedName(string $name, ?string $scope = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('removeDefinedName', ['name' => $name], ['scope' => $scope]));
+    }
+
+    /**
+     * Declares the style `$name`, for `cell`, `styleCell` and the row methods
+     * to name. It changes nothing until it is used.
+     *
+     * ```php
+     * $book->style('Head', font: ['bold' => true], numberFormat: 'yyyy-mm-dd');
+     * ```
+     *
+     * @param array<mixed>|null $font such as `['name' => 'Yu Gothic', 'size' => 11, 'color' => '#FF0000']`
+     * @param array<mixed>|null $fill such as `['pattern' => 'solid', 'foreground' => '#DDEBF7']`
+     * @param array<mixed>|null $border such as `['bottom' => ['style' => 'thin']]`
+     * @param string|null $numberFormat a number format code
+     * @param array<mixed>|null $alignment such as `['horizontal' => 'center', 'wrap_text' => true]`
+     * @param array<mixed>|null $protection such as `['locked' => false]`
+     */
+    public function style(
+        string $name,
+        ?array $font = null,
+        ?array $fill = null,
+        ?array $border = null,
+        ?string $numberFormat = null,
+        ?array $alignment = null,
+        ?array $protection = null,
+    ): void {
+        $this->ops->send(static fn(): string => OpLine::text('style', ['name' => $name], [
+            'font' => $font,
+            'fill' => $fill,
+            'border' => $border,
+            'numberFormat' => $numberFormat,
+            'alignment' => $alignment,
+            'protection' => $protection,
+        ]));
+    }
+
+    /**
+     * Merges the cells of `$range`, such as `'A1:B2'`. A true `$clearValues`
+     * clears the values of the cells other than the top-left one, on a sheet
+     * the workbook had.
+     */
+    public function merge(string $sheet, string $range, ?bool $clearValues = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('merge', ['sheet' => $sheet, 'range' => $range], ['clearValues' => $clearValues]));
+    }
+
+    /** Removes the merge of `$range` of a sheet the workbook had. */
+    public function unmerge(string $sheet, string $range): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('unmerge', ['sheet' => $sheet, 'range' => $range]));
+    }
+
+    /**
+     * Gives the columns `$columns`, such as `'B'` or `'B:D'`, the width
+     * `$width` in characters. Null removes the width they have, on a sheet the
+     * workbook had.
+     */
+    public function columnWidth(string $sheet, string $columns, int|float|null $width): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('columnWidth', ['sheet' => $sheet, 'columns' => $columns, 'width' => $width]));
+    }
+
+    /**
+     * Gives the row `$row` of a sheet the workbook had the height `$height` in
+     * points; null removes the height.
+     */
+    public function rowHeight(string $sheet, int $row, int|float|null $height): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('rowHeight', ['sheet' => $sheet, 'row' => $row, 'height' => $height]));
+    }
+
+    /** Freezes the first `$rows` rows and `$columns` columns; 0, or left out, freezes none. */
+    public function freezePanes(string $sheet, ?int $rows = null, ?int $columns = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('freezePanes', ['sheet' => $sheet], ['rows' => $rows, 'columns' => $columns]));
+    }
+
+    /**
+     * Protects the sheet; a later call replaces the protection. Without a
+     * `$password` the protection can be removed without one.
+     *
+     * @param string|null $salt the salt of the password's hash, 16 bytes in base64; random when left out
+     * @param int|null $spinCount the spin count of the password's hash
+     * @param array<mixed>|null $allow what the protected sheet allows, such as `['sort' => true, 'format_cells' => true]`
+     */
+    public function protectSheet(string $sheet, ?string $password = null, ?string $salt = null, ?int $spinCount = null, ?array $allow = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('protectSheet', ['sheet' => $sheet], [
+            'password' => $password,
+            'salt' => $salt,
+            'spinCount' => $spinCount,
+            'allow' => $allow,
+        ]));
+    }
+
+    /** Removes the protection of a sheet the workbook had. */
+    public function unprotectSheet(string $sheet): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('unprotectSheet', ['sheet' => $sheet]));
     }
 
     /**
