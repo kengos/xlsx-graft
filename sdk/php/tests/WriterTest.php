@@ -13,7 +13,11 @@ use XlsxGraft\Diagnostic;
 use XlsxGraft\Result;
 use XlsxGraft\Row;
 use XlsxGraft\Tests\Support\Engine;
+use XlsxGraft\Tests\Support\SameValue;
 use XlsxGraft\WriteOutput;
+use XlsxGraft\WriteOutputSheet;
+use XlsxGraft\WriteOutputStop;
+use XlsxGraft\WriteOutputStylesPart;
 use XlsxGraft\Writer;
 use XlsxGraft\WriteSession;
 use XlsxGraft\XlsxReader;
@@ -24,6 +28,8 @@ use XlsxGraft\XlsxReader;
  */
 final class WriterTest extends TestCase
 {
+    use SameValue;
+
     private string $dir;
 
     protected function setUp(): void
@@ -41,7 +47,7 @@ final class WriterTest extends TestCase
     {
         $result = (new Writer())->create("{$this->dir}/out.xlsx", self::sheet1(...));
 
-        self::assertEquals(Result::ok(new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::ok(new WriteOutput(null, [new WriteOutputSheet('Sheet1', true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
         self::assertSame(['Sheet1' => [['a', 1.0]]], self::read("{$this->dir}/out.xlsx"));
     }
 
@@ -51,7 +57,7 @@ final class WriterTest extends TestCase
 
         $workbook = $result->value->workbook ?? '';
         self::assertStringStartsWith('PK', $workbook);
-        self::assertEquals(Result::ok(new WriteOutput($workbook, [], null, [], null)), $result);
+        self::assertSameValue(Result::ok(new WriteOutput($workbook, [new WriteOutputSheet('Sheet1', true, 1, 1, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
         file_put_contents("{$this->dir}/bytes.xlsx", $workbook);
         self::assertSame(['Sheet1' => [['a', 1.0]]], self::read("{$this->dir}/bytes.xlsx"));
     }
@@ -63,7 +69,7 @@ final class WriterTest extends TestCase
         $writer->create($path, self::sheet1(...));
         $result = $writer->open($path, $path, static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet', 'name' => 'Second']));
 
-        self::assertEquals(Result::ok(new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::ok(new WriteOutput(null, [new WriteOutputSheet('Sheet1', false, null, null, null), new WriteOutputSheet('Second', true, null, null, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
         self::assertSame(['Sheet1' => [['a', 1.0]], 'Second' => []], self::read($path));
     }
 
@@ -74,7 +80,7 @@ final class WriterTest extends TestCase
         $result = $writer->openBytes($input, static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet', 'name' => 'Second']));
 
         $workbook = $result->value->workbook ?? '';
-        self::assertEquals(Result::ok(new WriteOutput($workbook, [], null, [], null)), $result);
+        self::assertSameValue(Result::ok(new WriteOutput($workbook, [new WriteOutputSheet('Sheet1', false, null, null, null), new WriteOutputSheet('Second', true, null, null, null)], new WriteOutputStylesPart(1, 0), [], null)), $result);
         file_put_contents("{$this->dir}/bytes.xlsx", $workbook);
         self::assertSame(['Sheet1' => [['a', 1.0]], 'Second' => []], self::read("{$this->dir}/bytes.xlsx"));
     }
@@ -132,7 +138,7 @@ final class WriterTest extends TestCase
     {
         $result = (new Writer())->create("{$this->dir}/out.xlsx", static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet']));
 
-        self::assertEquals(Result::failure([self::noName(2)], null, new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::failure([self::noName(2)], null, new WriteOutput(null, [], null, [], new WriteOutputStop(0, null))), $result);
         self::assertFileDoesNotExist("{$this->dir}/out.xlsx");
     }
 
@@ -140,7 +146,7 @@ final class WriterTest extends TestCase
     {
         $result = (new Writer())->createBytes(static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet']));
 
-        self::assertEquals(Result::failure([self::noName(2)], null, new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::failure([self::noName(2)], null, new WriteOutput(null, [], null, [], new WriteOutputStop(0, null))), $result);
     }
 
     public function testAnInputThatIsNotThereIsAnIoErrorAndBuildIsCalled(): void
@@ -151,7 +157,7 @@ final class WriterTest extends TestCase
         });
 
         $error = new Diagnostic('io', "{$this->dir}/none.xlsx could not be opened: No such file or directory (os error 2)");
-        self::assertEquals(Result::failure([], $error, new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::failure([], $error, new WriteOutput(null, [], null, [], null)), $result);
         self::assertTrue($called);
     }
 
@@ -168,7 +174,7 @@ final class WriterTest extends TestCase
             'error',
             ['key' => 'maxEntries', 'reason' => 'wrong_type', 'hint' => 'a positive integer'],
         );
-        self::assertEquals(Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], null)), $result);
+        self::assertSameValue(Result::failure([$diagnostic], null, new WriteOutput(null, [], null, [], null)), $result);
         self::assertTrue($stopped);
     }
 
@@ -176,20 +182,20 @@ final class WriterTest extends TestCase
     {
         $result = (new Writer(policy: ['max_ops_line_bytes' => 16]))->create("{$this->dir}/out.xlsx", self::sheet1(...));
 
-        self::assertEquals(Result::failure([new Diagnostic(
+        self::assertSameValue(Result::failure([new Diagnostic(
             'op_invalid',
             'the line is longer than the 16 bytes an op may take',
             'error',
             ['reason' => 'too_large', 'op' => '', 'hint' => '16'],
             ['line' => 2],
-        )], null, new WriteOutput(null, [], null, [], null)), $result);
+        )], null, new WriteOutput(null, [], null, [], new WriteOutputStop(0, null))), $result);
     }
 
     public function testADefaultTheEngineDoesNotTakeIsADiagnostic(): void
     {
         $result = (new Writer())->create("{$this->dir}/out.xlsx", self::sheet1(...), default: ['row_height' => -1]);
 
-        self::assertEquals(Result::failure([new Diagnostic(
+        self::assertSameValue(Result::failure([new Diagnostic(
             'op_invalid',
             'the op has a value that is out of range; it must be 0 to 409',
             'error',
@@ -203,7 +209,7 @@ final class WriterTest extends TestCase
     {
         $result = (new Writer())->create("{$this->dir}/out.xlsx", self::sheet1(...), failOn: 'nope');
 
-        self::assertEquals(Result::failure([new Diagnostic(
+        self::assertSameValue(Result::failure([new Diagnostic(
             'rules_invalid',
             'the rules `failOn` is not a value it takes; it takes error, warn',
             'error',
@@ -262,9 +268,9 @@ final class WriterTest extends TestCase
         $writer = new Writer();
         $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path must not hold a NUL'));
 
-        self::assertEquals($expected, $writer->create("out\0.xlsx", $build));
-        self::assertEquals($expected, $writer->open("in\0.xlsx", 'out.xlsx', $build));
-        self::assertEquals($expected, $writer->open('in.xlsx', "out\0.xlsx", $build));
+        self::assertSameValue($expected, $writer->create("out\0.xlsx", $build));
+        self::assertSameValue($expected, $writer->open("in\0.xlsx", 'out.xlsx', $build));
+        self::assertSameValue($expected, $writer->open('in.xlsx', "out\0.xlsx", $build));
     }
 
     public function testAnEmptyPathIsInvalidArgAndBuildIsNotCalled(): void
@@ -273,9 +279,9 @@ final class WriterTest extends TestCase
         $writer = new Writer();
         $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path must not be empty'));
 
-        self::assertEquals($expected, $writer->create('', $build));
-        self::assertEquals($expected, $writer->open('', 'out.xlsx', $build));
-        self::assertEquals($expected, $writer->open('in.xlsx', '', $build));
+        self::assertSameValue($expected, $writer->create('', $build));
+        self::assertSameValue($expected, $writer->open('', 'out.xlsx', $build));
+        self::assertSameValue($expected, $writer->open('in.xlsx', '', $build));
     }
 
     public function testAPolicyThatCannotBeWrittenAsJsonThrows(): void

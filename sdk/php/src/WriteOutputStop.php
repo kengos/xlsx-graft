@@ -19,7 +19,8 @@ final readonly class WriteOutputStop
      *                  from 0; a call that threw an \InvalidArgumentException is counted too
      * @param int|null $item which element of the rows given to a row method the session stopped at, counted
      *                       from 0; null for a call of another method, and when the diagnostic does not
-     *                       point at a row or a value in one
+     *                       point at a row or a value in one; always null in this version, whose session has
+     *                       no row method
      */
     public function __construct(
         public int $call,

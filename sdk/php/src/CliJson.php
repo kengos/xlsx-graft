@@ -61,6 +61,12 @@ final class CliJson
         return self::field($object, $key) === null ? null : self::string($object, $key);
     }
 
+    /** `$object`'s `$key`, an integer or null. */
+    public static function nullableInt(\stdClass $object, string $key): ?int
+    {
+        return self::field($object, $key) === null ? null : self::int($object, $key);
+    }
+
     /** `$object`'s `$key`, a boolean or null. */
     public static function nullableBool(\stdClass $object, string $key): ?bool
     {
