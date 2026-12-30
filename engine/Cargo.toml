@@ -86,8 +86,12 @@ clap = { version = "4", default-features = false, features = [
 # JSON shape is the type's shape rather than hand-built strings. serde_json
 # brings itoa and zmij (integer and float formatting) and memchr. The MCP
 # server reads and writes its JSON-RPC messages with it too.
+# `float_roundtrip` reads a decimal as the f64 nearest to it. Without it
+# serde_json multiplies or divides by a power of ten, which rounds a second
+# time, so a number of 16 or 17 digits can become a neighbouring f64, and one
+# near f64::MAX can be refused as out of range. It brings no dependency.
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # The XML parser under engine/xml. No features: `encoding` would pull in
 # encoding_rs for every legacy encoding, and package XML may only be UTF-8 or
 # UTF-16 (ECMA-376-2:2021 §6.2.5), which the xml crate decodes with std. It

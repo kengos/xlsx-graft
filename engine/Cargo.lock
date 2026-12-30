@@ -930,6 +930,7 @@ name = "xlsx-graft-host"
 version = "0.0.0"
 dependencies = [
  "getrandom",
+ "proptest",
  "serde",
  "serde_json",
  "tempfile",
