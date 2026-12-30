@@ -165,7 +165,7 @@ const MAX_EXACT: u64 = 1 << 53;
 /// from the `i64` or `u64` range past that is refused: it would be rounded
 /// as an `f64`. Any other number (a decimal, `1e20`, an integer past the `u64`
 /// range, which `serde_json` reads as an `f64`) is a floating point number,
-/// and is rounded if it is an integer past 2^53.
+/// and is the f64 nearest to it.
 pub(super) fn number_value(number: RawNumber) -> Result<CellValue<'static>, RowsJsonReason> {
     if let Some(integer) = number.as_i64() {
         return match integer.unsigned_abs() > MAX_EXACT {

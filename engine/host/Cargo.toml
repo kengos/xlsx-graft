@@ -54,6 +54,8 @@ getrandom = { workspace = true }
 xlsx-graft-reference = { workspace = true }
 # A directory of its own for the setting file a test writes.
 tempfile = { workspace = true }
+# The decimals of the property test of the numbers of the ops.
+proptest = { workspace = true }
 
 [lints]
 workspace = true

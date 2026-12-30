@@ -1716,16 +1716,17 @@ are sent in chunks.
   written before an exception that `build` catches. An op method returns an
   error for a mistake in its arguments, for an error that the rows of a row
   method give, for an op while a row method reads (below) and for a `ctx` that
-  is done, whose error the session also keeps when `Stopped()`, or a row method as
-  a row comes, finds it done. Until `build` ends, every op after it sends nothing
-  and returns the same error, and `Stopped()` is true; nothing is saved, and the
-  method returns the error when `build` drops it and returns nil. An error is easy to drop in Go, and the
-  workbook, which lacks the op, would be a success. An op that the engine
-  refuses is no error of an op method: the methods return nil, and the result
-  says why. Of the errors that can come together, the method returns the one of
-  `build` first, then the one the session keeps, then `ctx`'s, when `ctx` is
-  done and the CLI did not end well; with none of them it returns the engine's
-  result, so also when `ctx` was done but the CLI ended with status 0.
+  is done, whose error the session also keeps when `Stopped()`, or a row method
+  as a row comes, finds it done. Until `build` ends, every op after it sends
+  nothing and returns the same error, and `Stopped()` is true; nothing is saved,
+  and the method returns the error when `build` drops it and returns nil. An
+  error is easy to drop in Go, and the workbook, which lacks the op, would be a
+  success. An op that the engine refuses is no error of an op method: the
+  methods return nil, and the result says why. Of the errors that can come
+  together, the method returns the one of `build` first, then the one the
+  session keeps, then `ctx`'s, when `ctx` is done and the CLI did not end well;
+  with none of them it returns the engine's result, so also when `ctx` was done
+  but the CLI ended with status 0.
 
   A goroutine that uses the session must be waited for inside `build`. An op it
   writes after `build` ended is `ErrSessionClosed` to the goroutine, whatever
@@ -1982,15 +1983,15 @@ are sent in chunks.
   (`zend.exception_ignore_args` is off), and they run once the exception is
   dropped; Go: with `for range`, which returns false to the function that gives
   the rows, so that it ends, when the SDK stops reading) and sends them as the
-  lines of one or more ops of the same name on
-  the same sheet, each with the `op`, `sheet`, `columns` (when given) and
-  `rows` keys, and each at most a size the SDK chooses, or at most the policy's
-  `maxOpsLineBytes` when the policy's value is smaller (the engine's limit is
-  the policy's `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is
-  closed before the row that would make it longer than this limit; a row that
-  alone makes a line longer than the limit is sent alone, and the engine
-  decides whether it is too large (`too_large`). The SDK keeps no row it has
-  sent, so the memory used does not grow with the number of rows. Splitting
+  lines of one or more ops of the same name on the same sheet, each with the
+  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a size
+  the SDK chooses, or at most the policy's `maxOpsLineBytes` when the policy's
+  value is smaller (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB
+  when the policy sets none). A line is closed before the row that would make it
+  longer than this limit; a row that alone makes a line longer than the limit is
+  sent alone, and the engine decides whether it is too large (`too_large`). The
+  SDK keeps no row it has sent, so the memory used does not grow with the number
+  of rows. Splitting
   changes no meaning: the engine numbers a row that leaves out `row` after the
   last row written, across the ops of the session (for `replaceRows`, the first
   op starts at row 1 and a later op follows the last row of the `replaceRows`
@@ -2614,16 +2615,20 @@ are sent in chunks.
   refuses, except a `json.Number` that is a number of JSON, for an op `save`,
   and `ErrSessionClosed` after `build` ended. The other op methods return
   `ErrSessionClosed` too, and an error for an argument, or a value inside one,
-  that `Default` refuses, and `Cell` also for a value the table of Cell values
-  does not list (a type of the caller's own, a pointer, a `[]byte`, a
-  `json.Number`), for those the table says are an error, for a `Cell` whose
-  `Value` is nil, a `Cell`, a `Formula` or a map, for a `Formula` whose `Text` is
-  empty or only white space or whose `Result` is not nil, a `string`, a `bool`,
-  an integer or a finite float, for a map with the key `op`, `sheet` or `at`, and
-  for a style given by both the value and `CellOptions`. The message names the
-  call and the place (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`,
-  `xlsxgraft: call 3: Cell("Sales", "B2"): a main.Decimal is no cell value: give
-  a float64 or a string`), with at most 200 characters of each text it quotes
-  and on one line. As for a verifier, a string of the policy
-  that is not UTF-8 is sent as U+FFFD, and a path that is not UTF-8 goes to the
-  CLI as it is.
+  that `Default` refuses, and `Cell` and the row methods also for a value whose
+  type the table of Cell values does not list: the type is taken as it is and no
+  value is converted, so a type of the caller's own, a pointer (nil or not), a
+  `[]byte` and a `json.Number` are errors. They return one too for the values
+  that the table says are an error, for a `Cell` whose `Value` is a `Cell`, a
+  `Formula` or a map, for a `Formula` whose `Text` is empty or only white space
+  or whose `Result` is not nil, a `string`, a `bool`, an integer or a finite
+  float, and `Cell` alone returns one for a `Cell` whose `Value` is nil, for a
+  map with the key `op`, `sheet` or `at`, and for a style given by both the
+  value and `CellOptions`. The message names the call and the place (`xlsxgraft:
+  call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3: Cell("Sales",
+  "B2"): a main.Decimal is no cell value: WriteSession.Cell lists the types of
+  one, and a value of another type is not converted`), with at most 200
+  characters of each text it quotes and on one line. The message names the type
+  and not what to give in its place: that depends on what the type means and on
+  the sheet written. As for a verifier, a string of the policy that is not UTF-8
+  is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as it is.

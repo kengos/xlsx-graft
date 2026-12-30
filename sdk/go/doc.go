@@ -11,8 +11,8 @@
 // that cannot be written, and for the calls that take a function of the
 // caller's ([Open] and the methods of [Writer]) the caller's own: the error the
 // function returned, and a mistake in what it gave this package, such as a
-// negative sheet index or an argument that an op
-// method of [WriteSession] does not take.
+// negative sheet index or an argument that an op method of [WriteSession] does
+// not take.
 //
 //	result, err := xlsxgraft.Open(ctx, "book.xlsx", func(book *xlsxgraft.Book) (int, error) {
 //		rows := book.SheetAt(0).Rows()
