@@ -277,6 +277,449 @@ if grid.Value != nil {
   `*InvalidRequestError` (`DescribeSheet` and `DescribeSheetBytes` only); the
   result is then empty.
 
+## Writing a workbook
+
+The examples are functions of a file that imports the package as `xlsxgraft`,
+as [above](#reading-a-sheets-rows).
+
+```go
+// createReport writes a workbook of one sheet to the file output.
+func createReport(ctx context.Context, output string) error {
+	writer, err := xlsxgraft.NewWriter(nil)
+	if err != nil {
+		return err
+	}
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.Style("Head", xlsxgraft.StyleFormat{Font: map[string]any{"bold": true}}); err != nil {
+			return err
+		}
+		if err := session.Style("Day", xlsxgraft.StyleFormat{NumberFormat: new("yyyy-mm-dd")}); err != nil {
+			return err
+		}
+		if err := session.AddSheet("Report", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		if err := session.FreezePanes("Report", 1, 0); err != nil {
+			return err
+		}
+		return session.Rows("Report", xlsxgraft.RowsOf(
+			[]any{xlsxgraft.Cell{Value: "Item", Style: "Head"}, xlsxgraft.Cell{Value: "Day", Style: "Head"}, xlsxgraft.Cell{Value: "Total", Style: "Head"}},
+			[]any{"a", xlsxgraft.Date{Year: 2026, Month: time.January, Day: 15}, 1200},
+			[]any{"b", xlsxgraft.Date{Year: 2026, Month: time.January, Day: 16}, 980.5},
+			[]any{"Sum", nil, xlsxgraft.Formula{Text: "SUM(C2:C3)", Result: 2180.5}},
+		), xlsxgraft.RowsOptions{Columns: []xlsxgraft.Column{{}, {Style: new("Day")}}})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+`Create` calls your function with a session. When the function returns nil, the
+engine verifies the workbook and saves it. When it returns an error, nothing is
+saved and `Create` returns that error.
+
+**A nil error does not mean that the workbook was saved.** What the engine
+refuses, such as a sheet name that is taken, is in the `Result`, so check both.
+The examples do it with this function:
+
+```go
+// failure is nil when the call worked, and else says why it did not.
+func failure[T any](result xlsxgraft.Result[T]) error {
+	if result.Success {
+		return nil
+	}
+	reasons := []string{"xlsx-graft failed"}
+	if result.Error != nil {
+		reasons = append(reasons, result.Error.Code+": "+result.Error.Message)
+	}
+	for _, d := range result.Diagnostics {
+		reasons = append(reasons, d.Code+": "+d.Message)
+	}
+	return errors.New(strings.Join(reasons, "\n"))
+}
+```
+
+The examples below take a `*Writer`. One is enough for a program: it does not
+change once it is made, and goroutines may share it. `NewWriter` takes the policy
+and the options that `NewVerifier` does. `WriteCreateOptions` holds the default
+font and row height, the dates of the workbook's properties and the rules, a
+`VerifyRules`.
+
+### Rows from a database
+
+Rows that are read from somewhere are a function that yields them, one at a time
+(an `iter.Seq2[WriteRow, error]`). The memory used does not grow with the number
+of rows.
+
+```go
+// exportOrders writes the orders of db to the file output.
+func exportOrders(ctx context.Context, writer *xlsxgraft.Writer, db *sql.DB, output string) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.Style("Time", xlsxgraft.StyleFormat{NumberFormat: new("yyyy-mm-dd hh:mm")}); err != nil {
+			return err
+		}
+		if err := session.AddSheet("Orders", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		if err := session.Rows("Orders", xlsxgraft.RowsOf([]any{"Item", "Ordered at", "Total"}), xlsxgraft.RowsOptions{}); err != nil {
+			return err
+		}
+		records, err := db.QueryContext(ctx, "SELECT item, ordered_at, total FROM orders ORDER BY id")
+		if err != nil {
+			return err
+		}
+		defer records.Close()
+		return session.Rows("Orders", func(yield func(xlsxgraft.WriteRow, error) bool) {
+			for records.Next() {
+				var item string
+				var orderedAt time.Time
+				var total sql.NullFloat64
+				if err := records.Scan(&item, &orderedAt, &total); err != nil {
+					yield(xlsxgraft.WriteRow{}, err)
+					return
+				}
+				cells := []any{item, orderedAt, nil}
+				if total.Valid {
+					cells[2] = total.Float64
+				}
+				if !yield(xlsxgraft.WriteRow{Cells: cells}, nil) {
+					return
+				}
+			}
+			if err := records.Err(); err != nil {
+				yield(xlsxgraft.WriteRow{}, err)
+			}
+		}, xlsxgraft.RowsOptions{Columns: []xlsxgraft.Column{{}, {Style: new("Time")}}})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+- Yield `records.Err()` after the loop. Without it, a query that broke off in the
+  middle is saved as if it were whole.
+- Defer `records.Close()` before you call `session.Rows`, not in the function
+  that yields: that function is not called when the session has already stopped.
+- `Rows` writes to a sheet the session added. A later call goes on below the rows
+  of the one before.
+
+### Editing a workbook
+
+```go
+// editReport changes the workbook of createReport and writes it to output.
+func editReport(ctx context.Context, writer *xlsxgraft.Writer, input, output string) error {
+	result, err := writer.Open(ctx, input, output, xlsxgraft.WriteOpenOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.Style("Money", xlsxgraft.StyleFormat{NumberFormat: new("#,##0.00")}); err != nil {
+			return err
+		}
+		if err := session.Cell("Report", "C2", 1300, xlsxgraft.CellOptions{}); err != nil {
+			return err
+		}
+		if err := session.StyleCell("Report", "C4", "Money", xlsxgraft.StyleCellOptions{}); err != nil {
+			return err
+		}
+		return session.AppendRows("Report", xlsxgraft.RowsOf([]any{"Checked", true}), xlsxgraft.RowsOptions{})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+- `input` and `output` may be the same file. It is replaced whole, or not at all.
+- `Cell` writes the value and keeps the format the cell had. `StyleCell` writes
+  the format and keeps the value.
+- On a sheet the workbook had, `AppendRows` writes below its last row and
+  `ReplaceRows` in place of its rows. `Rows` is only for a sheet the session
+  added.
+- Excel calculates the formulas when it opens the workbook. Until it has saved
+  the workbook, reading it gives the result each formula had before.
+
+### Copying the rows of another workbook
+
+Call `Create` outside and `Open` inside its function:
+
+```go
+// copyRows writes the rows of the first sheet of input to a new workbook.
+func copyRows(ctx context.Context, writer *xlsxgraft.Writer, input, output string) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.AddSheet("Copy", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		read, err := xlsxgraft.Open(ctx, input, func(book *xlsxgraft.Book) (any, error) {
+			rows := book.SheetAt(0).Rows()
+			defer rows.Close()
+			return nil, session.Rows("Copy", func(yield func(xlsxgraft.WriteRow, error) bool) {
+				for rows.Next() {
+					row := rows.Row()
+					if !yield(xlsxgraft.WriteRow{Number: &row.Number, Cells: row.Values}, nil) {
+						return
+					}
+				}
+				if err := rows.Err(); err != nil {
+					yield(xlsxgraft.WriteRow{}, err)
+				}
+			}, xlsxgraft.RowsOptions{})
+		})
+		if err != nil {
+			return err
+		}
+		return failure(read)
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+- Return an error when the `Result` of `Open` is not a success, as `failure(read)`
+  does. A problem in the workbook read ends its rows early and `rows.Err()` is
+  nil then: without the check, a part of the rows is saved as if it were all.
+- The values are copied without their formats, so give a column of dates a style.
+
+### A workbook in memory
+
+`CreateBytes` returns the workbook in the result, and `OpenBytes` also takes the
+workbook to edit as bytes. Here an HTTP handler sends one:
+
+```go
+// download answers a request with a new workbook.
+func download(writer *xlsxgraft.Writer) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		result, err := writer.CreateBytes(r.Context(), xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+			if err := session.AddSheet("Data", xlsxgraft.AddSheetOptions{}); err != nil {
+				return err
+			}
+			return session.Rows("Data", xlsxgraft.RowsOf([]any{"a", 1}, []any{"b", 2}), xlsxgraft.RowsOptions{})
+		})
+		if err == nil {
+			err = failure(result)
+		}
+		if err != nil {
+			log.Print(err)
+			http.Error(w, "the workbook could not be made", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+		w.Header().Set("Content-Disposition", `attachment; filename="data.xlsx"`)
+		if _, err := w.Write(result.Value.Workbook); err != nil {
+			log.Print(err)
+		}
+	}
+}
+```
+
+### The error and the result
+
+- The **error** is yours or the program's: the error your function returned, a
+  mistake in an argument, an error the rows yielded, `ctx`'s error, or a CLI that
+  cannot be started (`*CLINotFoundError`).
+- The session keeps the first error of its methods. The later ones then do
+  nothing and return the same error, and nothing is saved, even when your function
+  drops the error and returns nil: `Create` returns it.
+- The **`Result`** is the engine's answer. `Success` is true when the workbook was
+  saved. `Diagnostics` say what was refused, and also hold warnings of a workbook
+  that was saved. `Error` is set for a file that cannot be read or written, among
+  others.
+- When the engine refuses something, the session stops: the methods return nil and
+  write nothing more. `session.Stopped()` tells you, so that you can end early.
+- `Value.Stop` says where: `Call` is the number of the method call, and `Item` the
+  number of the row given to that call. Both count from 0, and either may be
+  missing. `Value` is nil when the engine gave no result.
+
+```go
+// createDays writes days, each like "2026-01-15", and names the one refused.
+func createDays(ctx context.Context, writer *xlsxgraft.Writer, output string, days []string) error {
+	var rows [][]any
+	for _, day := range days {
+		rows = append(rows, []any{day})
+	}
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.Style("Day", xlsxgraft.StyleFormat{NumberFormat: new("yyyy-mm-dd")}); err != nil {
+			return err
+		}
+		if err := session.AddSheet("Days", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		columns := []xlsxgraft.Column{{Type: new("date"), Style: new("Day")}}
+		return session.Rows("Days", xlsxgraft.RowsOf(rows...), xlsxgraft.RowsOptions{Columns: columns})
+	})
+	if err != nil {
+		return err
+	}
+	if result.Value != nil && result.Value.Stop != nil && result.Value.Stop.Item != nil {
+		return fmt.Errorf("the day %q: %w", days[*result.Value.Stop.Item], failure(result))
+	}
+	return failure(result)
+}
+```
+
+### Cells
+
+| Go | Cell |
+| --- | --- |
+| `nil` | in a row, no cell; `Cell` empties the cell |
+| `string`, `bool`, any integer type, `float64`, `float32` | the value |
+| `xlsxgraft.Text` | a string, also in a column with a `Type` |
+| `xlsxgraft.Date`, `xlsxgraft.TimeOfDay` | a date, a time of day |
+| `time.Time` | a date-time, the clock time in its own location |
+| `time.Duration` | an elapsed time |
+| `xlsxgraft.CellError` | an error value, such as `#N/A` |
+| `xlsxgraft.Cell` | a value with a style |
+| `xlsxgraft.Formula` | a formula, without the leading `=` |
+| `map[string]any` | a cell by the engine's names, as in [rows-json](../../engine/reference/pages/rows-json.md) |
+
+- **A date or a time needs a style with a `NumberFormat`.** A workbook stores it
+  as a number, and without such a format it is shown, and read back, as one.
+- No other type is converted: a `[]byte`, a pointer such as `*string`, a
+  `sql.NullString`, a decimal type and a type of your own are errors. Convert
+  them yourself: `string(b)`, `*p` when `p` is not nil, or a decimal as its
+  `float64` or its text.
+- A string stays text, also when it looks like a number or a formula. The engine
+  refuses an integer past 2^53, so write a long ID as a string.
+
+### Optional fields
+
+An optional number or string is a pointer, and nil leaves it out. `new` takes a
+value: `xlsxgraft.AddSheetOptions{Position: new(1)}` puts the sheet first. Any
+other value is sent, so `new(0)` is refused, as positions count from 1. An
+optional map or slice is left out when it is nil.
+
+### Contexts, waiting and goroutines
+
+- `ctx` is the only time limit: give one with `context.WithTimeout`. When it is
+  done, the CLI is killed and the call returns `ctx`'s error.
+- Killed while it saves, the CLI may already have replaced the output, although you
+  get an error. So look at the output before you run the session again. It may also
+  leave a file `.xlsx-graft-*` in the output's folder.
+- The package cannot end a wait inside your function. A function of rows that
+  waits must watch `ctx.Done()` itself, as here:
+
+```go
+// writeReadings writes what comes through readings until it is closed.
+func writeReadings(ctx context.Context, writer *xlsxgraft.Writer, output string, readings <-chan float64) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.AddSheet("Readings", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		return session.Rows("Readings", func(yield func(xlsxgraft.WriteRow, error) bool) {
+			for {
+				select {
+				case <-ctx.Done():
+					yield(xlsxgraft.WriteRow{}, ctx.Err())
+					return
+				case reading, open := <-readings:
+					if !open || !yield(xlsxgraft.WriteRow{Cells: []any{reading}}, nil) {
+						return
+					}
+				}
+			}
+		}, xlsxgraft.RowsOptions{})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+- A function of rows that calls an API for each page can ask `session.Stopped()`
+  before the next call.
+- The methods of a session may be called from several goroutines. Wait for all of
+  them before your function returns: the workbook is saved without what comes
+  later.
+- While a row method (`Rows`, `AppendRows`, `ReplaceRows`) reads its rows, the
+  session takes no other op, on any sheet. One called then returns
+  `ErrRowsUnfinished`, and nothing is saved.
+- So to fill two sheets from one source, write batches by turns. Use batches of
+  some hundreds of rows, as each call waits for the engine:
+
+```go
+type order struct {
+	Item string
+	Paid bool
+}
+
+// splitOrders writes the paid orders to one sheet and the others to another.
+// fetch gives one page of orders, and none after the last page.
+func splitOrders(ctx context.Context, writer *xlsxgraft.Writer, output string, fetch func(ctx context.Context, page int) ([]order, error)) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		for _, sheet := range []string{"Paid", "Unpaid"} {
+			if err := session.AddSheet(sheet, xlsxgraft.AddSheetOptions{}); err != nil {
+				return err
+			}
+		}
+		for page := 1; !session.Stopped(); page++ {
+			orders, err := fetch(ctx, page)
+			if err != nil {
+				return err
+			}
+			if len(orders) == 0 {
+				return nil
+			}
+			var paid, unpaid [][]any
+			for _, o := range orders {
+				if o.Paid {
+					paid = append(paid, []any{o.Item})
+				} else {
+					unpaid = append(unpaid, []any{o.Item})
+				}
+			}
+			if err := session.Rows("Paid", xlsxgraft.RowsOf(paid...), xlsxgraft.RowsOptions{}); err != nil {
+				return err
+			}
+			if err := session.Rows("Unpaid", xlsxgraft.RowsOf(unpaid...), xlsxgraft.RowsOptions{}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+### Ops by the engine's names
+
+`RawOp` writes an op as the engine's reference describes it
+([workbook](../../engine/reference/pages/write-ops-workbook.md),
+[content](../../engine/reference/pages/write-ops-content.md)). This runs the ops
+of a JSON file:
+
+```go
+// runOps writes the ops that input holds, JSON objects one after the other.
+func runOps(session *xlsxgraft.WriteSession, input io.Reader) error {
+	ops := json.NewDecoder(input)
+	ops.UseNumber()
+	for {
+		var op map[string]any
+		if err := ops.Decode(&op); err == io.EOF {
+			return nil
+		} else if err != nil {
+			return err
+		}
+		if err := session.RawOp(op); err != nil {
+			return err
+		}
+	}
+}
+```
+
+Leave out `create`, `open` and `save`: the `Writer` sends them itself.
+
+The other methods (merged cells, column widths, sheet order, defined names,
+protection) and their limits are in the package's documentation
+(`go doc github.com/kengos/xlsx-graft/sdk/go.WriteSession`), and the rules all the SDKs share in
+[docs/sdk.md](../../docs/sdk.md#writing-in-an-sdk).
+
 Go 1.26 or newer. No dependencies.
 
 ## Development

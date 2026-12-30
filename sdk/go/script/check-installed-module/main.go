@@ -1,8 +1,8 @@
 // Command check-installed-module is run by `make sdk:verify:go` after it
 // builds this module, copied out of the checkout, against the SDK's copy at
 // /tmp/build: it checks that the SDK came from there, alone, and that it
-// reaches the engine on the gated line's Go, its version, a sheet's rows and
-// the verification of bytes.
+// reaches the engine on the gated line's Go, its version, a sheet's rows, the
+// verification of bytes and a workbook written and read back.
 //
 //	check-installed-module <the SDK's copy> <engine/Cargo.toml> <Go release>
 package main
@@ -67,7 +67,36 @@ func main() {
 	check(result.Success, "Version failed: %+v", result.Diagnostics)
 	check(result.Value == engine, "Version() is %s, the engine is %s", result.Value, engine)
 
-	opened, err := xlsxgraft.Open(context.Background(), workbook(), func(book *xlsxgraft.Book) ([]any, error) {
+	path := workbook()
+	opened, err := contents(path)
+	check(err == nil && opened.Success && reflect.DeepEqual(opened.Value, []any{"Data", "x"}), "Open read %+v, %v", opened, err)
+
+	// Data that is no workbook fails with a diagnostic and no error.
+	verifier, err := xlsxgraft.NewVerifier(nil)
+	check(err == nil, "NewVerifier: %v", err)
+	verified, err := verifier.VerifyBytes(context.Background(), nil, xlsxgraft.VerifyRules{})
+	check(err == nil && !verified.Success && verified.Error == nil && len(verified.Diagnostics) > 0, "VerifyBytes gave %+v, %v", verified, err)
+
+	output := filepath.Join(filepath.Dir(path), "written.xlsx")
+	writer, err := xlsxgraft.NewWriter(nil)
+	check(err == nil, "NewWriter: %v", err)
+	written, err := writer.Create(context.Background(), output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.AddSheet("Data", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		return session.Rows("Data", xlsxgraft.RowsOf([]any{"Item", "Total"}, []any{"a", 12.5}), xlsxgraft.RowsOptions{})
+	})
+	check(err == nil && written.Success, "Create gave %+v, %v", written, err)
+	opened, err = contents(output)
+	check(err == nil && opened.Success && reflect.DeepEqual(opened.Value, []any{"Data", "Item", "Total", "a", 12.5}), "Open read %+v, %v of the workbook written", opened, err)
+
+	fmt.Printf("%s from %s runs engine %s, reads a sheet, verifies and writes on %s\n", sdk, copied, result.Value, runtime.Version())
+}
+
+// contents is the name of the one sheet of the workbook at path, and the values
+// of all its rows after it.
+func contents(path string) (xlsxgraft.Result[[]any], error) {
+	return xlsxgraft.Open(context.Background(), path, func(book *xlsxgraft.Book) ([]any, error) {
 		sheets, err := book.Sheets()
 		if err != nil || len(sheets) != 1 {
 			return nil, fmt.Errorf("sheets %+v, %w", sheets, err)
@@ -80,15 +109,6 @@ func main() {
 		}
 		return append([]any{sheets[0].Name}, values...), rows.Err()
 	})
-	check(err == nil && opened.Success && reflect.DeepEqual(opened.Value, []any{"Data", "x"}), "Open read %+v, %v", opened, err)
-
-	// Data that is no workbook fails with a diagnostic and no error.
-	verifier, err := xlsxgraft.NewVerifier(nil)
-	check(err == nil, "NewVerifier: %v", err)
-	verified, err := verifier.VerifyBytes(context.Background(), nil, xlsxgraft.VerifyRules{})
-	check(err == nil && !verified.Success && verified.Error == nil && len(verified.Diagnostics) > 0, "VerifyBytes gave %+v, %v", verified, err)
-
-	fmt.Printf("%s from %s runs engine %s, reads a sheet and verifies on %s\n", sdk, copied, result.Value, runtime.Version())
 }
 
 // workbook writes a workbook of one sheet, Data, whose one cell is the

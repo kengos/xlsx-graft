@@ -59,18 +59,30 @@
 //		fmt.Println(len(grid.Value.Rows), "rows")
 //	}
 //
-// A [Writer] creates a workbook or edits one, from the ops a function writes,
-// by running `xlsx-graft write`:
+// A [Writer] creates a workbook or edits one, by running `xlsx-graft write`. A
+// function of the caller's writes the sheets, the styles and the rows with the
+// methods of a [WriteSession], and the workbook is saved when it returns nil:
 //
 //	writer, err := xlsxgraft.NewWriter(nil)
 //	if err != nil {
 //		log.Fatal(err)
 //	}
 //	written, err := writer.Create(ctx, "new.xlsx", xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
-//		return session.RawOp(map[string]any{"op": "addSheet", "name": "Data"})
+//		if err := session.AddSheet("Data", xlsxgraft.AddSheetOptions{}); err != nil {
+//			return err
+//		}
+//		return session.Rows("Data", xlsxgraft.RowsOf([]any{"Item", "Total"}, []any{"a", 12.5}), xlsxgraft.RowsOptions{})
 //	})
 //	if err != nil {
 //		log.Fatal(err)
 //	}
-//	fmt.Println(written.Success)
+//	if !written.Success {
+//		log.Fatal(written.Error, written.Diagnostics)
+//	}
+//
+// A nil error does not say that the workbook was saved: what the engine refuses
+// is in the [Result]. [WriteSession.Rows] says how to write rows that are read
+// from a database, a channel or another workbook, [WriteSession.Cell] the values
+// a cell takes, and the README of this module has an example of each way to
+// write.
 package xlsxgraft
