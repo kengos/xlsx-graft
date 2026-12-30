@@ -9,6 +9,7 @@
 //! sheet calls, each checks everything before it changes the state.
 
 use super::state::{NameEntry, Scope, State, Text};
+use crate::formula::is_blank;
 use crate::structure::model::MAX_DEFINED_NAMES;
 use crate::structure::{StructureError, builtin_spelling, check_defined_name};
 use crate::xstring::escaped;
@@ -100,7 +101,7 @@ impl State<'_> {
     fn check_formula(&self, formula: &str) -> Result<(), StructureError> {
         let read = analyze(&escaped(formula));
         // A definedName with no formula is not written.
-        if formula.trim().is_empty() || !read.facts.malformed.is_empty() {
+        if is_blank(formula) || !read.facts.malformed.is_empty() {
             return Err(StructureError::FormulaMalformed {
                 formula: formula.to_owned(),
             });

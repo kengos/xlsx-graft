@@ -146,17 +146,22 @@ pub fn prepare(formula: &str) -> Result<Prepared, FormulaError> {
     Ok(Prepared { text, spills })
 }
 
+/// Whether `read` starts with `=`, whitespace before it aside.
+pub(crate) fn starts_with_equals(read: &Formula) -> bool {
+    (read.tokens.iter())
+        .find(|token| token.kind != TokenKind::Whitespace)
+        .is_some_and(|token| read.slice(token.span) == "=")
+}
+
+/// Whether `formula` holds no formula: it is empty or only white space.
+pub(crate) fn is_blank(formula: &str) -> bool {
+    formula.trim().is_empty()
+}
+
 /// An error for a leading `=`, a place that cannot be read, `#` or `@`, or a
 /// LAMBDA parameter that is required after an optional one.
 fn refuse(read: &Formula) -> Result<(), FormulaError> {
-    let mut tokens = read
-        .tokens
-        .iter()
-        .filter(|token| token.kind != TokenKind::Whitespace);
-    if tokens
-        .next()
-        .is_some_and(|token| read.slice(token.span) == "=")
-    {
+    if starts_with_equals(read) {
         return Err(FormulaError::LeadingEquals);
     }
     if let Some(place) = read.facts.malformed.first() {
