@@ -51,12 +51,13 @@ func notWritten(what string, err error) Diagnostic {
 	return problem("io", fmt.Sprintf("%s could not be written to a temporary file (%v)", what, err))
 }
 
-// quoting is reason, followed by the start of output, [quoted], when there is
-// any.
+// quoting is reason, followed by the start of output on one line, when there
+// is any. The spaces at the output's ends are no part of it: they go before
+// the cut.
 func quoting(reason, output string) string {
-	text := quoted(output)
+	text := strings.Trim(oneLine(output), " ")
 	if text == "" {
 		return reason
 	}
-	return reason + ": " + text
+	return reason + ": " + cut(text)
 }

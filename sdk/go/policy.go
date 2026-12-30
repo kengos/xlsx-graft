@@ -2,7 +2,6 @@ package xlsxgraft
 
 import (
 	"encoding/json"
-	"fmt"
 )
 
 // The host's policy: as the CLI reads it, and the one limit of it that this
@@ -10,16 +9,31 @@ import (
 
 // policyJSON is policy as the JSON the CLI's `--policy` reads, nil for a nil
 // map, which is no policy. The error wraps json.Marshal's when the policy
-// cannot be written as JSON.
+// cannot be written as JSON, and [quoted] its message, which can hold a value
+// of the policy.
 func policyJSON(policy map[string]any) ([]byte, error) {
 	if policy == nil {
 		return nil, nil
 	}
 	data, err := json.Marshal(policy)
 	if err != nil {
-		return nil, fmt.Errorf("xlsxgraft: the policy cannot be written as JSON: %w", err)
+		return nil, &policyError{err}
 	}
 	return data, nil
+}
+
+// policyError is a policy that json.Marshal does not write, for its error.
+type policyError struct {
+	cause error
+}
+
+func (e *policyError) Error() string {
+	return "xlsxgraft: the policy cannot be written as JSON: " + quoted(e.cause.Error())
+}
+
+// Unwrap returns json.Marshal's error, with its whole message.
+func (e *policyError) Unwrap() error {
+	return e.cause
 }
 
 // mostOpsLine is the longest line this package makes when it decides itself
