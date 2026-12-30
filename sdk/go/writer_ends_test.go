@@ -106,7 +106,6 @@ func runningWith(t *testing.T, text string) int {
 
 func TestABuildThatDoesNotEndWellSavesNothingAndLeavesNothing(t *testing.T) {
 	own := errors.New("the caller's own")
-	save := map[string]any{"op": "save"}
 	for name, tc := range map[string]struct {
 		leave func(*WriteSession) error
 		want  outcome
@@ -124,21 +123,8 @@ func TestABuildThatDoesNotEndWellSavesNothingAndLeavesNothing(t *testing.T) {
 			}
 			return own
 		}, outcome{err: own, returned: true}},
-		// The engine saves at the end of its input, so it must not end there.
-		"an error after a save of the caller's": {func(session *WriteSession) error {
-			if err := session.RawOp(save); err != nil || session.Stopped() {
-				t.Errorf("error %v, or stopped", err)
-			}
-			return own
-		}, outcome{err: own, returned: true}},
 		"a panic": {func(*WriteSession) error { panic("the caller's panic") }, outcome{panicked: "the caller's panic"}},
-		"a panic after a save of the caller's": {func(session *WriteSession) error {
-			if err := session.RawOp(save); err != nil || session.Stopped() {
-				t.Errorf("error %v, or stopped", err)
-			}
-			panic("the caller's panic")
-		}, outcome{panicked: "the caller's panic"}},
-		"Goexit": {func(*WriteSession) error { runtime.Goexit(); return nil }, outcome{}},
+		"Goexit":  {func(*WriteSession) error { runtime.Goexit(); return nil }, outcome{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir, tmp := t.TempDir(), t.TempDir()
@@ -220,15 +206,168 @@ func TestTheStopCountsTheCallsFrom0(t *testing.T) {
 	same(t, result.Value.Stop, &WriteOutputStop{Call: 2})
 }
 
-func TestACallersOwnSaveIsRefusedWhenTheSessionSaves(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "out.xlsx")
+// saveOp is the op that only the Writer sends.
+var saveOp = map[string]any{"op": "save"}
 
-	result := written(t, createTo(engineWriter(t, nil), path, WriteCreateOptions{}), ops(addSheet("A"), map[string]any{"op": "save"}))
+const saveRefused = `xlsxgraft: call 1: RawOp: op: "save" is not the caller's to write: the Writer saves when build returns nil`
 
-	if result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Args["reason"] != "line_after_save" || result.Value.Stop != nil {
-		t.Errorf("result = %s", shown(result))
+func TestASaveOfTheCallersIsAnErrorAndSavesNothingHoweverTheSessionEnds(t *testing.T) {
+	own := errors.New("the caller's own")
+	// The engine saves when its input ends after a save, so a save that was
+	// sent is saved when ctx closes the input. Killing a script does not end
+	// the engine the script started.
+	engine := engineCLI(t)
+	// The variable would take the place of the script.
+	t.Setenv(envVar, "")
+	for cli, path := range map[string]string{"the CLI": engine, "a script": fake(t, `"`+engine+`" "$@"`+"\nexit $?")} {
+		writer, err := NewWriter(nil, WithCLI(path))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for end, tc := range map[string]struct {
+			leave func() error
+			want  outcome
+		}{
+			"nil":      {func() error { return nil }, outcome{returned: true}},
+			"an error": {func() error { return own }, outcome{err: own, returned: true}},
+			"a panic":  {func() error { panic("the caller's panic") }, outcome{panicked: "the caller's panic"}},
+			"Goexit":   {func() error { runtime.Goexit(); return nil }, outcome{}},
+		} {
+			for _, cancels := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s, %s, canceled %v", cli, end, cancels), func(t *testing.T) {
+					dir := t.TempDir()
+					output := filepath.Join(dir, "out.xlsx")
+					if err := os.WriteFile(output, []byte("before"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+					ctx, cancel := context.WithCancel(context.Background())
+					defer cancel()
+					var refused error
+
+					got := ending(func(build func(*WriteSession) error) (Result[*WriteOutput], error) {
+						return writer.Create(ctx, output, WriteCreateOptions{}, build)
+					}, func(session *WriteSession) error {
+						if err := session.RawOp(addSheet("A")); err != nil {
+							t.Error(err)
+						}
+						refused = session.RawOp(saveOp)
+						if !session.Stopped() {
+							t.Error("not stopped")
+						}
+						if cancels {
+							cancel()
+							time.Sleep(10 * time.Millisecond)
+						}
+						return tc.leave()
+					})
+
+					if refused == nil || refused.Error() != saveRefused {
+						t.Errorf("the save = %v", refused)
+					}
+					want := tc.want
+					if end == "nil" {
+						want.err = refused
+					}
+					same(t, got, want)
+					same(t, entries(t, dir), []string{"out.xlsx"})
+					if text, _ := os.ReadFile(output); string(text) != "before" {
+						t.Errorf("the output is %.20q", text)
+					}
+				})
+			}
+		}
 	}
-	same(t, entries(t, filepath.Dir(path)), []string(nil))
+}
+
+// recorded is what a session of build sends to the CLI, the blank lines after
+// each send as "~".
+func recorded(t *testing.T, build func(*WriteSession) error) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "stdin")
+	_, _ = fakeWriter(t, nil, "cat > '"+path+"'; "+lines(savedNothing)).Create(context.Background(), "out.xlsx", WriteCreateOptions{}, build)
+	stdin, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(stdin), strings.Repeat(" ", 65536)+"\n"+strings.Repeat(" ", 8192)+"\n", "~")
+}
+
+func TestASessionThatDoesNotSaveSendsNoMoreLineNorTheOpsHeld(t *testing.T) {
+	for name, last := range map[string]func(*WriteSession) error{
+		"a save of the caller's, dropped": func(session *WriteSession) error { _ = session.RawOp(saveOp); return nil },
+		"an error of build":               func(*WriteSession) error { return errors.New("own") },
+	} {
+		got := recorded(t, func(session *WriteSession) error {
+			err := session.RawOp(addSheet("A"))
+			if session.Stopped() {
+				t.Error("stopped")
+			}
+			return errors.Join(err, session.RawOp(addSheet("Held")), last(session))
+		})
+		t.Run(name, func(t *testing.T) { same(t, got, `{"op":"create"}`+"\n"+`{"name":"A","op":"addSheet"}`+"\n~") })
+	}
+}
+
+func TestTheOpsAreSentOnceTheyAre64KiB(t *testing.T) {
+	first, second, save := `{"op":"create"}`+"\n", `{"name":"B","op":"addSheet"}`+"\n", `{"op":"save"}`+"\n"
+	for held, between := range map[int]string{65535: "", 65536: "~"} {
+		name := strings.Repeat("x", held-len(first)-len(`{"name":"","op":"addSheet"}`+"\n"))
+
+		got := recorded(t, ops(addSheet(name), addSheet("B")))
+
+		if want := first + `{"name":"` + name + `","op":"addSheet"}` + "\n" + between + second + "~" + save; got != want {
+			t.Errorf("%d bytes held: got %d bytes, the first blank lines at %d; want %d, %d", held, len(got), strings.Index(got, "~"), len(want), strings.Index(want, "~"))
+		}
+	}
+}
+
+func TestStoppedIsTrueOnceTheContextIsDone(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(*WriteSession) error
+		// next is what an op after it returns, nil for the error before it.
+		next error
+		want error
+	}{
+		"nothing held": {func(session *WriteSession) error {
+			if session.Stopped() {
+				t.Error("stopped before ctx was done")
+			}
+			return nil
+		}, context.Canceled, context.Canceled},
+		"an op held":            {ops(addSheet("A")), context.Canceled, context.Canceled},
+		"an error kept":         {ops(map[string]any{"v": math.NaN()}), nil, nil},
+		"the engine stopped it": {func(session *WriteSession) error { _ = session.RawOp(badOp); session.Stopped(); return nil }, nil, context.Canceled},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			var kept, next error
+
+			result, err := engineWriter(t, nil).CreateBytes(ctx, WriteCreateOptions{}, func(session *WriteSession) error {
+				kept = tc.before(session)
+				cancel()
+				for range 2 {
+					if !session.Stopped() {
+						t.Error("not stopped")
+					}
+				}
+				next = session.RawOp(addSheet("Next"))
+				return nil
+			})
+
+			if tc.next != nil {
+				same(t, next, tc.next)
+			} else {
+				same(t, next, kept)
+			}
+			if tc.want != nil {
+				same(t, err, tc.want)
+			} else {
+				same(t, err, kept)
+			}
+			same(t, result, Result[*WriteOutput]{})
+		})
+	}
 }
 
 // within fails the test when what took more than limit since start.
@@ -583,10 +722,29 @@ func TestAFileThatCannotBeWrittenIsIoAndLeavesNoFolder(t *testing.T) {
 	}
 	t.Setenv("TMPDIR", tmp)
 
-	result := written(t, createTo(engineWriter(t, map[string]any{}), "out.xlsx", WriteCreateOptions{}), notCalled(t))
+	ctx, plain, policed := context.Background(), engineWriter(t, nil), engineWriter(t, map[string]any{})
 
-	if d := result.Error; d == nil || d.Code != "io" || !strings.Contains(d.Message, "policy.json: file name too long") {
-		t.Errorf("error = %+v", d)
+	create, err1 := policed.Create(ctx, "out.xlsx", WriteCreateOptions{}, notCalled(t))
+	createBytes, err2 := policed.CreateBytes(ctx, WriteCreateOptions{}, notCalled(t))
+	openBytes, err3 := plain.OpenBytes(ctx, nil, WriteOpenOptions{}, notCalled(t))
+	both, err4 := policed.OpenBytes(ctx, nil, WriteOpenOptions{}, notCalled(t))
+
+	if err := errors.Join(err1, err2, err3, err4); err != nil {
+		t.Error(err)
+	}
+	for _, tc := range []struct {
+		result     Result[*WriteOutput]
+		what, file string
+	}{
+		{create, "the policy", "policy.json"},
+		{createBytes, "the policy", "policy.json"},
+		{openBytes, "the workbook", "input.xlsx"},
+		{both, "the policy", "policy.json"},
+	} {
+		if d := tc.result.Error; d == nil || d.Code != "io" || !strings.HasPrefix(d.Message, tc.what+" could not be written to a temporary file (") ||
+			!strings.Contains(d.Message, tc.file+": file name too long") {
+			t.Errorf("%s: error = %+v", tc.file, d)
+		}
 	}
 	same(t, entries(t, tmp), []string(nil))
 }

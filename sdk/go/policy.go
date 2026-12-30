@@ -5,7 +5,8 @@ import (
 	"fmt"
 )
 
-// The host's policy, as a constructor takes it.
+// The host's policy: as the CLI reads it, and the one limit of it that this
+// package keeps to itself, the length of a line it sends.
 
 // policyJSON is policy as the JSON the CLI's `--policy` reads, nil for a nil
 // map, which is no policy. The error wraps json.Marshal's when the policy

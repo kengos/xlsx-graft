@@ -41,7 +41,7 @@ func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
 
 // op is one call of the op method name, whose line encode makes. encode is
 // not called when the session takes no more ops.
-func (h *writeHandle) op(name string, encode func() ([]byte, error)) error {
+func (h *writeHandle) op(name string, encode func() ([]byte, *jsonFault)) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if takes, err := h.state.takes(); !takes {
@@ -49,9 +49,9 @@ func (h *writeHandle) op(name string, encode func() ([]byte, error)) error {
 	}
 	call := h.calls
 	h.calls++
-	line, err := encode()
-	if err != nil {
-		err = fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, err)
+	line, fault := encode()
+	if fault != nil {
+		err := fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, fault)
 		h.state = h.state.faulted(err)
 		return err
 	}
@@ -63,7 +63,7 @@ func (h *writeHandle) op(name string, encode func() ([]byte, error)) error {
 }
 
 // stopped sends the lines held, and reports whether the session takes no more
-// ops.
+// ops, as it does once ctx is done.
 func (h *writeHandle) stopped() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -74,35 +74,33 @@ func (h *writeHandle) stopped() bool {
 	return h.state.stopped()
 }
 
-// noOp is a line that is no op. The engine saves when its input ends after a
-// `save`, one that the caller wrote too ([WriteSession.RawOp]); any line after
-// it makes the engine refuse the session instead.
-var noOp = []byte("{}")
-
-// end ends the session: it sends the lines held and then save, or, when the
-// workbook is not to be saved, [noOp]. save is nil unless build returned nil.
-// The lines held and save are sent apart so that a fault the engine finds at
-// save is not a stop at a line held. The error is the one the call returns
-// instead of a result.
-func (h *writeHandle) end(save []byte) error {
+// save ends the session of a build that returned nil: it sends the lines held
+// and then line, the `save` op, when the workbook is to be saved. This is the
+// only place that sends one, as the engine saves when its input ends after it,
+// and the input ends however the session does. The lines held and line are sent
+// apart so that a fault the engine finds at the save is not a stop at a line
+// held. The error is the one the call returns instead of a result.
+func (h *writeHandle) save(line []byte) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	last := noOp
-	var err error
-	if save != nil {
-		var saves bool
-		if saves, err = h.state.saves(h.process.ctx.Err()); saves {
-			// A send that ctx ended is told by the end of the CLI. The save is
-			// not sent then: the workbook would lack the lines held.
-			_ = h.flush()
-			if !h.state.stopped() {
-				last = save
-			}
+	saves, err := h.state.saves(h.process.ctx.Err())
+	if saves {
+		// A send that ctx ended is told by the end of the CLI. The save is
+		// not sent then: the workbook would lack the lines held.
+		_ = h.flush()
+		if !h.state.stopped() {
+			h.process.last(line)
 		}
 	}
-	h.process.last(last)
 	h.state = h.state.ended()
 	return err
+}
+
+// close ends the session however build ended, and sends nothing.
+func (h *writeHandle) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.state = h.state.ended()
 }
 
 // callAt is the call that wrote line, counted from 1 with the blank lines, as
@@ -123,8 +121,12 @@ func (h *writeHandle) hold(line []byte, call int) {
 }
 
 // flush sends the lines held, if any. The error is ctx's, when ctx ended the
-// send.
+// send or was done before it, also with no line held.
 func (h *writeHandle) flush() error {
+	if done := h.process.ctx.Err(); done != nil {
+		h.state = h.state.unsent(done)
+		return done
+	}
 	if len(h.origins) == 0 {
 		return nil
 	}

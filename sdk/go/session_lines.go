@@ -19,12 +19,6 @@ type sessionLines struct {
 // lines are the lines of a session that creates a workbook. The error says
 // which option is wrong.
 func (o WriteCreateOptions) lines() (sessionLines, error) {
-	if o.Default != nil {
-		// Written by itself first, so that a fault says where in it.
-		if _, err := optionJSON(o.Default); err != nil {
-			return sessionLines{}, fmt.Errorf("xlsxgraft: Default: %w", err)
-		}
-	}
 	return linesOf("create", o.Default, o.Rules, o.Created, o.Modified)
 }
 
@@ -60,10 +54,19 @@ func linesOf(op string, defaults map[string]any, rules VerifyRules, created, mod
 	} else if len(given) > 0 {
 		first["rules"] = given
 	}
-	// Neither can fail: the caller checked defaults, and op checked the rules.
-	firstJSON, _ := optionJSON(first)
-	saveJSON, _ := optionJSON(save)
-	return sessionLines{first: firstJSON, save: saveJSON}, nil
+	var lines [2][]byte
+	for i, op := range []map[string]any{first, save} {
+		line, fault := optionJSON(op)
+		if fault != nil {
+			// The dates and the rules were checked, so it is in defaults: the
+			// outermost key is `default`, in whose place the message has the
+			// option's name.
+			fault.path = fault.path[:len(fault.path)-1]
+			return sessionLines{}, fmt.Errorf("xlsxgraft: Default: %w", fault)
+		}
+		lines[i] = line
+	}
+	return sessionLines{first: lines[0], save: lines[1]}, nil
 }
 
 // op are the rules as the first op of a session holds them, those not given

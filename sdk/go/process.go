@@ -37,7 +37,7 @@ func runCLI(ctx context.Context, cli string, args ...string) (run, error) {
 	cmd := cliCommand(ctx, cli, args)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := start(ctx, cmd, cli); err != nil {
+	if err := started(ctx, cli, cmd.Start()); err != nil {
 		return run{}, err
 	}
 	err := cmd.Wait()
@@ -56,17 +56,18 @@ const waitDelay = time.Second
 // CLI spools to are unnamed, so the system removes them however it ends
 // (engine/spool), and a command that reads leaves nothing behind. Only `write`
 // makes a file with a name, `.xlsx-graft-*` beside its output, when it saves:
-// killed then, it leaves that file, and the output as it was.
+// killed then, it may leave that file, and the output is as it was or replaced
+// whole.
 func cliCommand(ctx context.Context, cli string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, withExe(cli, runtime.GOOS == "windows"), args...)
 	cmd.WaitDelay = waitDelay
 	return cmd
 }
 
-// start starts cmd, the CLI at cli; or returns ctx's error when ctx is done,
-// and a [*CLINotFoundError] when the CLI cannot be started.
-func start(ctx context.Context, cmd *exec.Cmd, cli string) error {
-	err := cmd.Start()
+// started is the error of a call for err, what starting the CLI at cli, or
+// making a pipe to it, ended with: nil when that is nil, ctx's error when ctx
+// is done, and a [*CLINotFoundError] otherwise.
+func started(ctx context.Context, cli string, err error) error {
 	switch {
 	case err == nil:
 		return nil

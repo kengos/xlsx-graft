@@ -44,22 +44,29 @@ type writeFiles struct {
 // nothing is left, and the diagnostic says why.
 func newWriteFiles(books writeBooks, policy []byte) (*writeFiles, *Diagnostic) {
 	f := &writeFiles{output: books.output}
-	files := map[string][]byte{}
+	type file struct {
+		// what is what the file holds, for a message.
+		what, name string
+		data       []byte
+	}
+	var files []file
+	// what is what is written now, at first what the folder is for.
 	what := "the policy"
 	if policy != nil {
-		files["policy.json"] = policy
+		files = append(files, file{what, "policy.json", policy})
 	}
 	if books.inMemory {
 		what = "the workbook"
 		if books.opens {
-			files["input.xlsx"] = books.data
+			files = append(files, file{what, "input.xlsx", books.data})
 		}
 	}
 	if books.inMemory || policy != nil {
 		folder, err := os.MkdirTemp(os.TempDir(), "xlsx-graft-*")
-		for name, data := range files {
+		for _, file := range files {
 			if err == nil {
-				err = os.WriteFile(filepath.Join(folder, name), data, 0o600)
+				what = file.what
+				err = os.WriteFile(filepath.Join(folder, file.name), file.data, 0o600)
 			}
 		}
 		if err != nil {

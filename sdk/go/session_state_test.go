@@ -26,7 +26,7 @@ func TestEachStateAnswersAndMovesAsTheTableSays(t *testing.T) {
 		saves        bool
 		end, endDone error
 		// The state after an error of an op, a send the engine did not read,
-		// a send ctx ended, and the end of build.
+		// ctx done at a send or when Stopped is asked, and the end of build.
 		faulted, refused, cut, ended sessionState
 	}{
 		"open": {

@@ -175,10 +175,11 @@ func FuzzCellJSON(f *testing.F) {
 		op, fault := cellOp("S", "A1", value, CellOptions{})
 		var line []byte
 		var err error
+		if fault == nil {
+			line, fault = optionJSON(op)
+		}
 		if fault != nil {
 			err = fault
-		} else {
-			line, err = optionJSON(op)
 		}
 
 		if (err == nil) != (want != nil) {

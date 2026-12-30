@@ -18,7 +18,9 @@ type WriteOutput struct {
 	// the workbook was not verified.
 	CarriedDiagnostics []Diagnostic
 	// Stop is the call the engine stopped the session at, nil when it did not
-	// stop at one.
+	// stop at one. Where the pipe to the CLI holds more than 64 KiB (Linux
+	// with a page size above 4 KiB), it may be nil although the engine refused
+	// an op; the line of the diagnostic is right then too.
 	Stop *WriteOutputStop
 }
 
@@ -54,7 +56,9 @@ type WriteOutputStop struct {
 	// of an op method of the [WriteSession] counted.
 	Call int
 	// Item is the row of that call the engine stopped at, from 0, counted in
-	// the rows the caller gave; nil when the call wrote no rows, or the fault
-	// is in none of them.
+	// the rows given to a row method; nil when the fault is in none of them,
+	// and for any other call. It is always nil for [WriteSession.RawOp], also
+	// for an op that holds rows: the diagnostic's Location["pointer"] says the
+	// row.
 	Item *int
 }

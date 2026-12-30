@@ -19,7 +19,8 @@ var ErrSessionClosed = errors.New("xlsxgraft: the write session is closed: use i
 // them does not take the place of the engine's reason.
 //
 // The error an op method returns is a mistake in its arguments, ctx's error,
-// or [ErrSessionClosed]. The session keeps the first one: until the function
+// or [ErrSessionClosed]. The session keeps the first one, or ctx's error when
+// [WriteSession.Stopped] finds ctx done before any: until the function
 // returns, every op after it sends nothing and returns the same error, and
 // nothing is saved, even when the function drops the error and returns nil:
 // the [Writer]'s method then returns it.
@@ -35,24 +36,28 @@ type WriteSession struct {
 // RawOp writes op as it is, by the engine's names (`xlsx-graft reference
 // write-ops`): `{"op": "addSheet", "name": "Data"}`. The keys are not changed.
 // It takes every op but `create`, `open` and `save`, which the [Writer] sends
-// itself, and which the engine refuses here.
+// itself: the engine refuses the first two here, and a `save` is an error, as
+// the workbook is saved when the function returns nil and never before.
 //
 // The values are nil, a string, a bool, an integer, a finite float, a
-// [json.Number], a map[string]any and a []any, nested at most 512 deep, each
-// of exactly that type: a [time.Time], a []string or a type of the caller's
+// [json.Number], a map[string]any and a []any, nested at most 512 deep (the
+// engine takes fewer, and refuses the op), each of exactly that type: a
+// [time.Time], a []string or a type of the caller's
 // own is an error, as is a string that is not UTF-8. A nil map and a nil slice
 // inside op are an empty object and an empty array. A float of a whole number
 // is written as an integer, and past 2^53 with an exponent (`1e+18`), as the
-// engine takes no integer there. The message of the error says where in op
-// the value is.
+// engine takes no integer there. Any other float32 is written with the fewest
+// digits that read back as that float32 (`0.1`). The message of the error says
+// where in op the value is.
 func (s *WriteSession) RawOp(op map[string]any) error {
-	return s.handle.op("RawOp", func() ([]byte, error) { return rawOpJSON(op) })
+	return s.handle.op("RawOp", func() ([]byte, *jsonFault) { return rawOpJSON(op) })
 }
 
 // Stopped sends the ops written so far, waits until the engine has read them,
 // and reports whether the session takes no more: the engine refused an op, an
-// op method returned an error, or the session is closed. Ask it before work
-// that would be for nothing.
+// op method returned an error, ctx is done, or the session is closed. Ask it
+// before work that would be for nothing, and in a loop that waits for
+// something else. Once it found ctx done, the op methods return ctx's error.
 //
 // A true is always right. Where the pipe to the CLI holds more than 64 KiB
 // (Linux with a page size above 4 KiB), it may still be false right after the

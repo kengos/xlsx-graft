@@ -40,7 +40,7 @@ package xlsxgraft
 // writes a format and keeps the value. What the engine refuses, a style that is
 // not declared among them, is in the [Result] and not in the error.
 func (s *WriteSession) Cell(sheet, at string, value any, options CellOptions) error {
-	return s.handle.op(callOf("Cell", sheet, at), func() ([]byte, error) {
+	return s.handle.op(callOf("Cell", sheet, at), func() ([]byte, *jsonFault) {
 		op, fault := cellOp(sheet, at, value, options)
 		if fault != nil {
 			return nil, fault

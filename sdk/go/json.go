@@ -8,10 +8,9 @@ import (
 	"unicode/utf8"
 )
 
-// Reads the JSON `xlsx-graft sheets` and `xlsx-graft read` print, holding
-// each object to its contract (docs/sdk.md § Listing sheets and § Reading
-// rows): a key missing or of another type is an error, which the caller
-// turns into `invalid_output`.
+// Reads the JSON the CLI prints, holding each object to the contract of its
+// command (docs/sdk.md § Running the CLI): a key missing or of another type is
+// an error, which the caller turns into `invalid_output`.
 
 // object is one JSON object the CLI printed, its values read as they are
 // asked for. A map rather than a struct, whose fields encoding/json would
@@ -97,8 +96,8 @@ func objects(f *fields, o object, key string) ([]object, []json.RawMessage) {
 	return list, raws
 }
 
-// report is the `ok`, the `error` and the `diagnostics` of the object `sheets`
-// or `verify` prints, or of `read`'s end line.
+// report is the `ok`, the `error` and the `diagnostics` of the object a
+// command prints, or of `read`'s end line.
 type report struct {
 	// ok is the object's `ok`.
 	ok bool

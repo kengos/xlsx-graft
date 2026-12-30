@@ -51,7 +51,7 @@ func whenTrue(flag bool) any {
 
 // write is one call of an op method whose line is op.
 func (s *WriteSession) write(method string, op opLine) error {
-	return s.handle.op(method, func() ([]byte, error) { return optionJSON(op) })
+	return s.handle.op(method, func() ([]byte, *jsonFault) { return optionJSON(op) })
 }
 
 // callOf is the call of an op method as an error names it, with the arguments

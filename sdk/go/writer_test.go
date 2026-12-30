@@ -361,6 +361,18 @@ func TestTheStopIsAtTheFirstErrorAndNotAtAWarningBeforeIt(t *testing.T) {
 	same(t, result.Value, &WriteOutput{Stop: &WriteOutputStop{Call: 1}})
 }
 
+func TestThereIsNoStopWhenTheFirstErrorHasNoLineThoughALaterOneHas(t *testing.T) {
+	at := func(location string) string {
+		return `{"code":"c","message":"m","severity":"error","args":{},"location":` + location + `,"decidedBy":null,"fix":null}`
+	}
+	writer := fakeWriter(t, nil, "exec <&-; "+lines(`{"ok":false,"error":null,"diagnostics":[`+at("{}")+","+at(`{"line":3}`)+`],`+wroteNothing)+"; exit 1")
+
+	result := written(t, createBytes(writer, WriteCreateOptions{}), ops(addSheet("A"), addSheet("B")))
+
+	same(t, result.Value, &WriteOutput{})
+	same(t, len(result.Diagnostics), 2)
+}
+
 func TestThereIsNoStopForAFaultThatIsAtNoCall(t *testing.T) {
 	long := func(limit, line int) Diagnostic {
 		return Diagnostic{
