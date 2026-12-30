@@ -37,7 +37,7 @@ final class WriteRun
 
     private function __construct(private readonly WritePlan $plan)
     {
-        $this->process = new OwnProcess();
+        $this->process = new OwnProcess(OwnProcess::WRITE_SESSION);
         $this->files = new WriteFiles($plan);
     }
 
