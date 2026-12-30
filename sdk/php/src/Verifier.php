@@ -71,6 +71,7 @@ final class Verifier
      * @return Result<null>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      * @throws \InvalidArgumentException when an array holds a value that is not a string
      */
     public function verify(
@@ -101,6 +102,7 @@ final class Verifier
      * @return Result<null> as {@see self::verify()}
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      * @throws \InvalidArgumentException when an array holds a value that is not a string
      */
     public function verifyBytes(

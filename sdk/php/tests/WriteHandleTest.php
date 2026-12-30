@@ -163,7 +163,7 @@ final class WriteHandleTest extends TestCase
     #[DataProvider('lineLimits')]
     public function testTheBlankLinesAre73730BytesAndNoneIsLongerThanTheLimit(int $limit, int $count, int $last): void
     {
-        $pipe = new WritePipe(WrittenStream::open(), $limit, new OwnProcess());
+        $pipe = new WritePipe(WrittenStream::open(), $limit, new OwnProcess(OwnProcess::WRITE_SESSION));
         self::assertTrue($pipe->send("a\n"));
 
         self::assertStringStartsWith("a\n", WrittenStream::$written);
@@ -285,7 +285,7 @@ final class WriteHandleTest extends TestCase
     {
         $this->stream = WrittenStream::open($takes);
 
-        return new WriteHandle(new WritePipe($this->stream, 65536, new OwnProcess()), 'first');
+        return new WriteHandle(new WritePipe($this->stream, 65536, new OwnProcess(OwnProcess::WRITE_SESSION)), 'first');
     }
 
     /** A handle over a pipe whose reader is gone: each fwrite() to it fails with an error. */
@@ -295,7 +295,7 @@ final class WriteHandleTest extends TestCase
         self::assertIsArray($pair);
         fclose($pair[1]);
 
-        return new WriteHandle(new WritePipe($pair[0], 65536, new OwnProcess()), 'first');
+        return new WriteHandle(new WritePipe($pair[0], 65536, new OwnProcess(OwnProcess::WRITE_SESSION)), 'first');
     }
 
     /** The blank lines sent when a line may take 64 KiB. */

@@ -180,4 +180,30 @@ final class CliProcessTest extends TestCase
 
         self::assertNull($process->line());
     }
+
+    public function testEachReadInAForkedProcessThrowsAndTheRunStaysTheOneOfItsParent(): void
+    {
+        $cli = Engine::fakeCli($this->dir, 'echo one; echo two; echo err >&2; exit 4');
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $process = XlsxGraft\CliProcess::start($argv[1], []);
+            echo $process->line();
+            $forked = pcntl_fork();
+            $forked === 0 || pcntl_waitpid($forked, $ended);
+            // The order is one in which a read that changed the run would show in the one after it.
+            foreach (['finish', 'line', 'drain', 'stop', 'line'] as $read) {
+                try {
+                    $forked === 0 && print json_encode([$read, $process->{$read}()])."\n";
+                } catch (XlsxGraft\ClosedException) {
+                    echo "{$read} is refused\n";
+                }
+            }
+            $forked === 0 && exit(0);
+            echo $process->line(), json_encode($process->finish()), "\n";
+            PHP, [$cli]);
+
+        self::assertSame(
+            [0, "one\nfinish is refused\nline is refused\ndrain is refused\n[\"stop\",null]\nline is refused\ntwo\n[4,null,\"err\\n\"]\n", ''],
+            [$status, $stdout, $stderr],
+        );
+    }
 }

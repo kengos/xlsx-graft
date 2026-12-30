@@ -673,7 +673,8 @@ not (Go). It is never a result.
   request the CLI refuses (the message is the CLI's stderr without its
   `xlsx-graft: ` prefix), in a write of PHP for an exception of `build`, an
   `InvalidArgumentException` and a `ClosedException` ([Writing in an
-  SDK](#writing-in-an-sdk)), and, in Go, when the caller's `ctx` ends it
+  SDK](#writing-in-an-sdk)), in a read of PHP for a `ClosedException` in a
+  forked process (below), and, in Go, when the caller's `ctx` ends it
   (below) and, in a write, for an error of `build` or of an op ([Writing in an
   SDK](#writing-in-an-sdk)).
 
@@ -694,8 +695,6 @@ not (Go). It is never a result.
     when the line has come or the CLI's output has ended.
   - When a signal handler calls `exit()` while the SDK waits for the CLI, the
     CLI is left to end by itself, and the temporary files of the call stay.
-  - A process that a signal handler forks must not return from the handler: it
-    would remove the temporary files of the call.
   - When a signal handler throws as `open` or `openBytes` starts to close the
     book, and throws again for another signal as the SDK starts the close
     again, the CLI is left to end by itself, and the temporary file of
@@ -706,6 +705,30 @@ not (Go). It is never a result.
   - Where `proc_terminate` is disabled, the SDK waits for the CLI to end rather
     than kills it. When the CLI is a script that does not `exec` the engine,
     the script is killed and the engine goes on.
+- **A forked process (PHP).** Only the process that started a run of the CLI
+  uses it: its output, its end, and the kill. Only the process that wrote the
+  temporary file of a workbook or a policy removes it. For the commands that
+  read, in a process forked from that one ([`write`](#writing-in-an-sdk) refuses
+  the whole session there):
+  - The next row of a `rows()` whose first row was asked for before the fork
+    throws a `ClosedException`. To stop such rows, to return from the callback
+    and to call `exit()` leave the run to the process that started it.
+  - A call during whose wait for the CLI a signal handler forks throws a
+    `ClosedException` in the forked process, once the handler has returned. When
+    the handler forks before the CLI is started, or once it has ended, the call
+    returns a result in both processes. While `rows()` waits for a row, the
+    handler runs once the row has come: the forked process gets that row too,
+    and the next one throws.
+  - The forked process may call `sheets()` and `rows()` of the book itself,
+    which starts a run of its own. The file of `openBytes` is removed when the
+    callback of the process that wrote it returns, so that process waits in the
+    callback for the one it forked.
+  - End the forked process with `exit()`.
+  - The SDK tells the processes apart by `getmypid`, so it cannot where that is
+    disabled: the forked process then uses the run and removes the files.
+  - Where `proc_terminate` is disabled, a process that stops its rows early may
+    wait until the process forked from it has ended, which holds the output of
+    the CLI open.
 - **A signal is not a status.** A CLI killed by one is reported by the
   signal's number, never as if it had exited with it (PHP's `proc_close`
   returns the number as a status, so the SDK reads `proc_get_status`; Go's

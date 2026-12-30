@@ -24,5 +24,12 @@ namespace XlsxGraft;
  * of the session throws this exception, and so does the method of
  * {@see Writer}, also when the fork came once `build` had returned, while the
  * CLI saves. The session of the process that made it goes on.
+ *
+ * Only the process that started the CLI for a call that reads uses that run. In
+ * a process forked from it, the next row of a {@see Sheet::rows()} whose first
+ * row was asked for before the fork throws this exception, and so does a call
+ * during whose wait for the CLI a signal handler forked. The read of the
+ * process that started it goes on, and the forked process may call the method
+ * again.
  */
 final class ClosedException extends XlsxGraftException {}

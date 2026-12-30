@@ -46,8 +46,14 @@ namespace XlsxGraft;
  *   the CLI, waiting for it, reading its output, and the cleanup.
  * - Where `$body` waits for the CLI ({@see CliChild::wait()} with true,
  *   {@see CliProcess::drain()}, and {@see CliProcess::line()} for a read that
- *   a signal cut short), it calls {@see self::dispatch()}. No `catch` of the
- *   package is around such a call, only a `finally`.
+ *   a signal cut short), it calls {@see CliChild::dispatch()}, never
+ *   dispatch() itself: a signal handler may fork there, and the forked process
+ *   is refused as the handler returns. No `catch` of the package is around such
+ *   a call, only a `finally`.
+ * - A run of the CLI and a temporary file know the process they belong to
+ *   ({@see OwnProcess}), as a forked process may start runs of its own beside
+ *   them. In another process a read of the run throws, and the cleanup of
+ *   either does nothing.
  * - What `$body` returns is a value, or is kept before `$body` returns by the
  *   object that cleans up: an exception of a signal handler at the end of
  *   aside() drops what `$body` returned.
