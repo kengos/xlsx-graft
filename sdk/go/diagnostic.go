@@ -8,9 +8,10 @@ import (
 )
 
 // The diagnostics of a CLI run that did not give a result (docs/sdk.md §
-// Running the CLI), and of a path that cannot go to the CLI. The codes are
-// provisional, as the other SDKs' status codes are: the engine's own
-// diagnostics replace them once the CLI reports some.
+// Running the CLI), of a path that cannot go to the CLI, and of a temporary
+// file that cannot be written. The codes are provisional, as the other SDKs'
+// status codes are: the engine's own diagnostics replace them once the CLI
+// reports some.
 
 // quoteLimit is how much of the CLI's output a message quotes, in characters.
 const quoteLimit = 200
@@ -49,24 +50,38 @@ func pathProblem(path string) *Diagnostic {
 	return &d
 }
 
-// quoting is reason, followed by the start of output when there is any.
-//
-// Runs of what is not graphic (control and format characters, line and
-// paragraph separators) become one space, so the quote stays on one line, and
-// output that is not UTF-8 keeps its printable ASCII alone. The cut is in
-// characters, never through one.
+// notWritten is what (`the workbook`) not written to a temporary file, for
+// err.
+func notWritten(what string, err error) Diagnostic {
+	return problem("io", fmt.Sprintf("%s could not be written to a temporary file (%v)", what, err))
+}
+
+// quoting is reason, followed by the start of output, [quoted], when there is
+// any.
 func quoting(reason, output string) string {
-	keep := unicode.IsGraphic
-	if !utf8.ValidString(output) {
-		keep = func(r rune) bool { return r >= 0x20 && r <= 0x7e }
-	}
-	text := strings.Join(strings.FieldsFunc(output, func(r rune) bool { return !keep(r) }), " ")
-	text = strings.Trim(text, " ")
+	text := quoted(output)
 	if text == "" {
 		return reason
 	}
+	return reason + ": " + text
+}
+
+// quoted is the start of text as a message quotes it, "" when it holds
+// nothing to quote.
+//
+// Runs of what is not graphic (control and format characters, line and
+// paragraph separators) become one space, so the quote stays on one line, and
+// text that is not UTF-8 keeps its printable ASCII alone. The cut is in
+// characters, never through one.
+func quoted(text string) string {
+	keep := unicode.IsGraphic
+	if !utf8.ValidString(text) {
+		keep = func(r rune) bool { return r >= 0x20 && r <= 0x7e }
+	}
+	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool { return !keep(r) }), " ")
+	text = strings.Trim(text, " ")
 	if runes := []rune(text); len(runes) > quoteLimit {
 		text = string(runes[:quoteLimit]) + "..."
 	}
-	return reason + ": " + text
+	return text
 }

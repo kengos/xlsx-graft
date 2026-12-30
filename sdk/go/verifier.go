@@ -2,8 +2,6 @@ package xlsxgraft
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"os"
 )
 
@@ -75,14 +73,11 @@ func NewVerifier(policy map[string]any, opts ...Option) (*Verifier, error) {
 	if err != nil {
 		return nil, err
 	}
-	v := &Verifier{cli: cli}
-	if policy != nil {
-		v.policy, err = json.Marshal(policy)
-		if err != nil {
-			return nil, fmt.Errorf("xlsxgraft: the policy cannot be written as JSON: %w", err)
-		}
+	data, err := policyJSON(policy)
+	if err != nil {
+		return nil, err
 	}
-	return v, nil
+	return &Verifier{cli: cli, policy: data}, nil
 }
 
 // Verify verifies the workbook at path.

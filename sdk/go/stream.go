@@ -29,9 +29,9 @@ func startCLI(ctx context.Context, cli string, args ...string) (*stream, error) 
 	// are reported alike.
 	stdout, err := s.cmd.StdoutPipe()
 	if err == nil {
-		err = start(ctx, s.cmd, cli)
+		err = s.cmd.Start()
 	}
-	if err != nil {
+	if err := started(ctx, cli, err); err != nil {
 		return nil, err
 	}
 	s.stdout = stdout

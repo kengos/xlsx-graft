@@ -150,7 +150,10 @@ narrow them.
   .NET and Java, which compile the blocks, hold a copy in `ReadmeWriting.cs` and
   `ReadmeWriting.java`, and a test fails when the copy and the README differ.
   Java's test fails for a code block marked any other way than `java` or `text`
-  too. An SDK that gains writing either runs the blocks read from its README, or
+  too. Go's blocks are compared, by a test, with `readme_examples_test.go`, which
+  the SDK's tests run (not the check of the installed module, which writes a
+  workbook of its own); the test fails for a code block marked any other way than
+  `go`. An SDK that gains writing either runs the blocks read from its README, or
   runs a copy that a test compares with the README.
 
 A language's make file, `mk/sdk/<lang>.mk`, is included by the `Makefile`
@@ -671,7 +674,8 @@ not (Go). It is never a result.
   `xlsx-graft: ` prefix), in a write of PHP for an exception of `build`, an
   `InvalidArgumentException` and a `ClosedException` ([Writing in an
   SDK](#writing-in-an-sdk)), and, in Go, when the caller's `ctx` ends it
-  (below).
+  (below) and, in a write, for an error of `build` or of an op ([Writing in an
+  SDK](#writing-in-an-sdk)).
 
 - **The handlers of the application (PHP).** Neither the error handler nor a
   signal handler of the application runs in the middle of a step of the SDK
@@ -734,12 +738,20 @@ not (Go). It is never a result.
   Windows, and `max_execution_time` does not count the time spent waiting
   for the CLI but on Windows. Go takes the caller's `context.Context`
   instead, a deadline or a cancel: once it is done, the CLI running is
-  killed at once, which leaves nothing behind (the engine spools to
-  unnamed temporary files, which the system removes however the CLI
-  ends), and the call returns the context's error, as Go's own calls do.
+  killed at once, and the call returns the context's error, as Go's own
+  calls do. A command that reads leaves nothing behind (the engine spools to
+  unnamed temporary files, which the system removes however the CLI ends).
+  [`write`](#writing-write) killed while it saves leaves the output as it was or
+  replaced whole, and the call returns the context's error either way; it may
+  also leave a file `.xlsx-graft-*` in the output's folder, where the engine
+  writes the workbook before it takes its name. The SDK does not remove
+  that file, which may belong to another session; a session in memory leaves
+  nothing, as its output is in the temporary folder of the call.
   A CLI started through a script that does not `exec` it is the script
-  killed: the SDK stops reading stdout then, and lets the engine hold the
-  pipes a second at most.
+  killed: the SDK then stops reading stdout, or writing the ops of a `write`,
+  and lets the engine hold the pipes a second at most. The engine of a
+  `write` that was sent its `save` goes on all the same, and may replace the
+  output after the call returned, so let the script `exec` the CLI.
   Neither PHP nor Go caps the output: a line is a row, which every SDK
   holds whole, and the engine's limits bound it as they bound the row any
   host gives (Go reads a line whole, rather than through a
@@ -865,10 +877,10 @@ verifies with it, as an SDK over the C ABI calls `xlsx_graft_verify_path`.
 `xlsx-graft write [INPUT] --output FILE --format json` runs one write session
 over the ops on its standard input and prints one JSON object, the session's
 result; the CLI's `write --help` gives the whole contract, which the C ABI
-returns too (`xlsx_graft_write_path`). The PHP SDK writes with it; the Go SDK
-does not write yet, and a later change adds it. `write` is the one command that
-reads its standard input, so it is the exception to the rule of Running the CLI
-that stdin reads its end at once: an SDK that calls it sends the ops there.
+returns too (`xlsx_graft_write_path`). The PHP and Go SDKs write with it.
+`write` is the one command that reads its standard input, so it is the
+exception to the rule of Running the CLI that stdin reads its end at once: an
+SDK that calls it sends the ops there.
 
 - **The arguments** are `[--policy FILE] --output FILE [INPUT]`. Without
   `INPUT` the session creates a workbook and its first op is `create`; with
@@ -877,7 +889,9 @@ that stdin reads its end at once: an SDK that calls it sends the ops there.
   file at `--output` only when the session ends `ok`; no file is written
   otherwise.
 - **The ops** are NDJSON on the standard input, one JSON object a line, the
-  last one `save`. The session stops at the first op that is not valid or is
+  last one `save`. The engine saves when its input ends after the `save`, and
+  refuses the session (`line_after_save`) when a line that is not blank follows
+  it. The session stops at the first op that is not valid or is
   refused and reads no more, so a program that sends the ops sees a broken
   pipe, which it ignores; the object says why the session stopped.
 - **The object** is the `WriteReport` of the C ABI: `{"ok", "failOn",
@@ -899,8 +913,8 @@ that stdin reads its end at once: an SDK that calls it sends the ops there.
   message on stderr) is a command line the SDK built wrong.
 - **What is a result**: exit 0, 1 or 2 with the object, a result (successful
   when `ok`). Exit 0 with no object, or one without `ok`, is `invalid_output`.
-  PHP reads `sheets`, `stylesPart` and `carriedDiagnostics` too, each key as the
-  type the contract gives it: an object whose keys are missing or of another
+  PHP and Go read `sheets`, `stylesPart` and `carriedDiagnostics` too, each key
+  as the type the contract gives it: an object whose keys are missing or of another
   type is `invalid_output` (exit 0) or `exit_status` (exit 1 or 2), with no
   value.
 
@@ -1539,9 +1553,10 @@ are sent in chunks.
   | Java | `new Writer()`, `new Writer(Map<String, ?> policy)`, `new Writer(Map<String, ?> policy, String library)` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, each also with an options argument before `build`: a `WriteCreateOptions` (`defaultFont(name, size)`, `defaultRowHeight(height)`, `created(at)`, `modified(at)`, `rules(VerifyRules)`; the dates are an `Instant`) or, for `open` and `openBytes`, a `WriteOpenOptions` (`modified(at)` and `rules(VerifyRules)`: no font, no row height and no `created`). `build` is a `WriteBuild<E>` |
   | JavaScript | `new Writer({ policy, addon })` | `create(output, build)`, `createBytes(build)`, `open(input, output, build)`, `openBytes(data, build)`, and `createAsync`, `createBytesAsync`, `openAsync`, `openBytesAsync` with the same arguments, which wait for the promise `build` returns and return a promise of the result; each also with an options object before `build`: a `WriteCreateOptions` with the keys `default`, `created`, `modified` (each date a `Date`), `timezone` and `rules` (a `VerifyRules`, as `verify` takes it) or, for the `open` methods, a `WriteOpenOptions` with `modified`, `timezone` and `rules` only |
   | PHP | `new Writer(?array $policy = null, ?string $cli = null)` | `create($output, $build, ...)`, `createBytes($build, ...)`, `open($input, $output, $build, ...)`, `openBytes($data, $build, ...)`, `$build` being a callable that takes the `WriteSession`; the named arguments `targets`, `bestEffort`, `allowFunctions`, `allowParts`, `failOn`, `created` and `modified` (each a `DateTimeInterface`) and `default` (an array, its keys snake_case or camelCase); `open` and `openBytes` take `modified` only: `created` and `default` throw `Error` (an unknown named parameter) |
+  | Go | `NewWriter(policy map[string]any, opts ...Option)` | `Create(ctx, output, options, build)`, `CreateBytes(ctx, options, build)`, `Open(ctx, input, output, options, build)`, `OpenBytes(ctx, data, options, build)`, `build` being a `func(*WriteSession) error`; `options` is a `WriteCreateOptions` (`Default`, a `map[string]any` with the engine's camelCase keys, `Created` and `Modified`, each a `time.Time` that is not sent when it is the zero time, and `Rules`, a `VerifyRules`) or, for the `Open` methods, a `WriteOpenOptions` with `Modified` and `Rules` only |
 
-  PHP's constructor does not check the policy, as its
-  [verifier's](#verifying-in-an-sdk) does not: a policy the engine does not
+  The constructors of PHP and Go do not check the policy, as those of their
+  [verifiers](#verifying-in-an-sdk) do not: a policy the engine does not
   take ends the CLI before it reads an op, so `build` is called, the session
   stops at its first send, and the result fails with the `policy_invalid`
   diagnostics.
@@ -1681,10 +1696,48 @@ are sent in chunks.
   when the call ends; a fatal error, which runs neither `finally` nor a
   destructor, leaves it.
 
+  Go takes a function `build(session *WriteSession) error`, and its four cases
+  are: (1) `build` returns nil: the SDK saves as above, unless the session
+  keeps an error (below); (2) `build` returns an error: nothing is saved, and
+  the method returns the same error, not wrapped, beside a zero `Result`; (3)
+  `build` panics or calls `runtime.Goexit`: nothing is saved, and the panic
+  goes on through the method; (4) the CLI cannot be started: `build` is not
+  called and the method returns a `*CLINotFoundError`; a temporary file that
+  cannot be written, or a path that is empty or holds a NUL, is a failed result
+  (`io`, `invalid_arg`) whose value is nil, and `build` is not called either.
+  The policy and the workbooks of `CreateBytes` and `OpenBytes` are in a
+  temporary folder of the call, as PHP's are. However the method ends, the CLI
+  has been waited for and the folder removed. The SDK sends the `save` op only
+  when `build` returned nil. An op `save` given to `RawOp` is an error and is
+  not sent: the engine saves when its input ends after a `save`, and a `ctx`
+  that is done ends the input, whatever `build` returns after that.
+
+  **A session of Go keeps its first error**, where the other SDKs save the ops
+  written before an exception that `build` catches. An op method returns an
+  error for a mistake in its arguments, for an error that the rows of a row
+  method give, for an op while a row method reads (below) and for a `ctx` that
+  is done, whose error the session also keeps when `Stopped()`, or a row method
+  as a row comes, finds it done. Until `build` ends, every op after it sends
+  nothing and returns the same error, and `Stopped()` is true; nothing is saved,
+  and the method returns the error when `build` drops it and returns nil. An
+  error is easy to drop in Go, and the workbook, which lacks the op, would be a
+  success. An op that the engine refuses is no error of an op method: the
+  methods return nil, and the result says why. Of the errors that can come
+  together, the method returns the one of `build` first, then the one the
+  session keeps, then `ctx`'s, when `ctx` is done and the CLI did not end well;
+  with none of them it returns the engine's result, so also when `ctx` was done
+  but the CLI ended with status 0.
+
+  A goroutine that uses the session must be waited for inside `build`. An op it
+  writes after `build` ended is `ErrSessionClosed` to the goroutine, whatever
+  error the session keeps, and the workbook may have been saved without it. An
+  op the goroutine has not come to yet cannot be detected.
+
   The SDK holds the ops and sends them once 64 KiB are held, or when `stopped?`
   (Ruby), the `stopped` property (Python and JavaScript), the `Stopped()`
-  method (.NET) or `stopped()` (Java and PHP) is asked, or when a row method is
-  called and each time it completes an op line, or when the block ends, so an op
+  method (.NET and Go) or `stopped()` (Java and PHP) is asked, or when a row
+  method is called and each time it completes an op line, or when the block
+  ends, so an op
   the block writes may reach the engine only then. The session has a lock of its
   own, since a write handle takes one call at a time, and ends when the SDK
   starts to save: an op line another thread writes either is sent before the
@@ -1705,25 +1758,33 @@ are sent in chunks.
   sends an op throws `ClosedException`, and `stopped()` asked there sends nothing
   and returns the answer known so far. When the handler catches the exception,
   the call the handler ran in goes on. When it does not, the exception leaves
-  that call and interrupts the session (below). `raw_op(op)` (Ruby: an op Hash,
+  that call and interrupts the session (below). Go's session has a mutex, so
+  that its methods may be called from several goroutines at once: each op is
+  sent whole, one after the other. `raw_op(op)` (Ruby: an op Hash,
   Python: an op `Mapping`), `RawOp(JsonObject op)` (.NET),
-  `rawOp(Map<String, ?> op)` (Java), `rawOp(op)` (JavaScript: an op object) and
-  `rawOp(array $op)` (PHP) write the op as one line with the engine's names; its
-  keys are not renamed. In PHP an array whose keys are 0, 1, 2 and so on, in
-  that order, is written as a JSON array and any other as an object. An empty
+  `rawOp(Map<String, ?> op)` (Java), `rawOp(op)` (JavaScript: an op object),
+  `rawOp(array $op)` (PHP) and `RawOp(op map[string]any)` (Go) write the op as
+  one line with the engine's names; its keys are not renamed. In PHP an
+  array whose keys are 0, 1, 2 and so on, in that order, is
+  written as a JSON array and any other as an object. An empty
   array is `{}` when it is the op itself and `[]` inside it. A `stdClass` inside
   the op is written as an object, so an empty one is `{}`. JavaScript reads
   each value of an op, of `rawOp` and of the op methods below, once, writes what
   it read and checked, and calls no `toJSON`. PHP's `rawOp` refuses the op
   `save` with `InvalidArgumentException` and sends nothing of it: the CLI saves
-  when its stdin ends after one, so it would save also when `build` throws. In
-  the SDKs that write through the C ABI or the Node.js addon, a session that
-  ends without `finish` saves nothing.
+  when its stdin ends after one, so it would save also when `build` throws. Go's
+  `RawOp` refuses it for the same reason, with an error the session keeps
+  (above). In the SDKs that write through the C ABI or the Node.js addon, a
+  session that ends without `finish` saves nothing. Go writes the keys of a map in
+  order, a nil map inside the op as `{}`, a nil `[]any` as `[]`, and a float
+  that is a whole number as an integer, but one past 2^53 with an exponent
+  (`1e+18`), as the engine takes no integer there (`inexact_integer`). Any other
+  `float32` has the fewest digits that read back as that `float32` (`0.1`).
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
-    snake_case, `set_sheet_state` for `setSheetState`; .NET: PascalCase,
+    snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,
     `SetSheetState`; Java, JavaScript and PHP: the op's own camelCase name,
     `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
@@ -1746,6 +1807,9 @@ are sent in chunks.
     of an options object, the last argument (`addSheet(name, { position })`,
     `merge(sheet, range, { clearValues })`; those of `style` and
     `protectSheet` are the keys of a `StyleFormat` and a `ProtectOptions`).
+    In Go they are the fields of an options struct, the last argument
+    (`AddSheet(name, AddSheetOptions{Position: new(1)})`); `FreezePanes(sheet,
+    rows, columns)` has none, and always sends both numbers.
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
     `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B", None)`;
@@ -1776,6 +1840,9 @@ are sent in chunks.
     `TypeError`. PHP's `cell` always takes a value too: one that is left out is
     PHP's own `ArgumentCountError`, and `null` empties the cell.
     `styleCell($sheet, $at, $style, replaceFormat:)` writes the style alone.
+    Go's `Cell` always takes a value too, nil empties the cell, and
+    `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})` writes the
+    style alone.
   - In .NET, the cell `JsonObject` given to `Cell` must not have the keys `op`,
     `sheet` or `at`, which the method sets (`ArgumentException`). Its
     `replaceFormat` key and the `replaceFormat` argument are both sent, and the
@@ -1788,7 +1855,10 @@ are sent in chunks.
     object's key, so the key is sent once. In PHP, the array given to `cell`
     must not have the keys `op`, `sheet` or `at` (`InvalidArgumentException`),
     and a `$replaceFormat` that is not null, `false` too, is sent in place of the
-    array's key, so the key is sent once.
+    array's key, so the key is sent once. In Go, the `map[string]any` given to
+    `Cell` must not have the keys `op`, `sheet` or `at` (an error), and a
+    `ReplaceFormat` of the options that is true is sent in place of the map's
+    key.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
     (`font:`, `allow:`, and the Hashes inside) may be snake_case or camelCase,
     and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
@@ -1799,18 +1869,41 @@ are sent in chunks.
     of one array that are the same in camelCase throw
     `InvalidArgumentException`; the keys of the `$rows` themselves are not
     used). `rawOp` renames no key.
-    JavaScript renames no key either: the keys inside a value (`font`, `allow`,
+    JavaScript and Go rename no key either: the keys inside a value (`font`, `allow`,
     the objects inside, each of `columns`, a tagged cell and a row object) are
     the engine's camelCase names only, and the engine refuses another spelling
-    (`unknown_key`).
+    (`unknown_key`). Go writes them in order.
   - The SDK does not check the content of a value (only a class of its own
-    for a date or a time checks its parts, when it is made): a value the
-    engine does not take ends the session with an `op_invalid` or
-    `op_refused` diagnostic.
-  - A method returns nothing. Once the session has stopped, a method
-    sends nothing.
+    for a date or a time checks its parts, when it is made; Go's `Cell` checks
+    those of a `Date` and a `TimeOfDay`, which are plain structs, and refuses a
+    `Formula` whose `Text` is empty or only white space, which the engine
+    takes): a value the engine does not take ends the session with an
+    `op_invalid` or `op_refused` diagnostic.
+  - A method returns nothing (Go: an `error`, above). Once the session has
+    stopped, a method sends nothing. In Go it does not look at its arguments
+    then either, and returns nil: a `build` that returns the error it is given
+    would otherwise put it in the place of the engine's diagnostics.
 
-  An op that has no method is written with `raw_op`.
+  An op that has no method is written with `raw_op`. Go's op methods differ from
+  Ruby's as follows:
+  - An optional argument is a field of an options struct, of a type that can say
+    "not given": a pointer, a map, a slice or an `any`, which is not sent when
+    it is nil (and a `bool`, only where leaving the key out means `false`). Any
+    other value is sent, 0 and an empty string too, so a zero value given by
+    mistake is refused by the engine rather than left out of a workbook that is
+    then saved. (The options of a read, such as `SheetRequest`, leave zero
+    values out: nothing is saved there.)
+  - A null width or height is sent by a method of its own (`ResetColumnWidth`,
+    `ResetRowHeight`), and a cell with a format or a formula is a struct (`Cell`,
+    `Formula`).
+  - While a row method reads its rows, the session takes no other op, on any
+    sheet and from any goroutine, the code that gives the rows included; as in
+    JavaScript with an async iterable, `Stopped()` still answers. Such an op
+    sends nothing and returns `ErrRowsUnfinished` (`errors.Is`), which the
+    session keeps: the row method returns it once it is given the next row, and
+    so does the `Writer`'s method, and nothing is saved. The SDK compares no
+    sheet names, which the engine does by rules of its own. Two sheets are
+    written from one read in batches of rows, by turns.
 
   | SDK | Methods |
   | --- | --- |
@@ -1820,6 +1913,7 @@ are sent in chunks.
   | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
   | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
   | PHP | `addSheet($name, $position = null)`, `renameSheet($sheet, $name)`, `deleteSheet($sheet)`, `moveSheet($sheet, $position)`, `setSheetState($sheet, $state)`, `activateSheet($sheet)`, `setDefinedName($name, $formula, $scope = null)`, `removeDefinedName($name, $scope = null)`, `style($name, $font = null, $fill = null, $border = null, $numberFormat = null, $alignment = null, $protection = null)`, `rows($sheet, $rows, $columns = null)`, `appendRows($sheet, $rows, $columns = null)`, `replaceRows($sheet, $rows, $columns = null)`, `cell($sheet, $at, $value, $style = null, $replaceFormat = null)`, `styleCell($sheet, $at, $style, $replaceFormat = null)`, `merge($sheet, $range, $clearValues = null)`, `unmerge($sheet, $range)`, `columnWidth($sheet, $columns, $width)`, `rowHeight($sheet, $row, $height)`, `freezePanes($sheet, $rows = null, $columns = null)`, `protectSheet($sheet, $password = null, $salt = null, $spinCount = null, $allow = null)`, `unprotectSheet($sheet)` |
+  | Go | `AddSheet(name, AddSheetOptions{Position})`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, DefinedNameOptions{Scope})`, `RemoveDefinedName(name, DefinedNameOptions{Scope})`, `Style(name, StyleFormat{Font, Fill, Border, NumberFormat, Alignment, Protection})`, `Cell(sheet, at, value, CellOptions{Style, ReplaceFormat})`, `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})`, `Rows(sheet, rows, RowsOptions{Columns})`, `AppendRows(sheet, rows, RowsOptions{Columns})`, `ReplaceRows(sheet, rows, RowsOptions{Columns})`, `Merge(sheet, cells, MergeOptions{ClearValues})`, `Unmerge(sheet, cells)`, `ColumnWidth(sheet, columns, width)`, `ResetColumnWidth(sheet, columns)`, `RowHeight(sheet, row, height)`, `ResetRowHeight(sheet, row)`, `FreezePanes(sheet, rows, columns)`, `ProtectSheet(sheet, ProtectOptions{Password, Salt, SpinCount, Allow})`, `UnprotectSheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
   row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
@@ -1871,6 +1965,17 @@ are sent in chunks.
   `[]` for a column that declares nothing. `$columns` that are not a list array,
   which would give a declaration to another column, and a column that is not an
   array throw `InvalidArgumentException`; the engine judges what a column holds.
+  In Go the rows are an `iter.Seq2[WriteRow, error]`: a function that yields a
+  `WriteRow{Cells, Number, Height}` with a nil error, or an error when it cannot
+  go on. A function that yields no error for a read that failed ends as a workbook
+  with fewer rows: the rows of a `Book` end with a nil `Err()` at a problem in the
+  workbook read, which only `Open`'s result says, so `build` returns an error when
+  that result is not a success.
+  `Cells` is a `[]any` (nil is a row with no cell), and `Number` (the key `row`)
+  and `Height` are pointers, not sent when they are nil. `RowsOf(rows...)` makes
+  such a function of rows that are held already, each a `[]any` or a `WriteRow`.
+  `Columns` is a `[]Column{Type, Style}`, both pointers, `Column{}` for a column
+  that declares nothing.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when the
@@ -1881,15 +1986,17 @@ are sent in chunks.
   when the row method returns unless the caller holds the generator; when the
   row method throws, the exception may hold the generator too
   (`zend.exception_ignore_args` is off), and they run once the exception is
-  dropped) and sends them as the lines of one or more ops of the same name on
-  the same sheet, each with the `op`, `sheet`, `columns` (when given) and
-  `rows` keys, and each at most a size the SDK chooses, or at most the policy's
-  `maxOpsLineBytes` when the policy's value is smaller (the engine's limit is
-  the policy's `maxOpsLineBytes`, 1 MiB when the policy sets none). A line is
-  closed before the row that would make it longer than this limit; a row that
-  alone makes a line longer than the limit is sent alone, and the engine
-  decides whether it is too large (`too_large`). The SDK keeps no row it has
-  sent, so the memory used does not grow with the number of rows. Splitting
+  dropped; Go: with `for range`, which returns false to the function that gives
+  the rows, so that it ends, when the SDK stops reading) and sends them as the
+  lines of one or more ops of the same name on the same sheet, each with the
+  `op`, `sheet`, `columns` (when given) and `rows` keys, and each at most a size
+  the SDK chooses, or at most the policy's `maxOpsLineBytes` when the policy's
+  value is smaller (the engine's limit is the policy's `maxOpsLineBytes`, 1 MiB
+  when the policy sets none). A line is closed before the row that would make it
+  longer than this limit; a row that alone makes a line longer than the limit is
+  sent alone, and the engine decides whether it is too large (`too_large`). The
+  SDK keeps no row it has sent, so the memory used does not grow with the number
+  of rows. Splitting
   changes no meaning: the engine numbers a row that leaves out `row` after the
   last row written, across the ops of the session (for `replaceRows`, the first
   op starts at row 1 and a later op follows the last row of the `replaceRows`
@@ -1906,7 +2013,8 @@ are sent in chunks.
   `GetEnumerator` when the session has stopped, Java does not call `iterator()`
   and JavaScript does not call `[Symbol.iterator]()` or
   `[Symbol.asyncIterator]()`; in PHP no code of a generator runs and
-  `getIterator()` of an `IteratorAggregate` is not called. In JavaScript and
+  `getIterator()` of an `IteratorAggregate` is not called; Go does not call the
+  function that gives the rows. In JavaScript and
   PHP, an op that the iterator of the rows (PHP: the generator or iterator)
   writes on the same session is written after the op lines already sent and
   before the line not yet sent. When the engine stops the session at such an
@@ -1919,11 +2027,28 @@ are sent in chunks.
   calls a row method given an async iterable, all the lines of the rows of that
   synchronous iterable are sent before those of the async one.
 
-  In PHP a row method makes one send for each op line, and lines of spaces
-  follow each send (see Stopping, below), so a policy with a small
-  `maxOpsLineBytes` makes a row method slow. Where the pipe to the CLI holds
-  more than 64 KiB, a row method, as `stopped()` does, may learn that the
-  session has stopped only at a later op line, and reads rows until then.
+  In Go, the function that gives the rows is called without the lock of the
+  session, so it may wait, read another workbook, and ask `Stopped()`, which
+  sends nothing then (asked from another goroutine, it waits while the row method
+  sends rows). A row method looks at `ctx` and at the state of the session each
+  time the function gives a row or ends, and returns `ctx`'s error, reading no
+  more rows, once `ctx` is done. It does not end a wait of the function: one that
+  waits, on a channel for example, waits for `ctx.Done()` too and yields
+  `ctx.Err()`, and one that ends early tells the goroutine that sends to the
+  channel. `build` must wait for a row method that runs
+  on another goroutine: when it returns nil before, the `Writer`'s method does
+  not wait for the rows, saves nothing and returns `ErrRowsUnfinished`, also when
+  the engine had refused an op (which the SDK may not know yet), and the row
+  method returns `ErrSessionClosed` once it is given the next row. When a panic
+  or `runtime.Goexit` of that function leaves the row method, the session keeps
+  `ErrRowsUnfinished`, so nothing is saved when `build` recovers the panic.
+
+  In PHP and Go a row method makes one send for each op line, and lines of
+  spaces follow each send (see Stopping, below), so a policy with a small
+  `maxOpsLineBytes` makes a row method slow, as does a call for each row. Where
+  the pipe to the CLI holds more than 64 KiB, a row method, as `stopped()` does,
+  may learn that the session has stopped only at a later op line, and reads rows
+  until then.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,
@@ -1934,7 +2059,10 @@ are sent in chunks.
   `TypeError` for every other value that is not an iterable, and for a string,
   and also for an async iterable given to the session of a synchronous method;
   it throws also when the session has stopped. In PHP a value that is not an
-  `iterable` is PHP's own `TypeError`. A cell the SDK refuses in the
+  `iterable` is PHP's own `TypeError`. In Go rows that are nil are an error. In
+  Go too, a cell the SDK refuses and an error the rows give are errors the
+  session keeps, so nothing is saved; an error of the rows is returned as it is,
+  not wrapped. In the other SDKs, a cell the SDK refuses in the
   middle of the rows raises as for any value, and so does an exception raised by
   the caller's own `each` (Python, Java and JavaScript: iterator; .NET:
   enumerator; PHP: generator or iterator): the op lines completed before that
@@ -1999,6 +2127,17 @@ are sent in chunks.
   | PHP | `DateTimeInterface` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the zone is left out, not converted to UTC), truncated to milliseconds. One whose year in its zone is not from 1 to 9999 throws `InvalidArgumentException` |
   | PHP | `CellError` | `{"error":"#N/A"}` |
   | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
+  | Go | `nil` | `null`: a row writes no cell; `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
+  | Go | `string`, `bool`, any integer type but `uintptr`, a finite `float64` or `float32` | the value as it is, read by the column's type; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`). A string longer than 32,767 UTF-16 code units is cut to that length and saved, with the diagnostic `cell_truncated`; `FailOn` `warn` in the rules refuses it |
+  | Go | `Text` | `{"string":"..."}`, text whatever the column's type is. It is cut as a `string` is |
+  | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
+  | Go | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}`. One with a part out of its range is an error |
+  | Go | `time.Time` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the location is left out, not converted to UTC), truncated to milliseconds. One whose year in its location is not from 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
+  | Go | `time.Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | Go | `CellError` | `{"error":"#N/A"}` |
+  | Go | `Cell{Value, Style}` | what the `Value` is sent as, with `"style"`. The `Style` is always sent, an empty one too, which the engine refuses (`style_undeclared`). A nil `Value` is a cell with a format alone in a row, and an error of the method `Cell` |
+  | Go | `Formula{Text, Result, Array, Style}` | `{"formula":"..."}`, with `"result"`, `"array"` and `"style"` where they are not nil. A `Text` that is empty or only white space is an error, and a string `Result` is cut as a `string` is |
+  | Go | `map[string]any` | a tagged cell of the reference page `rows-json`, its keys unchanged; its other values are not converted (a `Date` inside it is refused). A nil map is an error |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
@@ -2087,19 +2226,24 @@ are sent in chunks.
   refuses. `cell` and the row methods take what `Cell` returns; `rawOp` takes it
   too, but converts no cell value (a `CalendarDate` given to `rawOp` is
   refused), and a row given to `rawOp` is an array with `cells`.
+
+  Go has no such functions: the types of the table say what a cell is, and a
+  format is given with a `Cell`, in `Formula.Style` or in `CellOptions.Style`,
+  and only in one of them. `RawOp` converts no cell value: it takes none of
+  Go's types of the table but the plain ones and the map.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
-  `stopped` property (Python and JavaScript), the `Stopped()` method (.NET) or
-  `stopped()` (Java and PHP), which first sends the ops written so far. Once it
-  is true, an op the block writes sends nothing, and the result of the session
+  `stopped` property (Python and JavaScript), the `Stopped()` method (.NET and
+  Go) or `stopped()` (Java and PHP), which first sends the ops written so far.
+  Once it is true, an op the block writes sends nothing, and the result of the session
   says why: its `diagnostics` hold the `op_invalid` or `op_refused` diagnostic
   with the `line` of the op, and no file is written. A block that never asks
   goes on to its end, and the same result comes. An input that cannot be read
   is an `io` `error` of the result: the session reads the input itself, so the
   block is called.
 
-  PHP writes to a pipe, and a write to a pipe succeeds before the CLI has read
-  it. After the ops of each send the SDK therefore writes lines of spaces
+  PHP and Go write to a pipe, and a write to a pipe succeeds before the CLI has
+  read it. After the ops of each send the SDK therefore writes lines of spaces
   alone, longer together than the pipe and the read buffer of the CLI hold. The
   engine skips such a line, and counts it in `location.line`. The write ends
   when the CLI has read past the ops, and fails when the engine stopped at one
@@ -2113,25 +2257,28 @@ are sent in chunks.
   > after that op, and is true at a later call; the result of the session is the
   > same either way, except that its `stop` is then null.
 
-  This promise is verified on Linux with pages of 4 KiB (`make sdk:verify:php`),
-  and on no other system.
+  This promise is verified on Linux with pages of 4 KiB (`make sdk:verify:php`,
+  `make sdk:verify:go`), and on no other system. Go's `Stopped()` is also true
+  once `ctx` is done, whether or not ops are held, once the session keeps an
+  error, and after `build` ended, where the others raise.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
   `WriteOutputStop` with `call()` and `item()`, JavaScript
   `result.value?.stop`, a `WriteOutputStop` with `call` and `item`, PHP
-  `$result->value?->stop`, a `WriteOutputStop` with `call` and `item`) says which
+  `$result->value?->stop`, a `WriteOutputStop` with `call` and `item`, Go
+  `result.Value.Stop`, a `*WriteOutputStop` with `Call` and `Item`) says which
   call of the block the engine stopped the session at: `call` counts the op
   methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
-  and Java's, JavaScript's and PHP's `rawOp`; .NET's `StyleCell` and Java's,
-  JavaScript's and PHP's `styleCell` count as one call; in Java and JavaScript, a
+  and Go's, and Java's, JavaScript's and PHP's `rawOp`; .NET's and Go's `StyleCell` and
+  Java's, JavaScript's and PHP's `styleCell` count as one call; in Java and JavaScript, a
   call that threw is counted too, and in PHP a call that threw an
   `InvalidArgumentException` or an exception of the rows it was given is, but not
   one that PHP refused itself: an argument missing, of a wrong type or of an
-  unknown name); `item` says which element of the rows given to a
-  row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
+  unknown name; Go's `Stopped()` is not counted); `item` says which element of
+  the rows given to a row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
   `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`; PHP:
-  an `?int`):
+  an `?int`; Go: an `*int`):
   when the diagnostic's `location.line` is a line of a row method's ops and its
   `location.pointer` is `/rows/N` or a pointer under it (`/rows/N/cells/0`),
   `item` is the number of the element the line starts at plus N. It is nil when
@@ -2146,8 +2293,8 @@ are sent in chunks.
   no `location.line` (a part of the input workbook that cannot be read, or an
   `io` error), and when it did not stop. The SDK adds it to the value, not to
   the diagnostics: the `location.line` of a diagnostic is the line of the
-  NDJSON the SDK sent. In PHP it is also null when the write of the send that
-  held that op succeeded, which can happen where the pipe to the CLI holds more
+  NDJSON the SDK sent. In PHP and Go it is also null when the write of the send
+  that held that op succeeded, which can happen where the pipe to the CLI holds more
   than 64 KiB (above).
 - **The result** is a `Result`: `success?` is the engine's `ok`, `error`
   is set only when the host or the engine failed (`io`, `panic`, and the
@@ -2184,7 +2331,8 @@ are sent in chunks.
   null only when the CLI gave no result (`exit_status`, `invalid_output`, as for
   [`write`](#writing-write)), when `build` was not called (above), and when the
   workbook of `createBytes` or `openBytes` cannot be read from its temporary
-  file (`io`).
+  file (`io`). Go's value, a `*WriteOutput`, is nil in the same cases and beside
+  an error. Its `Sheets` and `CarriedDiagnostics` are nil when they are empty.
 
   | SDK | Value | Sheet | Styles part | Stop |
   | --- | --- | --- | --- | --- |
@@ -2194,6 +2342,7 @@ are sent in chunks.
   | Java | `WriteOutput` | `WriteOutputSheet` with `name()`, `added()`, `firstRow()`, `lastRow()`, `rowsOp()` | `WriteOutputStylesPart` with `cellFormats()`, `cellFormatsAdded()` | `WriteOutputStop` with `call()`, `item()` |
   | JavaScript | `WriteOutput` | `WriteOutputSheet` with `name`, `added`, `firstRow`, `lastRow`, `rowsOp` | `WriteOutputStylesPart` with `cellFormats`, `cellFormatsAdded` | `WriteOutputStop` with `call`, `item` |
   | PHP | `WriteOutput` | `WriteOutputSheet` with `name`, `added`, `firstRow`, `lastRow`, `rowsOp` | `WriteOutputStylesPart` with `cellFormats`, `cellFormatsAdded` | `WriteOutputStop` with `call`, `item` |
+  | Go | `*WriteOutput` | `WriteOutputSheet{Name, Added, FirstRow, LastRow, RowsOp}` | `*WriteOutputStylesPart{CellFormats, CellFormatsAdded}` | `*WriteOutputStop{Call, Item}` |
 - **An interrupted session** (Ruby, Python, Java, JavaScript and PHP). An
   exception raised from outside the code that runs (Ruby: `Thread#raise`, which
   `Timeout` uses, Ctrl-C, and an exception a `trap` handler does not rescue;
@@ -2240,6 +2389,9 @@ are sent in chunks.
   throws `IllegalStateException` both here and when it is used after `build`
   returned, and of these two only the exception of an interrupted session has
   a cause, the `Error`.
+
+  In Go no exception comes from outside either, so its sessions are not
+  interrupted: a send that `ctx` ends is an error the session keeps (above).
 
   In JavaScript no exception comes from outside, but the `RangeError` of a stack
   overflow can be thrown between the engine's return from a send and the removal
@@ -2456,3 +2608,33 @@ are sent in chunks.
   and code points for which the PCRE library of the PHP has no character is
   written as one space; of a policy key that is not UTF-8, the printable ASCII
   alone is quoted.
+
+  Go returns an error from `NewWriter` for a policy that JSON cannot write and
+  for no CLI found (`*CLINotFoundError`), and from the methods, beside a zero
+  `Result`, for `Default` with a value that is not nil, a string that is UTF-8, a
+  bool, an integer, a finite float, a `map[string]any` or a `[]any`, or nested
+  more than 512 deep (the `create` op it is sent in counted), a rule that is not
+  UTF-8, a date whose year in UTC is not from 1 to 9999, and a CLI that cannot
+  be started (`*CLINotFoundError`). These
+  come before the paths are looked at, or in the last case before the session
+  starts, so `build` is not called. `RawOp` returns an error for what `Default`
+  refuses, except a `json.Number` that is a number of JSON, for an op `save`,
+  and `ErrSessionClosed` after `build` ended. The other op methods return
+  `ErrSessionClosed` too, and an error for an argument, or a value inside one,
+  that `Default` refuses, and `Cell` and the row methods also for a value whose
+  type the table of Cell values does not list: the type is taken as it is and no
+  value is converted, so a type of the caller's own, a pointer (nil or not), a
+  `[]byte` and a `json.Number` are errors. They return one too for the values
+  that the table says are an error, for a `Cell` whose `Value` is a `Cell`, a
+  `Formula` or a map, for a `Formula` whose `Text` is empty or only white space
+  or whose `Result` is not nil, a `string`, a `bool`, an integer or a finite
+  float, and `Cell` alone returns one for a `Cell` whose `Value` is nil, for a
+  map with the key `op`, `sheet` or `at`, and for a style given by both the
+  value and `CellOptions`. The message names the call and the place (`xlsxgraft:
+  call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3: Cell("Sales",
+  "B2"): a main.Decimal is no cell value: WriteSession.Cell lists the types of
+  one, and a value of another type is not converted`), with at most 200
+  characters of each text it quotes and on one line. For a cell value of a type
+  that is not listed, the message does not say what to give in its place: that
+  depends on what the type means and on the sheet written. As for a verifier, a string of the policy that is not UTF-8
+  is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as it is.

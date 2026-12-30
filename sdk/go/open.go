@@ -3,7 +3,6 @@ package xlsxgraft
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 )
 
@@ -56,7 +55,7 @@ func OpenBytes[T any](ctx context.Context, data []byte, read func(*Book) (T, err
 	}
 	path, err := writeTemporary(os.TempDir(), "xlsx-graft-*.xlsx", data)
 	if err != nil {
-		return refused[T](problem("io", fmt.Sprintf("the workbook could not be written to a temporary file (%v)", err))), nil
+		return refused[T](notWritten("the workbook", err)), nil
 	}
 	return reading(newBook(ctx, cli, path, o.location, path), read)
 }

@@ -7,9 +7,12 @@
 // either way. The error beside it is a setup with no runnable CLI in it
 // ([*CLINotFoundError]), a sheet request the CLI refuses
 // ([*InvalidRequestError], from [Viewer.DescribeSheet] and
-// [Viewer.DescribeSheetBytes]), and for [Open] the
-// caller's own: the error its function returned, its context done, or a
-// negative sheet index.
+// [Viewer.DescribeSheetBytes]), a context that is done, a policy or an option
+// that cannot be written, and for the calls that take a function of the
+// caller's ([Open] and the methods of [Writer]) the caller's own: the error the
+// function returned, and a mistake in what it gave this package, such as a
+// negative sheet index or an argument that an op method of [WriteSession] does
+// not take.
 //
 //	result, err := xlsxgraft.Open(ctx, "book.xlsx", func(book *xlsxgraft.Book) (int, error) {
 //		rows := book.SheetAt(0).Rows()
@@ -55,4 +58,31 @@
 //	if grid.Value != nil {
 //		fmt.Println(len(grid.Value.Rows), "rows")
 //	}
+//
+// A [Writer] creates a workbook or edits one, by running `xlsx-graft write`. A
+// function of the caller's writes the sheets, the styles and the rows with the
+// methods of a [WriteSession], and the workbook is saved when it returns nil:
+//
+//	writer, err := xlsxgraft.NewWriter(nil)
+//	if err != nil {
+//		log.Fatal(err)
+//	}
+//	written, err := writer.Create(ctx, "new.xlsx", xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+//		if err := session.AddSheet("Data", xlsxgraft.AddSheetOptions{}); err != nil {
+//			return err
+//		}
+//		return session.Rows("Data", xlsxgraft.RowsOf([]any{"Item", "Total"}, []any{"a", 12.5}), xlsxgraft.RowsOptions{})
+//	})
+//	if err != nil {
+//		log.Fatal(err)
+//	}
+//	if !written.Success {
+//		log.Fatal(written.Error, written.Diagnostics)
+//	}
+//
+// A nil error does not say that the workbook was saved: what the engine refuses
+// is in the [Result]. [WriteSession.Rows] says how to write rows that are read
+// from a database, a channel or another workbook, [WriteSession.Cell] the values
+// a cell takes, and the README of this module has an example of each way to
+// write.
 package xlsxgraft

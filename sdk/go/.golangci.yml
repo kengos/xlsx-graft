@@ -11,3 +11,10 @@ linters:
   enable:
     - misspell
     - revive
+  settings:
+    errcheck:
+      # `defer records.Close()` is how Go programs close a query, and the
+      # README's example (readme_examples_test.go) does: Rows.Err has the error
+      # that matters.
+      exclude-functions:
+        - (*database/sql.Rows).Close
