@@ -45,17 +45,17 @@ package xlsxgraft
 // the list.
 //
 // NaN, an infinity, a string that is not UTF-8, a Date that is no day of the
-// years 1 to 9999, a TimeOfDay past the ends of a day, a time.Time whose year is
-// not from 1 to 9999, a Formula with no Text or only white space in it, a nil
-// map, a map with the key `op`, `sheet` or `at`, a style given both by the value
-// and by the options, and a Cell with a nil Value are errors too.
+// years 1 to 9999, a TimeOfDay past the ends of a day, a time.Time whose year
+// is not from 1 to 9999, a Formula with no Text or only white space in it, a
+// nil map, a map with the key `op`, `sheet` or `at`, a style given both by the
+// value and by the options, and a Cell with a nil Value are errors too.
 // [WriteSession.StyleCell] writes a format alone, and keeps the value. What the
 // engine refuses, a style that is not declared among them, is in the [Result]
-// and not in the error. On a sheet the workbook had, the engine refuses a value for a
-// header cell of a table and for a cell that a formula the workbook had owns:
-// the first cell of a shared formula, a cell of an array formula but its
-// top-left one, and a cell of a data table. It takes one inside an array formula
-// that the session wrote.
+// and not in the error. On a sheet the workbook had, the engine refuses a value
+// for a header cell of a table and for a cell that a formula the workbook had
+// owns: the first cell of a shared formula, a cell of an array formula but its
+// top-left one, and a cell of a data table. It takes one inside an array
+// formula that the session wrote.
 func (s *WriteSession) Cell(sheet, at string, value any, options CellOptions) error {
 	return s.handle.op(callOf("Cell", sheet, at), func() ([]byte, *jsonFault) {
 		op, fault := cellOp(sheet, at, value, options)
