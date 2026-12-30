@@ -11,7 +11,8 @@ use XlsxGraft\Tests\Support\Engine;
 
 /**
  * CliChild::wait(): it closes the standard input that the caller left open, and
- * it can be called again. CliChild::kill(): it ends a CLI that still runs.
+ * it can be called again. CliChild::running(): wait() still returns the signal
+ * and stderr after it. CliChild::kill(): it ends a CLI that still runs.
  */
 final class CliChildTest extends TestCase
 {
@@ -43,6 +44,20 @@ final class CliChildTest extends TestCase
         fclose($child->stdin);
 
         self::assertSame([-1, 9, ''], $child->wait());
+    }
+
+    public function testRunningTellsWhetherTheCliHasEndedAndWaitReturnsTheSameAfterIt(): void
+    {
+        $child = CliChild::start(Engine::fakeCli($this->dir, 'cat; echo oops >&2; kill -9 $$'), [], true);
+        self::assertTrue($child->running());
+
+        fclose($child->stdin);
+        while ($child->running()) {
+            usleep(1000);
+        }
+        self::assertFalse($child->running());
+        self::assertSame([-1, 9, "oops\n"], $child->wait());
+        self::assertFalse($child->running());
     }
 
     public function testKillEndsACliThatRunsAndDoesNothingOnceItHasEnded(): void

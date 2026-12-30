@@ -27,6 +27,14 @@ final class CliChild
     private ?array $ended = null;
 
     /**
+     * The exit status and the signal of {@see self::wait()}, once the CLI was
+     * seen to have ended. Kept then, as proc_get_status() tells the signal once.
+     *
+     * @var array{int, int|null}|null
+     */
+    private ?array $exit = null;
+
+    /**
      * @param resource $process
      * @param resource $stdin
      * @param resource $stdout
@@ -92,18 +100,30 @@ final class CliChild
         is_resource($this->stdin) && fclose($this->stdin);
         if ($this->ended === null) {
             // stdout closes before the CLI exits, so its status may not be in yet.
-            while (($state = proc_get_status($this->process))['running']) {
+            while (($exit = $this->poll()) === null) {
                 usleep(1000);
                 $handlersRun && UserHandlers::dispatch();
             }
             rewind($this->stderr);
             // Kept before the process and the file are freed, as neither can be read after that.
-            $this->ended = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null, (string) stream_get_contents($this->stderr)];
+            $this->ended = [...$exit, (string) stream_get_contents($this->stderr)];
         }
         is_resource($this->process) && proc_close($this->process);
         is_resource($this->stderr) && fclose($this->stderr);
 
         return $this->ended;
+    }
+
+    /**
+     * Whether the CLI still runs, for a caller that waits outside
+     * {@see UserHandlers::aside()}. It reads nothing that the CLI wrote and
+     * frees nothing, which {@see self::wait()} does.
+     *
+     * @phpstan-impure
+     */
+    public function running(): bool
+    {
+        return $this->poll() === null;
     }
 
     /**
@@ -118,10 +138,21 @@ final class CliChild
      */
     public function kill(): void
     {
-        if ($this->ended === null && function_exists('proc_terminate') && proc_get_status($this->process)['running']) {
+        if ($this->ended === null && function_exists('proc_terminate') && $this->running()) {
             proc_terminate($this->process, 9);
         }
         $this->wait();
+    }
+
+    /** @return array{int, int|null}|null the exit status and the signal, or null while the CLI runs */
+    private function poll(): ?array
+    {
+        if ($this->exit === null) {
+            $state = proc_get_status($this->process);
+            $state['running'] || $this->exit = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null];
+        }
+
+        return $this->exit;
     }
 
     /**
