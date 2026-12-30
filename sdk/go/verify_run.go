@@ -2,7 +2,6 @@ package xlsxgraft
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"slices"
 	"strings"
@@ -31,7 +30,7 @@ func (v *Verifier) verifyData(ctx context.Context, data []byte, rules VerifyRule
 	}
 	path, err := writeTemporary(os.TempDir(), "xlsx-graft-*.xlsx", data)
 	if err != nil {
-		return refused[struct{}](problem("io", fmt.Sprintf("the workbook could not be written to a temporary file (%v)", err))), nil
+		return refused[struct{}](notWritten("the workbook", err)), nil
 	}
 	defer func() { _ = os.Remove(path) }()
 	return v.run(ctx, path, rules)
@@ -44,7 +43,7 @@ func (v *Verifier) run(ctx context.Context, path string, rules VerifyRules) (Res
 	if v.policy != nil {
 		file, err := writeTemporary(os.TempDir(), "xlsx-graft-*.json", v.policy)
 		if err != nil {
-			return refused[struct{}](problem("io", fmt.Sprintf("the policy could not be written to a temporary file (%v)", err))), nil
+			return refused[struct{}](notWritten("the policy", err)), nil
 		}
 		defer func() { _ = os.Remove(file) }()
 		args = append(args, "--policy="+file)
@@ -92,27 +91,9 @@ func (r VerifyRules) hasNUL() bool {
 	return false
 }
 
-// verified reads the result of the finished CLI run ran. The CLI prints the
-// result with exit status 0, 1 and 2 alike. Any other status, or status 1 or 2
-// with no JSON object holding a boolean `ok`, is `exit_status`; status 0 with
-// no such object is `invalid_output`. A CLI that a signal killed, or whose
-// end could not be read, has status -1.
+// verified reads the result of the finished CLI run ran, which has no value
+// of its own. The CLI prints the result with exit status 0, 1 and 2 alike
+// ([reported]).
 func verified(ran run) Result[struct{}] {
-	if ran.status < 0 || ran.status > 2 {
-		return refused[struct{}](exitStatus(ran))
-	}
-	f := &fields{}
-	var o object
-	o, f.err = objectOf([]byte(ran.stdout))
-	r := reportOf(f, o)
-	switch {
-	case f.err == nil && r.ok:
-		return Result[struct{}]{Success: true, Diagnostics: r.diagnostics}
-	case f.err == nil:
-		return Result[struct{}]{Diagnostics: r.diagnostics, Error: r.refused}
-	case ran.status == 0:
-		return refused[struct{}](invalidOutput(`a boolean "ok"`, ran.stdout))
-	default:
-		return refused[struct{}](exitStatus(ran))
-	}
+	return reported(ran, 2, `a boolean "ok"`, func(*fields, object) struct{} { return struct{}{} })
 }

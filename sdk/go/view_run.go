@@ -2,7 +2,6 @@ package xlsxgraft
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"regexp"
 	"slices"
@@ -60,7 +59,7 @@ func viewData[T any](ctx context.Context, cli string, v view[T], flags []string,
 	}
 	path, err := writeTemporary(os.TempDir(), "xlsx-graft-*.xlsx", data)
 	if err != nil {
-		return refused[*T](problem("io", fmt.Sprintf("the workbook could not be written to a temporary file (%v)", err))), nil
+		return refused[*T](notWritten("the workbook", err)), nil
 	}
 	defer func() { _ = os.Remove(path) }()
 	return viewRun(ctx, cli, v, flags, path)
@@ -83,33 +82,13 @@ func hasNUL(args []string) bool {
 }
 
 // viewed reads the result of the finished CLI run ran. The CLI prints the
-// result with exit status 0 and 1 alike. Status 2 of a view whose request can
-// be refused is an [*InvalidRequestError]. Any other status, or status 1 with
-// no JSON object holding what the view reads, is `exit_status`; status 0 with
-// no such object is `invalid_output`. A CLI that a signal killed, or whose end
-// could not be read, has status -1.
+// result with exit status 0 and 1 alike ([reported]). Status 2 of a view whose
+// request can be refused is an [*InvalidRequestError].
 func viewed[T any](ran run, v view[T]) (Result[*T], error) {
-	switch {
-	case v.requestable && ran.status == 2:
+	if v.requestable && ran.status == 2 {
 		return Result[*T]{}, &InvalidRequestError{Message: refusal(ran.stderr)}
-	case ran.status != 0 && ran.status != 1:
-		return refused[*T](exitStatus(ran)), nil
 	}
-	f := &fields{}
-	var o object
-	o, f.err = objectOf([]byte(ran.stdout))
-	r := reportOf(f, o)
-	content := v.content(f, o)
-	switch {
-	case f.err == nil && r.ok:
-		return Result[*T]{Success: true, Value: content, Diagnostics: r.diagnostics}, nil
-	case f.err == nil:
-		return Result[*T]{Value: content, Diagnostics: r.diagnostics, Error: r.refused}, nil
-	case ran.status == 0:
-		return refused[*T](invalidOutput(v.expected, ran.stdout)), nil
-	default:
-		return refused[*T](exitStatus(ran)), nil
-	}
+	return reported(ran, 1, v.expected, v.content), nil
 }
 
 // cliName is the `xlsx-graft:` the CLI starts its own messages with, and the
