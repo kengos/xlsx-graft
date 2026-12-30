@@ -2611,16 +2611,20 @@ are sent in chunks.
   refuses, except a `json.Number` that is a number of JSON, for an op `save`,
   and `ErrSessionClosed` after `build` ended. The other op methods return
   `ErrSessionClosed` too, and an error for an argument, or a value inside one,
-  that `Default` refuses, and `Cell` also for a value the table of Cell values
-  does not list (a type of the caller's own, a pointer, a `[]byte`, a
-  `json.Number`), for those the table says are an error, for a `Cell` whose
-  `Value` is nil, a `Cell`, a `Formula` or a map, for a `Formula` whose `Text` is
-  empty or only white space or whose `Result` is not nil, a `string`, a `bool`,
-  an integer or a finite float, for a map with the key `op`, `sheet` or `at`, and
-  for a style given by both the value and `CellOptions`. The message names the
-  call and the place (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`,
-  `xlsxgraft: call 3: Cell("Sales", "B2"): a main.Decimal is no cell value: give
-  a float64 or a string`), with at most 200 characters of each text it quotes
-  and on one line. As for a verifier, a string of the policy
-  that is not UTF-8 is sent as U+FFFD, and a path that is not UTF-8 goes to the
-  CLI as it is.
+  that `Default` refuses, and `Cell` also for a value whose type the table of
+  Cell values does not list: the type is taken as it is and no value is
+  converted, so a type of the caller's own, a pointer (nil or not), a `[]byte`
+  and a `json.Number` are errors. `Cell` returns one too for the values that the
+  table says are an error, for a `Cell` whose `Value` is nil, a `Cell`, a
+  `Formula` or a map, for a `Formula` whose `Text` is empty or only white space
+  or whose `Result` is not nil, a `string`, a `bool`, an integer or a finite
+  float, for a map with the key `op`, `sheet` or `at`, and for a style given by
+  both the value and `CellOptions`. The message names the call and the place
+  (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3:
+  Cell("Sales", "B2"): a main.Decimal is no cell value: WriteSession.Cell lists
+  the types of one, and a value of another type is not converted`), with at most
+  200 characters of each text it quotes and on one line. The message names the
+  type and not what to give in its place: that depends on what the type means
+  and on the sheet written. As for a verifier, a string of the policy that is
+  not UTF-8 is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as
+  it is.

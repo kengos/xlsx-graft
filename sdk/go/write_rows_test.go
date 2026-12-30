@@ -642,11 +642,11 @@ func TestAValueNoRowTakesIsAnErrorThatNamesTheRowAndTheCell(t *testing.T) {
 	utf8 := "a string that is not UTF-8"
 	nan := math.NaN()
 	for want, call := range map[string]func(*WriteSession) error{
-		`Rows("Sales"): rows[3].cells[2]: a xlsxgraft.decimal is no cell value: give a float64 or a string`: func(s *WriteSession) error {
+		`Rows("Sales"): rows[3].cells[2]: a xlsxgraft.decimal` + noCellValue: func(s *WriteSession) error {
 			return s.Rows("Sales", at(3, cells(1, nil, decimal{})), none)
 		},
 		// Rows of the op lines sent before count too.
-		`AppendRows("Sales"): rows[9000].cells[0]: a []string is no cell value: give one value for each cell`: func(s *WriteSession) error {
+		`AppendRows("Sales"): rows[9000].cells[0]: a []string` + noCellValue: func(s *WriteSession) error {
 			return s.AppendRows("Sales", at(9000, cells([]string{"a"})), none)
 		},
 		`ReplaceRows("Sales"): rows[0].cells[1]: NaN is not a number JSON has`: func(s *WriteSession) error {

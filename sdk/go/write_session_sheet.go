@@ -11,14 +11,15 @@ package xlsxgraft
 // The value is one of these:
 //
 //   - nil empties the cell, of a sheet the workbook had. The engine refuses it,
-//     without a style, on a sheet the session added.
+//     without a style, on a sheet the session added. With a style in the options
+//     it is taken on both, as an empty cell with that format.
 //   - a string, a bool, an integer of any of Go's types, or a finite float64 or
-//     float32. Text that looks like a number or a date stays text. A
-//     string longer than 32,767 UTF-16 code units is cut to that length and
-//     saved, as is the Result of a [Formula]: the [Result] is a success, with
-//     the diagnostic `cell_truncated`. FailOn "warn" in the rules refuses it. A
-//     rune such as 'a' is an integer to Go (97). The engine refuses an integer
-//     past 2^53, as a cell cannot hold each of them whole.
+//     float32. Text that looks like a number or a date stays text. A string
+//     longer than 32,767 UTF-16 code units is cut to that length and saved, as
+//     is the Result of a [Formula]: the [Result] is a success, with the
+//     diagnostic `cell_truncated`. FailOn "warn" in the rules refuses it. A rune
+//     such as 'a' is an integer to Go (97). The engine refuses an integer past
+//     2^53, as a cell cannot hold each of them whole.
 //   - [Text], text as well.
 //   - [Date], [TimeOfDay], a [time.Time] (its clock time in its own location,
 //     cut to the millisecond) and a [time.Duration] (an elapsed time, cut to the
@@ -35,16 +36,26 @@ package xlsxgraft
 //     but a [json.Number]: a [Date] inside it is an error. Its key
 //     `replaceFormat` is sent unless options.ReplaceFormat is true.
 //
-// A value of any other type is an error, one of the caller's own types and a
-// pointer too, and so are NaN, an infinity, a string that is not UTF-8, a Date
-// that is no day of the years 1 to 9999, a TimeOfDay past the ends of a day, a
-// time.Time whose year is not from 1 to 9999, a Formula with no Text or only
-// white space in it, a nil map, a map with the key `op`, `sheet` or `at`, a
-// style given both by the value and by the options, and a Cell with a nil Value:
-// [WriteSession.StyleCell] writes a format and keeps the value. What the engine refuses, a style that is
-// not declared among them, is in the [Result] and not in the error. The engine
-// refuses a cell inside an array formula of the sheet and a header cell of a
-// table.
+// The type of the value is taken as it is, and no value is converted. A value
+// of any other type is an error that names the type: a type of the caller's own
+// is not the type it is made of (a `type Price float64` is no float64 here), a
+// pointer is not followed, nil or not, a []byte is no string, and a
+// [json.Number] is no number. What such a value is in a cell, and what a nil of
+// it is on the sheet written, is the caller's to say, with a value of a type of
+// the list.
+//
+// NaN, an infinity, a string that is not UTF-8, a Date that is no day of the
+// years 1 to 9999, a TimeOfDay past the ends of a day, a time.Time whose year
+// is not from 1 to 9999, a Formula with no Text or only white space in it, a
+// nil map, a map with the key `op`, `sheet` or `at`, a style given both by the
+// value and by the options, and a Cell with a nil Value are errors too.
+// [WriteSession.StyleCell] writes a format alone, and keeps the value. What the
+// engine refuses, a style that is not declared among them, is in the [Result]
+// and not in the error. On a sheet the workbook had, the engine refuses a value
+// for a header cell of a table and for a cell that a formula the workbook had
+// owns: the first cell of a shared formula, a cell of an array formula but its
+// top-left one, and a cell of a data table. It takes one inside an array
+// formula that the session wrote.
 func (s *WriteSession) Cell(sheet, at string, value any, options CellOptions) error {
 	return s.handle.op(callOf("Cell", sheet, at), func() ([]byte, *jsonFault) {
 		op, fault := cellOp(sheet, at, value, options)
