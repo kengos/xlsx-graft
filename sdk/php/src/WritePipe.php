@@ -48,7 +48,7 @@ final class WritePipe
     /** @throws ClosedException in a process forked from the one that made the session */
     public function checkProcess(): void
     {
-        $this->process->isCurrent() || throw new ClosedException('the write session belongs to the process that made it, not to this one, which was forked from it: end this process with exit() in build');
+        $this->process->check();
     }
 
     /**
@@ -93,13 +93,11 @@ final class WritePipe
      * because a write that failed in an earlier session left one.
      *
      * The process is checked for each write, not only when the session is used:
-     * a signal handler may fork between two writes of one call. No handler runs
-     * between the check and the write.
+     * a signal handler may fork between two writes of one call.
      */
     private function write(string $data): bool
     {
-        return UserHandlers::aside(function () use ($data): bool {
-            $this->checkProcess();
+        return $this->process->aside(function () use ($data): bool {
             for ($written = 0; $written < strlen($data); $written += (int) $taken) {
                 error_clear_last();
                 $taken = @fwrite($this->stream, $written === 0 ? $data : substr($data, $written));

@@ -136,7 +136,7 @@ final class WriteRun
      */
     private function close(): void
     {
-        $this->process->isCurrent() && UserHandlers::aside(function (): void {
+        $this->process->cleanUp(function (): void {
             $this->handle?->close();
             // $child is set here too when an exception of a signal handler left the wait() of result().
             $this->child?->wait();
