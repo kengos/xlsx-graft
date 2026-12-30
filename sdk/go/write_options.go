@@ -32,3 +32,91 @@ type WriteOpenOptions struct {
 	// Rules are the rules of the session, as a [Verifier] takes them.
 	Rules VerifyRules
 }
+
+// The options of the op methods of a [WriteSession]. A field left out, nil (or
+// false for a bool), is not sent. Any other value is, 0, an empty string and
+// an empty map too, and the engine says in the [Result] when it does not take
+// it: `new(0)` is a position of 0, which it refuses, and not no position.
+
+// AddSheetOptions are the options of [WriteSession.AddSheet].
+type AddSheetOptions struct {
+	// Position is where the sheet goes, counted from 1. Nil puts it last.
+	Position *int
+}
+
+// DefinedNameOptions are the options of [WriteSession.SetDefinedName] and
+// [WriteSession.RemoveDefinedName].
+type DefinedNameOptions struct {
+	// Scope is the sheet the name is scoped to. Nil is the whole workbook.
+	Scope *string
+}
+
+// StyleFormat is the format [WriteSession.Style] declares. What it leaves out
+// of a cell's format stays as it is. The maps are by the engine's names
+// (`xlsx-graft reference write-ops-workbook`), and their values are nil, a
+// string, a bool, an integer, a finite float, a map[string]any and a []any. An
+// empty map is sent.
+type StyleFormat struct {
+	// Font is such as `{"name": "Arial", "size": 11, "bold": true, "color":
+	// "#FF0000"}`. Nil leaves the font as it is.
+	Font map[string]any
+	// Fill is such as `{"pattern": "solid", "foreground": "#DDEBF7"}`. Nil
+	// leaves the fill as it is; an empty map is refused by the engine, which
+	// asks for `pattern`.
+	Fill map[string]any
+	// Border is such as `{"bottom": {"style": "thin"}}`. Nil leaves the border
+	// as it is.
+	Border map[string]any
+	// NumberFormat is a number format code, such as `#,##0.00`. Nil leaves it
+	// as it is.
+	NumberFormat *string
+	// Alignment is such as `{"horizontal": "center", "wrapText": true}`. Nil
+	// leaves the alignment as it is.
+	Alignment map[string]any
+	// Protection is such as `{"locked": false}`. Nil leaves it as it is.
+	Protection map[string]any
+}
+
+// CellOptions are the options of [WriteSession.Cell].
+type CellOptions struct {
+	// Style is the name of a style that [WriteSession.Style] declared, laid
+	// over the format the cell has. Nil keeps that format. It is an error with
+	// a value that has a style of its own: a [Cell], a [Formula] whose Style is
+	// not nil, or a map with the key `style`.
+	Style *string
+	// ReplaceFormat gives the cell the format of the style alone, in place of
+	// its own. It needs a style, and a sheet the workbook had.
+	ReplaceFormat bool
+}
+
+// StyleCellOptions are the options of [WriteSession.StyleCell].
+type StyleCellOptions struct {
+	// ReplaceFormat gives the cell the format of the style alone, in place of
+	// its own, on a sheet the workbook had.
+	ReplaceFormat bool
+}
+
+// MergeOptions are the options of [WriteSession.Merge].
+type MergeOptions struct {
+	// ClearValues clears the values of the cells but the top-left one, on a
+	// sheet the workbook had.
+	ClearValues bool
+}
+
+// ProtectOptions are the options of [WriteSession.ProtectSheet].
+type ProtectOptions struct {
+	// Password is asked for to remove the protection. Nil protects the sheet
+	// without one; an empty one is refused by the engine.
+	Password *string
+	// Salt is the salt of the password's hash, 16 bytes in base64. Nil is
+	// random. The engine takes it only with a Password.
+	Salt *string
+	// SpinCount is the spin count of the password's hash. Nil is 100000. The
+	// engine takes it only with a Password.
+	SpinCount *int
+	// Allow is what the protected sheet allows, by the engine's names
+	// (`xlsx-graft reference write-ops-content`): `{"sort": true}`. Nil, and
+	// what the map leaves out, is as Excel protects a sheet: selecting cells
+	// alone is allowed.
+	Allow map[string]bool
+}
