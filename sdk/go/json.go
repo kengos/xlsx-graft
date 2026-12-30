@@ -121,16 +121,22 @@ func reportOf(f *fields, o object) report {
 	}
 	records, raws := objects(f, o, "diagnostics")
 	for i, record := range records {
-		r.diagnostics = append(r.diagnostics, Diagnostic{
-			Code:      get[string](f, record, "code"),
-			Message:   get[string](f, record, "message"),
-			Severity:  get[string](f, record, "severity"),
-			Args:      get[map[string]any](f, record, "args"),
-			Location:  get[map[string]any](f, record, "location"),
-			DecidedBy: optional(f, record, "decidedBy"),
-			Fix:       optional(f, record, "fix"),
-		})
+		r.diagnostics = append(r.diagnostics, diagnosticOf(f, record))
 		r.keys = append(r.keys, string(raws[i]))
 	}
 	return r
+}
+
+// diagnosticOf is the diagnostic o describes, with every key the engine
+// writes.
+func diagnosticOf(f *fields, o object) Diagnostic {
+	return Diagnostic{
+		Code:      get[string](f, o, "code"),
+		Message:   get[string](f, o, "message"),
+		Severity:  get[string](f, o, "severity"),
+		Args:      get[map[string]any](f, o, "args"),
+		Location:  get[map[string]any](f, o, "location"),
+		DecidedBy: optional(f, o, "decidedBy"),
+		Fix:       optional(f, o, "fix"),
+	}
 }
