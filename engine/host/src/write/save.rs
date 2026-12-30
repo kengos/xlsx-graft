@@ -7,6 +7,7 @@ mod check;
 mod dates;
 mod edited;
 mod output;
+mod rules;
 
 use super::book::{Book, Saved};
 use super::op::Properties;
@@ -18,6 +19,7 @@ use cells::cell_refusal;
 pub(super) use check::Check;
 use edited::edited;
 use output::{outcome, output};
+use rules::rule_refusal;
 use std::io::{Read, Seek};
 
 impl Session<'_> {
@@ -26,7 +28,8 @@ impl Session<'_> {
     /// the cell formats of `styles`, and the dates `properties` give, for the
     /// `save` on line `line`. A value a `cell` op wrote to a cell that a
     /// formula owns is refused when the worksheet is written, at the line of
-    /// that op.
+    /// that op. A formula of a data validation that the sheet ops make too
+    /// long is refused at the line of the op that added the rule.
     pub(super) fn write<R: Read + Seek>(
         mut self,
         book: Book<'_, R>,
@@ -62,7 +65,9 @@ impl Session<'_> {
             &check,
         );
         let refusal = match &written {
-            Err(SelfVerifyError::Write(error)) => cell_refusal(error, &cell_lines),
+            Err(SelfVerifyError::Write(error)) => {
+                cell_refusal(error, &cell_lines).or_else(|| rule_refusal(error))
+            }
             _ => None,
         };
         if let Some(stop) = refusal {

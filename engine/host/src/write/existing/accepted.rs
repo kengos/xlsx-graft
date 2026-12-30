@@ -1,7 +1,7 @@
 //! [`ExistingOp`]: the content ops a sheet the workbook had takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp};
+use crate::write::content_op::{CellOp, ContentOp, FormatOp, ValidationOp};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -35,6 +35,15 @@ pub(in super::super) enum ExistingOp {
     Protect(SheetProtection),
     /// `unprotectSheet`.
     Unprotect,
+    /// `dataValidation`.
+    DataValidation(ValidationOp),
+    /// `conditionalFormat`.
+    ConditionalFormat(FormatOp),
+    /// `removeDataValidation`: the range whose data validations are removed.
+    RemoveDataValidation(CellRange),
+    /// `removeConditionalFormat`: the range whose conditional formats are
+    /// removed.
+    RemoveConditionalFormat(CellRange),
 }
 
 /// The op `op` as an [`ExistingOp`], or, for an op a sheet the workbook had
@@ -64,6 +73,10 @@ pub(in super::super) fn accepted(
         ContentOp::Freeze(panes) => Ok(ExistingOp::Freeze(panes)),
         ContentOp::Protect(protection) => Ok(ExistingOp::Protect(protection)),
         ContentOp::Unprotect => Ok(ExistingOp::Unprotect),
+        ContentOp::DataValidation(rule) => Ok(ExistingOp::DataValidation(rule)),
+        ContentOp::ConditionalFormat(rule) => Ok(ExistingOp::ConditionalFormat(rule)),
+        ContentOp::RemoveDataValidation(range) => Ok(ExistingOp::RemoveDataValidation(range)),
+        ContentOp::RemoveConditionalFormat(range) => Ok(ExistingOp::RemoveConditionalFormat(range)),
     }
 }
 

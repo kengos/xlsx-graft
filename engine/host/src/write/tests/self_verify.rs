@@ -274,7 +274,7 @@ fn a_finding_of_the_session_is_listed_before_the_findings_the_write_introduced()
                 r#""diagnostics":[{truncated},{introduced}],"carriedDiagnostics":[],"#,
                 r#""stylesPart":null,"sheets":[]}}"#
             ),
-            truncated = r#"{"code":"cell_truncated","severity":"warn","message":"the text of a cell of the sheet `Sheet1` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length","args":{"sheet":"Sheet1"},"location":{"place":"B1","line":4,"pointer":""},"decidedBy":null,"fix":null,"origin":"host/src/write/op_run.rs:49"}"#,
+            truncated = r#"{"code":"cell_truncated","severity":"warn","message":"the text of a cell of the sheet `Sheet1` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length","args":{"sheet":"Sheet1"},"location":{"place":"B1","line":4,"pointer":""},"decidedBy":null,"fix":null,"origin":"host/src/write/op_run.rs:53"}"#,
             introduced = WEB_RECORDS.replace("{PART}", "/xl/worksheets/sheet2.xml")
         )
     );
@@ -318,7 +318,7 @@ fn the_session_and_the_verification_each_keep_max_diagnostics_findings_and_each_
         concat!(
             r#"{"ok":false,"failOn":"error","counts":{"error":1,"warn":1,"notice":2},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"error":null,"diagnostics":["#,
-            r#"{"code":"cell_truncated","severity":"warn","message":"the text of a cell of the sheet `Sheet1` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length","args":{"sheet":"Sheet1"},"location":{"place":"B1","line":4,"pointer":""},"decidedBy":null,"fix":null,"origin":"host/src/write/op_run.rs:49"},"#,
+            r#"{"code":"cell_truncated","severity":"warn","message":"the text of a cell of the sheet `Sheet1` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length","args":{"sheet":"Sheet1"},"location":{"place":"B1","line":4,"pointer":""},"decidedBy":null,"fix":null,"origin":"host/src/write/op_run.rs:53"},"#,
             r#"{"code":"diagnostics_truncated","severity":"notice","message":"1 more diagnostic(s), 0 of them error(s), were found after the first 1 and are not listed","args":{"dropped":1,"droppedErrors":0,"limit":1},"location":{},"decidedBy":{"kind":"limit","name":"maxDiagnostics","value":1,"source":"policy"},"fix":null,"origin":"host/src/write/report/verified.rs:25"},"#,
             r#"{"code":"target_function_unsupported","severity":"error","message":"a formula calls WEBSERVICE; targets lists excel-mac versions that lack it (2024, 365); 1 time(s), the first here","args":{"name":"WEBSERVICE","app":"excel_mac","unsupported":"2024, 365","unverified":"","requires":"","fallback":"unknown","count":1},"location":{"part":"/xl/worksheets/sheet2.xml","place":"A1"},"decidedBy":{"kind":"template"},"fix":{"in":"workbook","text":"call a function other than WEBSERVICE so the workbook works in excel-mac"},"origin":"verify/src/formulas/found.rs:74"},"#,
             r#"{"code":"diagnostics_truncated","severity":"notice","message":"1 more diagnostic(s), 1 of them error(s), were found after the first 1 and are not listed","args":{"dropped":1,"droppedErrors":1,"limit":1},"location":{},"decidedBy":{"kind":"limit","name":"maxDiagnostics","value":1,"source":"policy"},"fix":null,"origin":"host/src/save.rs:134"}],"#,

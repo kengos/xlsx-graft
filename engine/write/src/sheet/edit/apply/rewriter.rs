@@ -9,7 +9,7 @@ use super::super::dimension;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
-use super::super::tag::{name_of, write_end};
+use super::super::tag::{name_of, prefix_of, write_end};
 use super::super::wrapped::classify;
 use super::Rw;
 use crate::WriteLimits;
@@ -54,9 +54,7 @@ impl SheetRewriter {
 
     /// Notes the root's prefix.
     fn root(&mut self, root: &BytesStart<'_>) {
-        let name = name_of(root);
-        self.prefix =
-            (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));
+        self.prefix = prefix_of(root);
     }
 
     /// The root ends (or is empty): writes what is due last.
@@ -84,6 +82,12 @@ impl SheetRewriter {
             },
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
+            WorksheetChild::DataValidations if !due.found => {
+                edit.validations.write_new(out, prefix)?;
+            }
+            WorksheetChild::ExtLst if !due.found => {
+                edit.validations.write_new_ext_lst(out, prefix)?;
+            }
             _ => {}
         }
         Ok(())
@@ -149,6 +153,8 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
+            WorksheetChild::DataValidations => edit.validations.stream(rw, (start, opened)),
+            WorksheetChild::ExtLst => edit.validations.stream_ext_lst(rw, (start, opened)),
             // The protection is written at its `Due`.
             _ => through(rw, usize::from(opened), false),
         }

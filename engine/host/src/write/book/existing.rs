@@ -12,6 +12,7 @@ use super::super::stop::Stop;
 use super::super::styles::{Styles, styled};
 use super::super::styles_part::Open;
 use super::Book;
+use super::added_sheets::key;
 use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
 use xlsx_graft_cell::DateSystem;
@@ -59,13 +60,20 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
                 let package = &mut self.package;
-                let maker = Maker::new(self.spools.clone(), limits.part_spill_bytes, system);
+                let (spools, rules) = (self.spools.clone(), self.rule_spools.clone());
+                let maker = Maker::new(spools, rules, limits.part_spill_bytes, system);
                 let made = (system, maker);
                 let opened = ExistingSheet::open(package, index, limits, diagnostics, made);
                 vacant.insert(opened?)
             }
         };
         let overlay = overlay_of(&op, styles);
+        // The name as the workbook spells it, not as the op does.
+        let name = || {
+            let found = structure
+                .and_then(|edit| edit.sheet_names().find(|named| key(named) == key(sheet)));
+            found.unwrap_or(sheet).to_owned()
+        };
         let open = Open {
             package: &mut self.package,
             strict,
@@ -78,7 +86,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         let resolved = (styles, &mut self.arrays);
         styled(resolved, open, results, |lookups| {
             let reading = (lookups, overlay.as_ref());
-            existing.apply(run, op, reading, &mut self.totals)
+            existing.apply(run, op, reading, &name, &mut self.totals)
         })
     }
 }

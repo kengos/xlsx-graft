@@ -44,7 +44,7 @@
 //! | `sharedStringsSpillBytes` | 32 MiB | 1 GiB | the strings and their positions stay in memory up to this much, and a write buffer of half of it each after they move to a spool |
 //! | `maxRowBytes` | 64 MiB | 1 GiB | the text of one row is held in memory |
 //! | `maxOpsLineBytes` | 1 MiB | 1 GiB | a line of ops is read whole into memory |
-//! | `partSpillBytes` | 8 MiB | 1 GiB | a threshold that costs memory, not a limit: the deflated bytes of the part being written stay in memory up to this much and move to a temporary file past it, in a session that creates a workbook and in one that opens one |
+//! | `partSpillBytes` | 8 MiB | 1 GiB | a threshold that costs memory, not a limit: the deflated bytes of the part being written stay in memory up to this much and move to a temporary file past it, in a session that creates a workbook and in one that opens one; so do the bytes of a list of data validations of a sheet, at most 8 KiB of them in a session that writes to a file |
 //! | `maxDiagnostics` | 1,000 | 10,000 | each diagnostic kept is held, and written into the result: about 2 KiB, and 10 KiB at the most (an echo is up to 800 bytes, and a diagnostic holds several), so the diagnostics stay under 100 MB (in a verify report that is the whole result; a view that shows cells has them on top of that) |
 //!
 //! `maxSharedStrings`, `maxSharedStringsBytes`, `sharedStringsSpillBytes` and

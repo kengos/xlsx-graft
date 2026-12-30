@@ -13,7 +13,7 @@ const ENTITIES: [(&str, char); 5] = [
 ];
 
 /// The text a reference the XML reader admitted stands for.
-pub(super) fn resolve(reference: &BytesRef<'_>) -> String {
+pub(crate) fn resolve(reference: &BytesRef<'_>) -> String {
     let named = ENTITIES.iter().find(|(name, _)| *name == &**reference);
     let c = reference.resolve_char_ref().ok().flatten();
     (c.or(named.map(|&(_, c)| c)))

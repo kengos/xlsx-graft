@@ -3,7 +3,7 @@
 
 use super::{
     COLUMNS, LINE_BYTES, columns_line, defined_name_line, empty_rows_line, escaped_cells_line,
-    generate, long_strings_line, style_line, wide_rows_line, worst_session,
+    generate, long_strings_line, style_line, validation_lines, wide_rows_line, worst_session,
 };
 use crate::FixturesGenError;
 use std::ffi::OsString;
@@ -135,4 +135,27 @@ fn each_kind_of_line_is_close_to_the_size_it_is_meant_to_be_and_not_over() {
     let columns = columns_line("S1");
     assert_eq!(columns.matches("{\"type\":\"auto\"}").count(), COLUMNS);
     assert!(columns.contains("\"rows\":[]"));
+}
+
+#[test]
+fn the_data_validations_of_a_sheet_are_large_and_each_of_the_two_lists_passes_8_kib() {
+    let lines = validation_lines("S1");
+    assert_eq!(lines.len(), 64);
+    let (extension, plain): (Vec<&String>, Vec<&String>) =
+        lines.iter().partition(|line| line.contains("'S1'!"));
+    for list in [plain, extension] {
+        assert_eq!(list.len(), 32);
+        let bytes: usize = list.iter().map(|line| line.len()).sum();
+        assert!(bytes > 4 * 65_536, "{bytes} bytes");
+        for line in list {
+            assert!(
+                line.starts_with(r#"{"op":"dataValidation","sheet":"S1","#),
+                "{line}"
+            );
+            assert!(line.contains(r#""prompt":"#), "{line}");
+            assert!(line.contains(r#""alert":"#), "{line}");
+        }
+    }
+    let session = worst_session(8, 2);
+    assert_eq!(session.matches(r#""op":"dataValidation""#).count(), 8 * 64);
 }

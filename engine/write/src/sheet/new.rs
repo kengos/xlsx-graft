@@ -1,11 +1,12 @@
 //! [`NewWorksheet`]: the worksheet part of a sheet added to a workbook, a
 //! [`PartWriter`] to give to
-//! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
+//! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet),
+//! with its rows, the elements around them and its data validations.
 
 use super::dimension::write_dimension;
 use super::{
-    ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat, SheetProtection,
-    WorksheetChild,
+    ChildPlacer, Columns, DataValidations, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
+    SheetProtection, WorksheetChild,
 };
 use crate::structure::{MAIN, RELATIONSHIPS, flavor};
 use crate::{PartWriter, SpooledRows, WriteError};
@@ -23,7 +24,9 @@ use std::io::Write;
 /// namespaces, as `strict` says, a `dimension` that is the extent of the cells of
 /// `rows` (`A1` when there are none), and each element at the place
 /// [`ChildPlacer`] gives it among the root's children
-/// (ECMA-376-1:2016 §18.3.1.99). No `tabSelected` is written.
+/// (ECMA-376-1:2016 §18.3.1.99). No `tabSelected` is written. Data
+/// validations of SpreadsheetML itself are written as `dataValidations`, and
+/// those of the x14 extension in an `ext` of `extLst`.
 ///
 /// ```
 /// use xlsx_graft_cell::{CellValue, DateSystem};
@@ -74,6 +77,9 @@ pub struct NewWorksheet {
     pub merges: Option<MergedCells>,
     /// The `sheetProtection`.
     pub protection: Option<SheetProtection>,
+    /// The `dataValidations`, and the data validations of the x14 extension
+    /// in the `extLst`.
+    pub validations: Option<DataValidations>,
 }
 
 impl NewWorksheet {
@@ -89,13 +95,16 @@ impl NewWorksheet {
             panes: None,
             merges: None,
             protection: None,
+            validations: None,
         }
     }
 
     /// The kinds of child the worksheet writes: `dimension` and `sheetViews`
-    /// always, and the kind of each other field that is set. A kind added to
-    /// this list needs its own arm in `write_due` and a value in the test
-    /// helper `full()`.
+    /// always, the kind of each other field that is set (`dataValidations` for
+    /// `validations`, which writes nothing with no rule of SpreadsheetML
+    /// itself), and `extLst` when `validations` has a rule of the x14
+    /// extension. A kind added to this list needs its own arm in `write_due`
+    /// and a value in the test helper `full()`.
     fn kinds(&self) -> impl Iterator<Item = WorksheetChild> {
         [
             Some(WorksheetChild::Dimension),
@@ -106,6 +115,12 @@ impl NewWorksheet {
             self.protection
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
+            self.validations
+                .as_ref()
+                .map(|_| WorksheetChild::DataValidations),
+            (self.validations.as_ref())
+                .filter(|v| v.has_extension())
+                .map(|_| WorksheetChild::ExtLst),
         ]
         .into_iter()
         .flatten()
@@ -113,9 +128,9 @@ impl NewWorksheet {
 
     /// Writes the child of the kind `due` names, with no prefix. `due` is
     /// one of the kinds [`kinds`](Self::kinds) lists, so the value of that
-    /// kind is set. The `_` arm writes `sheetProtection`, the one kind of
-    /// `kinds` that no other arm matches.
-    fn write_due(&self, out: &mut dyn Write, due: Due) -> Result<(), WriteError> {
+    /// kind is set. The `_` arm writes `extLst`, the one kind of `kinds`
+    /// that no other arm matches.
+    fn write_due(&mut self, out: &mut dyn Write, due: Due) -> Result<(), WriteError> {
         match due.child {
             WorksheetChild::Dimension => {
                 write_dimension(out, "", self.rows.as_ref().and_then(SpooledRows::cells))?;
@@ -128,8 +143,22 @@ impl NewWorksheet {
                 (self.panes.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, "")?;
             }
             WorksheetChild::MergeCells => self.merges.iter().try_for_each(|v| v.write(out, ""))?,
-            _ => (self.protection.iter()).try_for_each(|v| v.write(out, ""))?,
+            WorksheetChild::SheetProtection => {
+                (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
+            }
+            WorksheetChild::DataValidations => {
+                (self.validations.iter_mut()).try_for_each(|v| v.write(out))?;
+            }
+            _ => self.write_ext_lst(out)?,
         }
+        Ok(())
+    }
+
+    /// Writes `<extLst>` around the `ext` of each field that has one.
+    fn write_ext_lst(&mut self, out: &mut dyn Write) -> Result<(), WriteError> {
+        out.write_all(b"<extLst>")?;
+        (self.validations.iter_mut()).try_for_each(|v| v.write_extension(out))?;
+        out.write_all(b"</extLst>")?;
         Ok(())
     }
 }

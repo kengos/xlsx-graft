@@ -26,16 +26,16 @@ pub struct Deflated {
     pub(crate) size: u64,
 }
 
-/// Where a [`DeflateWriter`] gets the spool it spills to: a factory it
-/// borrows, or one it owns.
-enum Spools<'a> {
+/// Where a writer gets the spools it spills to: a factory it borrows, or one
+/// it owns.
+pub(crate) enum Spools<'a> {
     Borrowed(&'a mut dyn SpoolFactory),
     Owned(Box<dyn SpoolFactory + 'a>),
 }
 
 impl Spools<'_> {
     /// The factory, whichever way it is held.
-    fn factory(&mut self) -> &mut dyn SpoolFactory {
+    pub(crate) fn factory(&mut self) -> &mut dyn SpoolFactory {
         match self {
             Self::Borrowed(spools) => &mut **spools,
             Self::Owned(spools) => &mut **spools,

@@ -93,8 +93,8 @@ pub const HOW_TO_READ: &str = "Before you start a task, read its guide page: gui
      its `summary` says which codes it holds (a name ending in `*` stands for every code that \
      starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a \
      write session and how the cells of rows are written; the pages `write-ops`, \
-     `write-ops-workbook` and `write-ops-content` have one `## <op>` section per op. A JSON \
-     Schema page has a name that ends with `-schema` and the `mimeType` \
+     `write-ops-workbook`, `write-ops-content` and `write-ops-cell-rules` have one `## <op>` \
+     section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` \
      `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to \
      read a page's text (`text/markdown` for the other pages); its values may grow, and a value \
      you do not know is a kind of page you do not know.";

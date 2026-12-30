@@ -10,6 +10,10 @@ use crate::rules::RULES_KEYS;
 use crate::support::played;
 use crate::walk::{KeyPath, Reporter, Side};
 use crate::write::apply::VALID;
+use crate::write::content_op::{
+    ALERT_KEYS, CONDITIONAL_FORMAT_KEYS, DATA_VALIDATION_KEYS, POINT_KEYS, PROMPT_KEYS,
+    REMOVE_KEYS, enum_names,
+};
 use crate::write::content_op::{ALLOW, CELL_KEYS};
 use crate::write::content_op::{
     COLUMN_WIDTH_KEYS, FREEZE_PANES_KEYS, MERGE_KEYS, PROTECT_SHEET_KEYS, ROW_HEIGHT_KEYS,
@@ -123,6 +127,17 @@ fn the_keys_of_each_object_of_the_schema_are_the_keys_its_decoder_takes() {
         ("protectSheetOp", PROTECT_SHEET_KEYS),
         ("unprotectSheetOp", UNPROTECT_SHEET_KEYS),
         ("allow", &allow),
+        ("dataValidationOp", DATA_VALIDATION_KEYS),
+        ("conditionalFormatOp", CONDITIONAL_FORMAT_KEYS),
+        ("removeDataValidationOp", REMOVE_KEYS),
+        ("removeConditionalFormatOp", REMOVE_KEYS),
+        ("rulePrompt", PROMPT_KEYS),
+        ("ruleAlert", ALERT_KEYS),
+        ("rulePoint", POINT_KEYS),
+        (
+            "ruleBoundTag",
+            &["number", "date", "time", "datetime", "formula", "string"],
+        ),
     ];
     for (name, keys) in table {
         assert_eq!(keys_of(&schema, name), set(keys), "$defs/{name}");
@@ -159,6 +174,28 @@ fn the_enums_of_the_schema_are_the_names_the_decoder_takes() {
         ("alignment", "vertical", names(&VERTICALS)),
     ];
     for (name, key, taken) in table {
+        assert_eq!(enum_of(&schema, name, key), taken, "$defs/{name}/{key}");
+    }
+}
+
+#[test]
+fn the_enums_of_the_rule_ops_of_the_schema_are_the_names_the_decoder_takes() {
+    let schema = schema();
+    let table = [
+        ("dataValidationOp", "type"),
+        ("dataValidationOp", "operator"),
+        ("conditionalFormatOp", "rule"),
+        ("conditionalFormatOp", "operator"),
+        ("conditionalFormatOp", "period"),
+        ("conditionalFormatOp", "iconSet"),
+        ("rulePoint", "type"),
+        ("ruleAlert", "style"),
+    ];
+    for (name, key) in table {
+        let taken: BTreeSet<String> = enum_names(&format!("{name}/{key}"))
+            .into_iter()
+            .map(ToString::to_string)
+            .collect();
         assert_eq!(enum_of(&schema, name, key), taken, "$defs/{name}/{key}");
     }
 }
@@ -399,9 +436,13 @@ fn examples(name: &str) -> Vec<String> {
 #[test]
 fn the_example_sessions_of_the_pages_are_ok() {
     let mut run = 0;
-    for name in ["write-ops", "write-ops-content"] {
+    for name in ["write-ops", "write-ops-content", "write-ops-cell-rules"] {
         let sessions = examples(name);
-        assert_eq!(sessions.len(), 1, "{name}");
+        assert_eq!(
+            sessions.len(),
+            if name == "write-ops-cell-rules" { 2 } else { 1 },
+            "{name}"
+        );
         for text in sessions {
             let (report, bytes) = played(&text, None);
             assert_eq!(report["ok"], true, "{name}: {report}");
@@ -410,5 +451,5 @@ fn the_example_sessions_of_the_pages_are_ok() {
             run += 1;
         }
     }
-    assert_eq!(run, 2);
+    assert_eq!(run, 4);
 }

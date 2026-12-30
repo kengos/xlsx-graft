@@ -165,3 +165,29 @@ fn an_enumerated_value_is_one_of_the_table_and_a_snake_case_spelling_of_one_is_h
         Err(fault(OpReason::WrongType, "/e", "a string"))
     );
 }
+
+#[test]
+fn an_array_is_read_and_an_element_is_an_object_at_its_own_place() {
+    let value = json!({"points": [{"type": "min"}, 5], "other": {"x": [{}]}, "text": "a"});
+    let root = Object::root(&value).unwrap();
+    let points = root.array("points").unwrap().unwrap();
+    assert_eq!(points.len(), 2);
+    assert_eq!(root.array("missing"), Ok(None));
+    assert_eq!(
+        root.array("text"),
+        Err(fault(OpReason::WrongType, "/text", "an array"))
+    );
+    let first = root.element("points", 0, &points[0]).unwrap();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first.child("type"), "/points/0/type");
+    assert_eq!(
+        root.element("points", 1, &points[1]).err(),
+        Some(fault(OpReason::WrongType, "/points/1", "an object"))
+    );
+    let nested = root.object("other").unwrap().unwrap();
+    let inner = nested.array("x").unwrap().unwrap();
+    assert_eq!(
+        nested.element("x", 0, &inner[0]).unwrap().child("k"),
+        "/other/x/0/k"
+    );
+}

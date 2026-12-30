@@ -24,7 +24,7 @@ Adds a sheet.
 
 ## renameSheet
 
-Gives a sheet a new name. What the sheet holds is kept.
+Gives a sheet a new name. What the sheet holds is kept. The new name is written into the formulas the workbook had, its defined names and the data validations that earlier ops added. A formula that an earlier `cell`, `rows`, `appendRows` or `replaceRows` op wrote is not changed, so rename a sheet before writing a formula that names it.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ Gives a sheet a new name. What the sheet holds is kept.
 
 ## deleteSheet
 
-Deletes a sheet.
+Deletes a sheet. `#REF!` is written in place of the references to it in the formulas the workbook had, its defined names and the data validations that earlier ops added. A formula that an earlier `cell`, `rows`, `appendRows` or `replaceRows` op wrote is not changed.
 
 | Key | Type | Meaning |
 | --- | --- | --- |

@@ -43,6 +43,7 @@ use super::change::{Change, Deleted, SheetIds, Side};
 use super::state::{NameEntry, State, Text};
 use crate::structure::sheet_prefix;
 use crate::xstring::escaped;
+use std::rc::Rc;
 use std::sync::Arc;
 use xlsx_graft_formula::{Formula, SheetPrefix, Span, Splice, analyze};
 
@@ -56,7 +57,7 @@ impl State<'_> {
             ref_written |= rewrite(entry, &change, &self.sheet_ids);
         }
         self.ref_written |= ref_written;
-        self.changes.push(change);
+        Rc::make_mut(&mut self.changes).push(change);
     }
 }
 

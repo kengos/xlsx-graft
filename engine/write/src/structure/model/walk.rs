@@ -35,7 +35,7 @@ mod text;
 use super::{BookView, DefinedName, SheetState};
 use attributes::{namespace, refuse, strict_conformance};
 use child::Frame;
-use text::resolve;
+pub(crate) use text::resolve;
 use xlsx_graft_diagnostics::{Diagnostic, Limit, SchemaReason};
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::{XmlLimits, XmlReader};

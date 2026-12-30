@@ -9,7 +9,8 @@ use crate::arg::ArgValue;
 use serde::{Serialize, Serializer};
 use std::fmt;
 
-pub use op::{OpReason, OpRefusal};
+pub use op::OpReason;
+pub use refusal::OpRefusal;
 pub use target::{TargetApp, TargetFallback, TargetList, TargetReason};
 
 /// Expands each entry into an enum whose `Display` and `Serialize` write its
@@ -282,6 +283,7 @@ reasons! {
 
 // After the macro: a `macro_rules!` is in scope only below its definition.
 mod op;
+mod refusal;
 mod target;
 
 #[cfg(test)]

@@ -13,6 +13,7 @@ fn run(op: &str) -> Run<'_> {
         op,
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 

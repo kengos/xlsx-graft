@@ -37,6 +37,8 @@ mod parts;
 mod tables;
 mod walk;
 
+pub(crate) use walk::resolve as resolve_reference;
+
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
 use std::io::{Read, Seek};

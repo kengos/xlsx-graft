@@ -29,7 +29,7 @@ use super::existing::ExistingSheet;
 use super::fields::OpFault;
 use super::row_stream::Maker;
 use super::sheet_op::SheetOp;
-use super::spools::Spools;
+use super::spools::{SharedSpools, Spools};
 use super::stop::Stop;
 use super::totals::Totals;
 use added_sheets::AddedSheets;
@@ -66,6 +66,8 @@ pub(super) struct Book<'s, R> {
     existing: BTreeMap<usize, ExistingSheet<'s>>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
+    /// The scratch storage the data validations of every sheet are moved to.
+    rule_spools: SharedSpools<'s>,
     /// The targets name an application other than Excel, which may show the
     /// cached value of a formula as it is: the formulas are not given one,
     /// and the cached values of the formula cells of the worksheets the
@@ -102,6 +104,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             format,
             added: AddedSheets::default(),
             existing: BTreeMap::new(),
+            rule_spools: SharedSpools::new(spools.clone()),
             spools,
             totals: Totals::default(),
             other_apps,
@@ -211,7 +214,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         match (op, made) {
             (SheetOp::Add { name, .. }, Some(made)) => {
                 let spools = self.spools.clone();
-                let maker = Maker::new(spools, limits.part_spill_bytes, made.system);
+                let rules = self.rule_spools.clone();
+                let maker = Maker::new(spools, rules, limits.part_spill_bytes, made.system);
                 self.added.insert(AddedSheet::new(name, made.shared, maker));
             }
             (SheetOp::Rename { sheet, name }, _) => self.added.rename(sheet, name),

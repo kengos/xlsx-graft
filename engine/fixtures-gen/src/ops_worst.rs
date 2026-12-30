@@ -16,6 +16,13 @@
 //!   holds), each written as `\uXXXX` escapes (six bytes for a character),
 //! - the declaration of 16,384 columns,
 //!
+//! and, on each sheet, 64 `dataValidation` ops, each with a prompt and an alert
+//! of the most characters and a `custom` formula of about 8,000 characters:
+//! 32 whose formula names no sheet and 32 whose formula names one, which are
+//! written in the x14 extension, so each of the two lists of rules of each
+//! sheet passes the 8 KiB past which it moves to the one temporary file the
+//! lists share,
+//!
 //! then a `style` op and a `setDefinedName` op with a text of nearly 1 MiB,
 //! and `save`.
 //!
@@ -57,6 +64,9 @@ const COLUMNS: usize = 16_384;
 /// written as.
 const ESCAPED_A: &str = "\\u0061";
 
+/// The number of data validations of a sheet in each of its two lists.
+const RULES: usize = 32;
+
 /// Runs `ops-worst` for `args`, one directory, which is created if it does not
 /// exist; the paths of the session's file and of the policy's are lines of
 /// `out`.
@@ -92,6 +102,7 @@ pub(crate) fn worst_session(sheets: usize, rows_lines: usize) -> String {
         lines.push(wide_rows_line(&sheet));
         lines.push(escaped_cells_line(&sheet));
         lines.push(long_strings_line(&sheet));
+        lines.extend(validation_lines(&sheet));
     }
     lines.push(style_line());
     lines.push(defined_name_line());
@@ -140,6 +151,25 @@ fn long_strings_line(sheet: &str) -> String {
 fn columns_line(sheet: &str) -> String {
     let columns = vec![r#"{"type":"auto"}"#; COLUMNS].join(",");
     format!(r#"{{"op":"rows","sheet":"{sheet}","columns":[{columns}],"rows":[]}}"#)
+}
+
+/// The `dataValidation` ops of `sheet`: `RULES` rules of the cells of column
+/// `A` whose formula names no sheet, and `RULES` of the cells of column `B`
+/// whose formula names the sheet itself.
+fn validation_lines(sheet: &str) -> Vec<String> {
+    // About 8,000 characters, under the 8,192 Excel allows in a formula.
+    let sum = "1+".repeat(4_000);
+    let title = "t".repeat(32);
+    let prompt = "p".repeat(255);
+    let alert = "a".repeat(224);
+    let line = |range: String, cell: String| {
+        format!(
+            r#"{{"op":"dataValidation","sheet":"{sheet}","range":"{range}","type":"custom","formula":"LEN({cell})<{sum}1","prompt":{{"title":"{title}","message":"{prompt}"}},"alert":{{"title":"{title}","message":"{alert}"}}}}"#
+        )
+    };
+    let plain = (1..=RULES).map(|row| line(format!("A{row}"), format!("A{row}")));
+    let extension = (1..=RULES).map(|row| line(format!("B{row}"), format!("'{sheet}'!B{row}")));
+    plain.chain(extension).collect()
 }
 
 /// A `style` op that declares a number format of nearly the most a line holds.

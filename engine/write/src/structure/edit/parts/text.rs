@@ -19,6 +19,7 @@ use super::super::formula::rewrite_text;
 use crate::structure::report::MAX_AT_BYTES;
 use crate::xstring::escaped;
 use std::collections::BTreeMap;
+use std::rc::Rc;
 use std::sync::Arc;
 use xlsx_graft_formula::{Formula, ReferenceKind, analyze};
 use xlsx_graft_xml::XmlVersion;
@@ -35,11 +36,12 @@ pub(super) const MAX_FORMULA_BYTES: usize = 64 * 1024;
 const DEFINED_NAME: &str = "definedName ";
 
 /// The changes and the removed tables a walk applies.
-pub(super) struct Context {
+#[derive(Debug)]
+pub(in crate::structure::edit) struct Context {
     /// The renames and deletes, in order.
-    changes: Vec<Change>,
+    changes: Rc<Vec<Change>>,
     /// The numbers of the names of the sheets, which a delete is read with.
-    ids: SheetIds,
+    ids: Rc<SheetIds>,
     /// The sheet of each change in lower case, with the indexes in `changes`
     /// of the changes about it, in ascending order.
     concerned: BTreeMap<String, Vec<usize>>,
@@ -53,9 +55,9 @@ pub(super) struct Context {
 }
 
 /// A formula with the changes applied.
-pub(super) struct Rewritten {
+pub(in crate::structure::edit) struct Rewritten {
     /// The text, its `_xHHHH_` escapes undone.
-    pub(super) text: String,
+    pub(in crate::structure::edit) text: String,
     /// The sheet of the first change that touched it.
     pub(super) sheet: Arc<str>,
     /// Whether a `#REF!` was written.
@@ -63,9 +65,9 @@ pub(super) struct Rewritten {
 }
 
 /// What is found of one formula.
-pub(super) struct Judged {
+pub(in crate::structure::edit) struct Judged {
     /// The formula after the changes, `None` when none touched it.
-    pub(super) rewritten: Option<Rewritten>,
+    pub(in crate::structure::edit) rewritten: Option<Rewritten>,
     /// The sheet whose name a malformed formula holds.
     pub(super) malformed: Option<Arc<str>>,
     /// The sheet of the first change that left a prefix of its sheet as
@@ -80,11 +82,12 @@ impl Context {
     /// of, and of the `tables` removed (their names with the
     /// `_xHHHH_` escapes undone and in lower case, each with the name as its
     /// part writes it).
-    pub(super) fn new(
-        changes: Vec<Change>,
-        ids: SheetIds,
+    pub(in crate::structure::edit) fn new(
+        changes: impl Into<Rc<Vec<Change>>>,
+        ids: impl Into<Rc<SheetIds>>,
         tables: BTreeMap<String, Arc<str>>,
     ) -> Self {
+        let changes = changes.into();
         let mut concerned: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         let mut names = Vec::new();
         for (index, change) in changes.iter().enumerate() {
@@ -99,7 +102,7 @@ impl Context {
         }
         Self {
             changes,
-            ids,
+            ids: ids.into(),
             concerned,
             names,
             tables,
@@ -122,16 +125,21 @@ impl Context {
     /// Reads `raw`, the text of a formula with its `_xHHHH_` escapes still
     /// in it, and applies the changes.
     pub(super) fn judge(&self, raw: &str) -> Judged {
-        self.judge_formula(analyze(raw))
+        self.judge_formula(analyze(raw), 0)
     }
 
-    /// As [`judge`](Self::judge), for a formula already read.
-    pub(super) fn judge_formula(&self, formula: Formula) -> Judged {
+    /// As [`judge`](Self::judge), for a formula already read, applying only
+    /// the changes from the index `from` on.
+    pub(in crate::structure::edit) fn judge_formula(
+        &self,
+        formula: Formula,
+        from: usize,
+    ) -> Judged {
         let (malformed, tables) = self.inspect(&formula);
         let mut current = formula;
         let mut rewritten: Option<Rewritten> = None;
         let mut unresolved: Option<Arc<str>> = None;
-        let mut cursor = 0;
+        let mut cursor = from;
         // Each change is applied at most once, so the loop ends in as many
         // rounds as there are changes.
         for _ in 0..self.changes.len() {

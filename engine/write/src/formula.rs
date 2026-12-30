@@ -65,6 +65,13 @@
 //!    [`FormulaError::TooLong`].
 //! 9. **What it returns**: the text and [`Prepared::spills`].
 //!
+//! # Formulas of rules
+//!
+//! [`prepare_rule`] takes the formulas of one data validation or conditional
+//! format rule. It runs [`prepare`] on each and then says where the rule
+//! writes them, all in the elements of SpreadsheetML itself or all in the x14
+//! extension, or which formula is refused and with what error.
+//!
 //! # Sources
 //!
 //! The length is Excel's "Length of formula contents" (Excel specifications
@@ -73,8 +80,10 @@
 //! reads it.
 
 mod error;
+mod rule;
 
 pub use error::FormulaError;
+pub use rule::{RuleFormulaError, RuleFormulaRefused, RuleFormulas, RuleUse, prepare_rule};
 
 use crate::xstring::escaped;
 use std::collections::HashSet;

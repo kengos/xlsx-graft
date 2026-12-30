@@ -22,8 +22,8 @@ A page whose `tools` is empty is one of four kinds:
   tools: it has one `## <code>` section per code, and its `summary` says which
   codes it holds (a name ending in `*` stands for every code that starts with it).
 - A write ops page (`write-ops*` and `rows-json`) describes the ops of a write
-  session and how the cells of rows are written. The pages `write-ops`, `write-ops-workbook`
-  and `write-ops-content` have one `## <op>` section per op.
+  session and how the cells of rows are written. The pages `write-ops`, `write-ops-workbook`,
+  `write-ops-content` and `write-ops-cell-rules` have one `## <op>` section per op.
 - A JSON Schema page has a name that ends with `-schema` and the `mimeType`
   `application/schema+json`. Its text is the Schema itself, with no `# `
   heading.

@@ -3,7 +3,7 @@
 //! in order gives.
 
 use super::{Context, Judged};
-use crate::structure::edit::change::Change;
+use crate::structure::edit::change::{Change, SheetIds};
 use crate::structure::edit::formula::rewrite_text;
 use crate::structure::edit::tests::open;
 use crate::xstring::escaped;
@@ -22,7 +22,7 @@ fn judged(context: &Context, raw: &str) -> Option<(String, bool, String)> {
 fn applied_in_order(context: &Context, raw: &str) -> Option<(String, bool, String)> {
     let mut current = analyze(raw);
     let mut result: Option<(String, bool, String)> = None;
-    for change in &context.changes {
+    for change in context.changes.iter() {
         let Some((text, ref_written)) = rewrite_text(&current, change, &context.ids).written else {
             continue;
         };
@@ -106,7 +106,7 @@ fn a_formula_that_no_change_names_is_not_touched_and_a_malformed_one_is_not_rewr
         old: Arc::from("Aaa"),
         new: "Fresh".to_owned(),
     };
-    let context = Context::new(vec![rename], Default::default(), BTreeMap::new());
+    let context = Context::new(vec![rename], SheetIds::default(), BTreeMap::new());
     assert_eq!(
         judged(&context, "aaa!X1").map(|done| done.0),
         Some("Fresh!X1".to_owned())

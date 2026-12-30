@@ -2,7 +2,7 @@
 //! the font the sessions give, and the command lines and failures `run`
 //! returns an error for.
 
-use crate::ops::{first_worksheet, session};
+use crate::ops::session::{first_worksheet, session};
 use crate::tests::Refuses;
 use crate::{FixturesGenError, run};
 use std::ffi::OsString;
@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
+fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -73,7 +73,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 7 * sources.len() + 2);
+    assert_eq!(lines[5], to.join("ops-rules.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 6 + 8 * sources.len() + 2);
     assert_eq!(
         lines[lines.len() - 2],
         to.join("chart-replace.xlsx").to_str().unwrap()
@@ -99,6 +100,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert!(to.join("macro-cells.xlsm").is_file());
     assert!(to.join("table-append.xlsx").is_file());
     assert!(to.join("macro-append.xlsm").is_file());
+    assert!(to.join("table-rules.xlsx").is_file());
+    assert!(to.join("macro-rules.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
     assert!(to.join("pivot-ops.xlsx").is_file());
 }
@@ -538,5 +541,69 @@ fn a_protection_with_a_password_and_no_salt_is_written_with_a_salt_of_16_zero_by
     assert!(
         sheet.contains("saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\""),
         "{sheet}"
+    );
+}
+
+/// The `dataValidations` element and the `extLst` element of the worksheet
+/// part `part` of the workbook at `path`, without what is between them.
+fn validations(path: &Path, part: &str) -> String {
+    let sheet = entry(path, part).unwrap();
+    let element = |name: &str| {
+        let from = sheet.find(&format!("<{name}")).unwrap();
+        let end = format!("</{name}>");
+        let to = sheet[from..].find(&end).unwrap() + from + end.len();
+        &sheet[from..to]
+    };
+    format!("{}{}", element("dataValidations"), element("extLst"))
+}
+
+#[test]
+fn the_rules_workbook_has_a_data_validation_of_each_type_with_those_that_name_a_sheet_in_x14() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-rules.xlsx");
+    let plain = concat!(
+        r#"<dataValidations count="10">"#,
+        r#"<dataValidation type="whole" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="Quantity" error="Enter 1 to 10" promptTitle="Quantity" prompt="A whole number from 1 to 10" sqref="B2"><formula1>1</formula1><formula2>10</formula2></dataValidation>"#,
+        r#"<dataValidation type="decimal" errorStyle="warning" operator="greaterThanOrEqual" showErrorMessage="1" error="Below 0" sqref="B3"><formula1>0</formula1></dataValidation>"#,
+        r#"<dataValidation type="date" errorStyle="information" operator="greaterThan" allowBlank="1" showErrorMessage="1" error="Not after 2026-01-01" sqref="B4"><formula1>46023</formula1></dataValidation>"#,
+        r#"<dataValidation type="time" allowBlank="1" sqref="B5"><formula1>0.375</formula1><formula2>0.7083333333333334</formula2></dataValidation>"#,
+        r#"<dataValidation type="textLength" operator="lessThanOrEqual" allowBlank="1" showErrorMessage="1" sqref="B6"><formula1>20</formula1></dataValidation>"#,
+        r#"<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="B7"><formula1>"Open,Shipped,Closed"</formula1></dataValidation>"#,
+        r#"<dataValidation type="list" allowBlank="1" showErrorMessage="1" sqref="B8"><formula1>"a, "</formula1></dataValidation>"#,
+        r#"<dataValidation type="list" allowBlank="1" showDropDown="1" showErrorMessage="1" sqref="B9"><formula1>" lead,trail "</formula1></dataValidation>"#,
+        r#"<dataValidation type="custom" allowBlank="1" showErrorMessage="1" sqref="B12"><formula1>LEN(B12)&lt;5</formula1></dataValidation>"#,
+        r#"<dataValidation type="date" allowBlank="1" showErrorMessage="1" sqref="B14"><formula1>46023</formula1><formula2>46387.75</formula2></dataValidation>"#,
+        r#"</dataValidations>"#,
+    );
+    let extension = concat!(
+        r#"<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#,
+        r#"<x14:dataValidations count="6">"#,
+        r#"<x14:dataValidation type="list" allowBlank="1" showErrorMessage="1"><x14:formula1><xm:f>'Status Lists'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B10</xm:sqref></x14:dataValidation>"#,
+        r#"<x14:dataValidation type="list" allowBlank="1" showDropDown="1" showErrorMessage="1"><x14:formula1><xm:f>'Q1 Data'!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>B11</xm:sqref></x14:dataValidation>"#,
+        r#"<x14:dataValidation type="custom" allowBlank="1" showErrorMessage="1"><x14:formula1><xm:f>COUNTIF('Status Lists'!$A$1:$A$3,'Input Rules'!B13)&gt;0</xm:f></x14:formula1><xm:sqref>B13</xm:sqref></x14:dataValidation>"#,
+        r#"<x14:dataValidation type="whole" operator="lessThanOrEqual" allowBlank="1" showErrorMessage="1"><x14:formula1><xm:f>'Status Lists'!$B$1</xm:f></x14:formula1><xm:sqref>B15</xm:sqref></x14:dataValidation>"#,
+        r#"<x14:dataValidation type="list" allowBlank="1" showErrorMessage="1"><x14:formula1><xm:f>#REF!</xm:f></x14:formula1><xm:sqref>B16</xm:sqref></x14:dataValidation>"#,
+        r#"<x14:dataValidation type="custom" allowBlank="1" showErrorMessage="1"><x14:formula1><xm:f>COUNTIF(#REF!,'Input Rules'!B17)&gt;0</xm:f></x14:formula1><xm:sqref>B17</xm:sqref></x14:dataValidation>"#,
+        r#"</x14:dataValidations></ext></extLst>"#,
+    );
+    assert_eq!(
+        validations(&path, "xl/worksheets/sheet2.xml"),
+        format!("{plain}{extension}")
+    );
+}
+
+#[test]
+fn an_opened_workbook_has_data_validations_added_to_its_first_worksheet_and_one_removed() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-rules.xlsx");
+    assert_eq!(
+        validations(&path, "xl/worksheets/sheet1.xml"),
+        concat!(
+            r#"<dataValidations count="1"><dataValidation type="whole" allowBlank="1" showInputMessage="1" showErrorMessage="1" errorTitle="Quantity" error="Enter 1 to 10" promptTitle="Quantity" prompt="A whole number from 1 to 10" sqref="AA2000"><formula1>1</formula1><formula2>10</formula2></dataValidation></dataValidations>"#,
+            r#"<extLst><ext uri="{CCE6A557-97BC-4B89-ADB6-D9C93CAAB3DF}" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" xmlns:xm="http://schemas.microsoft.com/office/excel/2006/main">"#,
+            r#"<x14:dataValidations count="1"><x14:dataValidation type="list" errorStyle="warning" allowBlank="1" showInputMessage="1" showErrorMessage="1" error="Not a status" prompt="Pick a status"><x14:formula1><xm:f>RuleLists!$A$1:$A$3</xm:f></x14:formula1><xm:sqref>AB2000</xm:sqref></x14:dataValidation></x14:dataValidations></ext></extLst>"#,
+        )
     );
 }

@@ -60,7 +60,9 @@
 //! where the kinds a caller writes go among them ([`sheet::ChildPlacer`]),
 //! and the values of `cols`, `row`, `sheetFormatPr`, `sheetViews`,
 //! `mergeCells` and `sheetProtection`, each refused when made if Excel
-//! cannot hold it.
+//! cannot hold it. A data validation rule ([`sheet::DataValidation`]) is
+//! refused the same way, and the rules of a new worksheet are collected by a
+//! [`sheet::DataValidationsWriter`].
 //! [`sheet::SheetEdit`] edits a worksheet that is already in a package:
 //! it merges and unmerges cells, sets column widths and row heights, freezes
 //! panes and protects the sheet, and [`PackageEdit`] writes the part with

@@ -13,6 +13,7 @@ use super::change::{Change, SheetIds};
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
 use std::collections::BTreeSet;
+use std::rc::Rc;
 use std::sync::Arc;
 use xlsx_graft_cell::unescaped;
 
@@ -162,10 +163,10 @@ pub(super) struct State<'r> {
     /// `Change` that rewrote the defined names' formulas: what `apply` writes
     /// into the formulas of the other parts. A move and an add are no change
     /// to a formula.
-    pub(super) changes: Vec<Change>,
+    pub(super) changes: Rc<Vec<Change>>,
     /// The names the sheets have had, which a delete in `changes` numbers
     /// the sheets by.
-    pub(super) sheet_ids: SheetIds,
+    pub(super) sheet_ids: Rc<SheetIds>,
 }
 
 impl State<'_> {
@@ -230,8 +231,8 @@ impl State<'_> {
             ref_written: false,
             recalculate: false,
             application: false,
-            changes: Vec::new(),
-            sheet_ids,
+            changes: Rc::default(),
+            sheet_ids: Rc::new(sheet_ids),
         }
     }
 }

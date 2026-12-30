@@ -133,7 +133,17 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   columns and cell formats, a row without its `row`, a row 30 points high, a
   string of 32,768 characters, which is cut by one, three `cell` ops, a
   `merge`, two `columnWidth` ops, a `freezePanes`, a `protectSheet` with a
-  password and a fixed salt, and `save` with created and modified dates), and
+  password and a fixed salt, and `save` with created and modified dates),
+  `ops-rules.xlsx` (`create`, `addSheet` of `Rules`, `Lists`, `Q1 Data` and
+  `Gone`, a `rows` op in each and, in `B2` to `B17` of `Rules`, a
+  `dataValidation` of each of the seven types, with prompts, alerts of the
+  three styles and one not shown, `allowBlank` `false`, lists without an
+  arrow, list items that are a space or have spaces around them, lists of
+  another sheet with and without the arrow, a `custom` formula and a `whole`
+  bound that name another sheet, a list and a `custom` formula that name
+  `Gone`, then `renameSheet` of `Rules` to `Input Rules` and of `Lists` to
+  `Status Lists`, `deleteSheet` of `Gone`, which leaves `#REF!` in the rules
+  of `B16` and `B17`, and `save` with created and modified dates), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
@@ -163,7 +173,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   sheet `Data`, the body of its table, a `cell` op of a style alone on `B1`, a
   header cell of the table, and `save` with a new modified date; the pivot
   cache definition that reads the table is set to refresh when the workbook is
-  opened).
+  opened) and `<stem>-rules.<ext>` (`open`, `addSheet` of `RuleLists` with a
+  `rows` op, then on its first worksheet a `dataValidation` of `AA2000` with a
+  prompt and an alert, one of a list of `RuleLists` in `AB2000`, one in
+  `AC2000` that a `removeDataValidation` removes, and `save` with a new
+  modified date).
 - `make fixtures:rows` is not a gate and not a member of `make verify`
   either: it writes `rows-added.xlsx` and `rows-replaced.xlsx`
   (engine/fixtures-gen, in Docker) into `fixtures/generated/rows/`, for
@@ -237,8 +251,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   sheets and, on each, `rows` lines of nearly 1 MiB of rows with no cell, of
   rows of 16,384 tagged cells, of rows of 16,384 cells that are the string
   `"a"` written as an escape, and of cells of strings of 32,767 characters
-  written as `\uXXXX` escapes, the declaration of 16,384 columns, a `style`
-  and a `setDefinedName` of nearly 1 MiB, `save`; it also writes
+  written as `\uXXXX` escapes, the declaration of 16,384 columns, 64
+  `dataValidation` ops with a long formula, a prompt and an alert, half of them
+  naming a sheet, so that each list of rules moves to the one temporary file
+  the lists share, a
+  `style` and a `setDefinedName` of nearly 1 MiB, `save`; it also writes
   `ops-worst-policy.json`, the default policy but for `maxFormulaBytes`, raised
   to 1 MiB) and the CLI's `write --policy` runs it from its standard input with
   the default limits, verifying the workbook it writes; its peak RSS must stay

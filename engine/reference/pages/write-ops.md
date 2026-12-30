@@ -12,7 +12,7 @@ A write session makes a workbook, or opens one and edits it, and writes the resu
 
 The first op is `create` or `open`, the last is `save`, and none follows `save`. The first op that is not valid or that the workbook refuses ends the session, and no workbook is written. Each fault is an `op_invalid` or `op_refused` diagnostic with the `line` of the op and the `pointer` of the place in it; every reason is explained by `xlsx-graft reference diagnostics-write`.
 
-An integer that a key of an op takes (a `position`, the `row` of `rowHeight`, `rows` and `columns` of `freezePanes`, a `spinCount`, a `theme`, an `indent`, a `textRotation`) is written as a plain integer, without a decimal point or an exponent: `2` is read, and `2.0` and `2e0` are `wrong_type` although the JSON Schema accepts them as integers. The `row` of a row inside `rows`, `appendRows` or `replaceRows` also takes `2.0` and `2e0` (see `rows-json`).
+An integer that a key of an op takes (a `position`, the `row` of `rowHeight`, `rows` and `columns` of `freezePanes`, a `spinCount`, a `theme`, an `indent`, a `textRotation`, a `rank` or a `stdDev` of `conditionalFormat`, a bound of a `whole` or `textLength` data validation) is written as a plain integer, without a decimal point or an exponent: `2` is read, and `2.0` and `2e0` are `wrong_type` although the JSON Schema accepts them as integers. The `row` of a row inside `rows`, `appendRows` or `replaceRows` also takes `2.0` and `2e0` (see `rows-json`).
 
 A line is at most 1,048,576 bytes (the policy's `maxOpsLineBytes` changes that), not counting its line break, or the diagnostic is `too_large`. A line of only ASCII white space is skipped and still counts in the line numbers. An op holds at most 1,024 JSON values (each object, array, string, number, boolean and `null`; the keys and the line's own object are not counted), or, for `rows`, `appendRows` and `replaceRows`, at most 1,024 outside their `rows` and `columns`; a line with more is `values_too_many`. A caller with many rows splits them over several ops.
 
@@ -45,6 +45,10 @@ An op that names a sheet gives its name as `sheet`. The name is compared as the 
 | `freezePanes` | either | `write-ops-content` |
 | `protectSheet` | either | `write-ops-content` |
 | `unprotectSheet` | open | `write-ops-content` |
+| `dataValidation` | either | `write-ops-cell-rules` |
+| `conditionalFormat` | either | `write-ops-cell-rules` |
+| `removeDataValidation` | open | `write-ops-cell-rules` |
+| `removeConditionalFormat` | open | `write-ops-cell-rules` |
 
 The ops as a JSON Schema are the page `write-ops-schema`: `xlsx-graft reference write-ops-schema` prints the Schema, and one line of ops validates against its top level.
 
@@ -57,7 +61,7 @@ The ops as a JSON Schema are the page `write-ops-schema`: `xlsx-graft reference 
 {"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}
 ```
 
-**How the pages are kept.** An op that has been described on a page is never moved to another page. A later group of ops gets a page of its own, named `write-ops-<noun>`. A name that ends with `-schema` is a JSON Schema page and nothing else. `write-ops-content` holds the ops that write the content of the one sheet that `sheet` names (values, merged cells, widths and heights, frozen panes, protection).
+**How the pages are kept.** An op that has been described on a page is never moved to another page. A later group of ops gets a page of its own, named `write-ops-<noun>`. A name that ends with `-schema` is a JSON Schema page and nothing else. `write-ops-content` holds the ops that write the content of the one sheet that `sheet` names (values, merged cells, widths and heights, frozen panes, protection). `write-ops-cell-rules` holds the ops that add or remove the data validations and the conditional format rules of a range of one sheet.
 
 ## create
 

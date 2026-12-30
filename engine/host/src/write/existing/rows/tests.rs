@@ -18,6 +18,7 @@ fn run(line: u64, op: &'static str) -> Run<'static> {
         op,
         cuts: Vec::new(),
         formulas: false,
+        changes: 0,
     }
 }
 
@@ -42,7 +43,7 @@ fn apply(
     (line, name): (u64, &'static str),
     totals: &mut Totals,
 ) -> Result<(), Stop> {
-    sheet.apply(&mut run(line, name), op, READING, totals)
+    sheet.apply(&mut run(line, name), op, READING, &String::new, totals)
 }
 
 /// What `SheetRows::refusal` of `sheet` gives for a `cell` op on line 7 that

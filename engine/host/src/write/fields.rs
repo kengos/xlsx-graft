@@ -158,6 +158,31 @@ impl<'v> Object<'v> {
         }))
     }
 
+    /// The array `key` holds, if it is there.
+    pub(super) fn array(&self, key: &str) -> Result<Option<&'v Vec<Value>>, OpFault> {
+        self.typed(key, "an array", Value::as_array)
+    }
+
+    /// The element `index` of the array `key` of this object, `value`, as an
+    /// object; `wrong_type` at the element when it is none.
+    pub(super) fn element(
+        &self,
+        key: &str,
+        index: usize,
+        value: &'v Value,
+    ) -> Result<Object<'v>, OpFault> {
+        let at = format!("{}/{index}", self.child(key));
+        match value.as_object() {
+            Some(map) => Ok(Object { map, at }),
+            None => Err(OpFault::at(OpReason::WrongType, &at, "an object")),
+        }
+    }
+
+    /// How many keys the object has.
+    pub(super) fn len(&self) -> usize {
+        self.map.len()
+    }
+
     /// What `read` makes of the value of `key`, if it is there; the
     /// `wrong_type` fault, with `expected` as the hint, when it makes
     /// nothing.

@@ -10,6 +10,7 @@ mod deflate;
 mod failures;
 mod many_entries;
 mod round_trip;
+pub(crate) mod rule_formulas;
 mod structure;
 
 use crate::{DeflateWriter, Deflated, ZipWriter};

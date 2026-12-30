@@ -54,7 +54,8 @@ impl Elapsed {
 impl Date {
     /// The serial date-time of the date in `system`, the inverse of
     /// [`Date::from_serial`]; `None` before the system's first day.
-    pub(crate) fn serial(self, system: DateSystem) -> Option<f64> {
+    #[must_use]
+    pub fn serial(self, system: DateSystem) -> Option<f64> {
         Some(exact(day_serial(self, system)?, 0))
     }
 }
@@ -63,7 +64,8 @@ impl DateTime {
     /// The serial date-time of the date and time of day in `system`, the
     /// inverse of [`DateTime::from_serial`]; `None` before the system's
     /// first day.
-    pub(crate) fn serial(self, system: DateSystem) -> Option<f64> {
+    #[must_use]
+    pub fn serial(self, system: DateSystem) -> Option<f64> {
         Some(exact(
             day_serial(self.date(), system)?,
             time_ms(self.time()),
@@ -73,7 +75,8 @@ impl DateTime {
 
 impl Time {
     /// The fraction of a day the time of day is, in every date system.
-    pub(crate) fn serial(self) -> f64 {
+    #[must_use]
+    pub fn serial(self) -> f64 {
         exact(0, time_ms(self))
     }
 }

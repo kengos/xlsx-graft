@@ -59,6 +59,12 @@
 //! the words in its scope that name it, and the `[y]` of a LAMBDA, which
 //! Excel saves as `_xlop.y`. Each is an [`UnprefixedParam`].
 //!
+//! [`a1_references`] lists the references to cells, columns and rows as
+//! [MS-XLSX] §2.2.2 writes an `A1-reference`, which holds no whitespace:
+//! the [`A1References`] also give where columns or rows are written with
+//! whitespace before or after the `:`, which a [`Reference`] does not tell
+//! apart from `A:C` or `1:3`.
+//!
 //! # Failing closed
 //!
 //! A misread must make a formula look more dangerous, never less.
@@ -93,10 +99,12 @@
 //! Nothing recurses. [`analyze`] and [`Splice`] take time linear in the text.
 //! [`unprefixed_params`] takes O(n log n) in the number of tokens: one pass
 //! over the tokens, then a sort of the scopes of each name and a binary
-//! search for each word. The text's length is bounded by the caller (an XML
+//! search for each word. [`a1_references`] takes O(n log n) in the length of
+//! the text. The text's length is bounded by the caller (an XML
 //! event is at most `max_event_bytes`); there are no more tokens than bytes,
 //! and no more facts than tokens.
 
+mod a1;
 mod facts;
 mod lexer;
 mod net;
@@ -106,6 +114,7 @@ mod splice;
 mod token;
 mod unescape;
 
+pub use a1::{A1Kind, A1Reference, A1References, a1_references};
 pub use facts::{
     Call, DdeLink, ExternalBook, Facts, Location, Malformed, MalformedReason, Name, Param,
     Reference, ReferenceKind, SheetPrefix, UnseenCall,
