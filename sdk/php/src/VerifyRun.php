@@ -27,8 +27,9 @@ final class VerifyRun
      */
     public static function path(string $cli, ?string $policy, string $path, array $rules, string $dir): Result
     {
-        if (str_contains($path, "\0")) {
-            return Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL'));
+        $problem = CliPath::problem($path);
+        if ($problem !== null) {
+            return Result::failure([], $problem);
         }
 
         return self::run($cli, $policy, $rules, $dir, $path, null);
@@ -57,40 +58,36 @@ final class VerifyRun
      */
     private static function run(string $cli, ?string $policy, array $rules, string $dir, string $path, ?string $data): Result
     {
-        foreach ($rules as $rule) {
-            if (str_contains($rule, "\0")) {
-                return Result::failure([], new Diagnostic('invalid_arg', 'an argument holds no NUL'));
-            }
-        }
-        $staged = [];
-        try {
-            if ($data !== null) {
-                try {
-                    $staged[] = $path = TemporaryFile::write($dir, '.xlsx', $data);
-                } catch (\RuntimeException $e) {
-                    return self::notWritten('the workbook', $e);
+        return UserHandlers::aside(static function () use ($cli, $policy, $rules, $dir, $path, $data): Result {
+            foreach ($rules as $rule) {
+                if (str_contains($rule, "\0")) {
+                    return Result::failure([], CliDiagnostic::nulIn('an argument'));
                 }
             }
-            $arguments = ['verify', '--format', 'json'];
-            if ($policy !== null) {
-                try {
-                    $staged[] = $file = TemporaryFile::write($dir, '.json', $policy);
-                } catch (\RuntimeException $e) {
-                    return self::notWritten('the policy', $e);
+            $staged = [];
+            try {
+                if ($data !== null) {
+                    try {
+                        $staged[] = $path = TemporaryFile::write($dir, '.xlsx', $data);
+                    } catch (\RuntimeException $e) {
+                        return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
+                    }
                 }
-                $arguments[] = "--policy={$file}";
+                $arguments = ['verify', '--format', 'json'];
+                if ($policy !== null) {
+                    try {
+                        $staged[] = $file = TemporaryFile::write($dir, '.json', $policy);
+                    } catch (\RuntimeException $e) {
+                        return Result::failure([], CliDiagnostic::notWritten('the policy', $e));
+                    }
+                    $arguments[] = "--policy={$file}";
+                }
+                [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [...$arguments, ...$rules, '--', $path]);
+
+                return VerifyReport::read($status, $signal, $stdout, $stderr);
+            } finally {
+                array_map(TemporaryFile::remove(...), $staged);
             }
-            [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [...$arguments, ...$rules, '--', $path]);
-
-            return VerifyReport::read($status, $signal, $stdout, $stderr);
-        } finally {
-            array_map(TemporaryFile::remove(...), $staged);
-        }
-    }
-
-    /** @return Result<null> */
-    private static function notWritten(string $what, \RuntimeException $why): Result
-    {
-        return Result::failure([], new Diagnostic('io', "{$what} could not be written to a temporary file ({$why->getMessage()})"));
+        });
     }
 }

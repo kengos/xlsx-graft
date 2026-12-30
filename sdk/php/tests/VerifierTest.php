@@ -8,6 +8,7 @@ use PHPUnit\Framework\TestCase;
 use XlsxGraft\Cli;
 use XlsxGraft\CliNotFoundException;
 use XlsxGraft\Diagnostic;
+use XlsxGraft\Result;
 use XlsxGraft\Tests\Support\Engine;
 use XlsxGraft\Verifier;
 
@@ -49,6 +50,13 @@ final class VerifierTest extends TestCase
         self::assertSame('io', $result->error?->code);
         self::assertStringContainsString($path, $result->error->message);
         rmdir(dirname($path));
+    }
+
+    public function testAnEmptyPathIsInvalidArg(): void
+    {
+        $result = (new Verifier())->verify('');
+
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path must not be empty')), $result);
     }
 
     public function testAFaultOfTheRulesIsADiagnosticAndNoError(): void

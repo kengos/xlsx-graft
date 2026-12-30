@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * Reads the JSON `xlsx-graft sheets`, `xlsx-graft read`, `xlsx-graft verify`,
- * `xlsx-graft tree` and `xlsx-graft describe-sheet` print, a line at a time,
- * holding each line to its contract (docs/sdk.md § Listing sheets, § Reading
- * rows, § Verifying (`verify`), § Listing parts (`tree`) and § Describing a
- * sheet (`describe-sheet`)): a key missing or of another type throws an
- * \UnexpectedValueException, which the caller turns into `invalid_output`.
+ * Reads the JSON the CLI's commands print with `--format json`, holding it to
+ * its contract in docs/sdk.md: a key missing or of another type throws an
+ * \UnexpectedValueException, which the caller turns into `invalid_output` or
+ * `exit_status`.
  *
  * @internal
  */
@@ -61,6 +59,12 @@ final class CliJson
     public static function nullableString(\stdClass $object, string $key): ?string
     {
         return self::field($object, $key) === null ? null : self::string($object, $key);
+    }
+
+    /** `$object`'s `$key`, an integer or null. */
+    public static function nullableInt(\stdClass $object, string $key): ?int
+    {
+        return self::field($object, $key) === null ? null : self::int($object, $key);
     }
 
     /** `$object`'s `$key`, a boolean or null. */
@@ -125,18 +129,24 @@ final class CliJson
         }
         $diagnostics = [];
         foreach (self::objects($object, 'diagnostics') as $record) {
-            $diagnostics[] = [(string) json_encode($record), new Diagnostic(
-                self::string($record, 'code'),
-                self::string($record, 'message'),
-                self::string($record, 'severity'),
-                self::map(self::field($record, 'args')),
-                self::map(self::field($record, 'location')),
-                self::nullableMap(self::field($record, 'decidedBy')),
-                self::nullableMap(self::field($record, 'fix')),
-            )];
+            $diagnostics[] = [(string) json_encode($record), self::diagnostic($record)];
         }
 
         return [$error, $diagnostics];
+    }
+
+    /** The diagnostic that one record of `diagnostics` or `carriedDiagnostics` is. */
+    public static function diagnostic(\stdClass $record): Diagnostic
+    {
+        return new Diagnostic(
+            self::string($record, 'code'),
+            self::string($record, 'message'),
+            self::string($record, 'severity'),
+            self::map(self::field($record, 'args')),
+            self::map(self::field($record, 'location')),
+            self::nullableMap(self::field($record, 'decidedBy')),
+            self::nullableMap(self::field($record, 'fix')),
+        );
     }
 
     private static function asObject(mixed $value): \stdClass

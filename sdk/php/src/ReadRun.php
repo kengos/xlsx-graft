@@ -83,22 +83,19 @@ final class ReadRun
     public function outcome(): array|Diagnostic
     {
         [$status, $signal, $stderr] = $this->process->finish();
-        if (($status === 0 || $status === 1) && $signal === null && !$this->invalid && $this->end !== null) {
+        if (CliEnd::mayHoldResult($status, $signal, 1) && !$this->invalid && $this->end !== null) {
             return CliJson::report($this->end);
         }
-        if ($status !== 0 || $signal !== null) {
-            return CliDiagnostic::exitStatus($status, $signal, $stderr);
-        }
 
-        return CliDiagnostic::invalidOutput('the end line last', trim($this->last));
+        return CliDiagnostic::noResult($status, $signal, 'the end line last', trim($this->last), $stderr);
     }
 
     /**
-     * Closes stdout, the caller having stopped taking rows, and waits for
-     * the CLI to end: what it comes to is not a failure, whatever it is.
+     * Closes stdout, the caller having stopped taking rows, and ends the
+     * CLI: what it comes to is not a failure, whatever it is.
      */
     public function stop(): void
     {
-        $this->process->finish();
+        $this->process->stop();
     }
 }

@@ -8,8 +8,9 @@ import (
 )
 
 // The diagnostics of a CLI run that did not give a result (docs/sdk.md §
-// Running the CLI). The codes are provisional, as the other SDKs' status codes
-// are: the engine's own diagnostics replace them once the CLI reports some.
+// Running the CLI), and of a path that cannot go to the CLI. The codes are
+// provisional, as the other SDKs' status codes are: the engine's own
+// diagnostics replace them once the CLI reports some.
 
 // quoteLimit is how much of the CLI's output a message quotes, in characters.
 const quoteLimit = 200
@@ -31,6 +32,21 @@ func exitStatus(r run) Diagnostic {
 // expected, what the call reads from it (`a string "version"`).
 func invalidOutput(expected, stdout string) Diagnostic {
 	return problem("invalid_output", quoting("the CLI printed no JSON object with "+expected, stdout))
+}
+
+// pathProblem is why path cannot be an argument of the CLI (it is empty, or
+// holds a NUL), or nil.
+func pathProblem(path string) *Diagnostic {
+	var d Diagnostic
+	switch {
+	case path == "":
+		d = problem("invalid_arg", "a path must not be empty")
+	case strings.ContainsRune(path, 0):
+		d = problem("invalid_arg", "a path must not hold a NUL")
+	default:
+		return nil
+	}
+	return &d
 }
 
 // quoting is reason, followed by the start of output when there is any.

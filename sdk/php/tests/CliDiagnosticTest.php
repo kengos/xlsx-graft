@@ -17,6 +17,7 @@ final class CliDiagnosticTest extends TestCase
         self::assertSame('the CLI exited with status 2: xlsx-graft: error: unexpected argument Usage: ...', $diagnostic->message);
         self::assertSame('the CLI exited with status 1', CliDiagnostic::exitStatus(1, null, " \n")->message);
         self::assertSame('the CLI was killed by signal 9', CliDiagnostic::exitStatus(-1, 9, '')->message);
+        self::assertSame("the CLI's exit status could not be read (the application ignores SIGCHLD, or waits for its child processes itself): oops", CliDiagnostic::exitStatus(-1, null, "oops\n")->message);
     }
 
     public function testInvalidOutputQuotesStdout(): void
@@ -35,6 +36,11 @@ final class CliDiagnosticTest extends TestCase
         self::assertSame($reason.str_repeat('x', 200), CliDiagnostic::exitStatus(1, null, str_repeat('x', 200))->message);
         self::assertSame($reason.str_repeat('x', 200).'...', CliDiagnostic::exitStatus(1, null, str_repeat('x', 201))->message);
         self::assertSame($reason.str_repeat('表', 200).'...', CliDiagnostic::exitStatus(1, null, str_repeat('表', 250))->message);
+    }
+
+    public function testTheSpacesAtTheEndsOfTheOutputAreNotCounted(): void
+    {
+        self::assertSame('the CLI exited with status 1: '.str_repeat('x', 200), CliDiagnostic::exitStatus(1, null, "\x1b \n".str_repeat('x', 200)." \u{2028}")->message);
     }
 
     public function testKeepsTheQuoteOnOneLine(): void

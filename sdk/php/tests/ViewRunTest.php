@@ -113,9 +113,9 @@ final class ViewRunTest extends TestCase
         $option = ViewRun::bytes($cli, ViewRun::DESCRIBE_SHEET, ["--sheet=a\0"], 'bytes', $this->dir);
         $range = ViewRun::path($cli, ViewRun::DESCRIBE_SHEET, ["--range=A1\0"], 'book.xlsx');
 
-        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL')), $path);
-        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument holds no NUL')), $option);
-        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument holds no NUL')), $range);
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path must not hold a NUL')), $path);
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument must not hold a NUL')), $option);
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument must not hold a NUL')), $range);
         self::assertFileDoesNotExist("{$this->dir}/called");
         self::assertSame([], glob("{$this->dir}/xlsx-graft-*"));
     }

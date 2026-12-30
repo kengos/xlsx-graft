@@ -113,7 +113,7 @@ func (b *Book) openRows(s *Sheet) (*readRun, error) {
 	case !utf8.ValidString(s.name) || strings.ContainsRune(s.name, 0):
 		b.mu.Lock()
 		defer b.mu.Unlock()
-		b.fail(problem("invalid_arg", "a sheet name is UTF-8 text with no NUL"))
+		b.fail(problem("invalid_arg", "a sheet name must be UTF-8 text and must not hold a NUL"))
 		return nil, nil
 	}
 	process, err := startCLI(b.ctx, b.cli, "read", "--format", "json", arg, "--", b.path)

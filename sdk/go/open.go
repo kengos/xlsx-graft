@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"strings"
 )
 
 // Open opens the workbook at path, hands it to read as a [Book], and closes
@@ -26,7 +25,7 @@ import (
 // set when the workbook or a sheet asked for is refused, or the CLI fails (a
 // file that cannot be opened is one: `exit_status`, quoting why); and
 // without, when a problem stopped a sheet's rows, its diagnostic an error. A
-// path holding a NUL is `invalid_arg`, and read is not called.
+// path that is empty or holds a NUL is `invalid_arg`, and read is not called.
 //
 // The error is read's own, when it returns one, or else the first the book
 // gave read (as a missed exception would propagate): a [*CLINotFoundError]
@@ -34,8 +33,8 @@ import (
 // run of the CLI (killing it), or a negative sheet index. The result is then
 // the zero Result. A panic in read propagates, the book closed first.
 func Open[T any](ctx context.Context, path string, read func(*Book) (T, error), opts ...Option) (Result[T], error) {
-	if strings.ContainsRune(path, 0) {
-		return refused[T](problem("invalid_arg", "a path holds no NUL")), nil
+	if d := pathProblem(path); d != nil {
+		return refused[T](*d), nil
 	}
 	o := apply(opts)
 	cli, err := findCLI(o.cli, os.Getenv)

@@ -4,13 +4,16 @@ declare(strict_types=1);
 
 // Run by `make sdk:verify:php` after it installs the archived zip into this
 // project, copied out of the checkout: loads the package from there, checks
-// what the zip holds, and that it reaches the engine on the gated line's PHP.
+// what the zip holds, that it reaches the engine on the gated line's PHP, and
+// that the README's examples of writing do what they say (readme-writing.php).
 //
 //     php check.php <this project's dir> <the zip> <engine/Cargo.toml> <PHP release>
 
 use XlsxGraft\Book;
 use XlsxGraft\Row;
 use XlsxGraft\Verifier;
+use XlsxGraft\Writer;
+use XlsxGraft\WriteSession;
 use XlsxGraft\XlsxGraft;
 use XlsxGraft\XlsxReader;
 
@@ -27,6 +30,7 @@ function check(bool $ok, string $message): void
 }
 
 require "{$project}/vendor/autoload.php";
+require __DIR__.'/readme-writing.php';
 
 preg_match('/^\[workspace\.package\][^[]*?^version = "([^"]+)"/ms', (string) file_get_contents($cargoToml), $match);
 $engine = $match[1] ?? '';
@@ -99,4 +103,10 @@ check($read->success && $read->value === [['Data'], [['x']]], 'XlsxReader::open 
 $verified = (new Verifier())->verifyBytes('');
 check(!$verified->success && $verified->error === null && $verified->diagnostics !== [], 'Verifier::verifyBytes("") gave '.json_encode([$verified->success, $verified->error, $verified->diagnostics]));
 
-echo "installed kengos/xlsx-graft {$engine} from {$installed} runs engine {$result->value}, reads a sheet and verifies on PHP {$release}\n";
+// A workbook of one sheet, written through the installed package.
+$created = (new Writer())->createBytes(static fn(WriteSession $book) => $book->rawOp(['op' => 'addSheet', 'name' => 'Data']));
+check($created->success && str_starts_with($created->value->workbook ?? '', 'PK'), 'Writer::createBytes gave '.json_encode([$created->success, $created->error, $created->diagnostics]));
+
+ReadmeWriting\run($project);
+
+echo "installed kengos/xlsx-graft {$engine} from {$installed} runs engine {$result->value}, reads a sheet, verifies and writes a workbook, and runs the README's examples of writing on PHP {$release}\n";

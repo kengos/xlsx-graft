@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace XlsxGraft\Tests;
 
 use PHPUnit\Framework\TestCase;
+use XlsxGraft\Diagnostic;
 use XlsxGraft\Grid;
 use XlsxGraft\GridCell;
+use XlsxGraft\Result;
 use XlsxGraft\SheetInfo;
 use XlsxGraft\SheetKind;
 use XlsxGraft\SheetState;
@@ -59,6 +61,15 @@ final class ViewerTest extends TestCase
 
         self::assertNotSame([], $external);
         self::assertNull($external[0]->target->part);
+    }
+
+    public function testAnEmptyPathIsInvalidArgWithNoValue(): void
+    {
+        $viewer = new Viewer();
+        $expected = Result::failure([], new Diagnostic('invalid_arg', 'a path must not be empty'));
+
+        self::assertEquals($expected, $viewer->tree(''));
+        self::assertEquals($expected, $viewer->describeSheet(''));
     }
 
     public function testAFileThatIsNotThereIsIoAndItsTreeHasNoParts(): void

@@ -93,7 +93,8 @@ PHP_TEST := vendor/bin/phpunit; php script/coverage-gate.php build/clover.xml
 # installed from an `artifact` repository with packagist.org turned off into a
 # project of its own (script/check-installed-package, copied out of the
 # checkout too, with whatever a host install left in it removed), and loaded
-# from there on the line's PHP.
+# from there on the line's PHP, which also runs the examples of the installed
+# README's § Writing a workbook.
 sdk\:verify\:php: ## Verify sdk/php on every supported line — php-cs-fixer + PHPStan + PHPUnit at 100% line coverage + composer archive/install/load (LATEST=1, PHP_VER=<line>)
 	@$(call gate,_sdk-verify-php,sdk:verify:php)
 

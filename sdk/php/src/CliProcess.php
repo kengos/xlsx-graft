@@ -5,56 +5,57 @@ declare(strict_types=1);
 namespace XlsxGraft;
 
 /**
- * Runs the engine's CLI (docs/sdk.md § Running the CLI): at once and whole
- * ({@see self::run()}), or started and read a line at a time
- * ({@see self::start()}).
+ * Runs the engine's CLI with nothing to give it on stdin
+ * (docs/sdk.md § Running the CLI): at once and whole ({@see self::run()}), or
+ * started and read a line at a time ({@see self::start()}). {@see CliChild}
+ * starts the process and waits for it.
  *
- * The command is an array, so `proc_open` starts the CLI itself and no shell
- * reads the arguments. stdin is closed at once, so a CLI that ever asked for
- * input reads its end rather than waiting. stderr goes to a temporary file
- * rather than a second pipe: reading two pipes one after the other stops the
- * moment the unread one fills, and polling both is what `stream_select`
- * cannot do on Windows. The run is waited for with `proc_get_status`, the one
- * place that tells a CLI killed by a signal from one that exited:
- * `proc_close` returns the signal's number as if it were a status.
+ * stdin is closed at once, so a CLI that ever asked for input reads its end
+ * rather than waiting.
  *
  * @internal
  */
 final class CliProcess
 {
-    /** Whether stdout is closed, as {@see self::finish()} closes it. */
+    /** Whether stdout is closed, as {@see self::finish()} and {@see self::stop()} close it. */
     private bool $closed = false;
 
-    /** @var array{int, int|null, string}|null what {@see self::finish()} returned */
+    /** @var array{int, int|null, string}|null what {@see self::finish()} returns, once the CLI has ended */
     private ?array $ended = null;
 
-    /**
-     * @param resource $process
-     * @param resource $stdout
-     * @param resource $stderr
-     */
     private function __construct(
-        private $process,
-        private $stdout,
-        private $stderr,
+        private readonly CliChild $child,
     ) {}
 
     /**
+     * Runs the CLI to its end. Its stdout goes to a temporary file, read once
+     * the CLI has ended: a read of a pipe would keep the signal handlers of
+     * the application from running until then. When one of them throws, the CLI
+     * is killed first.
+     *
      * @param list<string> $args
      *
-     * @return array{int, int|null, string, string} the exit status (-1 when killed by a signal), the
+     * @return array{int, int|null, string, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                               signal that killed it, stdout and stderr
      *
      * @throws CliNotFoundException when the CLI cannot be run, or no
-     *                              temporary file can take its stderr
+     *                              temporary file can take its stderr or stdout
      */
     public static function run(string $cli, array $args): array
     {
-        $process = self::start($cli, $args);
-        $stdout = (string) stream_get_contents($process->stdout);
-        [$status, $signal, $stderr] = $process->finish();
+        return UserHandlers::aside(static function () use ($cli, $args): array {
+            $child = CliChild::start($cli, $args, true);
+            try {
+                [$status, $signal, $stderr] = $child->wait(true);
+                rewind($child->stdout);
 
-        return [$status, $signal, $stdout, $stderr];
+                return [$status, $signal, (string) stream_get_contents($child->stdout), $stderr];
+            } finally {
+                // Does nothing once the CLI was waited for.
+                $child->kill();
+                fclose($child->stdout);
+            }
+        });
     }
 
     /**
@@ -67,50 +68,55 @@ final class CliProcess
      */
     public static function start(string $cli, array $args): self
     {
-        // A disabled function does not exist in PHP 8, so calling it would
-        // throw an Error. Neither throw can happen in the suite's own PHP, so
-        // each sits on its condition's line and a test runs it in a child PHP
-        // set up to fail it.
-        function_exists('proc_open') || throw new CliNotFoundException('this PHP cannot run the CLI: proc_open() is disabled (disable_functions)');
-        $stderr = @tmpfile() ?: throw new CliNotFoundException('this PHP cannot run the CLI: no temporary file can take its stderr (sys_temp_dir: '.sys_get_temp_dir().')');
-        $pipes = [];
-        error_clear_last();
-        $process = @proc_open([$cli, ...$args], [['pipe', 'r'], ['pipe', 'w'], $stderr], $pipes);
-        if ($process === false) {
-            $why = error_get_last()['message'] ?? 'proc_open() failed';
-            fclose($stderr);
+        $child = CliChild::start($cli, $args);
+        fclose($child->stdin);
 
-            throw new CliNotFoundException(Cli::installHint("{$cli} could not be run ({$why})"));
-        }
-
-        fclose($pipes[0]);
-
-        return new self($process, $pipes[1], $stderr);
+        return new self($child);
     }
 
     /**
      * The next line of stdout, its line feed kept; null at its end, or once
-     * {@see self::finish()} closed it.
+     * {@see self::finish()} or {@see self::stop()} closed it.
      */
     public function line(): ?string
     {
-        $line = $this->closed ? false : fgets($this->stdout);
+        if ($this->closed) {
+            return null;
+        }
+        // A signal can cut a read short (pcntl_signal() with restart_syscalls
+        // false): fgets() then returns the start of a line, or false with no
+        // error and stdout not at its end. The line is whole once it ends with
+        // a line feed or stdout is at its end.
+        for ($line = ''; !str_ends_with($line, "\n");) {
+            error_clear_last();
+            $part = @fgets($this->child->stdout);
+            if ($part !== false) {
+                $line .= $part;
+            } elseif (feof($this->child->stdout) || error_get_last() !== null) {
+                break;
+            } else {
+                UserHandlers::dispatch();
+            }
+        }
 
-        return $line === false ? null : $line;
+        return $line === '' ? null : $line;
     }
 
-    /** Reads stdout to its end, each line dropped. */
+    /** Reads stdout to its end, each line dropped. The signal handlers of the application run after each line. */
     public function drain(): void
     {
-        while ($this->line() !== null);
+        while ($this->line() !== null) {
+            UserHandlers::dispatch();
+        }
     }
 
     /**
      * Closes stdout, waits for the CLI to end and frees the run; a second
-     * call returns what the first did. A CLI still writing stops at the next
+     * call returns what the first did, or goes on where an exception of a
+     * signal handler left the first. A CLI still writing stops at the next
      * output it flushes, finding stdout closed.
      *
-     * @return array{int, int|null, string} the exit status (-1 when killed by a signal), the
+     * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
      */
     public function finish(): array
@@ -119,17 +125,21 @@ final class CliProcess
             return $this->ended;
         }
         $this->closed = true;
-        fclose($this->stdout);
-        // stdout closes before the CLI exits, so its status may not be in yet.
-        while (($state = proc_get_status($this->process))['running']) {
-            usleep(1000);
-        }
-        proc_close($this->process);
+        is_resource($this->child->stdout) && fclose($this->child->stdout);
 
-        rewind($this->stderr);
-        $errors = (string) stream_get_contents($this->stderr);
-        fclose($this->stderr);
+        return $this->ended = $this->child->wait(true);
+    }
 
-        return $this->ended = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null, $errors];
+    /**
+     * Closes stdout and ends the CLI, for a caller that takes no more rows and
+     * does not read what the run comes to. Does nothing once the run has
+     * ended.
+     */
+    public function stop(): void
+    {
+        $this->closed = true;
+        is_resource($this->child->stdout) && fclose($this->child->stdout);
+        $this->child->kill();
+        $this->ended = $this->child->wait();
     }
 }

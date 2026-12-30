@@ -6,8 +6,17 @@ namespace XlsxGraft;
 
 /**
  * A {@see Book} or its rows used after the callback of
- * {@see XlsxReader::open()} returned, which closed it. A mistake in the code
- * calling this package, so it is thrown rather than returned in a
+ * {@see XlsxReader::open()} returned, which closed it, or a
+ * {@see WriteSession} used after its `build` ended, or by a signal handler
+ * that writes an op while the package holds or sends one. A mistake in the
+ * code calling this package, so it is thrown rather than returned in a
  * {@see Result}.
+ *
+ * It is thrown too for a write session that an exception interrupted while the
+ * package held or sent an op, when `build` caught that exception: by each op
+ * after it, and by the method of {@see Writer} when `build` returns. The
+ * previous exception is then the one that interrupted the session, and the
+ * whole write is to be run again. It has no previous exception otherwise, also
+ * when a signal handler writes an op while the package holds or sends one.
  */
 final class ClosedException extends XlsxGraftException {}

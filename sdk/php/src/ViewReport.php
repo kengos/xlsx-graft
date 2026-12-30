@@ -7,7 +7,8 @@ namespace XlsxGraft;
 /**
  * Reads what `xlsx-graft tree --format json` or `xlsx-graft describe-sheet
  * --format json` ended with as a {@see Result} (docs/sdk.md § Listing parts
- * (`tree`) and § Describing a sheet (`describe-sheet`)).
+ * (`tree`) and § Describing a sheet (`describe-sheet`)). It decides what exit
+ * status 2 means; {@see CliReport} reads the result of every other end.
  *
  * @internal
  */
@@ -25,12 +26,14 @@ final class ViewReport
      * reason the CLI wrote to stderr. Exit 0 and 1 print the JSON object of the
      * result: it is the result, successful when its `ok` is true. Its value is
      * set also when `ok` is false. Output that is no such object is
-     * `invalid_output` with exit 0 and `exit_status` with exit 1.
+     * `invalid_output` with exit 0 and `exit_status` with exit 1. When the end
+     * could not be read ({@see CliEnd::unread()}), the object is the result, and
+     * output that is no such object is `exit_status`, also for a refused value.
      *
      * @template V of Tree|Grid
      *
-     * @param int $status the exit status (-1 when killed by a signal)
-     * @param int|null $signal the number of the signal that killed the CLI, null when it exited
+     * @param int $status the exit status (-1 when a signal killed the CLI or its end could not be read)
+     * @param int|null $signal the number of the signal that killed the CLI, or null
      * @param string $stdout what the CLI printed to stdout
      * @param string $stderr what the CLI printed to stderr
      * @param bool $requestable whether exit 2 is a refused value of the caller
@@ -49,21 +52,6 @@ final class ViewReport
 
             throw new \InvalidArgumentException($reason === '' ? self::NO_REASON : $reason);
         }
-        if ($signal !== null || $status < 0 || $status > 1) {
-            return Result::failure([], CliDiagnostic::exitStatus($status, $signal, $stderr));
-        }
-        try {
-            $object = CliJson::object($stdout);
-            [$error, $records] = CliJson::report($object);
-            $ok = CliJson::bool($object, 'ok');
-            $value = $content($object);
-        } catch (\UnexpectedValueException) {
-            return Result::failure([], $status === 0
-                ? CliDiagnostic::invalidOutput($expected, trim($stdout))
-                : CliDiagnostic::exitStatus($status, null, $stderr));
-        }
-        $diagnostics = array_column($records, 1);
-
-        return $ok ? Result::ok($value, $diagnostics) : Result::failure($diagnostics, $error, $value);
+        return CliReport::read($status, $signal, $stdout, $stderr, 1, $content, $expected);
     }
 }

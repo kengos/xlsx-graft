@@ -33,8 +33,8 @@ final class XlsxReader
      * with `error` set when the workbook or a sheet asked for is refused, or
      * the CLI fails (a file that cannot be opened is one: `exit_status`,
      * quoting why); and without, when a problem stopped a sheet's rows, its
-     * diagnostic an error. A path holding a NUL is `invalid_arg`, and
-     * `$read` is not called.
+     * diagnostic an error. A path that is empty or holds a NUL is
+     * `invalid_arg`, and `$read` is not called.
      *
      * @template T
      *
@@ -46,12 +46,14 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function open(string $path, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
         $zone = self::zone($timezone);
-        if (str_contains($path, "\0")) {
-            return Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL'));
+        $problem = CliPath::problem($path);
+        if ($problem !== null) {
+            return Result::failure([], $problem);
         }
 
         return self::reading(new BookCore(Cli::find($cli, Cli::environment()), $path, $zone), $read);
@@ -71,32 +73,37 @@ final class XlsxReader
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
      * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function openBytes(string $data, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
     {
         $zone = self::zone($timezone);
-        $cli = Cli::find($cli, Cli::environment());
-        $core = BookCore::ofBytes($cli, $data, $zone, sys_get_temp_dir());
 
-        return $core instanceof Diagnostic ? Result::failure([], $core) : self::reading($core, $read);
+        return self::reading(new BookCore(Cli::find($cli, Cli::environment()), '', $zone), $read, $data);
     }
 
     /**
      * @template T
      *
      * @param callable(Book): T $read
+     * @param string|null $data the workbook's bytes, for a book that has no path
      *
      * @return Result<T>
      */
-    private static function reading(BookCore $core, callable $read): Result
+    private static function reading(BookCore $core, callable $read, ?string $data = null): Result
     {
         try {
-            $value = $read(new Book($core));
-        } finally {
-            $core->close();
-        }
+            $problem = $data === null ? null : $core->stage($data, sys_get_temp_dir());
 
-        return $core->result($value);
+            return $problem === null ? $core->result($read(new Book($core))) : Result::failure([], $problem);
+        } finally {
+            try {
+                $core->close();
+            } finally {
+                // Again, for an exception of a signal handler that came before the first call held the signals.
+                $core->close();
+            }
+        }
     }
 
     private static function zone(string|\DateTimeZone $timezone): Zone

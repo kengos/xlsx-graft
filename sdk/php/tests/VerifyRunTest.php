@@ -88,8 +88,8 @@ final class VerifyRunTest extends TestCase
         $path = VerifyRun::path($cli, null, "book\0.xlsx", [], $this->dir);
         $rule = VerifyRun::bytes($cli, '{}', 'bytes', ["--target=a\0"], $this->dir);
 
-        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path holds no NUL')), $path);
-        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument holds no NUL')), $rule);
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'a path must not hold a NUL')), $path);
+        self::assertEquals(Result::failure([], new Diagnostic('invalid_arg', 'an argument must not hold a NUL')), $rule);
         self::assertFileDoesNotExist("{$this->dir}/called");
         self::assertSame([], glob("{$this->dir}/xlsx-graft-*"));
     }

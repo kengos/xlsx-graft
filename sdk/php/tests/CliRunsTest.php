@@ -60,8 +60,8 @@ final class CliRunsTest extends TestCase
 
     public function testAStatusOtherThan0Or1OrASignalIsExitStatus(): void
     {
-        $result = $this->read(self::lines('{"row":1,"cells":[]}', self::END).'echo "xlsx-graft: broken" >&2; exit 3');
-        self::assertEquals(Result::failure([], new Diagnostic('exit_status', 'the CLI exited with status 3: xlsx-graft: broken')), $result);
+        $result = $this->read(self::lines('{"row":1,"cells":[]}', self::END).'echo "xlsx-graft: broken" >&2; exit 2');
+        self::assertEquals(Result::failure([], new Diagnostic('exit_status', 'the CLI exited with status 2: xlsx-graft: broken')), $result);
 
         $result = $this->read(self::lines('{"row":1,"cells":[]}').'kill -9 $$');
         self::assertSame('the CLI was killed by signal 9', $result->error?->message);
@@ -169,6 +169,10 @@ final class CliRunsTest extends TestCase
 
         $result = $this->list('echo "xlsx-graft: failed to open" >&2; exit 1');
         self::assertEquals(Result::failure([], new Diagnostic('exit_status', 'the CLI exited with status 1: xlsx-graft: failed to open')), $result);
+
+        $result = $this->list(self::lines('{"ok":true,"sheets":[],"error":null,"diagnostics":[]}').'exit 2');
+        self::assertSame('exit_status', $result->error?->code);
+        self::assertStringStartsWith('the CLI exited with status 2', $result->error->message);
 
         $result = $this->list(self::lines('{"ok":true,"sheets":[],"error":null,"diagnostics":[]}').'kill -9 $$');
         self::assertSame('exit_status', $result->error?->code);
