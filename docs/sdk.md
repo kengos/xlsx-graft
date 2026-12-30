@@ -738,9 +738,10 @@ not (Go). It is never a result.
   killed at once, and the call returns the context's error, as Go's own
   calls do. A command that reads leaves nothing behind (the engine spools to
   unnamed temporary files, which the system removes however the CLI ends).
-  [`write`](#writing-write) killed while it saves leaves the output as it was,
-  but may leave a file `.xlsx-graft-*` in the output's folder, where the
-  engine writes the workbook before it takes its name. The SDK does not remove
+  [`write`](#writing-write) killed while it saves leaves the output as it was or
+  replaced whole, and the call returns the context's error either way; it may
+  also leave a file `.xlsx-graft-*` in the output's folder, where the engine
+  writes the workbook before it takes its name. The SDK does not remove
   that file, which may belong to another session; a session in memory leaves
   nothing, as its output is in the temporary folder of the call.
   A CLI started through a script that does not `exec` it is the script
@@ -1701,13 +1702,15 @@ are sent in chunks.
   (`io`, `invalid_arg`) whose value is nil, and `build` is not called either.
   The policy and the workbooks of `CreateBytes` and `OpenBytes` are in a
   temporary folder of the call, as PHP's are. However the method ends, the CLI
-  has been waited for and the folder removed. A session that is not to be saved
-  ends with a line that is no op, before the SDK closes the stdin of the CLI, so
-  that a `save` that the caller wrote with `RawOp` saves nothing.
+  has been waited for and the folder removed. The SDK sends the `save` op only
+  when `build` returned nil. An op `save` given to `RawOp` is an error and is
+  not sent: the engine saves when its input ends after a `save`, and a `ctx`
+  that is done ends the input, whatever `build` returns after that.
 
   **A session of Go keeps its first error**, where the other SDKs save the ops
   written before an exception that `build` catches. An op method returns an
-  error for a mistake in its arguments and for a `ctx` that is done. Until
+  error for a mistake in its arguments and for a `ctx` that is done, whose error
+  the session also keeps when `Stopped()` finds it done. Until
   `build` ends, every op after it sends nothing and returns the same error, and
   `Stopped()` is true; nothing is saved, and the method returns the error when
   `build` drops it and returns nil. An error is easy to drop in Go, and the
@@ -1716,7 +1719,7 @@ are sent in chunks.
   says why. Of the errors that can come together, the method returns the one of
   `build` first, then the one the session keeps, then `ctx`'s, when `ctx` is
   done and the CLI did not end well; with none of them it returns the engine's
-  result, so also when `ctx` was done after the workbook was saved.
+  result, so also when `ctx` was done but the CLI ended with status 0.
 
   A goroutine that uses the session must be waited for inside `build`. An op it
   writes after `build` ended is `ErrSessionClosed` to the goroutine, whatever
@@ -1763,7 +1766,8 @@ are sent in chunks.
   it read and checked, and calls no `toJSON`. Go writes the keys of a map in
   order, a nil map inside the op as `{}`, a nil `[]any` as `[]`, and a float
   that is a whole number as an integer, but one past 2^53 with an exponent
-  (`1e+18`), as the engine takes no integer there (`inexact_integer`).
+  (`1e+18`), as the engine takes no integer there (`inexact_integer`). Any other
+  `float32` has the fewest digits that read back as that `float32` (`0.1`).
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -2176,8 +2180,8 @@ are sent in chunks.
 
   This promise is verified on Linux with pages of 4 KiB (`make sdk:verify:php`,
   `make sdk:verify:go`), and on no other system. Go's `Stopped()` is also true
-  once the session keeps an error, and after `build` ended, where the others
-  raise.
+  once `ctx` is done, whether or not ops are held, once the session keeps an
+  error, and after `build` ended, where the others raise.
 
   `result.value.stop` (Ruby and Python `WriteOutputStop(call, item)`, .NET
   `WriteOutputStop(Call, Item)`, Java `result.value().stop()`, a
@@ -2529,12 +2533,13 @@ are sent in chunks.
   for no CLI found (`*CLINotFoundError`), and from the methods, beside a zero
   `Result`, for `Default` with a value that is not nil, a string that is UTF-8, a
   bool, an integer, a finite float, a `map[string]any` or a `[]any`, or nested
-  more than 512 deep, a rule that is not UTF-8, a date whose year in UTC is not
-  from 1 to 9999, and a CLI that cannot be started (`*CLINotFoundError`). These
+  more than 512 deep (the `create` op it is sent in counted), a rule that is not
+  UTF-8, a date whose year in UTC is not from 1 to 9999, and a CLI that cannot
+  be started (`*CLINotFoundError`). These
   come before the paths are looked at, or in the last case before the session
   starts, so `build` is not called. `RawOp` returns an error for what `Default`
-  refuses, except a `json.Number` that is a number of JSON, and
-  `ErrSessionClosed` after `build` ended. The message names the call and the
+  refuses, except a `json.Number` that is a number of JSON, for an op `save`,
+  and `ErrSessionClosed` after `build` ended. The message names the call and the
   place (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`), with at most 200
   characters of it and on one line. As for a verifier, a string of the policy
   that is not UTF-8 is sent as U+FFFD, and a path that is not UTF-8 goes to the

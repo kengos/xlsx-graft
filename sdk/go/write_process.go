@@ -45,9 +45,9 @@ func startWrite(ctx context.Context, cli string, args []string, lineLimit int) (
 	// reported alike.
 	stdin, err := p.cmd.StdinPipe()
 	if err == nil {
-		err = start(ctx, p.cmd, cli)
+		err = p.cmd.Start()
 	}
-	if err != nil {
+	if err := started(ctx, cli, err); err != nil {
 		return nil, err
 	}
 	p.stdin = stdin
@@ -70,13 +70,10 @@ func blankOf(lineLimit int) ([]byte, int) {
 }
 
 // send writes lines, each with its line feed, and the blank lines, and reports
-// whether the engine read the lines. When ctx ended the send, or was done
-// before it, the error is ctx's. Any other failure is the CLI reading no more,
-// whatever the error of the write: its result says why.
+// whether the engine read the lines. When ctx ended the send, the error is
+// ctx's. Any other failure is the CLI reading no more, whatever the error of
+// the write: its result says why.
 func (p *writeProcess) send(lines []byte) (bool, error) {
-	if done := p.ctx.Err(); done != nil {
-		return false, done
-	}
 	for _, data := range [][]byte{lines, p.blank} {
 		if _, err := p.stdin.Write(data); err != nil {
 			return false, p.ctx.Err()

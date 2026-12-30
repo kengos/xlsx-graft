@@ -46,7 +46,7 @@ import (
 //   - the error build returned
 //   - the error an op method of the session returned, also when build dropped
 //     it: a mistake in the op's arguments, or ctx's error
-//   - ctx's error, when ctx was done before the workbook was saved
+//   - ctx's error, when ctx was done and the CLI did not end well
 //
 // Before the session starts, and build is not called then, it is a mistake
 // in the options, a [*CLINotFoundError] when the CLI cannot be started, or
@@ -55,12 +55,13 @@ import (
 //
 // # What is saved
 //
-// The output is replaced whole, or not at all: whatever went wrong, a file
-// that was there is as it was. Nothing is saved unless build returns nil. When
-// ctx is done, the CLI is killed. Killed while it saves, it may leave a file
-// `.xlsx-graft-*` in the output's folder, where the engine writes the workbook
-// before it takes its name; this package does not remove it, as it may belong
-// to another session.
+// The output is replaced whole, or not at all. Nothing is saved unless build
+// returns nil. When ctx is done, the CLI is killed. Killed while it saves, it
+// may have replaced the output already although the method returns ctx's error,
+// so look at the output before you run the session again. It may also leave a
+// file `.xlsx-graft-*` in the output's folder, where the engine writes the
+// workbook before it takes its name; this package does not remove it, as it
+// may belong to another session.
 //
 // The policy, and the workbooks of [Writer.CreateBytes] and
 // [Writer.OpenBytes], are files in a temporary folder of the call that only

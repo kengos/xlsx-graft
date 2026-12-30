@@ -61,10 +61,10 @@ func (s sessionState) faulted(err error) sessionState {
 	return sessionState{phase: phaseFailed, err: err}
 }
 
-// unsent is the state after a send that the engine did not read whole, done
-// being ctx's error, nil when it was not ctx that ended it. Why is told by
-// the CLI's own result, not by the error of the write, which is another on
-// each system.
+// unsent is the state after a send that the engine did not read whole, or that
+// was not made as ctx was done: done is ctx's error, nil when it was not ctx
+// that ended it. Why the engine read no more is told by the CLI's own result,
+// not by the error of the write, which is another on each system.
 func (s sessionState) unsent(done error) sessionState {
 	switch {
 	case done != nil:

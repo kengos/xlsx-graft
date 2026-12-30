@@ -21,19 +21,27 @@ import (
 // jsonDepth is how deep maps and slices may be nested, the outermost counted.
 const jsonDepth = 512
 
-// rawOpJSON is op, which may hold a [json.Number], as JSON. The error is a
-// [*jsonFault].
+// rawOpJSON is op, which may hold a [json.Number], as JSON. An op `save` is
+// an error: the engine saves when its input ends after one, however the
+// session ends ([writeHandle.save]). The error is a [*jsonFault].
 func rawOpJSON(op map[string]any) ([]byte, error) {
-	return jsonEncoder{numbers: true}.encode(op)
+	if op["op"] == "save" {
+		return nil, &jsonFault{path: []string{".op"}, why: `"save" is not the caller's to write: the Writer saves when build returns nil`}
+	}
+	line, fault := jsonEncoder{numbers: true}.object(nil, op, 1)
+	if fault != nil {
+		return nil, fault
+	}
+	return line, nil
 }
 
-// optionJSON is a value an option of this package holds, or a line it makes,
-// as JSON. The error is a [*jsonFault].
-func optionJSON(value map[string]any) ([]byte, error) {
-	return jsonEncoder{}.encode(value)
+// optionJSON is op, one this package makes from the options of a call, as
+// JSON.
+func optionJSON(op map[string]any) ([]byte, *jsonFault) {
+	return jsonEncoder{}.object(nil, op, 1)
 }
 
-// jsonFault is a value that is not written as JSON.
+// jsonFault is a value that is not written.
 type jsonFault struct {
 	// path are the keys (`.key`) and the indexes (`[3]`) that lead to the
 	// value, the innermost first.
@@ -55,14 +63,6 @@ func (f *jsonFault) Error() string {
 type jsonEncoder struct {
 	// numbers is whether a json.Number is a value.
 	numbers bool
-}
-
-func (e jsonEncoder) encode(value map[string]any) ([]byte, error) {
-	out, fault := e.object(nil, value, 1)
-	if fault != nil {
-		return nil, fault
-	}
-	return out, nil
 }
 
 // value appends value, which is at depth when it is a map or a slice.
@@ -193,11 +193,16 @@ func appendText(out []byte, text string) ([]byte, *jsonFault) {
 const exactWhole = 1 << 53
 
 // appendFloat appends value, a float of bits, with the fewest digits that read
-// back as it. It has an exponent past [exactWhole], where digits alone would
-// be an integer to the engine, and below 1e-6, where they would be many.
+// back as it. A whole number is written as a float of 64 bits: the fewest
+// digits of a float32 are those of another whole number past 2^24. It has an
+// exponent past [exactWhole], where digits alone would be an integer to the
+// engine, and below 1e-6, where they would be many.
 func appendFloat(out []byte, value float64, bits int) ([]byte, *jsonFault) {
 	if math.IsNaN(value) || math.IsInf(value, 0) {
 		return nil, &jsonFault{why: fmt.Sprintf("%v is not a number JSON has", value)}
+	}
+	if value == math.Trunc(value) {
+		bits = 64
 	}
 	format := byte('f')
 	if size := math.Abs(value); size > exactWhole || (size < 1e-6 && size != 0) {

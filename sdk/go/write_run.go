@@ -24,13 +24,12 @@ func (w *Writer) run(ctx context.Context, books writeBooks, lines sessionLines, 
 	}
 	defer func() { _, _ = process.wait() }()
 	handle := newWriteHandle(process, lines.first)
-	// After an end that saved, the CLI has ended, and this writes to no one.
-	defer func() { _ = handle.end(nil) }()
+	defer handle.close()
 
 	if err := build(&WriteSession{handle: handle}); err != nil {
 		return Result[*WriteOutput]{}, err
 	}
-	if err := handle.end(lines.save); err != nil {
+	if err := handle.save(lines.save); err != nil {
 		return Result[*WriteOutput]{}, err
 	}
 	ran, err := process.wait()
