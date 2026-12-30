@@ -1717,7 +1717,8 @@ are sent in chunks.
   it read and checked, and calls no `toJSON`. PHP's `rawOp` refuses the op
   `save` with `InvalidArgumentException` and sends nothing of it: the CLI saves
   when its stdin ends after one, so it would save also when `build` throws. In
-  the other SDKs a session that ends without `finish` saves nothing.
+  the SDKs that write through the C ABI or the Node.js addon, a session that
+  ends without `finish` saves nothing.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:

@@ -21,9 +21,9 @@ namespace XlsxGraft;
  * only a sheet the session added, or only one the workbook had: the engine
  * refuses the op for the other kind.
  *
- * A method does not check what the engine takes: an op that is not valid, or
- * that the engine refuses, stops the session, and the {@see Result} of the
- * writer's call says why. Once the session has stopped, an op is not sent. Its
+ * A method does not check what the engine takes (but {@see self::rawOp()}
+ * refuses a `save`): an op that is not valid, or that the engine refuses,
+ * stops the session, and the {@see Result} of the writer's call says why. Once the session has stopped, an op is not sent. Its
  * arguments are still checked for what cannot be written as JSON, except the
  * rows of a row method, which are not read then.
  *
@@ -339,7 +339,9 @@ final class WriteSession
     public function rawOp(array $op): void
     {
         $this->ops->send(static function () use ($op): string {
-            // The keys and the values are written as they are, so the line says `save` only when `$op` does.
+            // The keys and the values are written as they are, so the line says `save` only when `$op` does. The copy
+            // ends the references `$op` holds, by which a signal handler could change a value after the check.
+            $op = array_map(static fn(mixed $value): mixed => $value, $op);
             ($op['op'] ?? null) === 'save' && throw OpJson::refused('/op', 'is save, which rawOp does not take: the writer saves when build returns');
 
             return OpJson::line($op);

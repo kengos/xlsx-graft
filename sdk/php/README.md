@@ -419,7 +419,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `wrapText`); two of one array that are the same in camelCase throw an
   `InvalidArgumentException`. An op that has no method is written with `rawOp`,
   an array with the engine's names as they are: it renames no key. It refuses
-  the op `save` with an `InvalidArgumentException` and sends nothing of it.
+  the op `save` with an `InvalidArgumentException` and sends nothing of it: the
+  writer saves when `build` returns.
 - For an argument that may be left out, `null` is the same as leaving it out,
   and an empty array is sent. The `null` of `cell`'s `$value`, `columnWidth`'s
   `$width` and `rowHeight`'s `$height` is sent, and removes the value, the width
