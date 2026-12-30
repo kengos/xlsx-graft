@@ -8,12 +8,12 @@ package xlsxgraft
 const writeExpected = `a boolean "ok" and the sheets, the styles part and the carried diagnostics of the workbook written`
 
 // writeResult reads the result of the finished CLI run ran, which the CLI
-// prints with exit status 0, 1 and 2 alike ([reported]). callAt is
-// [writeHandle.callAt].
-func writeResult(ran run, callAt func(line int) int) Result[*WriteOutput] {
+// prints with exit status 0, 1 and 2 alike ([reported]). originAt is
+// [writeHandle.originAt].
+func writeResult(ran run, originAt func(line int) lineOrigin) Result[*WriteOutput] {
 	result := reported(ran, 2, writeExpected, writeOutputOf)
 	if result.Value != nil {
-		result.Value.Stop = stopOf(result.Diagnostics, callAt)
+		result.Value.Stop = stopOf(result.Diagnostics, originAt)
 	}
 	return result
 }
@@ -45,7 +45,7 @@ func writeOutputOf(f *fields, o object) *WriteOutput {
 
 // stopOf is the call that wrote the line of the first diagnostic that is an
 // error, the one the engine stopped at; nil when no call wrote it.
-func stopOf(diagnostics []Diagnostic, callAt func(line int) int) *WriteOutputStop {
+func stopOf(diagnostics []Diagnostic, originAt func(line int) lineOrigin) *WriteOutputStop {
 	for _, d := range diagnostics {
 		if d.Severity != "error" {
 			continue
@@ -53,8 +53,8 @@ func stopOf(diagnostics []Diagnostic, callAt func(line int) int) *WriteOutputSto
 		// encoding/json reads every number as a float64. A diagnostic of no
 		// line gives 0, which is no line.
 		line, _ := d.Location["line"].(float64)
-		if call := callAt(int(line)); call != noCall {
-			return &WriteOutputStop{Call: call}
+		if origin := originAt(int(line)); origin.call != noCall {
+			return &WriteOutputStop{Call: origin.call}
 		}
 		return nil
 	}

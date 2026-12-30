@@ -36,7 +36,7 @@ func (w *Writer) run(ctx context.Context, books writeBooks, lines sessionLines, 
 	if err != nil {
 		return Result[*WriteOutput]{}, err
 	}
-	result := writeResult(ran, handle.callAt)
+	result := writeResult(ran, handle.originAt)
 	if !books.inMemory || !result.Success {
 		return result, nil
 	}

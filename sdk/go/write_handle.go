@@ -8,7 +8,13 @@ import (
 // chunkBytes is how much a session holds before it sends it.
 const chunkBytes = 64 * 1024
 
-// noCall is the origin of a line that no call of an op method wrote.
+// lineOrigin is what wrote a line of the session.
+type lineOrigin struct {
+	// call is the call of an op method, from 0; [noCall] when none did.
+	call int
+}
+
+// noCall is the call of a line that no call of an op method wrote.
 const noCall = -1
 
 // writeHandle holds the lines of one write session, sends them to the CLI,
@@ -22,20 +28,20 @@ type writeHandle struct {
 	// calls is how many calls of an op method there were.
 	calls int
 	// held are the lines not sent yet, each with its line feed, and origins
-	// the call that wrote each.
+	// what wrote each.
 	held    []byte
-	origins []int
+	origins []lineOrigin
 	// sent is how many lines the engine read, the blank ones included.
 	sent int
 	// stoppedAt are the origins of the lines of the send the engine stopped
 	// at.
-	stoppedAt []int
+	stoppedAt []lineOrigin
 }
 
 // newWriteHandle is a session on process whose first line is first.
 func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
 	h := &writeHandle{process: process}
-	h.hold(first, noCall)
+	h.hold(first, lineOrigin{call: noCall})
 	return h
 }
 
@@ -55,7 +61,7 @@ func (h *writeHandle) op(name string, encode func() ([]byte, *jsonFault)) error 
 		h.state = h.state.faulted(err)
 		return err
 	}
-	h.hold(line, call)
+	h.hold(line, lineOrigin{call: call})
 	if len(h.held) < chunkBytes {
 		return nil
 	}
@@ -103,21 +109,21 @@ func (h *writeHandle) close() {
 	h.state = h.state.ended()
 }
 
-// callAt is the call that wrote line, counted from 1 with the blank lines, as
-// the engine's diagnostics count it; [noCall] when no call wrote it, or it is
-// not a line of the send the engine stopped at.
-func (h *writeHandle) callAt(line int) int {
+// originAt is what wrote line, counted from 1 with the blank lines, as the
+// engine's diagnostics count it; its call is [noCall] too when it is not a line
+// of the send the engine stopped at.
+func (h *writeHandle) originAt(line int) lineOrigin {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if i := line - h.sent - 1; i >= 0 && i < len(h.stoppedAt) {
 		return h.stoppedAt[i]
 	}
-	return noCall
+	return lineOrigin{call: noCall}
 }
 
-func (h *writeHandle) hold(line []byte, call int) {
+func (h *writeHandle) hold(line []byte, origin lineOrigin) {
 	h.held = append(append(h.held, line...), '\n')
-	h.origins = append(h.origins, call)
+	h.origins = append(h.origins, origin)
 }
 
 // flush sends the lines held, if any. The error is ctx's, when ctx ended the
