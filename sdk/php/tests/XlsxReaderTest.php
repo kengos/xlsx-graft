@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace XlsxGraft\Tests;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Book;
 use XlsxGraft\BookCore;
@@ -82,6 +83,51 @@ final class XlsxReaderTest extends TestCase
 
         $result = XlsxReader::open($path, static fn(Book $book): mixed => iterator_to_array($book->sheet()->rows(), false)[0]->values[0], '+09:00');
         self::assertEquals(new \DateTimeImmutable('2024-01-31T08:30:00.250+09:00'), $result->value);
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unknownZones(): iterable
+    {
+        $unknown = 'DateTimeZone::__construct(): Unknown or bad timezone (';
+
+        yield 'a short name, the message of PHP as it is' => ['Mars', "{$unknown}Mars)"];
+        yield 'a line break and an escape of a terminal' => ["a\n\x1b[31mb", "{$unknown}a [31mb)"];
+        yield 'a long name' => [str_repeat('x', 300), $unknown.str_repeat('x', 200 - strlen($unknown)).'...'];
+        yield 'a name that is not UTF-8' => ["a\xff\nb", "{$unknown}a b)"];
+    }
+
+    #[DataProvider('unknownZones')]
+    public function testAZonePhpDoesNotKnowIsThrownWithItsNameOnOneLineAndCut(string $zone, string $message): void
+    {
+        foreach ([XlsxReader::open(...), XlsxReader::openBytes(...)] as $open) {
+            $thrown = null;
+            try {
+                $open('book.xlsx', static fn() => self::fail('the callback is not to be called'), $zone);
+            } catch (\DateInvalidTimeZoneException $e) {
+                $thrown = $e;
+            }
+
+            self::assertNotNull($thrown);
+            self::assertSame($message, $thrown->getMessage());
+            $previous = $thrown->getPrevious();
+            self::assertInstanceOf(\DateInvalidTimeZoneException::class, $previous);
+            self::assertSame("DateTimeZone::__construct(): Unknown or bad timezone ({$zone})", $previous->getMessage());
+            self::assertSame($previous->getCode(), $thrown->getCode());
+        }
+    }
+
+    public function testAZoneExceptionOfTheCallbackIsTheCallersOwn(): void
+    {
+        $path = Workbook::write($this->dir, [Workbook::worksheet('Data', '<row><c><v>1</v></c></row>')]);
+        $own = new \DateInvalidTimeZoneException("a\nb".str_repeat('x', 300));
+        $thrown = null;
+        try {
+            XlsxReader::open($path, static fn() => throw $own);
+        } catch (\DateInvalidTimeZoneException $e) {
+            $thrown = $e;
+        }
+
+        self::assertSame($own, $thrown);
     }
 
     public function testADateTimeTheZoneSkipsOrHasTwiceStopsItsSheet(): void

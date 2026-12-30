@@ -45,7 +45,7 @@ final class XlsxReader
      * @return Result<T>
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
-     * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \DateInvalidTimeZoneException for a zone PHP does not know, its message on one line and cut, PHP's own exception its previous
      * @throws ClosedException when `$read` lets the one of {@see Book} or {@see Sheet::rows()} pass
      * @throws \Throwable the exception that `$read` threw, the same instance
      */
@@ -77,7 +77,7 @@ final class XlsxReader
      * @return Result<T>
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
-     * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \DateInvalidTimeZoneException for a zone PHP does not know, its message on one line and cut, PHP's own exception its previous
      * @throws ClosedException when `$read` lets the one of {@see Book} or {@see Sheet::rows()} pass
      * @throws \Throwable the exception that `$read` threw, the same instance
      */
@@ -114,6 +114,14 @@ final class XlsxReader
 
     private static function zone(string|\DateTimeZone $timezone): Zone
     {
-        return new Zone($timezone instanceof \DateTimeZone ? $timezone : new \DateTimeZone($timezone));
+        if ($timezone instanceof \DateTimeZone) {
+            return new Zone($timezone);
+        }
+        try {
+            return new Zone(new \DateTimeZone($timezone));
+        } catch (\DateInvalidTimeZoneException $e) {
+            // PHP's message holds the whole of the text given.
+            throw new \DateInvalidTimeZoneException(Quoted::of($e->getMessage()), $e->getCode(), $e);
+        }
     }
 }

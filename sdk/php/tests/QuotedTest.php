@@ -21,8 +21,10 @@ final class QuotedTest extends TestCase
         yield 'format characters' => ["a\u{202E}b\u{200F}c\u{FEFF}d", 'a b c d'];
         yield 'line and paragraph separators' => ["a\u{2028}b\u{2029}c", 'a b c'];
         yield 'a private-use character and a noncharacter' => ["a\u{E000}b\u{FFFF}c", 'a b c'];
+        yield 'a character that is not assigned' => ["a\u{378}b", 'a b'];
         yield 'one at each end' => ["\na\n", ' a '];
         yield 'text that is not UTF-8 keeps its printable ASCII' => ["\xffa ~\xfe\xfd表\nb\x7f", ' a ~ b '];
+        yield 'text that is not UTF-8, a run of spaces and of DEL' => ["\xffa  b\x7f\x7f\x7fc", ' a  b c'];
     }
 
     #[DataProvider('lines')]
