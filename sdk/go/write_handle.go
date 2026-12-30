@@ -28,6 +28,9 @@ const noCall = -1
 // it sends, so ops are sent one at a time, in the order they were taken.
 type writeHandle struct {
 	process *writeProcess
+	// lineLimit is the longest line made of the rows of a row method that go
+	// in more than one.
+	lineLimit int
 
 	mu    sync.Mutex
 	state sessionState
@@ -44,9 +47,10 @@ type writeHandle struct {
 	stoppedAt []lineOrigin
 }
 
-// newWriteHandle is a session on process whose first line is first.
-func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
-	h := &writeHandle{process: process}
+// newWriteHandle is a session on process whose first line is first, and whose
+// rows go in lines of at most lineLimit bytes.
+func newWriteHandle(process *writeProcess, lineLimit int, first []byte) *writeHandle {
+	h := &writeHandle{process: process, lineLimit: lineLimit}
 	h.hold(first, lineOrigin{noCall, noItem})
 	return h
 }

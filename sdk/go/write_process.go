@@ -28,19 +28,15 @@ type writeProcess struct {
 	// blank are the lines of white space, blankLines of them.
 	blank      []byte
 	blankLines int
-	// lineLimit is the longest line this package makes of rows that go in
-	// more than one.
-	lineLimit int
 	// unhook stops ctx closing stdin.
 	unhook func() bool
 	waited bool
 }
 
 // startWrite starts the CLI with args, as [runCLI] runs it but for its stdin.
-// lineLimit is the longest line the engine takes, blank ones too. Its errors
-// are runCLI's.
+// lineLimit is the longest of the blank lines. Its errors are runCLI's.
 func startWrite(ctx context.Context, cli string, args []string, lineLimit int) (*writeProcess, error) {
-	p := &writeProcess{ctx: ctx, cmd: cliCommand(ctx, cli, args), lineLimit: lineLimit}
+	p := &writeProcess{ctx: ctx, cmd: cliCommand(ctx, cli, args)}
 	p.blank, p.blankLines = blankOf(lineLimit)
 	p.cmd.Stdout = &p.stdout
 	p.cmd.Stderr = &p.stderr

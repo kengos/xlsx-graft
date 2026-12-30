@@ -228,9 +228,8 @@ func readsAs(raw json.RawMessage, want any) bool {
 	return false
 }
 
-// FuzzCellJSON writes any value of a cell to an op, which is one line of JSON
-// that reads back as the value and holds nothing else, or is an error.
-func FuzzCellJSON(f *testing.F) {
+// addCellSeeds gives f some values of each kind of [fuzzedCell].
+func addCellSeeds(f *testing.F) {
 	for kind := range uint8(fuzzedKinds) {
 		f.Add(kind, "a\"\\\n\u2028é", int64(20240131), 0.1)
 		f.Add(kind, "\xff", int64(math.MinInt64), math.Inf(1))
@@ -240,6 +239,12 @@ func FuzzCellJSON(f *testing.F) {
 		f.Add(kind, "x", int64(999<<24|59<<16|59<<8|23), float64(1<<53+2))
 		f.Add(kind, "x", int64(1000<<24), 5e-324)
 	}
+}
+
+// FuzzCellJSON writes any value of a cell to an op, which is one line of JSON
+// that reads back as the value and holds nothing else, or is an error.
+func FuzzCellJSON(f *testing.F) {
+	addCellSeeds(f)
 	f.Fuzz(func(t *testing.T, kind uint8, text string, whole int64, number float64) {
 		value, want := fuzzedCell(kind, text, whole, number)
 		op, fault := cellOp("S", "A1", value, CellOptions{})

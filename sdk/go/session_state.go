@@ -69,13 +69,17 @@ func (s sessionState) saves(done error) (bool, error) {
 	return done == nil, done
 }
 
-// reading is the open state once a row method starts to read its rows, and
-// finished the reading state once it came to their end.
+// reading is the open state once a row method starts to read its rows.
 func (s sessionState) reading() sessionState {
 	return sessionState{phase: phaseReading}
 }
 
+// finished is the state after a row method came to the end of its rows, and sent
+// them. A state that is not reading stays: the engine may have stopped at them.
 func (s sessionState) finished() sessionState {
+	if s.phase != phaseReading {
+		return s
+	}
 	return sessionState{phase: phaseOpen}
 }
 
@@ -96,10 +100,11 @@ func (s sessionState) faulted(err error) sessionState {
 	return sessionState{phase: phaseFailed, err: err}
 }
 
-// unsent is the state after a send that the engine did not read whole, or that
-// was not made as ctx was done: done is ctx's error, nil when it was not ctx
-// that ended it. Why the engine read no more is told by the CLI's own result,
-// not by the error of the write, which is another on each system.
+// unsent is the state after a send that the engine did not read whole, or after
+// ctx was found done, before a send or as a row came: done is ctx's error, nil
+// when it was not ctx that ended it. Why the engine read no more is told by the
+// CLI's own result, not by the error of the write, which is another on each
+// system.
 func (s sessionState) unsent(done error) sessionState {
 	switch {
 	case done != nil:

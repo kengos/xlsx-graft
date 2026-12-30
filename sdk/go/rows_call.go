@@ -19,21 +19,13 @@ func (h *writeHandle) rows(name, op, sheet string, rows iter.Seq2[WriteRow, erro
 	if reads, err := c.begin(op, sheet, rows != nil, options); !reads {
 		return err
 	}
-	returns := false
-	defer func() {
-		if !returns {
-			c.left()
-		}
-	}()
+	defer c.left()
 	for row, failed := range rows {
 		if reads, err := c.take(row, failed); !reads {
-			returns = true
 			return err
 		}
 	}
-	err := c.end()
-	returns = true
-	return err
+	return c.end()
 }
 
 // begin looks at the arguments but the rows, and sends the ops held, so that no
@@ -60,16 +52,21 @@ func (c *rowsCall) begin(op, sheet string, given bool, options RowsOptions) (boo
 	if takes, err := h.state.takes(); !takes {
 		return false, err
 	}
-	c.lines = newRowsLines(head, h.process.lineLimit)
+	c.lines = newRowsLines(head, h.lineLimit)
 	h.state = h.state.reading()
 	return true, nil
 }
 
-// take takes what the rows gave: a row, or the error they ended with.
+// take takes what the rows gave: a row, or the error they ended with. Neither
+// is looked at once ctx is done, so that rows that come slowly are not read
+// until they fill a line.
 func (c *rowsCall) take(row WriteRow, failed error) (bool, error) {
 	h := c.handle
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if done := h.process.ctx.Err(); done != nil {
+		h.state = h.state.unsent(done)
+	}
 	if reads, err := h.state.reads(); !reads {
 		return false, err
 	}
@@ -95,10 +92,8 @@ func (c *rowsCall) end() error {
 	if reads, err := h.state.reads(); !reads {
 		return err
 	}
-	reads, err := c.send(c.lines.end())
-	if reads {
-		h.state = h.state.finished()
-	}
+	_, err := c.send(c.lines.end())
+	h.state = h.state.finished()
 	return err
 }
 
@@ -110,7 +105,9 @@ func (c *rowsCall) send(line *rowsLine) (bool, error) {
 	return c.handle.state.reads()
 }
 
-// left is a panic, or runtime.Goexit, of the function that gives the rows.
+// left is the row method having ended, however it did. Only a panic, or
+// runtime.Goexit, of the function that gives the rows leaves the session
+// reading then; after any other end it changes nothing.
 func (c *rowsCall) left() {
 	h := c.handle
 	h.mu.Lock()

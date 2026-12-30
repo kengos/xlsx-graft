@@ -191,6 +191,7 @@ func TestARowIsWrittenByTheEnginesKeysAndItsCellsAsTheyAre(t *testing.T) {
 			WriteRow{},
 			WriteRow{Number: new(0), Height: new(0.0), Cells: []any{}},
 			WriteRow{Number: new(7), Cells: []any{nil, "a\n", true, -1, uint8(2), 'a', 1.5, float32(0.1), 1e18}},
+			WriteRow{Cells: []any{int(7), int8(7), int16(7), int32(7), int64(7), uint(7), uint8(7), uint16(7), uint32(7), uint64(7), float32(7), float64(7)}},
 			WriteRow{Height: new(12.75), Cells: []any{
 				Text("007"), Date{2024, 1, 31}, TimeOfDay{Hour: 8}, time.Date(2024, 1, 31, 8, 30, 0, 0, time.UTC), time.Minute, CellError{"#N/A"},
 				Cell{Value: 1, Style: "x"}, Cell{Value: Text("a"), Style: ""}, Cell{Style: "x"}, Cell{},
@@ -204,11 +205,42 @@ func TestARowIsWrittenByTheEnginesKeysAndItsCellsAsTheyAre(t *testing.T) {
 		`{"cells":[]}`,
 		`{"height":0,"row":0,"cells":[]}`,
 		`{"row":7,"cells":[null,"a\u000a",true,-1,2,97,1.5,0.1,1e+18]}`,
+		`{"cells":[7,7,7,7,7,7,7,7,7,7,7,7]}`,
 		`{"height":12.75,"cells":[{"string":"007"},{"date":"2024-01-31"},{"time":"08:00:00.000"},{"datetime":"2024-01-31T08:30:00.000"},{"duration":"0:01:00.000"},{"error":"#N/A"},` +
 			`{"style":"x","value":1},{"string":"a","style":""},{"style":"x"},{"style":""},` +
 			`{"formula":"A1"},{"array":"A1:A2","formula":"A1","result":1,"style":"x"},` +
 			`{"number":1,"style":null},{}]}`,
 	}, ",") + `]}`})
+}
+
+// FuzzRowJSON writes any value of a cell to a row, which holds a plain value as
+// it is and any other as the same keys as a `cell` op, or is an error where the
+// op is one.
+func FuzzRowJSON(f *testing.F) {
+	addCellSeeds(f)
+	f.Fuzz(func(t *testing.T, kind uint8, text string, whole int64, number float64) {
+		value, want := fuzzedCell(kind, text, whole, number)
+		if _, is := value.(map[string]any); is && want == nil && (text == "op" || text == "sheet" || text == "at") {
+			// The op's own keys, which a row has none of.
+			return
+		}
+
+		line, fault := appendRow(nil, WriteRow{Cells: []any{value, nil}})
+
+		if (fault == nil) != (want != nil) {
+			t.Fatalf("%#v: %s, error %v", value, line, fault)
+		}
+		if fault != nil {
+			return
+		}
+		cell := any(want)
+		if isPlain(value) {
+			cell = want["value"]
+		}
+		if strings.ContainsAny(string(line), "\n\r") || !readsAs(line, map[string]any{"cells": []any{cell, nil}}) {
+			t.Fatalf("%#v: %q is not one line that reads as %v", value, line, cell)
+		}
+	})
 }
 
 func TestNoRowIsSentOnceAnOpOfTheIteratorWasNotTaken(t *testing.T) {

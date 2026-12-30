@@ -119,6 +119,141 @@ func TestManyRowsAreWrittenAsOneSequence(t *testing.T) {
 	}
 }
 
+func TestManyRowsAreAppendedAsOneSequence(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "out.xlsx")
+	writer := engineWriter(t, nil)
+	written(t, createTo(writer, path, WriteCreateOptions{}), oneSheet(func(s *WriteSession) error {
+		return s.Rows("S", RowsOf([]any{0}), RowsOptions{})
+	}))
+
+	result, err := writer.Open(context.Background(), path, path, WriteOpenOptions{}, do(
+		func(s *WriteSession) error {
+			return s.AppendRows("S", (&numbers{from: 1, count: 9000}).rows, RowsOptions{})
+		},
+		func(s *WriteSession) error {
+			return s.AppendRows("S", (&numbers{from: 9001, count: 9000}).rows, RowsOptions{})
+		},
+	))
+	if err != nil || !result.Success {
+		t.Fatalf("result %s, error %v", shown(result), err)
+	}
+
+	var want strings.Builder
+	want.WriteString("S:")
+	for i := range 18_001 {
+		fmt.Fprintf(&want, " %d[%d]", i+1, i)
+	}
+	if got := contents(t, path); len(got) != 1 || got[0] != want.String() {
+		t.Errorf("read %.200q", got)
+	}
+}
+
+func TestAColumnTakesTheValuesOfItsTypeAndTurnsNoneIntoAnother(t *testing.T) {
+	for name, tc := range map[string]struct {
+		column string
+		value  any
+		// read is the value read back, nil when the engine refuses it.
+		read any
+	}{
+		"a string in number":        {"number", "12.5", nil},
+		"a number in string":        {"string", 7, nil},
+		"a Text in number":          {"number", Text("Total"), "Total"},
+		"a string in date":          {"date", "2024-01-31", 45322.0},
+		"a Date in number":          {"number", Date{2024, 1, 31}, 45322.0},
+		"a string of time.Duration": {"duration", "36:00", 1.5},
+	} {
+		path := filepath.Join(t.TempDir(), "out.xlsx")
+
+		result := written(t, createTo(engineWriter(t, nil), path, WriteCreateOptions{}), oneSheet(func(s *WriteSession) error {
+			return s.Rows("S", RowsOf([]any{tc.value}), RowsOptions{Columns: []Column{{Type: &tc.column}}})
+		}))
+
+		if tc.read == nil {
+			if result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Args["reason"] != "wrong_type" {
+				t.Errorf("%s: result = %s", name, shown(result))
+			}
+			continue
+		}
+		if got := contents(t, path); !result.Success || len(got) != 1 || got[0] != fmt.Sprintf("S: 1[%v]", tc.read) {
+			t.Errorf("%s: read %q, result %s", name, got, shown(result))
+		}
+	}
+}
+
+func TestTheEngineRefusesTheOrdersTheRowMethodsSayItDoes(t *testing.T) {
+	in := filepath.Join(t.TempDir(), "in.xlsx")
+	writer := engineWriter(t, nil)
+	written(t, createTo(writer, in, WriteCreateOptions{}), oneSheet(func(s *WriteSession) error {
+		return s.Rows("S", RowsOf([]any{1}, []any{2}), RowsOptions{})
+	}))
+	none := RowsOptions{}
+	one := RowsOf([]any{1})
+	add := func(s *WriteSession) error { return s.AddSheet("New", AddSheetOptions{}) }
+	appendRows := func(s *WriteSession) error { return s.AppendRows("S", one, none) }
+	replaceRows := func(s *WriteSession) error { return s.ReplaceRows("S", one, none) }
+	cell := func(at string) func(*WriteSession) error {
+		return func(s *WriteSession) error { return s.Cell("S", at, 1, CellOptions{}) }
+	}
+	height := func(row int) func(*WriteSession) error {
+		return func(s *WriteSession) error { return s.RowHeight("S", row, 20) }
+	}
+	merge := func(cells string) func(*WriteSession) error {
+		return func(s *WriteSession) error { return s.Merge("S", cells, MergeOptions{ClearValues: true}) }
+	}
+	type calls = []func(*WriteSession) error
+	// Eight sheets with rows, one of them of a Cell and one of the workbook's.
+	eight := calls{appendRows}
+	for i := range 8 {
+		name := fmt.Sprint("N", i)
+		eight = append(eight, func(s *WriteSession) error { return s.AddSheet(name, AddSheetOptions{}) })
+		if i == 0 {
+			eight = append(eight, func(s *WriteSession) error { return s.Cell(name, "A1", 1, CellOptions{}) })
+		} else {
+			eight = append(eight, func(s *WriteSession) error { return s.Rows(name, one, none) })
+		}
+	}
+	for name, tc := range map[string]struct {
+		from  string
+		calls calls
+		// reason is why the last call is refused, "" when it is not.
+		reason string
+	}{
+		"rows of a ninth sheet":               {in, eight, "sheets_with_rows_too_many"},
+		"rows of eight sheets":                {in, eight[:len(eight)-1], ""},
+		"Rows of a sheet of the workbook":     {in, calls{func(s *WriteSession) error { return s.Rows("S", one, none) }}, "rows_on_existing_sheet"},
+		"AppendRows of an added sheet":        {in, calls{add, func(s *WriteSession) error { return s.AppendRows("New", one, none) }}, "rows_on_added_sheet"},
+		"ReplaceRows of an added sheet":       {in, calls{add, func(s *WriteSession) error { return s.ReplaceRows("New", one, none) }}, "rows_on_added_sheet"},
+		"AppendRows after ReplaceRows":        {in, calls{replaceRows, appendRows}, "rows_replaced"},
+		"Cell at the row appended":            {in, calls{appendRows, cell("A3")}, "row_in_appended_rows"},
+		"Cell below the rows appended":        {in, calls{appendRows, cell("A9")}, "row_in_appended_rows"},
+		"Cell above the rows appended":        {in, calls{appendRows, cell("A2")}, ""},
+		"RowHeight at the row appended":       {in, calls{appendRows, height(3)}, "row_in_appended_rows"},
+		"Merge at the row appended":           {in, calls{appendRows, merge("A2:A3")}, "row_in_appended_rows"},
+		"ReplaceRows after Cell":              {in, calls{cell("A1"), replaceRows}, "rows_edited"},
+		"ReplaceRows after RowHeight":         {in, calls{height(1), replaceRows}, "rows_edited"},
+		"ReplaceRows after AppendRows":        {in, calls{appendRows, replaceRows}, "rows_edited"},
+		"ReplaceRows after Merge":             {in, calls{merge("A1:A2"), replaceRows}, "rows_edited"},
+		"Cell after ReplaceRows":              {in, calls{replaceRows, cell("A9")}, "rows_replaced"},
+		"RowHeight after ReplaceRows":         {in, calls{replaceRows, height(1)}, "rows_replaced"},
+		"Merge after ReplaceRows":             {in, calls{replaceRows, merge("A1:A2")}, "rows_replaced"},
+		"ReplaceRows of a sheet with a table": {"../../fixtures/table.xlsx", calls{func(s *WriteSession) error { return s.ReplaceRows("Data", one, none) }}, "table_header"},
+	} {
+		result, err := writer.Open(context.Background(), tc.from, filepath.Join(t.TempDir(), "out.xlsx"), WriteOpenOptions{}, do(tc.calls...))
+
+		if tc.reason == "" {
+			if err != nil || !result.Success {
+				t.Errorf("%s: result = %s, error %v", name, shown(result), err)
+			}
+			continue
+		}
+		if err != nil || result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Args["reason"] != tc.reason {
+			t.Errorf("%s: result = %s, error %v", name, shown(result), err)
+			continue
+		}
+		same(t, result.Value.Stop.Call, len(tc.calls)-1)
+	}
+}
+
 func TestAZeroValueInARowIsSentAndTheEngineRefusesIt(t *testing.T) {
 	for name, tc := range map[string]struct {
 		row             WriteRow
@@ -188,6 +323,25 @@ func TestTheStopInTheMiddleOfManyRowsIsTheRowAndNoMoreAreRead(t *testing.T) {
 		t.Errorf("%d rows were read, ended %v", read, ended)
 	}
 	same(t, entries(t, filepath.Dir(path)), []string(nil))
+}
+
+func TestTheSessionStaysStoppedAtTheRowsOfAShortCall(t *testing.T) {
+	result := written(t, createBytes(engineWriter(t, nil), WriteCreateOptions{}), oneSheet(func(s *WriteSession) error {
+		if err := s.Rows("S", RowsOf([]any{Cell{}}), RowsOptions{}); err != nil {
+			t.Errorf("Rows = %v", err)
+		}
+		// Not looked at, or its error would take the place of the reason.
+		if err := s.Cell("S", "A9", decimal{}, CellOptions{}); err != nil {
+			t.Errorf("Cell = %v", err)
+		}
+		if !s.Stopped() {
+			t.Error("not stopped")
+		}
+		return nil
+	}))
+
+	same(t, result.Value, &WriteOutput{Stop: &WriteOutputStop{Call: 1, Item: new(0)}})
+	same(t, result.Diagnostics[0].Args["reason"], "style_undeclared")
 }
 
 func TestTheStopAtARowOfARawOpHasNoItem(t *testing.T) {
@@ -301,14 +455,17 @@ func TestTheHeapDoesNotGrowWithTheRows(t *testing.T) {
 	}
 }
 
-func TestTheRowsOfAnotherWorkbookAreCopiedWhileTheyAreRead(t *testing.T) {
-	path, source := filepath.Join(t.TempDir(), "out.xlsx"), "../../fixtures/table.xlsx"
-	opts := []Option{WithCLI(engineCLI(t))}
-
-	result := written(t, createTo(engineWriter(t, nil), path, WriteCreateOptions{}), oneSheet(func(s *WriteSession) error {
-		read, err := Open(context.Background(), source, func(book *Book) (int, error) {
+// copied is a build that writes the rows of the first sheet of the workbook at
+// path to the sheet S as they are read, as the godoc of [WriteSession.Rows]
+// says to. seen is called with what Rows and the read came to.
+// The build returns broken when the read is no success.
+func copied(t *testing.T, path string, broken error, seen func(rows error, read Result[int])) func(*WriteSession) error {
+	cli := WithCLI(engineCLI(t))
+	return func(s *WriteSession) error {
+		var failed error
+		read, err := Open(context.Background(), path, func(book *Book) (int, error) {
 			count := 0
-			return count, s.Rows("S", func(yield func(WriteRow, error) bool) {
+			failed = s.Rows("S", func(yield func(WriteRow, error) bool) {
 				rows := book.SheetAt(0).Rows()
 				defer rows.Close()
 				for rows.Next() {
@@ -318,6 +475,7 @@ func TestTheRowsOfAnotherWorkbookAreCopiedWhileTheyAreRead(t *testing.T) {
 						return
 					}
 					row := rows.Row()
+					count++
 					if !yield(WriteRow{Number: &row.Number, Cells: row.Values}, nil) {
 						return
 					}
@@ -326,12 +484,25 @@ func TestTheRowsOfAnotherWorkbookAreCopiedWhileTheyAreRead(t *testing.T) {
 					yield(WriteRow{}, err)
 				}
 			}, RowsOptions{})
-		}, opts...)
-		if err == nil && !read.Success {
-			t.Errorf("read %+v", read)
+			return count, failed
+		}, cli)
+		if err != nil {
+			return err
 		}
-		return err
-	}))
+		seen(failed, read)
+		if !read.Success {
+			return broken
+		}
+		return nil
+	}
+}
+
+func TestTheRowsOfAnotherWorkbookAreCopiedWhileTheyAreRead(t *testing.T) {
+	path, source := filepath.Join(t.TempDir(), "out.xlsx"), "../../fixtures/table.xlsx"
+	broken := errors.New("the source could not be read whole")
+	read := func(error, Result[int]) {}
+
+	result := written(t, createTo(engineWriter(t, nil), path, WriteCreateOptions{}), oneSheet(copied(t, source, broken, read)))
 
 	if !result.Success {
 		t.Fatalf("result = %s", shown(result))
@@ -340,6 +511,51 @@ func TestTheRowsOfAnotherWorkbookAreCopiedWhileTheyAreRead(t *testing.T) {
 	same(t, contents(t, path), []string{"S:" + want})
 	if !strings.Contains(want, " 2[") {
 		t.Errorf("the source has %q", want)
+	}
+}
+
+func TestACopyOfAWorkbookThatCannotBeReadWholeIsSavedOnlyWhenBuildDropsIt(t *testing.T) {
+	var half strings.Builder
+	for i := 1; i <= 1000; i++ {
+		end := "</v>"
+		if i == 501 {
+			end = "</x>"
+		}
+		fmt.Fprintf(&half, `<row r="%d"><c r="A%d"><v>%d%s</c></row>`, i, i, i, end)
+	}
+	broken := errors.New("the source could not be read whole")
+	for name, tc := range map[string]struct {
+		source string
+		rows   int
+	}{
+		"broken in the middle": {writeWorkbook(t, worksheet("A", half.String())), 500},
+		"no such file":         {filepath.Join(t.TempDir(), "missing.xlsx"), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			// Neither the row method nor the rows read say it.
+			seen := func(rows error, read Result[int]) {
+				same(t, rows, error(nil))
+				same(t, []any{read.Success, read.Value}, []any{false, 0})
+			}
+			for _, build := range []struct {
+				returned error
+				saves    bool
+			}{{broken, false}, {nil, true}} {
+				path := filepath.Join(t.TempDir(), "out.xlsx")
+
+				result, err := createTo(engineWriter(t, nil), path, WriteCreateOptions{})(oneSheet(copied(t, tc.source, build.returned, seen)))
+
+				if err != build.returned || result.Success != build.saves {
+					t.Errorf("result %s, error %v", shown(result), err)
+				}
+				if !build.saves {
+					same(t, entries(t, filepath.Dir(path)), []string(nil))
+					continue
+				}
+				_, text, _ := strings.Cut(contents(t, path)[0], ":")
+				same(t, len(strings.Fields(text)), tc.rows)
+			}
+		})
 	}
 }
 
@@ -475,33 +691,61 @@ func fakeBytes(t *testing.T, build func(*WriteSession) error) (Result[*WriteOutp
 	return createBytes(fakeWriter(t, nil, "cat > /dev/null; "+lines(savedNothing)), WriteCreateOptions{})(build)
 }
 
-func TestAContextDoneWhileRowsAreReadEndsThemAtTheNextSend(t *testing.T) {
+func TestAContextDoneWhileRowsAreReadEndsThemAtTheNextRow(t *testing.T) {
+	own := errors.New("the caller's own")
+	for name, last := range map[string]error{"a row": nil, "an error of the rows": own} {
+		ctx, cancel := context.WithCancel(context.Background())
+		path := filepath.Join(t.TempDir(), "out.xlsx")
+		// Few enough for the lines of all to be sent at the end.
+		many := &numbers{count: 1000}
+		var failed error
+
+		result, err := engineWriter(t, nil).Create(ctx, path, WriteCreateOptions{}, oneSheet(func(s *WriteSession) error {
+			failed = s.Rows("S", func(yield func(WriteRow, error) bool) {
+				many.rows(func(row WriteRow, err error) bool {
+					if many.read == 10 {
+						cancel()
+						err = last
+					}
+					return yield(row, err)
+				})
+			}, RowsOptions{})
+			return nil
+		}))
+		cancel()
+
+		if failed != context.Canceled || err != failed {
+			t.Errorf("%s: the rows gave %v, the session %v", name, failed, err)
+		}
+		same(t, result, Result[*WriteOutput]{})
+		same(t, []any{many.read, many.ended}, []any{10, true})
+		same(t, entries(t, filepath.Dir(path)), []string(nil))
+	}
+}
+
+func TestRowsThatWaitEndWithTheContextWhenTheyLookAtIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	path := filepath.Join(t.TempDir(), "out.xlsx")
-	many := &numbers{count: 1_000_000}
+	start := time.Now()
 	var failed error
 
-	result, err := engineWriter(t, nil).Create(ctx, path, WriteCreateOptions{}, oneSheet(func(s *WriteSession) error {
+	result, err := engineWriter(t, nil).CreateBytes(ctx, WriteCreateOptions{}, oneSheet(func(s *WriteSession) error {
 		failed = s.Rows("S", func(yield func(WriteRow, error) bool) {
-			many.rows(func(row WriteRow, err error) bool {
-				if many.read == 10_000 {
-					cancel()
-				}
-				return yield(row, err)
-			})
+			time.AfterFunc(20*time.Millisecond, cancel)
+			select {
+			case <-make(chan int):
+			case <-ctx.Done():
+				yield(WriteRow{}, ctx.Err())
+			}
 		}, RowsOptions{})
 		return nil
 	}))
 
+	within(t, start, 5*time.Second, "the session")
 	if failed != context.Canceled || err != failed {
 		t.Errorf("the rows gave %v, the session %v", failed, err)
 	}
 	same(t, result, Result[*WriteOutput]{})
-	if many.read > 14_000 || !many.ended {
-		t.Errorf("%d rows were read, ended %v", many.read, many.ended)
-	}
-	same(t, entries(t, filepath.Dir(path)), []string(nil))
 }
 
 func TestTheRowsMayComeThroughAChannel(t *testing.T) {
