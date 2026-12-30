@@ -49,7 +49,7 @@ RSpec.describe "XlsxGraft::Quoted" do
 
   it "keeps the printable ASCII alone of a text it cannot read as characters" do
     utf7 = "a+\n".dup.force_encoding("UTF-7")
-    [["a\xFF\n表b", "a b"], ["a\xED\xA0\x80b".b, "a b"], [utf7, "a+ "],
+    [["a\xFF\n表b", "a b"], ["a\x7F\xFFb", "a b"], ["a\xED\xA0\x80b".b, "a b"], [utf7, "a+ "],
      ["a\x00\x00\xD8".dup.force_encoding("UTF-16LE"), "a "],
      ["\x82\xA0\x82".dup.force_encoding("Shift_JIS"), " "],
      ["#{"x" * 201}\xFF", "#{"x" * 200}..."]].each do |text, expected|

@@ -85,6 +85,12 @@ RSpec.describe "XlsxGraft::Quoted" do
       expect(open_in("x" * 300)).to eq("#{refusal}#{"x" * (200 - refusal.length)}...")
     end
 
+    it "is the message of Time on one line, for an object Time takes as a String" do
+      zone = Object.new
+      %i[to_str to_s].each { |name| zone.define_singleton_method(name) { "a\nb" } }
+      expect(open_in(zone)).to eq("#{refusal}a b")
+    end
+
     it "keeps the error of Time as the cause" do
       XlsxGraft::XlsxReader.open_bytes(bytes, timezone: "a\nb") { nil }
     rescue ArgumentError => e
@@ -115,8 +121,7 @@ RSpec.describe "XlsxGraft::Quoted" do
     it "is on one line and cut for an op" do
       create_book do |book|
         expect(message_of { book.add_sheet(refused(text)) })
-          .to eq("the op cannot be written as JSON: " \
-                 "#{"a #{"表" * 198}"}...")
+          .to eq("the op cannot be written as JSON: #{shown}")
         expect(message_of { book.raw_op({ "op" => refused("a\nb") }) })
           .to eq("the op cannot be written as JSON: a b not allowed in JSON")
       end
