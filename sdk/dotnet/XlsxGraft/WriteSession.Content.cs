@@ -41,7 +41,7 @@ public sealed partial class WriteSession
     public void Cell(string sheet, string at, object? value, string? style = null, bool? replaceFormat = null) =>
         OpLine.Send(handle, "cell", writer =>
         {
-            if (value is JsonObject cell && Array.Find(CellOpKeys, cell.ContainsKey) is { } key)
+            if (value is JsonObject cell && SetByCellOp(cell) is { } key)
             {
                 throw new ArgumentException($"the cell JsonObject has the key {key}, which the cell op sets");
             }
@@ -51,6 +51,21 @@ public sealed partial class WriteSession
             TaggedCell.WriteMembers(writer, value, style);
             OpLine.Optional(writer, "replaceFormat", replaceFormat);
         });
+
+    // The first key of the cell op that the object has. A parsed object that has
+    // a key twice makes the framework throw when it is first read, with that key
+    // in its message, so the message is quoted.
+    private static string? SetByCellOp(JsonObject cell)
+    {
+        try
+        {
+            return Array.Find(CellOpKeys, cell.ContainsKey);
+        }
+        catch (ArgumentException error)
+        {
+            throw new ArgumentException(Quoted.Of(error.Message), error);
+        }
+    }
 
     /// <summary>Writes the style of one cell and keeps the cell's value (a <c>cell</c> op with no value).</summary>
     /// <param name="sheet">The sheet.</param>

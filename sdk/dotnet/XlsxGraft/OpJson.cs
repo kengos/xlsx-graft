@@ -85,8 +85,13 @@ internal static class OpJson
     private static bool Unwritable(Exception error) =>
         error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException;
 
-    private static ArgumentException Refused(Exception error) =>
-        new($"the value cannot be written as JSON: {error.Message}", error);
+    // The message of an exception of the framework is quoted: it can hold a key
+    // of the caller's. A refusal of this package is given as it is.
+    private static ArgumentException Refused(Exception error)
+    {
+        var why = error is Refusal ? error.Message : Quoted.Of(error.Message);
+        return new($"the value cannot be written as JSON: {why}", error);
+    }
 
     // Utf8JsonWriter throws InvalidOperationException for nesting deeper than
     // 1000, so Node calls itself at most 1000 deep.
@@ -133,7 +138,7 @@ internal static class OpJson
             if (held is not (bool or sbyte or byte or short or ushort or int or uint or long or ulong or double or float))
             {
                 var hint = held is decimal ? "; convert a decimal with (double)" : "";
-                throw new ArgumentException($"a JsonValue holds a {held.GetType()}; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON{hint}");
+                throw new Refusal($"a JsonValue holds a {held.GetType()}; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON{hint}");
             }
         }
     }
@@ -168,4 +173,7 @@ internal static class OpJson
 
         return camel.ToString();
     }
+
+    // A refusal whose words are this package's, which Refused does not quote.
+    private sealed class Refusal(string message) : ArgumentException(message);
 }
