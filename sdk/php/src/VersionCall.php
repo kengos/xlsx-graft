@@ -18,6 +18,7 @@ final class VersionCall
      * @return Result<string>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function call(string $cli): Result
     {

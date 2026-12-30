@@ -20,6 +20,10 @@ namespace XlsxGraft;
  *
  * Each list of the sheets and each sheet's rows runs the CLI, which opens
  * the file again: a file changed in between is read as it is then.
+ *
+ * A process forked in the callback may list the sheets and read rows too, each
+ * by a run of the CLI that it starts itself. It cannot go on with a run that
+ * the process it was forked from started. End it with exit().
  */
 final class Book
 {
@@ -34,7 +38,7 @@ final class Book
      *
      * @return list<SheetInfo>
      *
-     * @throws ClosedException after the callback returned
+     * @throws ClosedException after the callback returned, and in a process that a signal handler forks while the call waits for the CLI
      * @throws CliNotFoundException when the CLI cannot be run
      */
     public function sheets(): array

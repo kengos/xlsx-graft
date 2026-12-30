@@ -24,6 +24,7 @@ final class VerifyRun
      * @return Result<null>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function path(string $cli, ?string $policy, string $path, array $rules, string $dir): Result
     {
@@ -45,6 +46,7 @@ final class VerifyRun
      * @return Result<null>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function bytes(string $cli, ?string $policy, string $data, array $rules, string $dir): Result
     {

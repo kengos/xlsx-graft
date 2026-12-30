@@ -115,6 +115,8 @@ final class BookCore
      * it stopped short, which the result says. A run read to its end is kept
      * until {@see self::closeRows()} or {@see self::close()}, which end its CLI
      * when an exception of a signal handler leaves the wait for it.
+     *
+     * @throws ClosedException once the book is closed, and in a process forked from the one that started `$run`
      */
     public function nextRow(ReadRun $run): ?Row
     {

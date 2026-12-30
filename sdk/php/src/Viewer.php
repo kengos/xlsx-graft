@@ -57,6 +57,7 @@ final class Viewer
      * @return Result<Tree>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public function tree(string $path): Result
     {
@@ -74,6 +75,7 @@ final class Viewer
      * @return Result<Tree>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public function treeBytes(string $data): Result
     {
@@ -102,6 +104,7 @@ final class Viewer
      * @return Result<Grid>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      * @throws \InvalidArgumentException when the CLI refuses a value. When PHP cannot read the exit status of the CLI
      *                                   (the application ignores SIGCHLD, or waits for its child processes
      *                                   itself), the result fails with `exit_status` instead
@@ -121,6 +124,7 @@ final class Viewer
      * @return Result<Grid>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      * @throws \InvalidArgumentException when the CLI refuses a value. When PHP cannot read the exit status of the CLI
      *                                   (the application ignores SIGCHLD, or waits for its child processes
      *                                   itself), the result fails with `exit_status` instead

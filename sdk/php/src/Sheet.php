@@ -31,7 +31,8 @@ final class Sheet
      *
      * @return \Generator<int, Row, mixed, void>
      *
-     * @throws ClosedException at the first row asked for after the book's callback returned
+     * @throws ClosedException at the first row asked for after the book's callback returned, and in a process forked once the
+     *                         first row was asked for: call this method again there, which reads the sheet from its start
      * @throws CliNotFoundException when the CLI cannot be run
      */
     public function rows(): \Generator

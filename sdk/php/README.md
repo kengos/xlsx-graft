@@ -48,6 +48,12 @@ foreach ($result->diagnostics as $d) {
 - The book and its rows are closed when the callback returns, however it
   returns. Using them after throws a `ClosedException`. An exception your
   callback throws is yours: it comes out of `open`, the book closed first.
+- A process forked in the callback may call `sheets()` and `rows()` itself. It
+  cannot go on with rows that the process it was forked from began to read: the
+  next one throws a `ClosedException`. The same holds for a call during whose
+  wait for the CLI a signal handler forks. End the forked process with `exit()`.
+  With `openBytes`, wait for it in the callback: the temporary file is removed
+  when the callback of the process that called `openBytes` returns.
 - `$result->value` is the callback's value on success only. To keep the
   rows read before a problem stopped the reading, collect them in a
   variable outside the callback.
@@ -673,7 +679,7 @@ callback throws, is:
   stderr).
 - `ClosedException`: a book or a write session used after its callback, a write
   session that an exception of a signal handler interrupted, and a write session
-  used in a process forked from the one that made it.
+  or a read used in a process forked from the one that began it.
 - `DateInvalidTimeZoneException`, PHP's own: a `timezone` PHP does not know.
 - `InvalidArgumentException`:
   - a `CalendarDate` or a `TimeOfDay` made with a part outside its range
