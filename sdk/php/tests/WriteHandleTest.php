@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\ClosedException;
 use XlsxGraft\LineOrigin;
+use XlsxGraft\OwnProcess;
 use XlsxGraft\Tests\Support\WrittenStream;
 use XlsxGraft\WriteHandle;
 use XlsxGraft\WritePipe;
@@ -162,7 +163,7 @@ final class WriteHandleTest extends TestCase
     #[DataProvider('lineLimits')]
     public function testTheBlankLinesAre73730BytesAndNoneIsLongerThanTheLimit(int $limit, int $count, int $last): void
     {
-        $pipe = new WritePipe(WrittenStream::open(), $limit);
+        $pipe = new WritePipe(WrittenStream::open(), $limit, new OwnProcess());
         self::assertTrue($pipe->send("a\n"));
 
         self::assertStringStartsWith("a\n", WrittenStream::$written);
@@ -284,7 +285,7 @@ final class WriteHandleTest extends TestCase
     {
         $this->stream = WrittenStream::open($takes);
 
-        return new WriteHandle(new WritePipe($this->stream, 65536), 'first');
+        return new WriteHandle(new WritePipe($this->stream, 65536, new OwnProcess()), 'first');
     }
 
     /** A handle over a pipe whose reader is gone: each fwrite() to it fails with an error. */
@@ -294,7 +295,7 @@ final class WriteHandleTest extends TestCase
         self::assertIsArray($pair);
         fclose($pair[1]);
 
-        return new WriteHandle(new WritePipe($pair[0], 65536), 'first');
+        return new WriteHandle(new WritePipe($pair[0], 65536, new OwnProcess()), 'first');
     }
 
     /** The blank lines sent when a line may take 64 KiB. */

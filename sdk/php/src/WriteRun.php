@@ -12,7 +12,8 @@ namespace XlsxGraft;
  *
  * The destructor does that too, because exit() in `build` runs no `finally`.
  * A process forked in `build` has a copy of the run, and leaves all of it to
- * the process that made the run.
+ * the process that made the run: it cleans up nothing, and writes no op and
+ * saves nothing ({@see WritePipe::checkProcess()}).
  *
  * The handlers of the application are kept from running ({@see UserHandlers})
  * in all of it but `build` and the wait for the CLI to save.
@@ -59,7 +60,7 @@ final class WriteRun
      *
      * @throws CliNotFoundException when the CLI cannot be run
      * @throws \InvalidArgumentException when `build` returned a generator or an object with a `then` method
-     * @throws ClosedException when `build` caught the exception that interrupted the session
+     * @throws ClosedException when `build` caught the exception that interrupted the session, and in a process forked in `build`
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public static function call(WritePlan $plan, callable $build): Result
@@ -77,7 +78,7 @@ final class WriteRun
                 return Result::failure([], $child);
             }
             $lineLimit = OpsLineLimit::of($plan->policy);
-            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, $lineLimit), $plan->first);
+            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, $lineLimit, $run->process), $plan->first);
             WriteBuild::check($build(new WriteSession(new OpSender($handle, $lineLimit))), $plan->entry);
             $handle->finish($plan->save);
 

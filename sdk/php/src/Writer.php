@@ -100,7 +100,7 @@ final class Writer
      *                                   camelCase; and for a `$build` that returned a generator or an object
      *                                   with a `then` method
      * @throws CliNotFoundException when the CLI cannot be run; `$build` is not called
-     * @throws ClosedException when `$build` caught the exception that interrupted the session (see {@see WriteSession})
+     * @throws ClosedException when `$build` caught the exception that interrupted the session, and in a process forked in `$build` (see {@see WriteSession})
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public function create(
@@ -135,7 +135,7 @@ final class Writer
      *
      * @throws \InvalidArgumentException as {@see self::create()} does
      * @throws CliNotFoundException when the CLI cannot be run; `$build` is not called
-     * @throws ClosedException when `$build` caught the exception that interrupted the session
+     * @throws ClosedException when `$build` caught the exception that interrupted the session, and in a process forked in `$build`
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public function createBytes(
@@ -169,7 +169,7 @@ final class Writer
      *
      * @throws \InvalidArgumentException as {@see self::create()} does
      * @throws CliNotFoundException when the CLI cannot be run; `$build` is not called
-     * @throws ClosedException when `$build` caught the exception that interrupted the session
+     * @throws ClosedException when `$build` caught the exception that interrupted the session, and in a process forked in `$build`
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public function open(
@@ -203,7 +203,7 @@ final class Writer
      *
      * @throws \InvalidArgumentException as {@see self::create()} does
      * @throws CliNotFoundException when the CLI cannot be run; `$build` is not called
-     * @throws ClosedException when `$build` caught the exception that interrupted the session
+     * @throws ClosedException when `$build` caught the exception that interrupted the session, and in a process forked in `$build`
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public function openBytes(

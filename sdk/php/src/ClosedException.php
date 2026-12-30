@@ -18,5 +18,10 @@ namespace XlsxGraft;
  * previous exception is then the one that interrupted the session, and the
  * whole write is to be run again. It has no previous exception otherwise, also
  * when a signal handler writes an op while the package holds or sends one.
+ *
+ * Only the process that made a write session uses it. In a process forked from
+ * it while the session is open, each method of the session throws this
+ * exception, and so does the method of {@see Writer} when `build` returns
+ * there. The session of the process that made it goes on.
  */
 final class ClosedException extends XlsxGraftException {}

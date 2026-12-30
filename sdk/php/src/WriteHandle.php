@@ -20,6 +20,10 @@ namespace XlsxGraft;
  * (or a second exception came before the first was kept, and nothing is saved
  * either).
  *
+ * Only the process that made the session uses it. In one forked from it, each
+ * method that takes an op, sends lines or saves throws a {@see ClosedException}
+ * ({@see WritePipe::checkProcess()}), also when it would only hold a line.
+ *
  * @internal
  */
 final class WriteHandle
@@ -60,7 +64,7 @@ final class WriteHandle
     /**
      * The number of this call of an op method, counted from 0.
      *
-     * @throws ClosedException once the session has ended or was interrupted, and while lines are held or sent
+     * @throws ClosedException once the session has ended or was interrupted, while lines are held or sent, and in a forked process
      */
     public function nextNumber(): int
     {
@@ -75,7 +79,7 @@ final class WriteHandle
      * nothing when the engine has stopped the session. `$firstItem` is given for
      * a line of a row method, as {@see LineOrigin::$firstItem}.
      *
-     * @throws ClosedException once the session has ended or was interrupted, and while lines are held or sent
+     * @throws ClosedException once the session has ended or was interrupted, while lines are held or sent, and in a forked process
      */
     public function line(string $json, ?int $number, ?int $firstItem = null): void
     {
@@ -94,7 +98,7 @@ final class WriteHandle
      * answer is true, or while lines are held or sent, when a signal handler
      * asks: the answer is then what was known before.
      *
-     * @throws ClosedException once the session has ended
+     * @throws ClosedException once the session has ended, and in a forked process
      */
     public function stopped(): bool
     {
@@ -115,7 +119,7 @@ final class WriteHandle
      * fault the engine finds when it saves does not count as a stop at one of
      * the lines held.
      *
-     * @throws ClosedException once the session has ended or was interrupted, and while lines are held or sent
+     * @throws ClosedException once the session has ended or was interrupted, while lines are held or sent, and in a forked process
      */
     public function finish(string $save): void
     {
@@ -154,6 +158,7 @@ final class WriteHandle
     private function check(): void
     {
         $this->ended() && throw new ClosedException('the write session has ended: use it only inside build');
+        $this->pipe->checkProcess();
         $this->running && $this->interrupt === null && throw new ClosedException('the write session is holding or sending an op, so another cannot be written now: a signal handler must not write ops');
         $this->running && throw new ClosedException('an exception interrupted the write session while it held or sent an op, so nothing is saved; run the whole write again', 0, $this->interrupt);
     }
