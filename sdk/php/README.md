@@ -377,7 +377,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   cannot: each method throws a `ClosedException` there, and so does the writer's
   call when `$build` returns. End it with `exit()` in `$build`. The call of the
   parent waits until it has left `$build`. The same holds for a process that a
-  signal handler forks during the call: end it with `exit()` in the handler.
+  signal handler forks at any time before the CLI has saved, also once `$build`
+  has returned: end it with `exit()` in the handler.
 - There is no timeout: PHP's `max_execution_time` does not count the time spent
   waiting for the CLI, except on Windows.
 - The policy, and the workbooks of `createBytes` and `openBytes`, are written to
