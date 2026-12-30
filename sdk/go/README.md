@@ -4,6 +4,8 @@ Go bindings for [xlsx-graft](https://github.com/kengos/xlsx-graft), an engine
 that reads, verifies, creates and edits xlsx workbooks. The engine is its CLI,
 `xlsx-graft`, which the package runs as a subprocess.
 
+Go 1.26 or newer. No dependencies.
+
 ## Reading a sheet's rows
 
 ```go
@@ -438,7 +440,9 @@ func editReport(ctx context.Context, writer *xlsxgraft.Writer, input, output str
   `ReplaceRows` in place of its rows. `Rows` is only for a sheet the session
   added.
 - Excel calculates the formulas when it opens the workbook. Until it has saved
-  the workbook, reading it gives the result each formula had before.
+  the workbook, reading it gives the result each formula had before, or the
+  `Result` of a `Formula` you wrote, and `nil` when there is none. When the
+  rules name an application other than Excel, all the results are removed.
 
 ### Copying the rows of another workbook
 
@@ -529,9 +533,10 @@ func download(writer *xlsxgraft.Writer) http.HandlerFunc {
   others.
 - When the engine refuses something, the session stops: the methods return nil and
   write nothing more. `session.Stopped()` tells you, so that you can end early.
-- `Value.Stop` says where: `Call` is the number of the method call, and `Item` the
-  number of the row given to that call. Both count from 0, and either may be
-  missing. `Value` is nil when the engine gave no result.
+- `Value.Stop` says where, and is nil when the engine stopped at no call.
+  `Call` is the number of the method call, from 0, `Stopped()` not counted.
+  `Item` is the number of the row given to that call, from 0, and nil when the
+  fault is not at a row. `Value` is nil when the engine gave no result.
 
 ```go
 // createDays writes days, each like "2026-01-15", and names the one refused.
@@ -581,15 +586,23 @@ func createDays(ctx context.Context, writer *xlsxgraft.Writer, output string, da
   `sql.NullString`, a decimal type and a type of your own are errors. Convert
   them yourself: `string(b)`, `*p` when `p` is not nil, or a decimal as its
   `float64` or its text.
-- A string stays text, also when it looks like a number or a formula. The engine
+- A string stays text, also when it looks like a number or a formula, unless
+  its column has a `Type`: it is then read as that type, or refused. The engine
   refuses an integer past 2^53, so write a long ID as a string.
+- A string longer than 32,767 UTF-16 code units is cut to that length, and the
+  workbook is saved: `Success` is true, with the warning `cell_truncated` in
+  `Diagnostics`. To save nothing instead, set `Rules:
+  xlsxgraft.VerifyRules{FailOn: "warn"}` in the options; any other warning then
+  fails the call too.
 
 ### Optional fields
 
-An optional number or string is a pointer, and nil leaves it out. `new` takes a
-value: `xlsxgraft.AddSheetOptions{Position: new(1)}` puts the sheet first. Any
-other value is sent, so `new(0)` is refused, as positions count from 1. An
-optional map or slice is left out when it is nil.
+An optional number or string of a method of the session is a pointer, and nil
+leaves it out. `new` takes a value: `xlsxgraft.AddSheetOptions{Position:
+new(1)}` puts the sheet first. Any other value is sent, so `new(0)` is refused,
+as positions count from 1. An optional map or slice is left out when it is nil,
+and a bool when it is false. `Created` and `Modified` are left out when they
+are the zero time, without an error, so check the error of `time.Parse`.
 
 ### Contexts, waiting and goroutines
 
@@ -629,18 +642,29 @@ func writeReadings(ctx context.Context, writer *xlsxgraft.Writer, output string,
 }
 ```
 
-- A closed channel ends the rows as if they were all. A sender that can fail must
-  send its error too, for the function of rows to yield.
-- A function of rows that calls an API for each page can ask `session.Stopped()`
-  before the next call.
+- A closed channel ends the rows as if they were all. A sender that can fail
+  must send its error too, for the function of rows to yield.
+- `writeReadings` may return before the channel is closed, when something
+  fails. The goroutine that sends must not wait for ever then: give it a
+  context that you cancel once `writeReadings` returned, and let it select on
+  that context's `Done()` as it sends.
+- A function of rows that calls an API for each page can ask
+  `session.Stopped()` before the next call: it is true once `ctx` is done. It
+  does not tell there that the engine refused a row. That is known only once
+  the rows given so far were sent, 64 KiB at a time, and `yield` then returns
+  false.
 - The methods of a session may be called from several goroutines. Wait for all of
   them before your function returns: the workbook is saved without what comes
   later.
 - While a row method (`Rows`, `AppendRows`, `ReplaceRows`) reads its rows, the
   session takes no other op, on any sheet. One called then returns
   `ErrRowsUnfinished`, and nothing is saved.
-- So to fill two sheets from one source, write batches by turns. Use batches of
-  some hundreds of rows, as each call waits for the engine:
+
+### Two sheets from one source
+
+A session reads the rows of one call at a time, so to fill two sheets from one
+source, write batches by turns. Use batches of some hundreds of rows, as each
+call waits for the engine:
 
 ```go
 type order struct {
@@ -718,11 +742,10 @@ func runOps(session *xlsxgraft.WriteSession, input io.Reader) error {
 Leave out `create`, `open` and `save`: the `Writer` sends them itself.
 
 The other methods (merged cells, column widths, sheet order, defined names,
-protection) and their limits are in the package's documentation
-(`go doc github.com/kengos/xlsx-graft/sdk/go.WriteSession`), and the rules all the SDKs share in
+protection) and the limits of each are in the package's documentation, such as
+`go doc github.com/kengos/xlsx-graft/sdk/go.WriteSession.Merge`. A session
+writes rows to at most 8 sheets. The rules all the SDKs share are in
 [docs/sdk.md](../../docs/sdk.md#writing-in-an-sdk).
-
-Go 1.26 or newer. No dependencies.
 
 ## Development
 
