@@ -1689,6 +1689,13 @@ are sent in chunks.
   value is null, and `build` is not called either. A `build` that returns a
   generator (its body has `yield`), or an object with a `then` method (a
   promise), is refused with `InvalidArgumentException`, and nothing is saved.
+  Only the process that made a session uses it. A process forked in `build`
+  cannot: each method throws a `ClosedException` there, and so does the
+  `Writer`'s method when `build` returns. End it with `exit()` in `build`. The
+  call of the parent waits until it has left `build`. The same holds for a
+  process that a signal handler forks at any time before the CLI has saved, also
+  once `build` has returned: end it with `exit()` in the handler. The SDK tells
+  the processes apart by `getmypid`, so it cannot where that is disabled.
   The policy, the input of `openBytes`, and the output of `createBytes` and
   `openBytes` are files in a temporary directory made for the call that only its
   user may enter (on Windows, where PHP's `mkdir` ignores its mode, the
@@ -2410,8 +2417,9 @@ are sent in chunks.
   `ClosedException`, whose previous exception is the one that interrupted the
   session; `stopped()` is true; and the `Writer`'s method throws the same when
   `build` returns. A `ClosedException` for a session used after its `build`
-  ended, and one for an op that a signal handler writes while the session holds
-  or sends an op, has no previous exception. The handlers of the application are
+  ended, one for an op that a signal handler writes while the session holds or
+  sends an op, and one for a session used in a forked process, has no previous
+  exception. The handlers of the application are
   kept out of the steps of the SDK as [Running the CLI](#running-the-cli) says:
   a signal handler runs when the step has ended, and what it throws is thrown
   then (after a write to the CLI, it interrupts the session as above). While
@@ -2594,8 +2602,9 @@ are sent in chunks.
   `CliNotFoundException` (no CLI is found, in the constructor, or it cannot be
   started) and `ClosedException` (a session used after its `build`
   ended, an op that a signal handler writes while the session holds or sends an
-  op, and an interrupted session, above). An argument of a wrong type, one
-  that is missing, and a named argument the method does not have, are PHP's own
+  op, an interrupted session, and a session used in a forked process, above).
+  An argument of a wrong type, one that is missing, and a named argument the
+  method does not have, are PHP's own
   `TypeError`, `ArgumentCountError` and `Error`. The errors for the arguments of
   a `Writer`'s method are thrown before the CLI starts, so `build` is not called;
   those of an op method are thrown to `build`, also once the session has stopped,

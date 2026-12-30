@@ -11,8 +11,12 @@ namespace XlsxGraft;
  * removed however the run ends.
  *
  * The destructor does that too, because exit() in `build` runs no `finally`.
- * A process forked in `build` has a copy of the run, and leaves all of it to
- * the process that made the run.
+ *
+ * Only the process that made the run uses its files, its CLI and the output of
+ * the CLI. A process forked from it, by `build` or by a signal handler at any
+ * step, has a copy of the run. So each step goes through {@see OwnProcess},
+ * which refuses that process, and in which it cleans up nothing. Outside it the
+ * run uses only its own memory, and asks whether the CLI still runs.
  *
  * The handlers of the application are kept from running ({@see UserHandlers})
  * in all of it but `build` and the wait for the CLI to save.
@@ -28,12 +32,12 @@ final class WriteRun
 
     private ?WriteHandle $handle = null;
 
-    /** What {@see self::processId()} returned in the process that made the run. */
-    private readonly int|false|null $process;
+    /** The process that made the run. */
+    private readonly OwnProcess $process;
 
     private function __construct(private readonly WritePlan $plan)
     {
-        $this->process = self::processId();
+        $this->process = new OwnProcess();
         $this->files = new WriteFiles($plan);
     }
 
@@ -59,7 +63,7 @@ final class WriteRun
      *
      * @throws CliNotFoundException when the CLI cannot be run
      * @throws \InvalidArgumentException when `build` returned a generator or an object with a `then` method
-     * @throws ClosedException when `build` caught the exception that interrupted the session
+     * @throws ClosedException when `build` caught the exception that interrupted the session, and in a process forked while the session is open
      * @throws \Throwable the exception that `$build` threw, the same instance
      */
     public static function call(WritePlan $plan, callable $build): Result
@@ -72,12 +76,12 @@ final class WriteRun
         }
         $run = new self($plan);
         try {
-            $child = UserHandlers::aside($run->start(...));
+            $child = $run->process->aside($run->start(...));
             if ($child instanceof Diagnostic) {
                 return Result::failure([], $child);
             }
             $lineLimit = OpsLineLimit::of($plan->policy);
-            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, $lineLimit), $plan->first);
+            $run->handle = $handle = new WriteHandle(new WritePipe($child->stdin, $lineLimit, $run->process), $plan->first);
             WriteBuild::check($build(new WriteSession(new OpSender($handle, $lineLimit))), $plan->entry);
             $handle->finish($plan->save);
 
@@ -101,14 +105,19 @@ final class WriteRun
     /** @return Result<WriteOutput> */
     private function result(CliChild $child, WriteHandle $handle): Result
     {
-        UserHandlers::aside($handle->close(...));
+        $this->process->aside($handle->close(...));
         // Not in aside(): the CLI may save for long, and a signal handler of
         // the application (a time limit that ends PHP, for example) runs
-        // meanwhile. What it throws leaves wait(); close() then waits again.
-        [$status, $signal, $stderr] = $child->wait();
-        $this->child = null;
+        // meanwhile. What it throws leaves the loop; close() then waits. A
+        // process that it forks goes on here too, so nothing is read before
+        // the next step has checked the process.
+        while ($child->running()) {
+            usleep(1000);
+        }
 
-        return UserHandlers::aside(function () use ($child, $handle, $status, $signal, $stderr): Result {
+        return $this->process->aside(function () use ($child, $handle): Result {
+            [$status, $signal, $stderr] = $child->wait();
+            $this->child = null;
             rewind($child->stdout);
 
             return WriteReport::read(
@@ -130,23 +139,17 @@ final class WriteRun
      *
      * No signal handler runs while it cleans up ({@see UserHandlers}), so an
      * exception of one does not leave it half done. It can be called again,
-     * after an exception of a signal handler that came before aside() held the
+     * after an exception of a signal handler that came before cleanUp() held the
      * signals left it with nothing done.
      */
     private function close(): void
     {
-        $this->process === self::processId() && UserHandlers::aside(function (): void {
+        $this->process->cleanUp(function (): void {
             $this->handle?->close();
-            // $child is set here too when an exception of a signal handler left the wait() of result().
+            // $child is set here too when an exception of a signal handler left the wait of result().
             $this->child?->wait();
             $this->child = null;
             $this->files->remove();
         });
-    }
-
-    /** The id of the process that runs this, or null where getmypid() is disabled (disable_functions). */
-    private static function processId(): int|false|null
-    {
-        return function_exists('getmypid') ? getmypid() : null;
     }
 }

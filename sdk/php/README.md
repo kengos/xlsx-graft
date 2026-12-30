@@ -373,6 +373,12 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   read is an `io` error, and `$build` **is** called all the same, unlike the
   callback of `XlsxReader::open`: the session reads the workbook itself.
 - A session used after `$build` ended throws a `ClosedException`.
+- Only the process that made a session uses it. A process forked in `$build`
+  cannot: each method throws a `ClosedException` there, and so does the writer's
+  call when `$build` returns. End it with `exit()` in `$build`. The call of the
+  parent waits until it has left `$build`. The same holds for a process that a
+  signal handler forks at any time before the CLI has saved, also once `$build`
+  has returned: end it with `exit()` in the handler.
 - There is no timeout: PHP's `max_execution_time` does not count the time spent
   waiting for the CLI, except on Windows.
 - The policy, and the workbooks of `createBytes` and `openBytes`, are written to
@@ -665,8 +671,9 @@ callback throws, is:
 - `CliNotFoundException`: a CLI that is missing or cannot be run, a PHP that
   cannot start one included (`proc_open` disabled, or no temporary file for its
   stderr).
-- `ClosedException`: a book or a write session used after its callback, and a
-  write session that an exception of a signal handler interrupted.
+- `ClosedException`: a book or a write session used after its callback, a write
+  session that an exception of a signal handler interrupted, and a write session
+  used in a process forked from the one that made it.
 - `DateInvalidTimeZoneException`, PHP's own: a `timezone` PHP does not know.
 - `InvalidArgumentException`:
   - a `CalendarDate` or a `TimeOfDay` made with a part outside its range
