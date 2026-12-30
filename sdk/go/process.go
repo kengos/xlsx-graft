@@ -37,7 +37,7 @@ func runCLI(ctx context.Context, cli string, args ...string) (run, error) {
 	cmd := cliCommand(ctx, cli, args)
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := start(ctx, cmd, cli); err != nil {
+	if err := started(ctx, cli, cmd.Start()); err != nil {
 		return run{}, err
 	}
 	err := cmd.Wait()
@@ -62,11 +62,6 @@ func cliCommand(ctx context.Context, cli string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, withExe(cli, runtime.GOOS == "windows"), args...)
 	cmd.WaitDelay = waitDelay
 	return cmd
-}
-
-// start starts cmd, the CLI at cli. Its errors are [started]'s.
-func start(ctx context.Context, cmd *exec.Cmd, cli string) error {
-	return started(ctx, cli, cmd.Start())
 }
 
 // started is the error of a call for err, what starting the CLI at cli, or

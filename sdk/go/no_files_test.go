@@ -84,3 +84,17 @@ func TestAWriterWithoutAPipeSaysThatTheCLICannotBeStarted(t *testing.T) {
 		return err
 	})
 }
+
+func TestReadingRowsWithoutAPipeSaysThatTheCLICannotBeStarted(t *testing.T) {
+	cli, path := engineCLI(t), writeWorkbook(t, worksheet("A", ""))
+	noPipe(t, func(ctx context.Context) error {
+		_, err := Open(ctx, path, func(book *Book) (int, error) {
+			rows := book.SheetAt(0).Rows()
+			if rows.Next() {
+				t.Error("a row")
+			}
+			return 0, rows.Err()
+		}, WithCLI(cli))
+		return err
+	})
+}
