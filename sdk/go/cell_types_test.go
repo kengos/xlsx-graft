@@ -11,7 +11,8 @@ import (
 )
 
 // The types a cell takes, and those it does not: a value is judged by its
-// dynamic type alone, in the `cell` op and as the Value of a [Cell].
+// dynamic type alone, in the `cell` op, in a row, and as the Value of a [Cell] in
+// either.
 
 type decimal struct{ digits string }
 
@@ -71,14 +72,16 @@ var untaken = map[string][]any{
 func cellFaults(value any) map[string]*jsonFault {
 	_, op := cellOp("S", "A1", value, CellOptions{})
 	_, styled := cellOp("S", "A1", Cell{Value: value, Style: "x"}, CellOptions{})
-	return map[string]*jsonFault{"the op": op, "Cell.Value": styled}
+	_, row := appendRow(nil, WriteRow{Cells: []any{value}})
+	_, styledRow := appendRow(nil, WriteRow{Cells: []any{Cell{Value: value, Style: "x"}}})
+	return map[string]*jsonFault{"the op": op, "Cell.Value": styled, "a row": row, "Cell.Value in a row": styledRow}
 }
 
 func TestAValueOfATypeThatIsNotListedIsAnErrorThatNamesTheTypeAlone(t *testing.T) {
 	for name, values := range untaken {
 		for i, value := range values {
 			for place, fault := range cellFaults(value) {
-				if want := "a " + name + noCellValue; fault == nil || fault.Error() != want {
+				if want := "a " + name + noCellValue; fault == nil || fault.why != want {
 					t.Errorf("the value %d in %s: got  %v\nwant %s", i, place, fault, want)
 				}
 			}
@@ -90,29 +93,30 @@ func TestAValueOfATypeThatIsNotListedIsAnErrorThatNamesTheTypeAlone(t *testing.T
 // a format of their own, with the keys each is written as.
 var taken = []struct {
 	value any
-	// plain are the keys alone, and styled with the style x of a [Cell].
-	plain, styled string
+	// row is the value in a row, plain its keys in a `cell` op, and styled the
+	// keys in either with the style x of a [Cell].
+	row, plain, styled string
 }{
-	{"007", `{"value":"007"}`, `{"style":"x","value":"007"}`},
-	{true, `{"value":true}`, `{"style":"x","value":true}`},
-	{int(-7), `{"value":-7}`, `{"style":"x","value":-7}`},
-	{int8(-7), `{"value":-7}`, `{"style":"x","value":-7}`},
-	{int16(-7), `{"value":-7}`, `{"style":"x","value":-7}`},
-	{int32(-7), `{"value":-7}`, `{"style":"x","value":-7}`},
-	{int64(-7), `{"value":-7}`, `{"style":"x","value":-7}`},
-	{uint(7), `{"value":7}`, `{"style":"x","value":7}`},
-	{uint8(7), `{"value":7}`, `{"style":"x","value":7}`},
-	{uint16(7), `{"value":7}`, `{"style":"x","value":7}`},
-	{uint32(7), `{"value":7}`, `{"style":"x","value":7}`},
-	{uint64(7), `{"value":7}`, `{"style":"x","value":7}`},
-	{float32(0.1), `{"value":0.1}`, `{"style":"x","value":0.1}`},
-	{float64(0.1), `{"value":0.1}`, `{"style":"x","value":0.1}`},
-	{Text("007"), `{"string":"007"}`, `{"string":"007","style":"x"}`},
-	{Date{2024, 1, 31}, `{"date":"2024-01-31"}`, `{"date":"2024-01-31","style":"x"}`},
-	{TimeOfDay{Hour: 8}, `{"time":"08:00:00.000"}`, `{"style":"x","time":"08:00:00.000"}`},
-	{time.Date(2024, 1, 31, 8, 30, 0, 0, time.UTC), `{"datetime":"2024-01-31T08:30:00.000"}`, `{"datetime":"2024-01-31T08:30:00.000","style":"x"}`},
-	{36 * time.Hour, `{"duration":"36:00:00.000"}`, `{"duration":"36:00:00.000","style":"x"}`},
-	{CellError{"#N/A"}, `{"error":"#N/A"}`, `{"error":"#N/A","style":"x"}`},
+	{"007", `"007"`, `{"value":"007"}`, `{"style":"x","value":"007"}`},
+	{true, `true`, `{"value":true}`, `{"style":"x","value":true}`},
+	{int(-7), `-7`, `{"value":-7}`, `{"style":"x","value":-7}`},
+	{int8(-7), `-7`, `{"value":-7}`, `{"style":"x","value":-7}`},
+	{int16(-7), `-7`, `{"value":-7}`, `{"style":"x","value":-7}`},
+	{int32(-7), `-7`, `{"value":-7}`, `{"style":"x","value":-7}`},
+	{int64(-7), `-7`, `{"value":-7}`, `{"style":"x","value":-7}`},
+	{uint(7), `7`, `{"value":7}`, `{"style":"x","value":7}`},
+	{uint8(7), `7`, `{"value":7}`, `{"style":"x","value":7}`},
+	{uint16(7), `7`, `{"value":7}`, `{"style":"x","value":7}`},
+	{uint32(7), `7`, `{"value":7}`, `{"style":"x","value":7}`},
+	{uint64(7), `7`, `{"value":7}`, `{"style":"x","value":7}`},
+	{float32(0.1), `0.1`, `{"value":0.1}`, `{"style":"x","value":0.1}`},
+	{float64(0.1), `0.1`, `{"value":0.1}`, `{"style":"x","value":0.1}`},
+	{Text("007"), `{"string":"007"}`, `{"string":"007"}`, `{"string":"007","style":"x"}`},
+	{Date{2024, 1, 31}, `{"date":"2024-01-31"}`, `{"date":"2024-01-31"}`, `{"date":"2024-01-31","style":"x"}`},
+	{TimeOfDay{Hour: 8}, `{"time":"08:00:00.000"}`, `{"time":"08:00:00.000"}`, `{"style":"x","time":"08:00:00.000"}`},
+	{time.Date(2024, 1, 31, 8, 30, 0, 0, time.UTC), `{"datetime":"2024-01-31T08:30:00.000"}`, `{"datetime":"2024-01-31T08:30:00.000"}`, `{"datetime":"2024-01-31T08:30:00.000","style":"x"}`},
+	{36 * time.Hour, `{"duration":"36:00:00.000"}`, `{"duration":"36:00:00.000"}`, `{"duration":"36:00:00.000","style":"x"}`},
+	{CellError{"#N/A"}, `{"error":"#N/A"}`, `{"error":"#N/A"}`, `{"error":"#N/A","style":"x"}`},
 }
 
 // writesCell reports whether value is written as the keys want.
@@ -128,15 +132,30 @@ func writesCell(t *testing.T, value any, want string) {
 	}
 }
 
+// writesRow reports whether value is written as want in a row.
+func writesRow(t *testing.T, value any, want string) {
+	t.Helper()
+	got, fault := appendRow(nil, WriteRow{Cells: []any{value}})
+	if want = `{"cells":[` + want + `]}`; fault != nil || string(got) != want {
+		t.Errorf("%T in a row: got  %s, %v\nwant %s", value, got, fault, want)
+	}
+}
+
 func TestAValueOfEachTypeThatIsListedIsTaken(t *testing.T) {
 	for _, tc := range taken {
 		writesCell(t, tc.value, tc.plain)
 		writesCell(t, Cell{Value: tc.value, Style: "x"}, tc.styled)
+		writesRow(t, tc.value, tc.row)
+		writesRow(t, Cell{Value: tc.value, Style: "x"}, tc.styled)
 	}
 	// Those that hold a format, which are no Value of a Cell, and nil.
 	writesCell(t, nil, `{"value":null}`)
 	writesCell(t, Formula{Text: "A1"}, `{"formula":"A1"}`)
 	writesCell(t, map[string]any{"number": 7}, `{"number":7}`)
+	writesRow(t, nil, `null`)
+	writesRow(t, Cell{Style: "x"}, `{"style":"x"}`)
+	writesRow(t, Formula{Text: "A1"}, `{"formula":"A1"}`)
+	writesRow(t, map[string]any{"number": 7}, `{"number":7}`)
 }
 
 func TestWhatAnErrorNamesToGiveInsteadWritesTheLineThatWasMeant(t *testing.T) {

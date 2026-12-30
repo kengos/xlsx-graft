@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -194,6 +195,15 @@ func TestTheEngineRefusesTheOrdersTheRowMethodsSayItDoes(t *testing.T) {
 	cell := func(at string) func(*WriteSession) error {
 		return func(s *WriteSession) error { return s.Cell("S", at, 1, CellOptions{}) }
 	}
+	style := func(s *WriteSession) error {
+		return s.Style("s", StyleFormat{Font: map[string]any{"bold": true}})
+	}
+	styleCell := func(sheet, at string) func(*WriteSession) error {
+		return func(s *WriteSession) error { return s.StyleCell(sheet, at, "s", StyleCellOptions{}) }
+	}
+	reset := func(row int) func(*WriteSession) error {
+		return func(s *WriteSession) error { return s.ResetRowHeight("S", row) }
+	}
 	height := func(row int) func(*WriteSession) error {
 		return func(s *WriteSession) error { return s.RowHeight("S", row, 20) }
 	}
@@ -220,6 +230,7 @@ func TestTheEngineRefusesTheOrdersTheRowMethodsSayItDoes(t *testing.T) {
 	}{
 		"rows of a ninth sheet":               {in, eight, "sheets_with_rows_too_many"},
 		"rows of eight sheets":                {in, eight[:len(eight)-1], ""},
+		"StyleCell of a ninth sheet":          {in, slices.Concat(eight[:len(eight)-1], calls{style, styleCell("N7", "A1")}), "sheets_with_rows_too_many"},
 		"Rows of a sheet of the workbook":     {in, calls{func(s *WriteSession) error { return s.Rows("S", one, none) }}, "rows_on_existing_sheet"},
 		"AppendRows of an added sheet":        {in, calls{add, func(s *WriteSession) error { return s.AppendRows("New", one, none) }}, "rows_on_added_sheet"},
 		"ReplaceRows of an added sheet":       {in, calls{add, func(s *WriteSession) error { return s.ReplaceRows("New", one, none) }}, "rows_on_added_sheet"},
@@ -227,14 +238,21 @@ func TestTheEngineRefusesTheOrdersTheRowMethodsSayItDoes(t *testing.T) {
 		"Cell at the row appended":            {in, calls{appendRows, cell("A3")}, "row_in_appended_rows"},
 		"Cell below the rows appended":        {in, calls{appendRows, cell("A9")}, "row_in_appended_rows"},
 		"Cell above the rows appended":        {in, calls{appendRows, cell("A2")}, ""},
+		"StyleCell at the row appended":       {in, calls{style, appendRows, styleCell("S", "A3")}, "row_in_appended_rows"},
+		"StyleCell above the rows appended":   {in, calls{style, appendRows, styleCell("S", "A2")}, ""},
 		"RowHeight at the row appended":       {in, calls{appendRows, height(3)}, "row_in_appended_rows"},
+		"ResetRowHeight at the row appended":  {in, calls{appendRows, reset(3)}, "row_in_appended_rows"},
 		"Merge at the row appended":           {in, calls{appendRows, merge("A2:A3")}, "row_in_appended_rows"},
 		"ReplaceRows after Cell":              {in, calls{cell("A1"), replaceRows}, "rows_edited"},
+		"ReplaceRows after StyleCell":         {in, calls{style, styleCell("S", "A1"), replaceRows}, "rows_edited"},
 		"ReplaceRows after RowHeight":         {in, calls{height(1), replaceRows}, "rows_edited"},
+		"ReplaceRows after ResetRowHeight":    {in, calls{reset(1), replaceRows}, "rows_edited"},
 		"ReplaceRows after AppendRows":        {in, calls{appendRows, replaceRows}, "rows_edited"},
 		"ReplaceRows after Merge":             {in, calls{merge("A1:A2"), replaceRows}, "rows_edited"},
 		"Cell after ReplaceRows":              {in, calls{replaceRows, cell("A9")}, "rows_replaced"},
+		"StyleCell after ReplaceRows":         {in, calls{style, replaceRows, styleCell("S", "A9")}, "rows_replaced"},
 		"RowHeight after ReplaceRows":         {in, calls{replaceRows, height(1)}, "rows_replaced"},
+		"ResetRowHeight after ReplaceRows":    {in, calls{replaceRows, reset(1)}, "rows_replaced"},
 		"Merge after ReplaceRows":             {in, calls{replaceRows, merge("A1:A2")}, "rows_replaced"},
 		"ReplaceRows of a sheet with a table": {"../../fixtures/table.xlsx", calls{func(s *WriteSession) error { return s.ReplaceRows("Data", one, none) }}, "table_header"},
 	} {
@@ -633,6 +651,7 @@ func TestAValueNoRowTakesIsAnErrorThatNamesTheRowAndTheCell(t *testing.T) {
 				}
 				if i >= index {
 					t.Error("a row was read after the error")
+					return
 				}
 			}
 		}
@@ -648,6 +667,15 @@ func TestAValueNoRowTakesIsAnErrorThatNamesTheRowAndTheCell(t *testing.T) {
 		// Rows of the op lines sent before count too.
 		`AppendRows("Sales"): rows[9000].cells[0]: a []string` + noCellValue: func(s *WriteSession) error {
 			return s.AppendRows("Sales", at(9000, cells([]string{"a"})), none)
+		},
+		`Rows("Sales"): rows[0].cells[0]: a *string` + noCellValue: func(s *WriteSession) error {
+			return s.Rows("Sales", at(0, cells((*string)(nil))), none)
+		},
+		`Rows("Sales"): rows[0].cells[1]: a *string` + noCellValue: func(s *WriteSession) error {
+			return s.Rows("Sales", at(0, cells(1, Cell{Value: (*string)(nil), Style: "x"})), none)
+		},
+		`Rows("Sales"): rows[0].cells[0]: a nil map is no cell value`: func(s *WriteSession) error {
+			return s.Rows("Sales", at(0, cells(map[string]any(nil))), none)
 		},
 		`ReplaceRows("Sales"): rows[0].cells[1]: NaN is not a number JSON has`: func(s *WriteSession) error {
 			return s.ReplaceRows("Sales", at(0, cells(1, nan)), none)

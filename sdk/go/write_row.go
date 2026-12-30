@@ -13,8 +13,10 @@ import "iter"
 type WriteRow struct {
 	// Cells are the values of the row's cells from column A, each a value that
 	// [WriteSession.Cell] takes. A string, a number and a bool must be of the
-	// Type of their [Column]. Nil is a cell that is not written, and a [Cell]
-	// with a nil Value is a cell with a format alone. A row may have no cell.
+	// Type of their [Column]. No value is converted, as [WriteSession.Cell]
+	// says: a nil pointer is an error, and is not the nil that writes no cell.
+	// Nil is a cell that is not written, and a [Cell] with a nil Value is a cell
+	// with a format alone. A row may have no cell.
 	Cells []any
 	// Number is the number of the row, from 1; it must be after the row before
 	// it. Nil is the row after that one. The other numbers are sent, 0 too,

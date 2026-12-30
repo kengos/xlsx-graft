@@ -7,8 +7,8 @@ import "iter"
 // Rows writes rows to sheet, one the session added, from the top down. Each is
 // the row after the one before it, also of an earlier call, unless it gives its
 // Number. A session writes rows to at most 8 sheets, those of the other row
-// methods and the added sheets [WriteSession.Cell] writes to counted; the engine
-// refuses a ninth in the [Result].
+// methods and the added sheets [WriteSession.Cell] or [WriteSession.StyleCell]
+// writes to counted; the engine refuses a ninth in the [Result].
 //
 //	session.Rows("Data", xlsxgraft.RowsOf([]any{"Item", "Total"}, []any{"a", 12.5}), xlsxgraft.RowsOptions{})
 //
@@ -17,8 +17,8 @@ import "iter"
 // memory. [RowsOf] gives rows that are held already. Others are a function that
 // yields each, and an error when it cannot go on:
 //
+//	defer records.Close()
 //	err := session.Rows("Data", func(yield func(xlsxgraft.WriteRow, error) bool) {
-//		defer records.Close()
 //		for records.Next() {
 //			var name string
 //			var total float64
@@ -88,10 +88,11 @@ func (s *WriteSession) Rows(sheet string, rows iter.Seq2[WriteRow, error], optio
 
 // AppendRows writes rows after the last row of sheet, one the workbook had. The
 // engine refuses, in the [Result], a sheet the session added, one whose rows
-// ReplaceRows replaced, and after it a Cell, a RowHeight or a Merge with
-// ClearValues at the rows appended or below. The rows are given and read as
-// [WriteSession.Rows] says, and so is the error: the session takes no other op
-// until it returns, and the function given to the [Writer] must wait for it.
+// ReplaceRows replaced, and after it a Cell, a StyleCell, a RowHeight, a
+// ResetRowHeight or a Merge with ClearValues at the rows appended or below. The
+// rows are given and read as [WriteSession.Rows] says, and so is the error: the
+// session takes no other op until it returns, and the function given to the
+// [Writer] must wait for it.
 func (s *WriteSession) AppendRows(sheet string, rows iter.Seq2[WriteRow, error], options RowsOptions) error {
 	return s.handle.rows(callOf("AppendRows", sheet), "appendRows", sheet, rows, options)
 }
@@ -99,11 +100,12 @@ func (s *WriteSession) AppendRows(sheet string, rows iter.Seq2[WriteRow, error],
 // ReplaceRows writes rows in place of all the rows of sheet, one the workbook
 // had, from row 1; no row at all empties the sheet. A second call for the sheet
 // goes on below the rows of the first. The engine refuses, in the [Result], a
-// sheet the session added, one that has a table with a header row, and a Cell, a
-// RowHeight, an AppendRows or a Merge with ClearValues on the same sheet, before
-// it or after it. The rows are given and read as [WriteSession.Rows] says, and
-// so is the error: the session takes no other op until it returns, and the
-// function given to the [Writer] must wait for it.
+// sheet the session added, one that has a table with a header row, and a Cell,
+// a StyleCell, a RowHeight, a ResetRowHeight, an AppendRows or a Merge with
+// ClearValues on the same sheet, before it or after it. The rows are given and
+// read as [WriteSession.Rows] says, and so is the error: the session takes no
+// other op until it returns, and the function given to the [Writer] must wait
+// for it.
 func (s *WriteSession) ReplaceRows(sheet string, rows iter.Seq2[WriteRow, error], options RowsOptions) error {
 	return s.handle.rows(callOf("ReplaceRows", sheet), "replaceRows", sheet, rows, options)
 }

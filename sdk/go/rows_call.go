@@ -105,9 +105,12 @@ func (c *rowsCall) send(line *rowsLine) (bool, error) {
 	return c.handle.state.reads()
 }
 
-// left is the row method having ended, however it did. Only a panic, or
+// left is the row method having ended, however it did. A panic, or
 // runtime.Goexit, of the function that gives the rows leaves the session
-// reading then; after any other end it changes nothing.
+// reading then. After any other end the session is not reading, unless another
+// goroutine began a row method without waiting for this one to return: that one
+// is then ended with ErrRowsUnfinished, as an op that comes while rows are read
+// is.
 func (c *rowsCall) left() {
 	h := c.handle
 	h.mu.Lock()
