@@ -10,11 +10,10 @@ import (
 type opLine map[string]any
 
 // optional is line with the key of an argument that may be left out, unless
-// value says that it is: nil, a nil pointer, a nil map and a nil
-// slice do. Any other value
-// is sent, 0, an empty string and an empty map too, so that the engine refuses
-// a zero value given by mistake, and no workbook is saved without what it was
-// given for. No other code leaves a key out of an op method's line.
+// value says that it is: nil, a nil pointer, a nil map and a nil slice do. Any
+// other value is sent, 0, an empty string and an empty map too, so that the
+// engine refuses a zero value given by mistake, and no workbook is saved without
+// what it was given for. No other code leaves a key out of an op method's line.
 func (line opLine) optional(key string, value any) opLine {
 	switch v := value.(type) {
 	case nil:

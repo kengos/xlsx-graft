@@ -16,8 +16,9 @@ var ErrRowsUnfinished = errors.New("xlsxgraft: a row method had not finished rea
 // method calls. It is usable inside that function only.
 //
 // An op is one step of the session. The methods that write one hold it, and
-// send what they hold to the engine once it is 64 KiB, when [WriteSession.Stopped]
-// is asked, and when the function returns. So an op method that returns nil
+// send what they hold to the engine once it is 64 KiB, when a row method is
+// called, when [WriteSession.Stopped] is asked, and when the function returns.
+// A row method has sent its rows when it returns. An op method that returns nil
 // does not say that the engine took the op. When the engine refuses one, the
 // session stops, the op methods send nothing more and return nil, and the
 // [Result] of the [Writer]'s method says why; nothing is saved. An op method
@@ -27,10 +28,10 @@ var ErrRowsUnfinished = errors.New("xlsxgraft: a row method had not finished rea
 // The error an op method returns is a mistake in its arguments, an error the
 // rows of a row method gave, ctx's error, [ErrRowsUnfinished] or
 // [ErrSessionClosed]. The session keeps the first one, or ctx's error when
-// [WriteSession.Stopped] finds ctx done before any: until the function
-// returns, every op after it sends nothing and returns the same error, and
-// nothing is saved, even when the function drops the error and returns nil:
-// the [Writer]'s method then returns it.
+// [WriteSession.Stopped], or a row method as a row comes, finds ctx done before
+// any: until the function returns, every op after it sends nothing and returns
+// the same error, and nothing is saved, even when the function drops the error
+// and returns nil: the [Writer]'s method then returns it.
 //
 // The last argument of a method that has optional keys is a struct of them. A
 // field that is nil, or false for a bool, is left out. Any other value is sent,
@@ -86,8 +87,9 @@ func (s *WriteSession) RawOp(op map[string]any) error {
 // something else. Once it found ctx done, the op methods return ctx's error.
 //
 // The function that gives the rows of a row method may ask it, to end early.
-// While a row method reads, it sends nothing and does not wait for the engine:
-// it is false unless ctx is done or an op method returned an error.
+// While a row method reads, it sends nothing: it is false unless ctx is done or
+// an op method returned an error. Asked from another goroutine, it waits while
+// the row method sends rows to the engine.
 //
 // A true is always right. Where the pipe to the CLI holds more than 64 KiB
 // (Linux with a page size above 4 KiB), it may still be false right after the

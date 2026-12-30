@@ -82,12 +82,18 @@ type RowsOptions struct {
 
 // Column is how a row method writes the cells of one column.
 type Column struct {
-	// Type is how the engine reads the strings, the numbers and the bools of
-	// the column: `auto`, `string`, `number`, `bool`, `date`, `time`,
-	// `datetime` or `duration` (`xlsx-graft reference rows-json`). With `date`,
-	// the string "2024-01-31" is a date. Nil is `auto`, each value being what
-	// it is. A [Text], a [Date] and the other types of this package and of
-	// package time are what they are whatever the type is.
+	// Type is the kind of the strings, the numbers and the bools in the
+	// column: `auto`, `string`, `number`, `bool`, `date`, `time`, `datetime`
+	// or `duration` (`xlsx-graft reference rows-json`). Nil is `auto`, each
+	// value being what it is. The engine turns none into another kind, and
+	// refuses one the type does not take, in the [Result]: a `number` column
+	// takes no string, not "12.5" either, so parse it first, and no heading,
+	// so give a heading as a [Text], or in a call before without Columns. The
+	// last four take a string ("2024-01-31" with `date`), and write a number:
+	// give the column a Style whose NumberFormat is one of a date or a time,
+	// or it is shown, and read back, as a number. A [Text], a [Date] and the
+	// other types of this package and of package time are what they are
+	// whatever the type is.
 	Type *string
 	// Style is the name of a style that [WriteSession.Style] declared, for the
 	// cells of the column that have none of their own. Nil gives them no

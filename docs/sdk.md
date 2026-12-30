@@ -1713,10 +1713,10 @@ are sent in chunks.
   written before an exception that `build` catches. An op method returns an
   error for a mistake in its arguments, for an error that the rows of a row
   method give, for an op while a row method reads (below) and for a `ctx` that
-  is done, whose error the session also keeps when `Stopped()` finds it done. Until
-  `build` ends, every op after it sends nothing and returns the same error, and
-  `Stopped()` is true; nothing is saved, and the method returns the error when
-  `build` drops it and returns nil. An error is easy to drop in Go, and the
+  is done, whose error the session also keeps when `Stopped()`, or a row method as
+  a row comes, finds it done. Until `build` ends, every op after it sends nothing
+  and returns the same error, and `Stopped()` is true; nothing is saved, and the
+  method returns the error when `build` drops it and returns nil. An error is easy to drop in Go, and the
   workbook, which lacks the op, would be a success. An op that the engine
   refuses is no error of an op method: the methods return nil, and the result
   says why. Of the errors that can come together, the method returns the one of
@@ -1958,7 +1958,10 @@ are sent in chunks.
   array throw `InvalidArgumentException`; the engine judges what a column holds.
   In Go the rows are an `iter.Seq2[WriteRow, error]`: a function that yields a
   `WriteRow{Cells, Number, Height}` with a nil error, or an error when it cannot
-  go on, so that a read that fails cannot end as a workbook with fewer rows.
+  go on. A function that yields no error for a read that failed ends as a workbook
+  with fewer rows: the rows of a `Book` end with a nil `Err()` at a problem in the
+  workbook read, which only `Open`'s result says, so `build` returns an error when
+  that result is not a success.
   `Cells` is a `[]any` (nil is a row with no cell), and `Number` (the key `row`)
   and `Height` are pointers, not sent when they are nil. `RowsOf(rows...)` makes
   such a function of rows that are held already, each a `[]any` or a `WriteRow`.
@@ -2017,8 +2020,13 @@ are sent in chunks.
 
   In Go, the function that gives the rows is called without the lock of the
   session, so it may wait, read another workbook, and ask `Stopped()`, which
-  sends nothing then. A row method looks at the state of the session each time
-  the function gives a row or ends. `build` must wait for a row method that runs
+  sends nothing then (asked from another goroutine, it waits while the row method
+  sends rows). A row method looks at `ctx` and at the state of the session each
+  time the function gives a row or ends, and returns `ctx`'s error, reading no
+  more rows, once `ctx` is done. It does not end a wait of the function: one that
+  waits, on a channel for example, waits for `ctx.Done()` too and yields
+  `ctx.Err()`, and one that ends early tells the goroutine that sends to the
+  channel. `build` must wait for a row method that runs
   on another goroutine: when it returns nil before, the `Writer`'s method does
   not wait for the rows, saves nothing and returns `ErrRowsUnfinished`, also when
   the engine had refused an op (which the SDK may not know yet), and the row
@@ -2029,8 +2037,9 @@ are sent in chunks.
   In PHP and Go a row method makes one send for each op line, and lines of
   spaces follow each send (see Stopping, below), so a policy with a small
   `maxOpsLineBytes` makes a row method slow, as does a call for each row. Where
-  the pipe to the CLI holds more than 64 KiB, a row method, as `stopped()` does, may learn that the
-  session has stopped only at a later op line, and reads rows until then.
+  the pipe to the CLI holds more than 64 KiB, a row method, as `stopped()` does,
+  may learn that the session has stopped only at a later op line, and reads rows
+  until then.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
   without `each`, such as nil; Python: a `str` or a value that is not iterable,

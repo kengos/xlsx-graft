@@ -5,7 +5,8 @@ package xlsxgraft
 //
 //	session.Cell("Sales", "B2", xlsxgraft.Cell{Value: 12.5, Style: "money"}, xlsxgraft.CellOptions{})
 //
-// A format alone, without a value, is [WriteSession.StyleCell].
+// A format alone, without a value, is a Cell with a nil Value in a row, and
+// [WriteSession.StyleCell] for a cell of its own.
 type Cell struct {
 	// Value is what [WriteSession.Cell] takes, but a Cell, a [Formula] (which
 	// has a Style) and a map (which has the key `style`). [WriteSession.Cell]

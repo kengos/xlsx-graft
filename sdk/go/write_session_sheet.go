@@ -38,10 +38,10 @@ package xlsxgraft
 // A value of any other type is an error, one of the caller's own types and a
 // pointer too, and so are NaN, an infinity, a string that is not UTF-8, a Date
 // that is no day of the years 1 to 9999, a TimeOfDay past the ends of a day, a
-// time.Time whose year is not from 1 to 9999, a Formula with no Text or
-// only white space in it, a nil map, a map with the key `op`, `sheet` or `at`, a style given both by the
-// value and by the options, and a Cell with a nil Value: [WriteSession.StyleCell]
-// writes a format and keeps the value. What the engine refuses, a style that is
+// time.Time whose year is not from 1 to 9999, a Formula with no Text or only
+// white space in it, a nil map, a map with the key `op`, `sheet` or `at`, a
+// style given both by the value and by the options, and a Cell with a nil Value:
+// [WriteSession.StyleCell] writes a format and keeps the value. What the engine refuses, a style that is
 // not declared among them, is in the [Result] and not in the error. The engine
 // refuses a cell inside an array formula of the sheet and a header cell of a
 // table.
@@ -93,8 +93,7 @@ func (s *WriteSession) ResetColumnWidth(sheet, columns string) error {
 // points, from 0 to 409. A height of 0 is sent, and hides the row;
 // [WriteSession.ResetRowHeight] removes the height. NaN and an infinity are
 // errors. The engine refuses a height out of that range, and a sheet the
-// session added: the height of a row there is the row's own, the key height of
-// a row of the op rows.
+// session added: the height of a row there is the Height of its [WriteRow].
 func (s *WriteSession) RowHeight(sheet string, row int, height float64) error {
 	return s.write(callOf("RowHeight", sheet, row), opLine{"op": "rowHeight", "sheet": sheet, "row": row, "height": height})
 }

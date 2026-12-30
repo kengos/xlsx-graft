@@ -7,11 +7,13 @@ import "iter"
 // A row of cells alone may be given to [RowsOf] as a []any.
 //
 // A [Row] that [Rows] read is written again with
-// `WriteRow{Number: &row.Number, Cells: row.Values}`.
+// `WriteRow{Number: &row.Number, Cells: row.Values}`. Its values come without
+// their formats, so a date among them is shown as a number unless its [Column]
+// has a Style. [WriteSession.Rows] says how to tell that all the rows were read.
 type WriteRow struct {
 	// Cells are the values of the row's cells from column A, each a value that
-	// [WriteSession.Cell] takes. A string, a number and a bool are read by the
-	// type of their [Column]. Nil is a cell that is not written, and a [Cell]
+	// [WriteSession.Cell] takes. A string, a number and a bool must be of the
+	// Type of their [Column]. Nil is a cell that is not written, and a [Cell]
 	// with a nil Value is a cell with a format alone. A row may have no cell.
 	Cells []any
 	// Number is the number of the row, from 1; it must be after the row before
