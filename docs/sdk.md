@@ -746,7 +746,9 @@ not (Go). It is never a result.
   nothing, as its output is in the temporary folder of the call.
   A CLI started through a script that does not `exec` it is the script
   killed: the SDK then stops reading stdout, or writing the ops of a `write`,
-  and lets the engine hold the pipes a second at most.
+  and lets the engine hold the pipes a second at most. The engine of a
+  `write` that was sent its `save` goes on all the same, and may replace the
+  output after the call returned, so let the script `exec` the CLI.
   Neither PHP nor Go caps the output: a line is a row, which every SDK
   holds whole, and the engine's limits bound it as they bound the row any
   host gives (Go reads a line whole, rather than through a

@@ -58,10 +58,12 @@ import (
 // The output is replaced whole, or not at all. Nothing is saved unless build
 // returns nil. When ctx is done, the CLI is killed. Killed while it saves, it
 // may have replaced the output already although the method returns ctx's error,
-// so look at the output before you run the session again. It may also leave a
-// file `.xlsx-graft-*` in the output's folder, where the engine writes the
-// workbook before it takes its name; this package does not remove it, as it
-// may belong to another session.
+// so look at the output before you run the session again. A CLI started through
+// a script that does not exec it is the script killed: the engine goes on, and
+// may replace the output after the method returned, so let the script exec the
+// CLI. Killed, the CLI may also leave a file `.xlsx-graft-*` in the output's
+// folder, where the engine writes the workbook before it takes its name; this
+// package does not remove it, as it may belong to another session.
 //
 // The policy, and the workbooks of [Writer.CreateBytes] and
 // [Writer.OpenBytes], are files in a temporary folder of the call that only
