@@ -1714,7 +1714,10 @@ are sent in chunks.
   array is `{}` when it is the op itself and `[]` inside it. A `stdClass` inside
   the op is written as an object, so an empty one is `{}`. JavaScript reads
   each value of an op, of `rawOp` and of the op methods below, once, writes what
-  it read and checked, and calls no `toJSON`.
+  it read and checked, and calls no `toJSON`. PHP's `rawOp` refuses the op
+  `save` with `InvalidArgumentException` and sends nothing of it: the CLI saves
+  when its stdin ends after one, so it would save also when `build` throws. In
+  the other SDKs a session that ends without `finish` saves nothing.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
@@ -2420,7 +2423,8 @@ are sent in chunks.
   constructor; an element of `targets`, `bestEffort`, `allowFunctions` or
   `allowParts` that is not a string; a rule that is not UTF-8; a date whose year
   in UTC is not from 1 to 9999; a `default` with two keys of one array that are
-  the same in camelCase; in `default` or `rawOp`, NAN, INF, a string or a key
+  the same in camelCase; the op `save` given to `rawOp`; in `default` or
+  `rawOp`, NAN, INF, a string or a key
   that is not UTF-8, arrays nested more than 512 deep, and a resource or an
   object, such as a `DateTimeInterface` or an enum, except a `stdClass` in
   `rawOp`; a `build` that returns a generator or an object with a `then`
