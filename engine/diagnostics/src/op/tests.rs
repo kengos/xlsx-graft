@@ -192,6 +192,10 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
         said(DefinedNamesTooMany, ""),
         "the workbook cannot hold more than 65,536 defined names"
     );
+    assert_eq!(
+        said(FormulaLeadingEquals, ""),
+        "the formula starts with '=', which a workbook does not store: write it without the '='"
+    );
     assert_eq!(said(FormulaMalformed, ""), "the formula cannot be read");
     assert_eq!(
         said(FormulaSheetMissing, "Gone"),

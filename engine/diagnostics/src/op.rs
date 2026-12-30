@@ -175,6 +175,9 @@ pub(crate) fn refused_message(
         OpRefusal::DefinedNamesTooMany => {
             String::from("the workbook cannot hold more than 65,536 defined names")
         }
+        OpRefusal::FormulaLeadingEquals => String::from(
+            "the formula starts with '=', which a workbook does not store: write it without the '='",
+        ),
         OpRefusal::FormulaMalformed => String::from("the formula cannot be read"),
         OpRefusal::FormulaSheetMissing => {
             format!("the formula names the sheet `{hint}`, which the workbook does not have")

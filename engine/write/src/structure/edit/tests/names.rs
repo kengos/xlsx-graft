@@ -347,7 +347,7 @@ fn a_local_sheet_id_equal_to_the_number_of_sheets_is_kept_as_a_raw_scope() {
 fn an_empty_formula_is_malformed() {
     let mut edit = open(&["A"], "");
     let before = fingerprint(&edit);
-    for formula in ["", "  ", "\t\n"] {
+    for formula in ["", "  ", "\t\n", "\u{3000}"] {
         assert_eq!(
             edit.set_defined_name("N", None, formula),
             Err(StructureError::FormulaMalformed {
@@ -356,4 +356,27 @@ fn an_empty_formula_is_malformed() {
         );
     }
     assert_eq!(fingerprint(&edit), before);
+}
+
+#[test]
+fn a_formula_with_a_leading_equals_sign_is_refused_before_it_is_read() {
+    let mut edit = open(&["A"], "");
+    let before = fingerprint(&edit);
+    for formula in ["=A!$A$1", " =1", "=", "=\"a", "=No!A1"] {
+        let error = StructureError::FormulaLeadingEquals {
+            formula: formula.into(),
+        };
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the formula {formula:?} starts with '=', which a workbook does not store: \
+                 write it without the '='"
+            )
+        );
+        assert_eq!(edit.set_defined_name("N", None, formula), Err(error));
+    }
+    assert_eq!(fingerprint(&edit), before);
+    // An `=` that is not the first character is an operator.
+    edit.set_defined_name("N", None, "A!$A$1=1").unwrap();
+    assert_eq!(names_of(&edit).len(), 1);
 }

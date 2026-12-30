@@ -84,6 +84,9 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
             Refusal::new(R::DefinedNameMissing, "/name", "")
         }
         StructureError::DefinedNamesTooMany => Refusal::new(R::DefinedNamesTooMany, "/name", ""),
+        StructureError::FormulaLeadingEquals { .. } => {
+            Refusal::new(R::FormulaLeadingEquals, "/formula", "")
+        }
         StructureError::FormulaMalformed { .. } => {
             Refusal::new(R::FormulaMalformed, "/formula", "")
         }

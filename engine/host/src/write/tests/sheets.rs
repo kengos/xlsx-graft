@@ -412,6 +412,38 @@ fn defined_names_are_set_and_removed_and_a_wrong_one_is_refused() {
 }
 
 #[test]
+fn a_formula_of_a_defined_name_that_starts_with_an_equals_sign_or_has_no_text_is_refused() {
+    let cases = [
+        ("=A!$A$1", "formula_leading_equals"),
+        (" \t=A!$A$1", "formula_leading_equals"),
+        ("=", "formula_leading_equals"),
+        // The `=` is found before a string that is not closed and a sheet the
+        // workbook does not have.
+        ("=\"a", "formula_leading_equals"),
+        ("=No!A1", "formula_leading_equals"),
+        ("", "formula_malformed"),
+        (" \t\n", "formula_malformed"),
+        ("\u{3000}", "formula_malformed"),
+    ];
+    for (formula, reason) in cases {
+        let op = json!({"op": "setDefinedName", "name": "X", "formula": formula}).to_string();
+        assert_eq!(
+            found(&[CREATE, ADD_A, &op, SAVE], None),
+            json!([
+                "op_refused",
+                reason,
+                "setDefinedName",
+                3,
+                "/formula",
+                "",
+                null
+            ]),
+            "{formula:?}"
+        );
+    }
+}
+
+#[test]
 fn the_workbook_a_session_makes_verifies_and_is_the_same_bytes_each_time() {
     let ops = [
         CREATE,

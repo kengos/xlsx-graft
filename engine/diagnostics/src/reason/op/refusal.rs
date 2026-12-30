@@ -51,7 +51,11 @@ reasons! {
         DefinedNameMissing => "defined_name_missing",
         /// The workbook already holds as many defined names as it can.
         DefinedNamesTooMany => "defined_names_too_many",
-        /// A formula that cannot be read whole.
+        /// The formula of a defined name starts with `=`, which a workbook does
+        /// not store.
+        FormulaLeadingEquals => "formula_leading_equals",
+        /// A formula that cannot be read whole, or is empty or only white
+        /// space.
         FormulaMalformed => "formula_malformed",
         /// A formula names a sheet of this workbook that the workbook does
         /// not have; `hint` is the sheet's name as the formula writes it.

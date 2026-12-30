@@ -85,6 +85,12 @@ fn each_error_of_the_engine_is_a_reason_with_its_place_and_hint() {
             refusal(R::DefinedNamesTooMany, "/name", "", None),
         ),
         (
+            StructureError::FormulaLeadingEquals {
+                formula: text("=1"),
+            },
+            refusal(R::FormulaLeadingEquals, "/formula", "", None),
+        ),
+        (
             StructureError::FormulaMalformed { formula: text("(") },
             refusal(R::FormulaMalformed, "/formula", "", None),
         ),

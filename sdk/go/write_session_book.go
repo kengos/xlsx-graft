@@ -52,9 +52,8 @@ func (s *WriteSession) ActivateSheet(sheet string) error {
 
 // SetDefinedName sets the defined name name to formula, which has no leading
 // `=`, for the workbook or for the sheet options.Scope. It replaces the one of
-// that name and scope. The engine does not refuse a leading `=`, unlike that
-// of a [Formula], and saves it as part of the name's formula: leave it out. An
-// empty name or formula is sent, and the engine refuses it in the [Result].
+// that name and scope. The engine refuses a leading `=`, an empty name and an
+// empty formula, in the [Result].
 func (s *WriteSession) SetDefinedName(name, formula string, options DefinedNameOptions) error {
 	return s.write(callOf("SetDefinedName", name), opLine{"op": "setDefinedName", "name": name, "formula": formula}.optional("scope", options.Scope))
 }

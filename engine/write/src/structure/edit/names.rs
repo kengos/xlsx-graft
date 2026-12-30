@@ -9,7 +9,7 @@
 //! sheet calls, each checks everything before it changes the state.
 
 use super::state::{NameEntry, Scope, State, Text};
-use crate::formula::is_blank;
+use crate::formula::{is_blank, starts_with_equals};
 use crate::structure::model::MAX_DEFINED_NAMES;
 use crate::structure::{StructureError, builtin_spelling, check_defined_name};
 use crate::xstring::escaped;
@@ -96,10 +96,15 @@ impl State<'_> {
         })
     }
 
-    /// Checks that `formula` is read whole and names, of this workbook's
-    /// sheets, only ones it has.
+    /// Checks that `formula` has no leading `=`, is not blank, is read whole
+    /// and names, of this workbook's sheets, only ones it has.
     fn check_formula(&self, formula: &str) -> Result<(), StructureError> {
         let read = analyze(&escaped(formula));
+        if starts_with_equals(&read) {
+            return Err(StructureError::FormulaLeadingEquals {
+                formula: formula.to_owned(),
+            });
+        }
         // A definedName with no formula is not written.
         if is_blank(formula) || !read.facts.malformed.is_empty() {
             return Err(StructureError::FormulaMalformed {
