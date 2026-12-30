@@ -31,10 +31,15 @@ function objects(depth: number): object {
   return value;
 }
 
+/** `pointer`, of more than 200 characters, as a message quotes it. */
+function cut(pointer: string): string {
+  return `${pointer.slice(0, 200)}...`;
+}
+
 /** What is thrown for the array `depth` arrays deep under `key` of `what`. */
 function tooDeep(what: string, key: string, depth: number): [string, string] {
   const pointer = `/${what}/${key}${'/0'.repeat(depth - 1)}`;
-  return ['RangeError', `the value at "${pointer}" is an array nested more than 100 deep`];
+  return ['RangeError', `the value at "${cut(pointer)}" is an array nested more than 100 deep`];
 }
 
 const MAKERS = [
@@ -67,7 +72,7 @@ describe('the policy', () => {
       const policy = { maxEntries: objects(100) };
       expect(thrown(() => new Made({ policy }))).toEqual([
         'RangeError',
-        `the value at "/policy/maxEntries${'/a'.repeat(99)}" is an object nested more than 100 deep`,
+        `the value at "${cut(`/policy/maxEntries${'/a'.repeat(99)}`)}" is an object nested more than 100 deep`,
       ]);
     },
   );
@@ -89,7 +94,7 @@ describe('the policy that contains itself', () => {
   it.each(MAKERS)('throws a TypeError in a %s when the loop ends within the 100', (_, Made) => {
     expect(thrown(() => new Made({ policy: { maxEntries: loop(99) } }))).toEqual([
       'TypeError',
-      `the value at "/policy/maxEntries${'/0'.repeat(99)}" refers to an object that contains it`,
+      `the value at "${cut(`/policy/maxEntries${'/0'.repeat(99)}`)}" refers to an object that contains it`,
     ]);
   });
 

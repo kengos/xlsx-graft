@@ -8,6 +8,8 @@
  * here too. Not exported from the package.
  */
 
+import * as quoted from './quoted.js';
+
 /**
  * `op` as one line of JSON. Throws a TypeError for `undefined` anywhere, for a
  * value of a type JSON does not have (a BigInt, a function, a symbol, an
@@ -143,7 +145,7 @@ export function shallowCopy(
 function refuseSymbolKey(value: object, pointer: string): void {
   const symbol = symbolKey(value);
   if (symbol !== undefined) {
-    throw new TypeError(`${at(pointer)} has the symbol key ${String(symbol)}`);
+    throw new TypeError(`${at(pointer)} has the symbol key ${quoted.of(String(symbol))}`);
   }
 }
 
@@ -203,9 +205,12 @@ export function escapeKey(key: string): string {
   return key.replaceAll('~', '~0').replaceAll('/', '~1');
 }
 
-/** How the message of an error names the value at the JSON pointer `pointer`. */
+/**
+ * How the message of an error names the value at the JSON pointer `pointer`,
+ * whose keys are the caller's: the pointer as a whole is {@link quoted.of}.
+ */
 export function at(pointer: string): string {
-  return `the value at "${pointer}"`;
+  return `the value at "${quoted.of(pointer)}"`;
 }
 
 // What a walk lets through: the keys that may be `undefined`, what becomes of a

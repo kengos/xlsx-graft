@@ -4,6 +4,7 @@
  */
 
 import * as opJson from './opJson.js';
+import * as quoted from './quoted.js';
 
 /**
  * Checks that `given` is a plain object whose every enumerable key is one of
@@ -44,12 +45,12 @@ export function checkKeys(
 ): void {
   for (const key in given) {
     if (!allowed.includes(key)) {
-      throw new TypeError(`\`${what}\` has no key \`${key}\`${hint(key)}`);
+      throw new TypeError(`\`${what}\` has no key \`${quoted.of(key)}\`${hint(key)}`);
     }
   }
   const symbol = opJson.symbolKey(given);
   if (symbol !== undefined) {
-    throw new TypeError(`\`${what}\` has no key ${String(symbol)}`);
+    throw new TypeError(`\`${what}\` has no key ${quoted.of(String(symbol))}`);
   }
 }
 
