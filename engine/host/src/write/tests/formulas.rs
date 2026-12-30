@@ -888,3 +888,32 @@ fn a_formula_text_past_16384_units_is_too_long_before_any_other_fault_is_looked_
     in_rows["args"]["max"] = json!(8192);
     assert_eq!(invalid_rows(&format!("{{{}}}", formula(16_385))), in_rows);
 }
+
+#[test]
+fn a_formula_with_no_text_is_malformed_in_a_cell_op_an_array_formula_and_a_rows_op() {
+    for formula in ["", " ", " \t\n", "\u{3000}"] {
+        let text = json!(formula);
+        let tag = format!(r#""formula":{text}"#);
+        let expected = invalid("cell", "formula_malformed", "", "/formula");
+        assert_eq!(invalid_cell("A1", &tag), expected, "{formula:?}");
+        let array = format!(r#"{tag},"array":"A1:B2""#);
+        assert_eq!(invalid_cell("A1", &array), expected, "{formula:?}");
+        assert_eq!(
+            invalid_rows(&format!("1,{{{tag}}}")),
+            invalid("rows", "formula_malformed", "", "/rows/0/cells/1"),
+            "{formula:?}"
+        );
+    }
+}
+
+#[test]
+fn white_space_past_16384_units_is_too_long_and_not_malformed() {
+    let blank = |units: usize| format!(r#""formula":"{}""#, " ".repeat(units));
+    assert_eq!(
+        invalid_cell("A1", &blank(16_384)),
+        invalid("cell", "formula_malformed", "", "/formula")
+    );
+    let mut expected = invalid("cell", "formula_too_long", "", "/formula");
+    expected["args"]["max"] = json!(8192);
+    assert_eq!(invalid_cell("A1", &blank(16_385)), expected);
+}

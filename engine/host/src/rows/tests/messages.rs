@@ -74,6 +74,10 @@ fn the_remaining_reasons_and_positions_are_displayed() {
              store: write it without the '='",
         ),
         (
+            RowsJsonReason::Formula(FormulaError::Empty),
+            "the formula is not valid: the formula is empty or only white space",
+        ),
+        (
             RowsJsonReason::ResultType {
                 found: JsonKind::Null,
             },

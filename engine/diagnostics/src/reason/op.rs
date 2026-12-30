@@ -102,7 +102,8 @@ reasons! {
         /// The formula of a cell starts with `=`, which a workbook does not
         /// store.
         FormulaLeadingEquals => "formula_leading_equals",
-        /// The formula of a cell cannot be read whole.
+        /// The formula of a cell cannot be read whole, or is empty or only white
+        /// space.
         FormulaMalformed => "formula_malformed",
         /// The formula of a cell calls a function whose prefix the compat
         /// table does not say; `hint` is the function's name.

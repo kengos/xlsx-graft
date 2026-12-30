@@ -301,6 +301,15 @@ fn a_leading_equals_sign_is_refused() {
 }
 
 #[test]
+fn a_formula_with_no_text_is_refused_as_empty() {
+    // U+3000 is white space, but a character no token of a formula starts with.
+    for formula in ["", " ", " \t\n", "\u{3000}"] {
+        assert_eq!(prepare(formula), Err(FormulaError::Empty), "{formula:?}");
+    }
+    assert_eq!(text(" 1 "), " 1 ");
+}
+
+#[test]
 fn a_formula_the_reader_cannot_read_is_refused_with_the_first_reason() {
     for (formula, reason) in [
         ("\"abc", MalformedReason::UnclosedString),
@@ -375,6 +384,10 @@ fn a_malformed_error_message_describes_the_reason_instead_of_the_variant_name() 
         assert!(!said.contains(&format!("{reason:?}")), "{said}");
     }
     assert!(message(FormulaError::LeadingEquals).ends_with("without the '='"));
+    assert_eq!(
+        message(FormulaError::Empty),
+        "the formula is empty or only white space"
+    );
     let unknown = FormulaError::PrefixUnknown {
         name: "CALL".to_owned(),
     };
@@ -384,7 +397,6 @@ fn a_malformed_error_message_describes_the_reason_instead_of_the_variant_name() 
 #[test]
 fn a_formula_with_none_of_the_tables_functions_is_returned_unchanged_byte_for_byte() {
     for formula in [
-        "",
         "A1+B2*3",
         "\"a\"&\"b\"",
         "_x0041_",

@@ -25,7 +25,7 @@ type Cell struct {
 type Formula struct {
 	// Text is the formula without the leading `=`, its functions named as Excel
 	// shows them: `SUM(B2:B9)`. One that is empty or only white space is an
-	// error of this package, as the engine does not refuse it.
+	// error of this package.
 	Text string
 	// Result is what the formula was last calculated to: a string, a number or
 	// a bool. A string is cut as one of [WriteSession.Cell] is. Nil writes

@@ -64,7 +64,7 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `not_columns` | The `columns` of `columnWidth` is not a column or a range of columns such as `B` or `B:D`. | empty | `/columns` |
 | `not_salt` | The `salt` of `protectSheet` is not the base64 of 16 bytes. | `16 bytes in base64` | `/salt` |
 | `formula_leading_equals` | The `formula` of a cell starts with `=`, which a workbook does not store. | empty | the `formula` of a `cell` op, or the cell of a `rows` op |
-| `formula_malformed` | The `formula` of a cell cannot be read whole (an unclosed string, a bracket or an operator in the wrong place). | empty | as `formula_leading_equals` |
+| `formula_malformed` | The `formula` of a cell cannot be read whole (an unclosed string, a bracket or an operator in the wrong place), or is empty or only white space. | empty | as `formula_leading_equals` |
 | `formula_prefix_unknown` | The `formula` calls a function whose prefix (`_xlfn.`, `_xlws.`) the compat table does not say, so the engine cannot write the name as Excel writes it. | The function's name | as `formula_leading_equals` |
 | `formula_space_before_paren` | The `formula` has whitespace between a function's name and its `(` (`SUM (A1)`), which Excel does not read as a call. | The name and `(`, such as `SUM(` | as `formula_leading_equals` |
 | `formula_required_after_optional` | A `LAMBDA` of the `formula` has a required parameter after one that may be left out. | The first such parameter | as `formula_leading_equals` |

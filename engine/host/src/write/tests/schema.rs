@@ -301,6 +301,25 @@ fn a_cell_with_a_key_of_the_schema_is_read_without_a_diagnostic() {
     }
 }
 
+#[test]
+fn an_empty_formula_of_a_cell_and_of_a_defined_name_is_refused_by_the_schema_and_the_decoder() {
+    let schema = schema();
+    for name in ["cellTags", "setDefinedNameOp"] {
+        let formula = &schema["$defs"][name]["properties"]["formula"];
+        assert_eq!(formula["minLength"], 1, "{name}");
+    }
+    for op in [
+        r#"{"op":"cell","sheet":"S","at":"A1","formula":""}"#,
+        r#"{"op":"setDefinedName","name":"N","formula":""}"#,
+    ] {
+        assert_eq!(
+            first_fault(&session(op)),
+            ("formula_malformed".to_string(), String::new()),
+            "{op}"
+        );
+    }
+}
+
 /// The `reason` and `hint` of the first diagnostic of the session `text`.
 fn first_fault(text: &str) -> (String, String) {
     let (report, _) = played(text, None);
