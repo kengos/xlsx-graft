@@ -12,7 +12,7 @@ const LIMIT = 200;
 const HIDDEN = /[\p{C}\p{Zl}\p{Zp}]+/gu;
 
 // The first LIMIT code points of a line that has more.
-const HEAD = new RegExp(`^.{${LIMIT}}(?=.)`, 'su');
+const HEAD = new RegExp(`^.{${LIMIT}}(?=.)`, 'u');
 
 /**
  * `text` with each run of hidden characters as one space, then its start and

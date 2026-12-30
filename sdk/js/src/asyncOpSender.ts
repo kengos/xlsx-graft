@@ -129,8 +129,8 @@ export class AsyncOpSender extends OpSender {
 }
 
 // How a message names `sheet`: an object or an array by its kind, any other value
-// as JSON, {@link quoted.of}, so that nothing of the caller's object is read
-// again.
+// as JSON that goes through {@link quoted.of}. Nothing of the caller's object is
+// read again.
 function named(sheet: unknown): string {
   // JSON.stringify leaves U+2028 and the format characters as they are.
   return typeof sheet === 'object' ? opJson.kind(sheet) : quoted.of(JSON.stringify(sheet));

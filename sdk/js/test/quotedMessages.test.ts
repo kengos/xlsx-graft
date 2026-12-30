@@ -110,7 +110,7 @@ describe('a key that options do not have', () => {
     ]);
   });
 
-  it('is cut before the hint, which stays whole', () => {
+  it('is cut in the options of a write too, and its closing backquote stays', () => {
     expect(thrown(() => writer.create(output(), { [long]: 1 } as never, () => {}))).toEqual([
       'TypeError',
       `\`options\` has no key \`${'表'.repeat(200)}...\``,
