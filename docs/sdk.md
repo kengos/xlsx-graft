@@ -1689,11 +1689,13 @@ are sent in chunks.
   value is null, and `build` is not called either. A `build` that returns a
   generator (its body has `yield`), or an object with a `then` method (a
   promise), is refused with `InvalidArgumentException`, and nothing is saved.
-  Only the process that made a session writes to it. A process forked in
-  `build` cannot use the session: each method throws a `ClosedException` there,
-  and so does the `Writer`'s method when `build` returns. End it with `exit()`
-  in `build`. The call of the parent waits until it has left `build`. The same
-  holds for a process that a signal handler forks while the session is open.
+  Only the process that made a session uses it. A process forked in `build`
+  cannot: each method throws a `ClosedException` there, and so does the
+  `Writer`'s method when `build` returns. End it with `exit()` in `build`. The
+  call of the parent waits until it has left `build`. The same holds for a
+  process that a signal handler forks at any time before the CLI has saved, also
+  once `build` has returned: end it with `exit()` in the handler. The SDK tells
+  the processes apart by `getmypid`, so it cannot where that is disabled.
   The policy, the input of `openBytes`, and the output of `createBytes` and
   `openBytes` are files in a temporary directory made for the call that only its
   user may enter (on Windows, where PHP's `mkdir` ignores its mode, the
