@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -74,7 +75,7 @@ func TestTheOpMethodsWriteANewWorkbook(t *testing.T) {
 		},
 		func(s *WriteSession) error { return s.StyleCell("Sales", "C1", "money", StyleCellOptions{}) },
 		func(s *WriteSession) error { return s.Merge("Sales", "D1:E2", MergeOptions{}) },
-		func(s *WriteSession) error { return s.ColumnWidth("Sales", "B:C", 20.5) },
+		func(s *WriteSession) error { return s.ColumnWidth("Sales", "B:C", 20.1) },
 		func(s *WriteSession) error { return s.FreezePanes("Sales", 1, 2) },
 		func(s *WriteSession) error {
 			return s.ProtectSheet("Sales", ProtectOptions{
@@ -94,7 +95,7 @@ func TestTheOpMethodsWriteANewWorkbook(t *testing.T) {
 	}
 	holds(t, path, "xl/styles.xml", `numFmtId="4"`, `solid`, `FFDDEBF7`, `<bottom style="thin"`, `horizontal="center"`, `locked="0"`)
 	sheet := entry(t, path, sheetPath(t, path, "Sales"))
-	for _, part := range []string{`D1:E2`, `width="20.5"`, `xSplit="2"`, `ySplit="1"`, `spinCount="1000"`, `saltValue="AAAAAAAAAAAAAAAAAAAAAA=="`, `sort="0"`} {
+	for _, part := range []string{`D1:E2`, `width="20.1"`, `xSplit="2"`, `ySplit="1"`, `spinCount="1000"`, `saltValue="AAAAAAAAAAAAAAAAAAAAAA=="`, `sort="0"`} {
 		if !strings.Contains(sheet, part) {
 			t.Errorf("the sheet has no %s: %s", part, sheet)
 		}
@@ -240,6 +241,62 @@ func TestAZeroValueOfAnOptionIsSentAndTheEngineRefusesIt(t *testing.T) {
 	}
 }
 
+func TestTheEngineRefusesWhatTheMethodsSayItDoes(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "in.xlsx")
+	writer := engineWriter(t, nil)
+	written(t, createTo(writer, in, WriteCreateOptions{}), do(
+		func(s *WriteSession) error { return s.AddSheet("A", AddSheetOptions{}) },
+		func(s *WriteSession) error {
+			return s.Cell("A", "A1", Formula{Text: "B1:B2", Array: new("A1:A2")}, CellOptions{})
+		},
+	))
+	add := func(s *WriteSession) error { return s.AddSheet("S", AddSheetOptions{}) }
+	declare := func(s *WriteSession) error { return s.Style("s", StyleFormat{NumberFormat: new("0.0")}) }
+	for name, tc := range map[string]struct {
+		// from is the workbook that is opened, "" for a new one.
+		from   string
+		calls  []func(*WriteSession) error
+		reason string
+	}{
+		"Cell before AddSheet":                    {"", []func(*WriteSession) error{declare, func(s *WriteSession) error { return s.Cell("S", "A1", 1, CellOptions{}) }}, "no_sheet_added"},
+		"SetDefinedName before AddSheet":          {"", []func(*WriteSession) error{declare, func(s *WriteSession) error { return s.SetDefinedName("N", "1", DefinedNameOptions{}) }}, "no_sheet_added"},
+		"the first AddSheet at 2":                 {"", []func(*WriteSession) error{func(s *WriteSession) error { return s.AddSheet("S", AddSheetOptions{Position: new(2)}) }}, "position_out_of_range"},
+		"AddSheet past the end":                   {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.AddSheet("T", AddSheetOptions{Position: new(3)}) }}, "position_out_of_range"},
+		"MoveSheet past the last":                 {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.MoveSheet("S", 2) }}, "position_out_of_range"},
+		"SetSheetState of the only visible sheet": {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.SetSheetState("S", Hidden) }}, "last_visible_sheet"},
+		"Style twice":                             {"", []func(*WriteSession) error{declare, declare}, "style_name_taken"},
+		"ColumnWidth past 255":                    {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.ColumnWidth("S", "B", 255.5) }}, "out_of_range"},
+		"RowHeight past 409":                      {in, []func(*WriteSession) error{func(s *WriteSession) error { return s.RowHeight("A", 1, 409.5) }}, "out_of_range"},
+		"RowHeight of an added sheet":             {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.RowHeight("S", 1, 20) }}, "row_height_on_added_sheet"},
+		"FreezePanes of -1":                       {"", []func(*WriteSession) error{add, func(s *WriteSession) error { return s.FreezePanes("S", -1, 0) }}, "wrong_type"},
+		"ProtectSheet with 256 characters": {"", []func(*WriteSession) error{add, func(s *WriteSession) error {
+			return s.ProtectSheet("S", ProtectOptions{Password: new(strings.Repeat("a", 256))})
+		}}, "out_of_range"},
+		"ProtectSheet with a SpinCount past 10000000": {"", []func(*WriteSession) error{add, func(s *WriteSession) error {
+			return s.ProtectSheet("S", ProtectOptions{Password: new("p"), SpinCount: new(10_000_001)})
+		}}, "out_of_range"},
+		"Cell inside an array formula":  {in, []func(*WriteSession) error{func(s *WriteSession) error { return s.Cell("A", "A2", 1, CellOptions{}) }}, "cell_in_formula"},
+		"Cell in the header of a table": {"../../fixtures/table.xlsx", []func(*WriteSession) error{func(s *WriteSession) error { return s.Cell("Data", "A1", "x", CellOptions{}) }}, "table_header"},
+	} {
+		run := createBytes(writer, WriteCreateOptions{})
+		if tc.from != "" {
+			run = func(build func(*WriteSession) error) (Result[*WriteOutput], error) {
+				return writer.Open(context.Background(), tc.from, filepath.Join(dir, "out.xlsx"), WriteOpenOptions{}, build)
+			}
+		}
+		stop := &WriteOutputStop{Call: len(tc.calls) - 1}
+		if tc.reason == "cell_in_formula" {
+			// Found when the session ends, not at the send of the op.
+			stop = nil
+		}
+		result := written(t, run, do(tc.calls...))
+		if result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Args["reason"] != tc.reason || !reflect.DeepEqual(result.Value.Stop, stop) {
+			t.Errorf("%s: result = %s", name, shown(result))
+		}
+	}
+}
+
 // partTexts are the texts of the zip entries of the workbook at path, by name.
 func partTexts(t *testing.T, path string) map[string]string {
 	t.Helper()
@@ -298,19 +355,23 @@ func TestAnArgumentThatIsNoJSONIsAnErrorThatNamesTheCallAndThePlace(t *testing.T
 		`Style("N"): font.size: NaN is not a number JSON has`: func(s *WriteSession) error {
 			return s.Style("N", StyleFormat{Font: map[string]any{"size": math.NaN()}})
 		},
-		`StyleCell("A", "B2"): style: ` + utf8:                  func(s *WriteSession) error { return s.StyleCell("A", "B2", bad, StyleCellOptions{}) },
-		`Merge("A"): range: ` + utf8:                            func(s *WriteSession) error { return s.Merge("A", bad, MergeOptions{}) },
-		`Unmerge("A"): range: ` + utf8:                          func(s *WriteSession) error { return s.Unmerge("A", bad) },
-		`ColumnWidth("A"): width: NaN is not a number JSON has`: func(s *WriteSession) error { return s.ColumnWidth("A", "B", math.NaN()) },
-		`ResetColumnWidth("A"): columns: ` + utf8:               func(s *WriteSession) error { return s.ResetColumnWidth("A", bad) },
-		`RowHeight("A"): height: +Inf is not a number JSON has`: func(s *WriteSession) error { return s.RowHeight("A", 1, math.Inf(1)) },
-		`ResetRowHeight(""): sheet: ` + utf8:                    func(s *WriteSession) error { return s.ResetRowHeight(bad, 1) },
-		`FreezePanes(""): sheet: ` + utf8:                       func(s *WriteSession) error { return s.FreezePanes(bad, 1, 1) },
+		`StyleCell("A", "B2"): style: ` + utf8:                       func(s *WriteSession) error { return s.StyleCell("A", "B2", bad, StyleCellOptions{}) },
+		`Merge("A", ""): cells: ` + utf8:                             func(s *WriteSession) error { return s.Merge("A", bad, MergeOptions{}) },
+		`Unmerge("A", ""): cells: ` + utf8:                           func(s *WriteSession) error { return s.Unmerge("A", bad) },
+		`ColumnWidth("A", "B"): width: NaN is not a number JSON has`: func(s *WriteSession) error { return s.ColumnWidth("A", "B", math.NaN()) },
+		`ResetColumnWidth("A", ""): columns: ` + utf8:                func(s *WriteSession) error { return s.ResetColumnWidth("A", bad) },
+		`RowHeight("A", 4): height: +Inf is not a number JSON has`:   func(s *WriteSession) error { return s.RowHeight("A", 4, math.Inf(1)) },
+		`ResetRowHeight("", 5): sheet: ` + utf8:                      func(s *WriteSession) error { return s.ResetRowHeight(bad, 5) },
+		`FreezePanes(""): sheet: ` + utf8:                            func(s *WriteSession) error { return s.FreezePanes(bad, 1, 1) },
 		`ProtectSheet("A"): allow: a key that is not UTF-8: "sort"`: func(s *WriteSession) error {
 			return s.ProtectSheet("A", ProtectOptions{Allow: map[string]bool{"sort" + bad: true}})
 		},
-		`UnprotectSheet(""): sheet: ` + utf8:                           func(s *WriteSession) error { return s.UnprotectSheet(bad) },
-		`Merge("` + strings.Repeat("é", 200) + `..."): range: ` + utf8: func(s *WriteSession) error { return s.Merge(long, bad, MergeOptions{}) },
+		`UnprotectSheet(""): sheet: ` + utf8:                               func(s *WriteSession) error { return s.UnprotectSheet(bad) },
+		`Merge("` + strings.Repeat("é", 200) + `...", ""): cells: ` + utf8: func(s *WriteSession) error { return s.Merge(long, bad, MergeOptions{}) },
+		// A key of the caller's keeps its name.
+		`Style("N"): font.range: NaN is not a number JSON has`: func(s *WriteSession) error {
+			return s.Style("N", StyleFormat{Font: map[string]any{"range": math.NaN()}})
+		},
 	} {
 		var first, second error
 		result, err := createBytes(engineWriter(t, nil), WriteCreateOptions{})(func(session *WriteSession) error {

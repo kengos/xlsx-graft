@@ -32,6 +32,16 @@ var ErrRowsUnfinished = errors.New("xlsxgraft: a row method had not finished rea
 // nothing is saved, even when the function drops the error and returns nil:
 // the [Writer]'s method then returns it.
 //
+// The last argument of a method that has optional keys is a struct of them. A
+// field that is nil, or false for a bool, is left out. Any other value is sent,
+// 0, an empty string and an empty map too, and the engine refuses it, in the
+// [Result], when it does not take it: AddSheetOptions{Position: new(0)} asks
+// for position 0, and is refused.
+//
+// A sheet is named as the workbook names it, letter case aside. A method that
+// says "a sheet the workbook had" is refused by the engine, in the [Result],
+// for a sheet the session added.
+//
 // The methods may be called from several goroutines at once. Each op is sent
 // whole, in the order of the calls. The function must wait for the goroutines
 // it starts: an op written after it returned is [ErrSessionClosed] to the

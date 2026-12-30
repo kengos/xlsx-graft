@@ -1,6 +1,9 @@
 package xlsxgraft
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 
 // opLine is the op an op method writes, or an object in one, by the engine's
 // keys. [optionJSON] writes it.
@@ -60,14 +63,28 @@ func whenTrue(flag bool) any {
 
 // write is one call of an op method whose line is op.
 func (s *WriteSession) write(method string, op opLine) error {
-	return s.handle.op(method, func() ([]byte, *jsonFault) { return optionJSON(op) })
+	return s.handle.op(method, func() ([]byte, *jsonFault) {
+		line, fault := optionJSON(op)
+		if fault != nil {
+			// The key `range` is the argument cells of a method, as Go keeps
+			// the word to itself.
+			if outermost := len(fault.path) - 1; fault.path[outermost] == ".range" {
+				fault.path[outermost] = ".cells"
+			}
+		}
+		return line, fault
+	})
 }
 
 // callOf is the call of an op method as an error names it, with the arguments
-// that say what it writes to: `Cell("Sales", "B2")`.
-func callOf(method string, arguments ...string) string {
+// that say what it writes to, strings and ints: `Cell("Sales", "B2")`.
+func callOf(method string, arguments ...any) string {
+	shown := make([]string, len(arguments))
 	for i, argument := range arguments {
-		arguments[i] = `"` + quoted(argument) + `"`
+		if text, is := argument.(string); is {
+			argument = `"` + quoted(text) + `"`
+		}
+		shown[i] = fmt.Sprint(argument)
 	}
-	return method + "(" + strings.Join(arguments, ", ") + ")"
+	return method + "(" + strings.Join(shown, ", ") + ")"
 }

@@ -56,7 +56,10 @@ func TestACellValueIsReadBackAsItWasWritten(t *testing.T) {
 		"a float past 2^53":       {1e18, 1e18, ""},
 		"Text":                    {Text("2024-01-31"), "2024-01-31", ""},
 		"a date":                  {Date{2024, time.January, 31}, Date{2024, time.January, 31}, "yyyy-mm-dd"},
-		"the first day":           {Date{1, time.January, 1}, nil, "yyyy-mm-dd"},
+		"the first day":           {Date{1900, time.January, 1}, Date{1900, time.January, 1}, "yyyy-mm-dd"},
+		"the day before":          {Date{1899, time.December, 31}, nil, "yyyy-mm-dd"},
+		"the year 1":              {Date{1, time.January, 1}, nil, "yyyy-mm-dd"},
+		"no time":                 {time.Time{}, nil, "yyyy-mm-dd"},
 		"the last day":            {Date{9999, time.December, 31}, Date{9999, time.December, 31}, "yyyy-mm-dd"},
 		"a leap day":              {Date{2024, time.February, 29}, Date{2024, time.February, 29}, "yyyy-mm-dd"},
 		"midnight":                {TimeOfDay{}, TimeOfDay{}, "hh:mm:ss"},
@@ -91,7 +94,7 @@ func TestACellValueIsReadBackAsItWasWritten(t *testing.T) {
 			))
 
 			if tc.want == nil {
-				// The engine's to refuse: 0001-01-01 is before the workbook's days.
+				// The engine's to refuse: it is before the workbook's first day.
 				if result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Args["reason"] != "date_out_of_range" {
 					t.Errorf("result = %s", shown(result))
 				}
@@ -103,6 +106,45 @@ func TestACellValueIsReadBackAsItWasWritten(t *testing.T) {
 			got := readBackValues(t, path, tokyo)
 			if len(got) != 1 || !reflect.DeepEqual(got[0], tc.want) && !sameInstant(got[0], tc.want) {
 				t.Errorf("read %#v, want %#v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestAStringPastTheMostACellHoldsIsCutAndSaved(t *testing.T) {
+	most := strings.Repeat("a", 32767)
+	for name, value := range map[string]any{
+		"a string":                most + "bc",
+		"Text":                    Text(most + "b"),
+		"a Cell":                  Cell{Value: most + "b", Style: "s"},
+		"the Result":              Formula{Text: "A2", Result: most + "b"},
+		"of UTF-16, not of runes": most[:32766] + "\U0001F600",
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "out.xlsx")
+			build := do(
+				func(s *WriteSession) error { return s.AddSheet("A", AddSheetOptions{}) },
+				func(s *WriteSession) error { return s.Style("s", StyleFormat{Font: map[string]any{"bold": true}}) },
+				func(s *WriteSession) error { return s.Cell("A", "A1", value, CellOptions{}) },
+			)
+			want := most
+			if name == "of UTF-16, not of runes" {
+				want = most[:32766]
+			}
+
+			result := written(t, createTo(engineWriter(t, nil), path, WriteCreateOptions{}), build)
+
+			if !result.Success || len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != "cell_truncated" || result.Diagnostics[0].Severity != "warn" {
+				t.Fatalf("result = %s", shown(result))
+			}
+			if got := readBackValues(t, path, time.UTC); len(got) != 1 || got[0] != want {
+				t.Errorf("read a value of another length than %d", len(want))
+			}
+
+			strict := written(t, createBytes(engineWriter(t, nil), WriteCreateOptions{Rules: VerifyRules{FailOn: "warn"}}), build)
+
+			if strict.Success || strict.Value.Workbook != nil || len(strict.Diagnostics) != 1 || strict.Diagnostics[0].Code != "cell_truncated" {
+				t.Errorf("with FailOn: %s", shown(strict))
 			}
 		})
 	}
@@ -171,6 +213,91 @@ type status string
 
 type count int
 
+type (
+	flag   bool
+	ratio  float32
+	rate   float64
+	port   uint16
+	size   uint32
+	mask   uint64
+	octet  uint8
+	octets []octet
+	tagged map[string]any
+	// timeout stands for a time.Duration, which its kind does not say.
+	timeout time.Duration
+)
+
+// The integer is followed by the type it stands for: as an int64 alone a
+// timeout would be saved as its nanoseconds.
+const orTheType = ", or the type of this package or of time it stands for"
+
+func TestTheValueAnErrorSaysToGiveIsTaken(t *testing.T) {
+	digits, whole, text := json.Number("12.5"), json.Number("12"), "a"
+	float, _ := digits.Float64()
+	integer, _ := whole.Int64()
+	result := "a string, a bool, an integer or a finite float"
+	for _, tc := range []struct {
+		value any
+		give  string
+		// followed are what a caller who does as give says gives, by the
+		// line it is written as.
+		followed map[string]any
+	}{
+		{digits, "its Int64 or its Float64, or Text(value) for its digits as text", map[string]any{
+			`{"value":12.5}`: float, `{"value":12}`: integer, `{"string":"12.5"}`: Text(digits),
+		}},
+		{&text, "the value it points to, or nil when it is a nil pointer", map[string]any{`{"value":"a"}`: text, `{"value":null}`: nil}},
+		{Cell{Value: &text, Style: "x"}, "the value it points to, or nil without the Cell when it is a nil pointer", map[string]any{
+			`{"style":"x","value":"a"}`: Cell{Value: text, Style: "x"}, `{"value":null}`: nil,
+		}},
+		{[]byte("a"), "string(value)", map[string]any{`{"value":"a"}`: string([]byte("a"))}},
+		{json.RawMessage("a"), "string(value)", map[string]any{`{"value":"a"}`: string(json.RawMessage("a"))}},
+		{octets{'a'}, "string(value)", map[string]any{`{"value":"a"}`: string(octets{'a'})}},
+		{[]any{1, "b"}, "one value for each cell", map[string]any{`{"value":1}`: 1, `{"value":"b"}`: "b"}},
+		{tagged{"number": 1}, "a map[string]any", map[string]any{`{"number":1}`: map[string]any(tagged{"number": 1})}},
+		{Cell{Value: tagged{"number": 1}, Style: "x"}, "a map[string]any without the Cell, with its key `style`", map[string]any{
+			`{"number":1,"style":"x"}`: map[string]any{"number": 1, "style": "x"},
+		}},
+		{status("open"), "string(value)", map[string]any{`{"value":"open"}`: string(status("open"))}},
+		{flag(true), "bool(value)", map[string]any{`{"value":true}`: bool(flag(true))}},
+		{ratio(0.1), "float32(value)", map[string]any{`{"value":0.1}`: float32(ratio(0.1))}},
+		{rate(0.1), "float64(value)", map[string]any{`{"value":0.1}`: float64(rate(0.1))}},
+		{count(-3), "int64(value)" + orTheType, map[string]any{`{"value":-3}`: int64(count(-3))}},
+		{timeout(time.Second), "int64(value)" + orTheType, map[string]any{`{"duration":"0:00:01.000"}`: time.Duration(timeout(time.Second))}},
+		{time.May, "int64(value)" + orTheType, map[string]any{`{"value":5}`: int64(time.May)}},
+		{octet(3), "uint64(value)" + orTheType, map[string]any{`{"value":3}`: uint64(octet(3))}},
+		{port(3), "uint64(value)" + orTheType, map[string]any{`{"value":3}`: uint64(port(3))}},
+		{size(3), "uint64(value)" + orTheType, map[string]any{`{"value":3}`: uint64(size(3))}},
+		// An int64 of it would be -1.
+		{mask(math.MaxUint64), "uint64(value)" + orTheType, map[string]any{`{"value":18446744073709551615}`: uint64(mask(math.MaxUint64))}},
+		{decimal{"1.5"}, "a float64 or a string", map[string]any{`{"value":1.5}`: 1.5, `{"value":"1.5"}`: "1.5"}},
+		{Formula{Text: "A1", Result: map[string]any{"number": 1}}, result, map[string]any{`{"formula":"A1","result":1}`: Formula{Text: "A1", Result: 1}}},
+		{Formula{Text: "A1", Result: []any{1}}, result, map[string]any{`{"formula":"A1","result":1}`: Formula{Text: "A1", Result: 1}}},
+		{Formula{Text: "A1", Result: time.Hour}, result, map[string]any{`{"formula":"A1","result":0.5}`: Formula{Text: "A1", Result: 0.5}}},
+		{Formula{Text: "A1", Result: digits}, result, map[string]any{`{"formula":"A1","result":12.5}`: Formula{Text: "A1", Result: float}}},
+		{Formula{Text: "A1", Result: &text}, result, map[string]any{`{"formula":"A1","result":"a"}`: Formula{Text: "A1", Result: text}}},
+		{Formula{Text: "A1", Result: flag(true)}, result, map[string]any{`{"formula":"A1","result":true}`: Formula{Text: "A1", Result: true}}},
+	} {
+		_, fault := cellMembers(tc.value)
+		if fault == nil || !strings.HasSuffix(fault.why, ": give "+tc.give) {
+			t.Errorf("got  %v\nwant : give %s", fault, tc.give)
+		}
+		for want, value := range tc.followed {
+			op, fault := cellOp("S", "A1", value, CellOptions{})
+			if fault != nil {
+				t.Errorf("%#v, given for %#v: %v", value, tc.value, fault)
+				continue
+			}
+			for _, key := range []string{"op", "sheet", "at"} {
+				delete(op, key)
+			}
+			if got, err := optionJSON(op); err != nil || string(got) != want {
+				t.Errorf("got  %s, %v\nwant %s", got, err, want)
+			}
+		}
+	}
+}
+
 func TestAValueNoCellTakesIsAnErrorThatSaysWhatToGive(t *testing.T) {
 	plain := CellOptions{}
 	styled := CellOptions{Style: new("x")}
@@ -184,15 +311,15 @@ func TestAValueNoCellTakesIsAnErrorThatSaysWhatToGive(t *testing.T) {
 	}{
 		{decimal{"1.5"}, plain, "a xlsxgraft.decimal is no cell value: give a float64 or a string"},
 		{status("open"), plain, "a xlsxgraft.status is no cell value: give string(value)"},
-		{count(3), plain, "a xlsxgraft.count is no cell value: give int(value)"},
-		{new(3), plain, "a *int is no cell value: give the value it points to"},
-		{(*Cell)(nil), plain, "a *xlsxgraft.Cell is no cell value: give the value it points to"},
+		{count(3), plain, "a xlsxgraft.count is no cell value: give int64(value)" + orTheType},
+		{new(3), plain, "a *int is no cell value: give the value it points to, or nil when it is a nil pointer"},
+		{(*Cell)(nil), plain, "a *xlsxgraft.Cell is no cell value: give the value it points to, or nil when it is a nil pointer"},
 		{[]byte("a"), plain, "a []uint8 is no cell value: give string(value)"},
 		{[]any{1}, plain, "a []interface {} is no cell value: give one value for each cell"},
 		{[2]int{}, plain, "a [2]int is no cell value: give one value for each cell"},
 		{map[string]string{"string": "a"}, plain, "a map[string]string is no cell value: give a map[string]any"},
 		{complex(1, 1), plain, "a complex128 is no cell value: give a float64 or a string"},
-		{json.Number("1"), plain, "a json.Number is no cell value: give string(value)"},
+		{json.Number("1"), plain, "a json.Number is no cell value: give its Int64 or its Float64, or Text(value) for its digits as text"},
 		{math.NaN(), plain, "value: NaN is not a number JSON has"},
 		{float32(math.Inf(-1)), plain, "value: -Inf is not a number JSON has"},
 		{"\xff", plain, "value: a string that is not UTF-8"},
@@ -215,8 +342,8 @@ func TestAValueNoCellTakesIsAnErrorThatSaysWhatToGive(t *testing.T) {
 		{TimeOfDay{Second: -1}, plain, "the TimeOfDay 00:00:-1.000" + clock},
 		{TimeOfDay{Millisecond: -1}, plain, "the TimeOfDay 00:00:00.-01" + clock},
 		// Year 1 in UTC, and the year before in its own location.
-		{time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC).In(time.FixedZone("", -3600)), plain, "the time.Time is in the year 0 of its location: a cell takes the years 1 to 9999"},
-		{time.Date(9999, 12, 31, 23, 30, 0, 0, time.UTC).In(time.FixedZone("", 3600)), plain, "the time.Time is in the year 10000 of its location: a cell takes the years 1 to 9999"},
+		{time.Date(1, 1, 1, 0, 0, 0, 0, time.UTC).In(time.FixedZone("", -3600)), plain, "the time.Time is in the year 0 of its location, which is not from 1 to 9999"},
+		{time.Date(9999, 12, 31, 23, 30, 0, 0, time.UTC).In(time.FixedZone("", 3600)), plain, "the time.Time is in the year 10000 of its location, which is not from 1 to 9999"},
 		{Cell{}, plain, "a Cell with a nil Value: StyleCell writes a style and keeps the value, and nil empties the cell"},
 		{Cell{Style: "x"}, plain, "a Cell with a nil Value: StyleCell writes a style and keeps the value, and nil empties the cell"},
 		{Cell{Value: Cell{Value: 1}}, plain, "a Cell in a Cell: give one, with one Style"},
@@ -225,9 +352,11 @@ func TestAValueNoCellTakesIsAnErrorThatSaysWhatToGive(t *testing.T) {
 		{Cell{Value: decimal{}, Style: "x"}, plain, "a xlsxgraft.decimal is no cell value: give a float64 or a string"},
 		{Cell{Value: 1, Style: "\xff"}, plain, "style: a string that is not UTF-8"},
 		{Formula{Result: 1}, plain, "a Formula with no Text"},
+		{Formula{Text: " "}, plain, "a Formula with no Text"},
+		{Formula{Text: "\n\t\u3000 "}, plain, "a Formula with no Text"},
 		{Formula{Text: "\xff"}, plain, "formula: a string that is not UTF-8"},
-		{Formula{Text: "A1", Result: Date{2024, 1, 31}}, plain, "a xlsxgraft.Date is no Result of a Formula: give a float64 or a string"},
-		{Formula{Text: "A1", Result: Text("a")}, plain, "a xlsxgraft.Text is no Result of a Formula: give string(value)"},
+		{Formula{Text: "A1", Result: Date{2024, 1, 31}}, plain, "a xlsxgraft.Date is no Result of a Formula: give a string, a bool, an integer or a finite float"},
+		{Formula{Text: "A1", Result: Text("a")}, plain, "a xlsxgraft.Text is no Result of a Formula: give a string, a bool, an integer or a finite float"},
 		{Formula{Text: "A1", Result: math.Inf(1)}, plain, "result: +Inf is not a number JSON has"},
 		{map[string]any(nil), plain, "a nil map is no cell value: give nil"},
 		{map[string]any{"string": "a", "op": "cell"}, plain, "the map has the key `op`, which Cell sets itself"},
