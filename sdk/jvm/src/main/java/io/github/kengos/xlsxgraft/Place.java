@@ -53,18 +53,26 @@ final class Place {
     return depth;
   }
 
-  /** The position as it starts an exception message: the path between backquotes, then context. */
+  /**
+   * The position as it starts an exception message: the path between backquotes, then context, each
+   * {@link Quoted} on its own.
+   */
   String subject() {
-    String quoted = "`" + this + "`";
-    return context == null ? quoted : quoted + " (" + context + ")";
+    String path = "`" + this + "`";
+    return context == null ? path : path + " (" + Quoted.of(context) + ")";
   }
 
-  /** The path, such as {@code rows[3].height}. */
+  /** The path, such as {@code rows[3].height}, {@link Quoted} for a message. */
   @Override
   public String toString() {
+    return Quoted.of(path());
+  }
+
+  // The path with the keys as the caller gave them.
+  private String path() {
     if (parent == null) {
       return name;
     }
-    return name == null ? parent + "[" + index + "]" : parent + "." + name;
+    return name == null ? parent.path() + "[" + index + "]" : parent.path() + "." + name;
   }
 }
