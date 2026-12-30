@@ -192,7 +192,14 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
         said(DefinedNamesTooMany, ""),
         "the workbook cannot hold more than 65,536 defined names"
     );
-    assert_eq!(said(FormulaMalformed, ""), "the formula cannot be read");
+    assert_eq!(
+        said(FormulaLeadingEquals, ""),
+        "the formula starts with '=', which a workbook does not store: write it without the '='"
+    );
+    assert_eq!(
+        said(FormulaMalformed, ""),
+        "the formula is empty or only white space, or cannot be read"
+    );
     assert_eq!(
         said(FormulaSheetMissing, "Gone"),
         "the formula names the sheet `Gone`, which the workbook does not have"
@@ -241,7 +248,10 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
         said(FormulaLeadingEquals, ""),
         "the formula starts with '=', which a workbook does not store: write it without the '='"
     );
-    assert_eq!(said(FormulaMalformed, ""), "the formula cannot be read");
+    assert_eq!(
+        said(FormulaMalformed, ""),
+        "the formula is empty or only white space, or cannot be read"
+    );
     assert_eq!(
         said(FormulaPrefixUnknown, "ENCODEURL"),
         "the compat table does not say which prefix Excel writes for `ENCODEURL`, so the call cannot be written"

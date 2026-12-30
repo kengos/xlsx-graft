@@ -210,6 +210,7 @@ impl<'r> StructureEdit<'r> {
     ///
     /// A name [`check_defined_name`](super::check_defined_name) refuses,
     /// [`StructureError::SheetMissing`] for `scope`,
+    /// [`StructureError::FormulaLeadingEquals`],
     /// [`StructureError::FormulaMalformed`],
     /// [`StructureError::FormulaSheetMissing`] and
     /// [`StructureError::DefinedNamesTooMany`].

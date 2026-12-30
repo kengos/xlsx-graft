@@ -64,7 +64,7 @@ An op of a write session is not valid, or the ops are not in the order a session
 | `not_columns` | The `columns` of `columnWidth` is not a column or a range of columns such as `B` or `B:D`. | empty | `/columns` |
 | `not_salt` | The `salt` of `protectSheet` is not the base64 of 16 bytes. | `16 bytes in base64` | `/salt` |
 | `formula_leading_equals` | The `formula` of a cell starts with `=`, which a workbook does not store. | empty | the `formula` of a `cell` op, or the cell of a `rows` op |
-| `formula_malformed` | The `formula` of a cell cannot be read whole (an unclosed string, a bracket or an operator in the wrong place). | empty | as `formula_leading_equals` |
+| `formula_malformed` | The `formula` of a cell cannot be read whole (an unclosed string, a bracket or an operator in the wrong place), or is empty or only white space. | empty | as `formula_leading_equals` |
 | `formula_prefix_unknown` | The `formula` calls a function whose prefix (`_xlfn.`, `_xlws.`) the compat table does not say, so the engine cannot write the name as Excel writes it. | The function's name | as `formula_leading_equals` |
 | `formula_space_before_paren` | The `formula` has whitespace between a function's name and its `(` (`SUM (A1)`), which Excel does not read as a call. | The name and `(`, such as `SUM(` | as `formula_leading_equals` |
 | `formula_required_after_optional` | A `LAMBDA` of the `formula` has a required parameter after one that may be left out. | The first such parameter | as `formula_leading_equals` |
@@ -109,7 +109,8 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
 | `defined_name_table` | A defined name a table has, letter case aside. | The table's name | `/name` |
 | `defined_name_missing` | No defined name of the scope has the name, letter case aside. | empty | `/name` |
 | `defined_names_too_many` | The workbook already holds as many defined names as it can (65,536). | empty | `/name` |
-| `formula_malformed` | The formula of `setDefinedName` cannot be read whole. | empty | `/formula` |
+| `formula_leading_equals` | The formula of `setDefinedName` starts with `=`, which a workbook does not store. | empty | `/formula` |
+| `formula_malformed` | The formula of `setDefinedName` cannot be read whole, or is empty or only white space. | empty | `/formula` |
 | `formula_sheet_missing` | The formula names a sheet of this workbook that the workbook does not have. | The sheet's name as the formula writes it | `/formula` |
 | `rows_on_existing_sheet` | A `rows` op names a sheet that is in the workbook. `rows` writes the rows of a sheet the session added with `addSheet` (rows come from the top of the sheet down, each after the one before); `appendRows` and `replaceRows` write the rows of a sheet the workbook had. | empty | `/sheet` |
 | `cell_behind_rows` | A `cell` op is not after what was written in the sheet. Its row is not after the last row written (`args.lastRow`), or it is in the row that is still open for cells and its column is not after the column of the last cell written (`args.lastColumn`). Cells and rows are written from the top of the sheet down, left to right, and each is after the one before. | empty | `/at` |

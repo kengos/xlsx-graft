@@ -1,5 +1,5 @@
 //! The messages of `op_invalid` and `op_refused`. The reasons are in
-//! `reason/op.rs`.
+//! `reason/op.rs` and `reason/op/refusal.rs`.
 
 use crate::{Echo, OpReason, OpRefusal, OptionalNumber};
 
@@ -93,7 +93,9 @@ pub(crate) fn invalid_message(
         OpReason::FormulaLeadingEquals => String::from(
             "the formula starts with '=', which a workbook does not store: write it without the '='",
         ),
-        OpReason::FormulaMalformed => String::from("the formula cannot be read"),
+        OpReason::FormulaMalformed => {
+            String::from("the formula is empty or only white space, or cannot be read")
+        }
         OpReason::FormulaPrefixUnknown => format!(
             "the compat table does not say which prefix Excel writes for `{hint}`, so the call cannot be written"
         ),
@@ -175,7 +177,12 @@ pub(crate) fn refused_message(
         OpRefusal::DefinedNamesTooMany => {
             String::from("the workbook cannot hold more than 65,536 defined names")
         }
-        OpRefusal::FormulaMalformed => String::from("the formula cannot be read"),
+        OpRefusal::FormulaLeadingEquals => String::from(
+            "the formula starts with '=', which a workbook does not store: write it without the '='",
+        ),
+        OpRefusal::FormulaMalformed => {
+            String::from("the formula is empty or only white space, or cannot be read")
+        }
         OpRefusal::FormulaSheetMissing => {
             format!("the formula names the sheet `{hint}`, which the workbook does not have")
         }

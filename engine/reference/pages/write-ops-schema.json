@@ -1477,7 +1477,8 @@
         },
         "formula": {
           "description": "A formula, written without the =. result and array go only with it.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "result": {
           "description": "The value the formula was last calculated to.",

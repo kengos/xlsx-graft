@@ -85,7 +85,17 @@ pub enum StructureError {
     /// The workbook already holds as many defined names as it can.
     #[error("the workbook cannot hold more than 65,536 defined names")]
     DefinedNamesTooMany,
-    /// A formula the formula reader cannot read whole.
+    /// A formula that starts with `=`, white space before it aside. A
+    /// workbook stores a formula without it.
+    #[error(
+        "the formula {formula:?} starts with '=', which a workbook does not store: write it without the '='"
+    )]
+    FormulaLeadingEquals {
+        /// The formula as the caller gave it.
+        formula: String,
+    },
+    /// A formula the formula reader cannot read whole, or that is empty or
+    /// only white space.
     #[error("the formula {formula:?} cannot be read")]
     FormulaMalformed {
         /// The formula as the caller gave it.

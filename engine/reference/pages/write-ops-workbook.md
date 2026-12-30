@@ -91,7 +91,7 @@ Sets a defined name to a formula, replacing the one of the same name and scope.
 | `formula` | string, required | The formula, written without a leading `=`. Any length up to the most bytes a line may take |
 | `scope` | string | The sheet the name is scoped to. The workbook when left out |
 
-- Faults: `required`, `wrong_type`, `unknown_key`, and the refusals `defined_name_invalid` (the hint is the first rule the name breaks: `character`, `xml`, `too_long`, `reference`, `boolean`, `reserved_prefix` or `builtin_scope`), `defined_name_table` (a table has that name), `defined_names_too_many`, `formula_malformed`, `formula_sheet_missing` (the hint is the sheet's name as the formula writes it) and `sheet_missing` (the pointer is `/scope`).
+- Faults: `required`, `wrong_type`, `unknown_key`, and the refusals `defined_name_invalid` (the hint is the first rule the name breaks: `character`, `xml`, `too_long`, `reference`, `boolean`, `reserved_prefix` or `builtin_scope`), `defined_name_table` (a table has that name), `defined_names_too_many`, `formula_leading_equals`, `formula_malformed`, `formula_sheet_missing` (the hint is the sheet's name as the formula writes it) and `sheet_missing` (the pointer is `/scope`).
 
 ## removeDefinedName
 

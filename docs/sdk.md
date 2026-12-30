@@ -1876,9 +1876,9 @@ are sent in chunks.
   - The SDK does not check the content of a value (only a class of its own
     for a date or a time checks its parts, when it is made; Go's `Cell` checks
     those of a `Date` and a `TimeOfDay`, which are plain structs, and refuses a
-    `Formula` whose `Text` is empty or only white space, which the engine
-    takes): a value the engine does not take ends the session with an
-    `op_invalid` or `op_refused` diagnostic.
+    `Formula` whose `Text` is empty or only white space): a value the engine
+    does not take ends the session with an `op_invalid` or `op_refused`
+    diagnostic.
   - A method returns nothing (Go: an `error`, above). Once the session has
     stopped, a method sends nothing. In Go it does not look at its arguments
     then either, and returns nil: a `build` that returns the error it is given
