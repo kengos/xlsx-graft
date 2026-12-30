@@ -93,7 +93,9 @@ pub(crate) fn invalid_message(
         OpReason::FormulaLeadingEquals => String::from(
             "the formula starts with '=', which a workbook does not store: write it without the '='",
         ),
-        OpReason::FormulaMalformed => String::from("the formula cannot be read"),
+        OpReason::FormulaMalformed => {
+            String::from("the formula is empty or only white space, or cannot be read")
+        }
         OpReason::FormulaPrefixUnknown => format!(
             "the compat table does not say which prefix Excel writes for `{hint}`, so the call cannot be written"
         ),
@@ -178,7 +180,9 @@ pub(crate) fn refused_message(
         OpRefusal::FormulaLeadingEquals => String::from(
             "the formula starts with '=', which a workbook does not store: write it without the '='",
         ),
-        OpRefusal::FormulaMalformed => String::from("the formula cannot be read"),
+        OpRefusal::FormulaMalformed => {
+            String::from("the formula is empty or only white space, or cannot be read")
+        }
         OpRefusal::FormulaSheetMissing => {
             format!("the formula names the sheet `{hint}`, which the workbook does not have")
         }
