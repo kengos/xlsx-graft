@@ -22,7 +22,7 @@ fn sheet(lines: &[&str]) -> String {
 }
 
 /// The text of each `<v>` of `sheet`, in order.
-fn values(sheet: &str) -> Vec<&str> {
+pub(super) fn values(sheet: &str) -> Vec<&str> {
     (sheet.split("<v>").skip(1))
         .map(|after| after.split_once("</v>").unwrap().0)
         .collect()
