@@ -75,7 +75,8 @@ final class ViewRun
             try {
                 if ($data !== null) {
                     try {
-                        $file = $path = TemporaryFile::write($dir, '.xlsx', $data);
+                        $file = TemporaryFile::write($dir, '.xlsx', $data);
+                        $path = $file->path;
                     } catch (\RuntimeException $e) {
                         return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
                     }
@@ -86,7 +87,7 @@ final class ViewRun
                     ? ViewReport::read($status, $signal, $stdout, $stderr, false, ViewContent::tree(...), 'a boolean "ok" and the parts of the workbook')
                     : ViewReport::read($status, $signal, $stdout, $stderr, true, ViewContent::grid(...), 'a boolean "ok" and the cells of the sheet');
             } finally {
-                $file === null || TemporaryFile::remove($file);
+                $file?->remove();
             }
         });
     }

@@ -13,19 +13,21 @@ namespace XlsxGraft;
  */
 final class TemporaryFile
 {
+    private function __construct(public readonly string $path) {}
+
     /**
      * Makes a new directory in `$dir` ({@see TemporaryFolder::make()}), writes
      * `$data` to a new file named `xlsx-graft` followed by `$suffix` in it,
-     * and returns the file's path. When the write fails, it removes only what
-     * it made: the file if it was opened, then the directory.
+     * and returns the file. When the write fails, it removes only what it made:
+     * the file if it was opened, then the directory.
      *
      * @throws \RuntimeException when the file cannot be written, its message the reason
      */
-    public static function write(string $dir, string $suffix, string $data): string
+    public static function write(string $dir, string $suffix, string $data): self
     {
         $folder = TemporaryFolder::make($dir);
         try {
-            return TemporaryFolder::write($folder, 'xlsx-graft'.$suffix, $data);
+            return new self(TemporaryFolder::write($folder, 'xlsx-graft'.$suffix, $data));
         } catch (\RuntimeException $e) {
             @rmdir($folder);
 
@@ -34,12 +36,11 @@ final class TemporaryFile
     }
 
     /**
-     * Removes the file at `$path`, as `write` returned it, and the directory
-     * `write` made for it, if they exist.
+     * Removes the file and the directory `write` made for it, if they exist.
      */
-    public static function remove(string $path): void
+    public function remove(): void
     {
-        @unlink($path);
-        @rmdir(dirname($path));
+        @unlink($this->path);
+        @rmdir(dirname($this->path));
     }
 }
