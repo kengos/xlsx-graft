@@ -104,8 +104,7 @@ func (s *WriteSession) ResetColumnWidth(sheet, columns string) error {
 // points, from 0 to 409. A height of 0 is sent, and hides the row;
 // [WriteSession.ResetRowHeight] removes the height. NaN and an infinity are
 // errors. The engine refuses a height out of that range, and a sheet the
-// session added: the height of a row there is the row's own, the key height of
-// a row of the op rows.
+// session added: the height of a row there is the Height of its [WriteRow].
 func (s *WriteSession) RowHeight(sheet string, row int, height float64) error {
 	return s.write(callOf("RowHeight", sheet, row), opLine{"op": "rowHeight", "sheet": sheet, "row": row, "height": height})
 }

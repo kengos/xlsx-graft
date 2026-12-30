@@ -41,7 +41,8 @@ func sent(t *testing.T, build func(*WriteSession) error) []string {
 }
 
 // methodLines are calls of each op method and the line each writes: with no
-// option given, with every one, and with every kind of value of a cell.
+// option given, with every one, and with every kind of value of a cell (those
+// of a cell in a row are in write_rows_lines_test.go).
 var methodLines = []struct {
 	method string
 	call   func(*WriteSession) error
@@ -97,6 +98,16 @@ var methodLines = []struct {
 	{"Cell", func(s *WriteSession) error {
 		return s.Cell("S", "A1", map[string]any{"number": 1, "replaceFormat": false}, CellOptions{ReplaceFormat: true, Style: new("x")})
 	}, `{"at":"A1","number":1,"op":"cell","replaceFormat":true,"sheet":"S","style":"x"}`},
+	{"Rows", func(s *WriteSession) error { return s.Rows("S", RowsOf[[]any](), RowsOptions{}) }, `{"op":"rows","sheet":"S","rows":[]}`},
+	{"Rows", func(s *WriteSession) error {
+		return s.Rows("S", RowsOf(WriteRow{Number: new(0), Height: new(0.0), Cells: []any{1}}), RowsOptions{Columns: []Column{{Type: new(""), Style: new("")}, {}}})
+	}, `{"columns":[{"style":"","type":""},{}],"op":"rows","sheet":"S","rows":[{"height":0,"row":0,"cells":[1]}]}`},
+	{"AppendRows", func(s *WriteSession) error {
+		return s.AppendRows("S", RowsOf([]any{1}), RowsOptions{Columns: []Column{}})
+	}, `{"columns":[],"op":"appendRows","sheet":"S","rows":[{"cells":[1]}]}`},
+	{"ReplaceRows", func(s *WriteSession) error {
+		return s.ReplaceRows("S", RowsOf([]any{1}), RowsOptions{Columns: []Column{{}}})
+	}, `{"columns":[{}],"op":"replaceRows","sheet":"S","rows":[{"cells":[1]}]}`},
 	{"StyleCell", func(s *WriteSession) error { return s.StyleCell("S", "A1", "", StyleCellOptions{}) }, `{"at":"A1","op":"cell","sheet":"S","style":""}`},
 	{"StyleCell", func(s *WriteSession) error { return s.StyleCell("S", "A1", "x", StyleCellOptions{ReplaceFormat: true}) }, `{"at":"A1","op":"cell","replaceFormat":true,"sheet":"S","style":"x"}`},
 	{"Merge", func(s *WriteSession) error { return s.Merge("S", "A1:B2", MergeOptions{}) }, `{"op":"merge","range":"A1:B2","sheet":"S"}`},
@@ -143,7 +154,8 @@ type schemaObject struct {
 }
 
 // opSchema are the ops of the engine's Schema, each with its keys, and those of
-// a tagged cell for `cell`, under `cellTags` too.
+// a tagged cell for `cell`, under `cellTags` too. The objects of the row ops are
+// under `column` and `row`.
 func opSchema(t *testing.T) map[string]schemaObject {
 	t.Helper()
 	ops, _ := schemaObjects(t)
@@ -178,7 +190,8 @@ func schemaObjects(t *testing.T) (ops, defs map[string]schemaObject) {
 	ops["cell"] = cell
 	// A Formula is the tagged cell whose tag is `formula`, so it needs that key.
 	ops["cellTags"] = schemaObject{Properties: tags.Properties, Required: []string{"formula"}}
-	if len(ops) != 24 || len(cell.Properties) != 17 {
+	ops["column"], ops["row"] = schema.Defs["column"], schema.Defs["row"]
+	if len(ops) != 26 || len(cell.Properties) != 17 {
 		t.Fatalf("%d ops, and `cell` has %d keys", len(ops), len(cell.Properties))
 	}
 	return ops, schema.Defs
@@ -258,8 +271,6 @@ func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 		switch op {
 		case "create", "open", "save", "cellTags":
 			// The Writer sends the first three, and the last is no op.
-		case "rows", "appendRows", "replaceRows":
-			// The row methods come with the types of a row and a column.
 		default:
 			want[op] = slices.Sorted(maps.Keys(object.Properties))
 		}
@@ -271,13 +282,21 @@ func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 		if err := json.Unmarshal([]byte(tc.line), &line); err != nil {
 			t.Fatal(err)
 		}
-		op := line["op"].(string)
-		for key := range line {
-			if key != "noSuch" && !slices.Contains(got[op], key) {
-				got[op] = append(got[op], key)
-			}
+		written := map[string][]any{line["op"].(string): {line}}
+		if rows, is := line["rows"].([]any); is {
+			written["row"] = rows
+			written["column"], _ = line["columns"].([]any)
 		}
-		slices.Sort(got[op])
+		for name, objects := range written {
+			for _, object := range objects {
+				for key := range object.(map[string]any) {
+					if key != "noSuch" && !slices.Contains(got[name], key) {
+						got[name] = append(got[name], key)
+					}
+				}
+			}
+			slices.Sort(got[name])
+		}
 	}
 
 	same(t, got, want)
@@ -302,6 +321,8 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 		reflect.TypeFor[WriteCreateOptions](): {"create"},
 		reflect.TypeFor[WriteOpenOptions]():   {"open"},
 		reflect.TypeFor[Formula]():            {"cellTags"},
+		reflect.TypeFor[Column]():             {"column"},
+		reflect.TypeFor[WriteRow]():           {"row"},
 	}
 	// The options of the op methods, found by their types, so that none is
 	// forgotten here.
@@ -316,13 +337,13 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 			structs[last] = append(structs[last], op)
 		}
 	}
-	same(t, len(structs), 10)
+	same(t, len(structs), 13)
 
 	fields, bools := 0, []string{}
 	for options, ops := range structs {
 		for i := range options.NumField() {
 			field, name := options.Field(i), options.Name()+"."+options.Field(i).Name
-			key := map[string]string{"Text": "formula", "Rules": "rules"}[field.Name]
+			key := map[string]string{"Text": "formula", "Rules": "rules", "Number": "row"}[field.Name]
 			if key == "" {
 				key = lowerFirst(field.Name)
 			}
@@ -341,7 +362,9 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 					t.Errorf("%s: the op %s has no key %s", name, op, key)
 				}
 				if slices.Contains(object.Required, key) {
-					same(t, name, "Formula.Text")
+					if name != "Formula.Text" && name != "WriteRow.Cells" {
+						t.Errorf("%s is not optional", name)
+					}
 					continue
 				}
 				fields++
@@ -361,7 +384,7 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 	slices.Sort(bools)
 	want := slices.Sorted(slices.Values(falseWhenLeftOut))
 	same(t, bools, want)
-	same(t, fields, 24)
+	same(t, fields, 31)
 }
 
 // lowerFirst is name with its first letter in lower case.

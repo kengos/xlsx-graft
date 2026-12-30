@@ -34,8 +34,7 @@ type writeProcess struct {
 }
 
 // startWrite starts the CLI with args, as [runCLI] runs it but for its stdin.
-// lineLimit is the longest line the engine takes, blank ones too. Its errors
-// are runCLI's.
+// lineLimit is the longest of the blank lines. Its errors are runCLI's.
 func startWrite(ctx context.Context, cli string, args []string, lineLimit int) (*writeProcess, error) {
 	p := &writeProcess{ctx: ctx, cmd: cliCommand(ctx, cli, args)}
 	p.blank, p.blankLines = blankOf(lineLimit)

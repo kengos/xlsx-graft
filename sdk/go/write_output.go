@@ -56,9 +56,12 @@ type WriteOutputStop struct {
 	// of an op method of the [WriteSession] counted.
 	Call int
 	// Item is the row of that call the engine stopped at, from 0, counted in
-	// the rows given to a row method; nil when the fault is in none of them,
-	// and for any other call. It is always nil for [WriteSession.RawOp], also
-	// for an op that holds rows: the diagnostic's Location["pointer"] says the
-	// row.
+	// the rows given to a row method ([WriteSession.Rows],
+	// [WriteSession.AppendRows], [WriteSession.ReplaceRows]), however many ops
+	// they were sent in; it is not the row's number in the sheet. It is nil
+	// when the fault is at none of them, such as a fault of the columns or of
+	// the sheet, or a row that is alone longer than the engine takes, and for
+	// any other call. It is always nil for [WriteSession.RawOp], also for an op
+	// that holds rows: the diagnostic's Location["pointer"] says the row.
 	Item *int
 }

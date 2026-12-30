@@ -34,7 +34,7 @@ func readBackValues(t *testing.T, path string, loc *time.Location) []any {
 	return result.Value
 }
 
-func TestACellValueIsReadBackAsItWasWrittenToAnAddedSheetAndToOneTheWorkbookHad(t *testing.T) {
+func TestACellValueIsReadBackAsItWasWrittenByCellAndInARowToAnAddedSheetAndToOneTheWorkbookHad(t *testing.T) {
 	tokyo := time.FixedZone("UTC+9", 9*60*60)
 	at := time.Date(2024, 1, 31, 8, 30, 0, 123_999_999, tokyo)
 	had := filepath.Join(t.TempDir(), "had.xlsx")
@@ -101,8 +101,13 @@ func TestACellValueIsReadBackAsItWasWrittenToAnAddedSheetAndToOneTheWorkbookHad(
 			func(s *WriteSession) error { return s.Style("s", format) },
 			func(s *WriteSession) error { return s.Cell("A", "A1", tc.value, options) },
 		)
+		inRow := tc.value
+		if options.Style != nil {
+			inRow = Cell{Value: tc.value, Style: "s"}
+		}
+		rows := RowsOf([]any{inRow})
 		path := filepath.Join(t.TempDir(), "out.xlsx")
-		for sheet, run := range map[string]func() Result[*WriteOutput]{
+		for place, run := range map[string]func() Result[*WriteOutput]{
 			"added": func() Result[*WriteOutput] {
 				return written(t, createTo(writer, path, WriteCreateOptions{}), do(
 					func(s *WriteSession) error { return s.AddSheet("A", AddSheetOptions{}) },
@@ -110,8 +115,21 @@ func TestACellValueIsReadBackAsItWasWrittenToAnAddedSheetAndToOneTheWorkbookHad(
 				))
 			},
 			"had": func() Result[*WriteOutput] { return opened(t, had, path, write) },
+			"added, in a row": func() Result[*WriteOutput] {
+				return written(t, createTo(writer, path, WriteCreateOptions{}), do(
+					func(s *WriteSession) error { return s.AddSheet("A", AddSheetOptions{}) },
+					func(s *WriteSession) error { return s.Style("s", format) },
+					func(s *WriteSession) error { return s.Rows("A", rows, RowsOptions{}) },
+				))
+			},
+			"had, in a row": func() Result[*WriteOutput] {
+				return opened(t, had, path, do(
+					func(s *WriteSession) error { return s.Style("s", format) },
+					func(s *WriteSession) error { return s.ReplaceRows("A", rows, RowsOptions{}) },
+				))
+			},
 		} {
-			t.Run(name+" on a sheet "+sheet, func(t *testing.T) {
+			t.Run(name+" on a sheet "+place, func(t *testing.T) {
 				result := run()
 
 				if tc.want == nil {
@@ -261,6 +279,37 @@ func TestNilWithAStyleIsAnEmptyCellOfThatFormatOnAnAddedSheetAndOneTheWorkbookHa
 	}
 	same(t, contents(t, out), []string{"A: 1[<nil> b]"})
 	same(t, formatOf(t, out, "A1"), "2")
+}
+
+func TestACellWithANilValueInARowIsAnEmptyCellOfThatFormatAndANilWritesNone(t *testing.T) {
+	dir := t.TempDir()
+	had, out := filepath.Join(dir, "had.xlsx"), filepath.Join(dir, "out.xlsx")
+	writer := engineWriter(t, nil)
+	written(t, createTo(writer, had, WriteCreateOptions{}), ops(addSheet("A"), rowsOp("A", "a", "b")))
+	style := func(s *WriteSession) error { return s.Style("s", StyleFormat{NumberFormat: new("0.00")}) }
+	rows := RowsOf([]any{Cell{Style: "s"}, nil, 1})
+
+	for name, result := range map[string]Result[*WriteOutput]{
+		"added.xlsx": written(t, createTo(writer, filepath.Join(dir, "added.xlsx"), WriteCreateOptions{}), do(
+			func(s *WriteSession) error { return s.AddSheet("A", AddSheetOptions{}) },
+			style,
+			func(s *WriteSession) error { return s.Rows("A", rows, RowsOptions{}) },
+		)),
+		"out.xlsx": opened(t, had, out, do(
+			style,
+			func(s *WriteSession) error { return s.ReplaceRows("A", rows, RowsOptions{}) },
+		)),
+	} {
+		path := filepath.Join(dir, name)
+		if !result.Success {
+			t.Fatalf("%s: result = %s", name, shown(result))
+		}
+		same(t, contents(t, path), []string{"A: 1[<nil> <nil> 1]"})
+		same(t, formatOf(t, path, "A1"), "2")
+		if sheet := entry(t, path, sheetPath(t, path, "A")); strings.Contains(sheet, `r="B1"`) {
+			t.Errorf("%s: the nil is a cell: %s", name, sheet)
+		}
+	}
 }
 
 func TestTheEngineRefusesAValueForACellThatATableOrAFormulaTheWorkbookHadOwns(t *testing.T) {

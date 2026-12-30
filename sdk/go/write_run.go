@@ -18,12 +18,13 @@ func (w *Writer) run(ctx context.Context, books writeBooks, lines sessionLines, 
 		return refused[*WriteOutput](*d), nil
 	}
 	defer files.remove()
-	process, err := startWrite(ctx, w.cli, files.args, opsLineLimit(w.policy))
+	lineLimit := opsLineLimit(w.policy)
+	process, err := startWrite(ctx, w.cli, files.args, lineLimit)
 	if err != nil {
 		return Result[*WriteOutput]{}, err
 	}
 	defer func() { _, _ = process.wait() }()
-	handle := newWriteHandle(process, lines.first)
+	handle := newWriteHandle(process, lineLimit, lines.first)
 	defer handle.close()
 
 	if err := build(&WriteSession{handle: handle}); err != nil {
@@ -36,7 +37,7 @@ func (w *Writer) run(ctx context.Context, books writeBooks, lines sessionLines, 
 	if err != nil {
 		return Result[*WriteOutput]{}, err
 	}
-	result := writeResult(ran, handle.callAt)
+	result := writeResult(ran, handle.originAt)
 	if !books.inMemory || !result.Success {
 		return result, nil
 	}
