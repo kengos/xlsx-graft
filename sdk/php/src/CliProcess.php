@@ -13,6 +13,10 @@ namespace XlsxGraft;
  * stdin is closed at once, so a CLI that ever asked for input reads its end
  * rather than waiting.
  *
+ * Only the process that started the CLI reads it, waits for it and ends it
+ * ({@see CliChild::check()}). In a process forked from it a read throws, and
+ * {@see self::stop()} does nothing.
+ *
  * @internal
  */
 final class CliProcess
@@ -40,6 +44,7 @@ final class CliProcess
      *
      * @throws CliNotFoundException when the CLI cannot be run, or no
      *                              temporary file can take its stderr or stdout
+     * @throws ClosedException in a process that a signal handler forks while the CLI runs
      */
     public static function run(string $cli, array $args): array
     {
@@ -77,12 +82,15 @@ final class CliProcess
     /**
      * The next line of stdout, its line feed kept; null at its end, or once
      * {@see self::finish()} or {@see self::stop()} closed it.
+     *
+     * @throws ClosedException as {@see CliChild::check()} does
      */
     public function line(): ?string
     {
         if ($this->closed) {
             return null;
         }
+        $this->child->check();
         // A signal can cut a read short (pcntl_signal() with restart_syscalls
         // false): fgets() then returns the start of a line, or false with no
         // error and stdout not at its end. The line is whole once it ends with
@@ -95,18 +103,22 @@ final class CliProcess
             } elseif (feof($this->child->stdout) || error_get_last() !== null) {
                 break;
             } else {
-                UserHandlers::dispatch();
+                $this->child->dispatch();
             }
         }
 
         return $line === '' ? null : $line;
     }
 
-    /** Reads stdout to its end, each line dropped. The signal handlers of the application run after each line. */
+    /**
+     * Reads stdout to its end, each line dropped. The signal handlers of the application run after each line.
+     *
+     * @throws ClosedException as {@see CliChild::check()} does
+     */
     public function drain(): void
     {
         while ($this->line() !== null) {
-            UserHandlers::dispatch();
+            $this->child->dispatch();
         }
     }
 
@@ -118,12 +130,15 @@ final class CliProcess
      *
      * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
+     *
+     * @throws ClosedException as {@see CliChild::check()} does, unless an earlier call returned
      */
     public function finish(): array
     {
         if ($this->ended !== null) {
             return $this->ended;
         }
+        $this->child->check();
         $this->closed = true;
         is_resource($this->child->stdout) && fclose($this->child->stdout);
 
@@ -133,13 +148,15 @@ final class CliProcess
     /**
      * Closes stdout and ends the CLI, for a caller that takes no more rows and
      * does not read what the run comes to. Does nothing once the run has
-     * ended.
+     * ended, and in a process forked from the one that started the CLI.
      */
     public function stop(): void
     {
-        $this->closed = true;
-        is_resource($this->child->stdout) && fclose($this->child->stdout);
-        $this->child->kill();
-        $this->ended = $this->child->wait();
+        if ($this->child->isOwn()) {
+            $this->closed = true;
+            is_resource($this->child->stdout) && fclose($this->child->stdout);
+            $this->child->kill();
+            $this->ended = $this->child->wait();
+        }
     }
 }
