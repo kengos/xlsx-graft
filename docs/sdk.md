@@ -150,7 +150,10 @@ narrow them.
   .NET and Java, which compile the blocks, hold a copy in `ReadmeWriting.cs` and
   `ReadmeWriting.java`, and a test fails when the copy and the README differ.
   Java's test fails for a code block marked any other way than `java` or `text`
-  too. An SDK that gains writing either runs the blocks read from its README, or
+  too. Go's blocks are compared, by a test, with `readme_examples_test.go`, which
+  the SDK's tests run (not the check of the installed module, which writes a
+  workbook of its own); the test fails for a code block marked any other way than
+  `go`. An SDK that gains writing either runs the blocks read from its README, or
   runs a copy that a test compares with the README.
 
 A language's make file, `mk/sdk/<lang>.mk`, is included by the `Makefile`
