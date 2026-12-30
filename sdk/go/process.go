@@ -52,9 +52,11 @@ func runCLI(ctx context.Context, cli string, args ...string) (run, error) {
 // leaves the engine holding them, killed or not. os/exec closes them then.
 const waitDelay = time.Second
 
-// cliCommand is the CLI run with args, killed when ctx is done. Killing loses
-// nothing: the files the CLI spools to are unnamed, so the system removes
-// them however it ends (engine/spool).
+// cliCommand is the CLI run with args, killed when ctx is done. The files the
+// CLI spools to are unnamed, so the system removes them however it ends
+// (engine/spool), and a command that reads leaves nothing behind. Only `write`
+// makes a file with a name, `.xlsx-graft-*` beside its output, when it saves:
+// killed then, it leaves that file, and the output as it was.
 func cliCommand(ctx context.Context, cli string, args []string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, withExe(cli, runtime.GOOS == "windows"), args...)
 	cmd.WaitDelay = waitDelay

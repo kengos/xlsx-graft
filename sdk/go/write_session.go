@@ -1,0 +1,62 @@
+package xlsxgraft
+
+import "errors"
+
+// ErrSessionClosed is what the op methods of a [WriteSession] return once the
+// function a [Writer]'s method handed the session to has ended.
+var ErrSessionClosed = errors.New("xlsxgraft: the write session is closed: use it inside the function the Writer calls, and wait there for the goroutines that use it")
+
+// WriteSession writes one workbook, handed to the function a [Writer]'s
+// method calls. It is usable inside that function only.
+//
+// An op is one step of the session. The methods that write one hold it, and
+// send what they hold to the engine once it is 64 KiB, when [WriteSession.Stopped]
+// is asked, and when the function returns. So an op method that returns nil
+// does not say that the engine took the op. When the engine refuses one, the
+// session stops, the op methods send nothing more and return nil, and the
+// [Result] of the [Writer]'s method says why; nothing is saved. An op method
+// called after that does not look at its arguments, so that an error made of
+// them does not take the place of the engine's reason.
+//
+// The error an op method returns is a mistake in its arguments, ctx's error,
+// or [ErrSessionClosed]. The session keeps the first one: until the function
+// returns, every op after it sends nothing and returns the same error, and
+// nothing is saved, even when the function drops the error and returns nil:
+// the [Writer]'s method then returns it.
+//
+// The methods may be called from several goroutines at once. Each op is sent
+// whole, in the order of the calls. The function must wait for the goroutines
+// it starts: an op written after it returned is [ErrSessionClosed] to the
+// goroutine alone, and one that has not started cannot be told.
+type WriteSession struct {
+	handle *writeHandle
+}
+
+// RawOp writes op as it is, by the engine's names (`xlsx-graft reference
+// write-ops`): `{"op": "addSheet", "name": "Data"}`. The keys are not changed.
+// It takes every op but `create`, `open` and `save`, which the [Writer] sends
+// itself, and which the engine refuses here.
+//
+// The values are nil, a string, a bool, an integer, a finite float, a
+// [json.Number], a map[string]any and a []any, nested at most 512 deep, each
+// of exactly that type: a [time.Time], a []string or a type of the caller's
+// own is an error, as is a string that is not UTF-8. A nil map and a nil slice
+// inside op are an empty object and an empty array. A float of a whole number
+// is written as an integer, and past 2^53 with an exponent (`1e+18`), as the
+// engine takes no integer there. The message of the error says where in op
+// the value is.
+func (s *WriteSession) RawOp(op map[string]any) error {
+	return s.handle.op("RawOp", func() ([]byte, error) { return rawOpJSON(op) })
+}
+
+// Stopped sends the ops written so far, waits until the engine has read them,
+// and reports whether the session takes no more: the engine refused an op, an
+// op method returned an error, or the session is closed. Ask it before work
+// that would be for nothing.
+//
+// A true is always right. Where the pipe to the CLI holds more than 64 KiB
+// (Linux with a page size above 4 KiB), it may still be false right after the
+// op the engine refused, and is true at a later call.
+func (s *WriteSession) Stopped() bool {
+	return s.handle.stopped()
+}
