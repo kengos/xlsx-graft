@@ -1,6 +1,5 @@
 // The text of the caller in the message of an exception of the write methods: a path and the
-// context
-// after it are each on one line, without control characters, and cut at 200 characters.
+// context after it are each on one line, without control characters, and cut at 200 characters.
 
 package io.github.kengos.xlsxgraft;
 
