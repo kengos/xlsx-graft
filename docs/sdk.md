@@ -1774,7 +1774,7 @@ are sent in chunks.
   other than `create`, `open` and `save`, which the SDK sends itself.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
-    snake_case, `set_sheet_state` for `setSheetState`; .NET: PascalCase,
+    snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,
     `SetSheetState`; Java, JavaScript and PHP: the op's own camelCase name,
     `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
@@ -1797,6 +1797,9 @@ are sent in chunks.
     of an options object, the last argument (`addSheet(name, { position })`,
     `merge(sheet, range, { clearValues })`; those of `style` and
     `protectSheet` are the keys of a `StyleFormat` and a `ProtectOptions`).
+    In Go they are the fields of an options struct, the last argument
+    (`AddSheet(name, AddSheetOptions{Position: new(1)})`); `FreezePanes(sheet,
+    rows, columns)` has none, and always sends both numbers.
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
     `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B", None)`;
@@ -1827,6 +1830,9 @@ are sent in chunks.
     `TypeError`. PHP's `cell` always takes a value too: one that is left out is
     PHP's own `ArgumentCountError`, and `null` empties the cell.
     `styleCell($sheet, $at, $style, replaceFormat:)` writes the style alone.
+    Go's `Cell` always takes a value too, nil empties the cell, and
+    `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})` writes the
+    style alone.
   - In .NET, the cell `JsonObject` given to `Cell` must not have the keys `op`,
     `sheet` or `at`, which the method sets (`ArgumentException`). Its
     `replaceFormat` key and the `replaceFormat` argument are both sent, and the
@@ -1839,7 +1845,10 @@ are sent in chunks.
     object's key, so the key is sent once. In PHP, the array given to `cell`
     must not have the keys `op`, `sheet` or `at` (`InvalidArgumentException`),
     and a `$replaceFormat` that is not null, `false` too, is sent in place of the
-    array's key, so the key is sent once.
+    array's key, so the key is sent once. In Go, the `map[string]any` given to
+    `Cell` must not have the keys `op`, `sheet` or `at` (an error), and a
+    `ReplaceFormat` of the options that is true is sent in place of the map's
+    key.
   - The keys of a Hash (Python: a `Mapping`) given as a keyword's value
     (`font:`, `allow:`, and the Hashes inside) may be snake_case or camelCase,
     and are sent as camelCase (.NET: the keys of a `JsonObject` argument; Java:
@@ -1850,21 +1859,24 @@ are sent in chunks.
     of one array that are the same in camelCase throw
     `InvalidArgumentException`; the keys of the `$rows` themselves are not
     used). `rawOp` renames no key.
-    JavaScript renames no key either: the keys inside a value (`font`, `allow`,
+    JavaScript and Go rename no key either: the keys inside a value (`font`, `allow`,
     the objects inside, each of `columns`, a tagged cell and a row object) are
     the engine's camelCase names only, and the engine refuses another spelling
-    (`unknown_key`).
+    (`unknown_key`). Go writes them in order.
   - The SDK does not check the content of a value (only a class of its own
-    for a date or a time checks its parts, when it is made): a value the
-    engine does not take ends the session with an `op_invalid` or
-    `op_refused` diagnostic.
+    for a date or a time checks its parts, when it is made; Go's `Cell` checks
+    those of a `Date` and a `TimeOfDay`, which are plain structs, and refuses a
+    `Formula` whose `Text` is empty or only white space, which the engine
+    takes): a value the engine does not take ends the session with an
+    `op_invalid` or `op_refused` diagnostic.
   - A method returns nothing (Go: an `error`, above). Once the session has
     stopped, a method sends nothing. In Go it does not look at its arguments
     then either, and returns nil: a `build` that returns the error it is given
     would otherwise put it in the place of the engine's diagnostics.
 
-  An op that has no method is written with `raw_op`. Go has `RawOp` alone so
-  far; a later change adds its op methods, which differ from Ruby's as follows:
+  An op that has no method is written with `raw_op`. In Go these are `rows`,
+  `appendRows` and `replaceRows` so far; a later change adds the row methods.
+  Go's op methods differ from Ruby's as follows:
   - An optional argument is a field of an options struct, of a type that can say
     "not given": a pointer, a map, a slice or an `any`, which is not sent when
     it is nil (and a `bool`, only where leaving the key out means `false`). Any
@@ -1872,12 +1884,13 @@ are sent in chunks.
     mistake is refused by the engine rather than left out of a workbook that is
     then saved. (The options of a read, such as `SheetRequest`, leave zero
     values out: nothing is saved there.)
-  - `null` is sent by a method of its own (`ResetColumnWidth`,
+  - A null width or height is sent by a method of its own (`ResetColumnWidth`,
     `ResetRowHeight`), and a cell with a format or a formula is a struct (`Cell`,
     `Formula`).
-  - While a row method reads its rows, the session takes no other op, on any
-    sheet and from any goroutine, the code that gives the rows included; as in
-    JavaScript with an async iterable, `Stopped()` still answers.
+  - While a row method (of the later change) reads its rows, the session takes
+    no other op, on any sheet and from any goroutine, the code that gives the
+    rows included; as in JavaScript with an async iterable, `Stopped()` still
+    answers.
 
   | SDK | Methods |
   | --- | --- |
@@ -1887,6 +1900,7 @@ are sent in chunks.
   | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
   | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
   | PHP | `addSheet($name, $position = null)`, `renameSheet($sheet, $name)`, `deleteSheet($sheet)`, `moveSheet($sheet, $position)`, `setSheetState($sheet, $state)`, `activateSheet($sheet)`, `setDefinedName($name, $formula, $scope = null)`, `removeDefinedName($name, $scope = null)`, `style($name, $font = null, $fill = null, $border = null, $numberFormat = null, $alignment = null, $protection = null)`, `rows($sheet, $rows, $columns = null)`, `appendRows($sheet, $rows, $columns = null)`, `replaceRows($sheet, $rows, $columns = null)`, `cell($sheet, $at, $value, $style = null, $replaceFormat = null)`, `styleCell($sheet, $at, $style, $replaceFormat = null)`, `merge($sheet, $range, $clearValues = null)`, `unmerge($sheet, $range)`, `columnWidth($sheet, $columns, $width)`, `rowHeight($sheet, $row, $height)`, `freezePanes($sheet, $rows = null, $columns = null)`, `protectSheet($sheet, $password = null, $salt = null, $spinCount = null, $allow = null)`, `unprotectSheet($sheet)` |
+  | Go | `AddSheet(name, AddSheetOptions{Position})`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, DefinedNameOptions{Scope})`, `RemoveDefinedName(name, DefinedNameOptions{Scope})`, `Style(name, StyleFormat{Font, Fill, Border, NumberFormat, Alignment, Protection})`, `Cell(sheet, at, value, CellOptions{Style, ReplaceFormat})`, `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})`, `Merge(sheet, cells, MergeOptions{ClearValues})`, `Unmerge(sheet, cells)`, `ColumnWidth(sheet, columns, width)`, `ResetColumnWidth(sheet, columns)`, `RowHeight(sheet, row, height)`, `ResetRowHeight(sheet, row)`, `FreezePanes(sheet, rows, columns)`, `ProtectSheet(sheet, ProtectOptions{Password, Salt, SpinCount, Allow})`, `UnprotectSheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
   row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
@@ -2066,6 +2080,17 @@ are sent in chunks.
   | PHP | `DateTimeInterface` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the zone is left out, not converted to UTC), truncated to milliseconds. One whose year in its zone is not from 1 to 9999 throws `InvalidArgumentException` |
   | PHP | `CellError` | `{"error":"#N/A"}` |
   | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
+  | Go | `nil` | `null`: `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
+  | Go | `string`, `bool`, any integer type but `uintptr`, a finite `float64` or `float32` | the value as it is; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`). A string longer than 32,767 UTF-16 code units is cut to that length and saved, with the diagnostic `cell_truncated`; `FailOn` `warn` in the rules refuses it |
+  | Go | `Text` | `{"string":"..."}`, text whatever the column's type is. It is cut as a `string` is |
+  | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
+  | Go | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}`. One with a part out of its range is an error |
+  | Go | `time.Time` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the location is left out, not converted to UTC), truncated to milliseconds. One whose year in its location is not from 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
+  | Go | `time.Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
+  | Go | `CellError` | `{"error":"#N/A"}` |
+  | Go | `Cell{Value, Style}` | what the `Value` is sent as, with `"style"`. The `Style` is always sent, an empty one too, which the engine refuses (`style_undeclared`). A nil `Value` is an error of the method `Cell` |
+  | Go | `Formula{Text, Result, Array, Style}` | `{"formula":"..."}`, with `"result"`, `"array"` and `"style"` where they are not nil. A `Text` that is empty or only white space is an error, and a string `Result` is cut as a `string` is |
+  | Go | `map[string]any` | a tagged cell of the reference page `rows-json`, its keys unchanged; its other values are not converted (a `Date` inside it is refused). A nil map is an error |
 
   On a sheet the session added there is no cell to empty: the engine refuses
   a `cell` whose value is null and that has no style (`required`).
@@ -2154,6 +2179,11 @@ are sent in chunks.
   refuses. `cell` and the row methods take what `Cell` returns; `rawOp` takes it
   too, but converts no cell value (a `CalendarDate` given to `rawOp` is
   refused), and a row given to `rawOp` is an array with `cells`.
+
+  Go has no such functions: the types of the table say what a cell is, and a
+  format is given with a `Cell`, in `Formula.Style` or in `CellOptions.Style`,
+  and only in one of them. `RawOp` converts no cell value: it takes none of
+  Go's types of the table but the plain ones and the map.
 - **Stopping.** The engine ends a session at its first op that is not valid or
   is refused. The block's session object tells with `stopped?` (Ruby), the
   `stopped` property (Python and JavaScript), the `Stopped()` method (.NET and
@@ -2193,7 +2223,7 @@ are sent in chunks.
   `result.Value.Stop`, a `*WriteOutputStop` with `Call` and `Item`) says which
   call of the block the engine stopped the session at: `call` counts the op
   methods the block called, from 0 (`raw_op` included, as are .NET's `RawOp`
-  and Go's, and Java's, JavaScript's and PHP's `rawOp`; .NET's `StyleCell` and
+  and Go's, and Java's, JavaScript's and PHP's `rawOp`; .NET's and Go's `StyleCell` and
   Java's, JavaScript's and PHP's `styleCell` count as one call; in Java and JavaScript, a
   call that threw is counted too, and in PHP a call that threw an
   `InvalidArgumentException` or an exception of the rows it was given is, but not
@@ -2541,8 +2571,22 @@ are sent in chunks.
   come before the paths are looked at, or in the last case before the session
   starts, so `build` is not called. `RawOp` returns an error for what `Default`
   refuses, except a `json.Number` that is a number of JSON, for an op `save`,
-  and `ErrSessionClosed` after `build` ended. The message names the call and the
-  place (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`), with at most 200
-  characters of it and on one line. As for a verifier, a string of the policy
-  that is not UTF-8 is sent as U+FFFD, and a path that is not UTF-8 goes to the
-  CLI as it is.
+  and `ErrSessionClosed` after `build` ended. The other op methods return
+  `ErrSessionClosed` too, and an error for an argument, or a value inside one,
+  that `Default` refuses, and `Cell` also for a value whose type the table of
+  Cell values does not list: the type is taken as it is and no value is
+  converted, so a type of the caller's own, a pointer (nil or not), a `[]byte`
+  and a `json.Number` are errors. `Cell` returns one too for the values that the
+  table says are an error, for a `Cell` whose `Value` is nil, a `Cell`, a
+  `Formula` or a map, for a `Formula` whose `Text` is empty or only white space
+  or whose `Result` is not nil, a `string`, a `bool`, an integer or a finite
+  float, for a map with the key `op`, `sheet` or `at`, and for a style given by
+  both the value and `CellOptions`. The message names the call and the place
+  (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3:
+  Cell("Sales", "B2"): a main.Decimal is no cell value: WriteSession.Cell lists
+  the types of one, and a value of another type is not converted`), with at most
+  200 characters of each text it quotes and on one line. For a cell
+  value of a type that is not listed, the message does not say what to give in
+  its place: that depends on what the type means and on the sheet written. As
+  for a verifier, a string of the policy that is not UTF-8 is sent as U+FFFD,
+  and a path that is not UTF-8 goes to the CLI as it is.

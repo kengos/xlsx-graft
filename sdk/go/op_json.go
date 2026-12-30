@@ -23,16 +23,12 @@ const jsonDepth = 512
 
 // rawOpJSON is op, which may hold a [json.Number], as JSON. An op `save` is
 // an error: the engine saves when its input ends after one, however the
-// session ends ([writeHandle.save]). The error is a [*jsonFault].
-func rawOpJSON(op map[string]any) ([]byte, error) {
+// session ends ([writeHandle.save]).
+func rawOpJSON(op map[string]any) ([]byte, *jsonFault) {
 	if op["op"] == "save" {
 		return nil, &jsonFault{path: []string{".op"}, why: `"save" is not the caller's to write: the Writer saves when build returns nil`}
 	}
-	line, fault := jsonEncoder{numbers: true}.object(nil, op, 1)
-	if fault != nil {
-		return nil, fault
-	}
-	return line, nil
+	return jsonEncoder{numbers: true}.object(nil, op, 1)
 }
 
 // optionJSON is op, one this package makes from the options of a call, as

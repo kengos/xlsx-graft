@@ -41,7 +41,7 @@ func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
 
 // op is one call of the op method name, whose line encode makes. encode is
 // not called when the session takes no more ops.
-func (h *writeHandle) op(name string, encode func() ([]byte, error)) error {
+func (h *writeHandle) op(name string, encode func() ([]byte, *jsonFault)) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if takes, err := h.state.takes(); !takes {
@@ -49,9 +49,9 @@ func (h *writeHandle) op(name string, encode func() ([]byte, error)) error {
 	}
 	call := h.calls
 	h.calls++
-	line, err := encode()
-	if err != nil {
-		err = fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, err)
+	line, fault := encode()
+	if fault != nil {
+		err := fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, fault)
 		h.state = h.state.faulted(err)
 		return err
 	}
