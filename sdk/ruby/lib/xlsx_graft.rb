@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "xlsx_graft/version"
+require_relative "xlsx_graft/quoted"
 require_relative "xlsx_graft/errors"
 require_relative "xlsx_graft/diagnostic"
 require_relative "xlsx_graft/result"

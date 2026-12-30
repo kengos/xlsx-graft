@@ -69,7 +69,7 @@ module XlsxGraft
       @handle.line(JSON.generate(yield, strict: true), number:)
       nil
     rescue JSON::GeneratorError, JSON::NestingError => e
-      raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
+      raise ArgumentError, "the op cannot be written as JSON: #{Quoted.of(e.message)}"
     end
 
     # The number of the call being made: how many calls came before it. Adds 1
