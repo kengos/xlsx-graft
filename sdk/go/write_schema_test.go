@@ -146,6 +146,14 @@ type schemaObject struct {
 // a tagged cell for `cell`, under `cellTags` too.
 func opSchema(t *testing.T) map[string]schemaObject {
 	t.Helper()
+	ops, _ := schemaObjects(t)
+	return ops
+}
+
+// schemaObjects are the ops of [opSchema], and every object of the Schema by
+// its name there.
+func schemaObjects(t *testing.T) (ops, defs map[string]schemaObject) {
+	t.Helper()
 	var schema struct {
 		AllOf []struct {
 			If struct {
@@ -160,7 +168,7 @@ func opSchema(t *testing.T) map[string]schemaObject {
 	if err := json.Unmarshal(readFixture(t, "../../engine/reference/pages/write-ops-schema.json"), &schema); err != nil {
 		t.Fatal(err)
 	}
-	ops := map[string]schemaObject{}
+	ops = map[string]schemaObject{}
 	for _, rule := range schema.AllOf {
 		ops[rule.If.Properties.Op.Const] = schema.Defs[strings.TrimPrefix(rule.Then.Ref, "#/$defs/")]
 	}
@@ -173,7 +181,75 @@ func opSchema(t *testing.T) map[string]schemaObject {
 	if len(ops) != 24 || len(cell.Properties) != 17 {
 		t.Fatalf("%d ops, and `cell` has %d keys", len(ops), len(cell.Properties))
 	}
-	return ops
+	return ops, schema.Defs
+}
+
+// keysOf are the keys of each object in value, by its path: `functions.allow`.
+func keysOf(value map[string]any) []string {
+	keys := []string{}
+	for key, inside := range value {
+		keys = append(keys, key)
+		if object, is := inside.(map[string]any); is {
+			for _, deeper := range keysOf(object) {
+				keys = append(keys, key+"."+deeper)
+			}
+		}
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+func TestTheOptionsOfASessionWriteEachKeyOfTheSchema(t *testing.T) {
+	_, defs := schemaObjects(t)
+	// The keys of an object of the Schema: of the objects written in it, and of
+	// those it names that the options have fields for.
+	var schemaKeys func(properties map[string]any) []string
+	schemaKeys = func(properties map[string]any) []string {
+		keys := []string{}
+		for key, value := range properties {
+			keys = append(keys, key)
+			inside := value.(map[string]any)
+			ref, _ := inside["$ref"].(string)
+			ref = strings.TrimPrefix(ref, "#/$defs/")
+			deeper, _ := inside["properties"].(map[string]any)
+			if ref == "rules" || ref == "saveProperties" {
+				deeper = defs[ref].Properties
+			}
+			for _, one := range schemaKeys(deeper) {
+				keys = append(keys, key+"."+one)
+			}
+		}
+		slices.Sort(keys)
+		return keys
+	}
+	at := time.Date(2024, 1, 31, 0, 0, 0, 0, time.UTC)
+	some := []string{"a"}
+	rules := VerifyRules{Targets: some, BestEffort: some, AllowFunctions: some, AllowParts: some, FailOn: "warn"}
+	create, err := WriteCreateOptions{Default: map[string]any{}, Created: at, Modified: at, Rules: rules}.lines()
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := WriteOpenOptions{Modified: at, Rules: rules}.lines()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for name, line := range map[string][]byte{"createOp": create.first, "openOp": open.first, "saveOp": create.save} {
+		var written map[string]any
+		if err := json.Unmarshal(line, &written); err != nil {
+			t.Fatal(err)
+		}
+		want := schemaKeys(defs[name].Properties)
+		if got := keysOf(written); !slices.Equal(got, want) {
+			t.Errorf("%s has the keys %q, and the schema %q", name, got, want)
+		}
+	}
+}
+
+func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
+	state := opSchema(t)["setSheetState"].Properties["state"]
+
+	same(t, state, any(map[string]any{"enum": []any{string(Visible), string(Hidden), string(VeryHidden)}}))
 }
 
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
@@ -218,7 +294,8 @@ func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 var falseWhenLeftOut = []string{"CellOptions.ReplaceFormat", "StyleCellOptions.ReplaceFormat", "MergeOptions.ClearValues"}
 
 func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
-	schema := opSchema(t)
+	schema, defs := schemaObjects(t)
+	schema["saveProperties"] = defs["saveProperties"]
 	reference := string(readFixture(t, "../../engine/reference/pages/write-ops-content.md"))
 	// The structs a caller fills in, and the ops whose keys their fields are.
 	structs := map[reflect.Type][]string{
@@ -245,7 +322,7 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 	for options, ops := range structs {
 		for i := range options.NumField() {
 			field, name := options.Field(i), options.Name()+"."+options.Field(i).Name
-			key := map[string]string{"Text": "formula", "Created": "op", "Modified": "op", "Rules": "rules"}[field.Name]
+			key := map[string]string{"Text": "formula", "Rules": "rules"}[field.Name]
 			if key == "" {
 				key = lowerFirst(field.Name)
 			}
@@ -253,12 +330,17 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 				// As a read takes them: an empty one is none.
 				continue
 			}
-			for _, op := range ops {
+			within := ops
+			if key == "created" || key == "modified" {
+				// Keys of the op `save`, whichever op starts the session.
+				within = []string{"saveProperties"}
+			}
+			for _, op := range within {
 				object, known := schema[op]
 				if _, has := object.Properties[key]; !known || !has {
 					t.Errorf("%s: the op %s has no key %s", name, op, key)
 				}
-				if key != "op" && slices.Contains(object.Required, key) {
+				if slices.Contains(object.Required, key) {
 					same(t, name, "Formula.Text")
 					continue
 				}

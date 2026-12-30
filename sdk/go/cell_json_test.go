@@ -10,12 +10,11 @@ import (
 	"unicode/utf8"
 )
 
-// The JSON of a cell, as a row will hold it, and for any value.
+// The JSON of the value of a `cell` op, and of any value.
 
-func TestACellIsTheSameObjectInARow(t *testing.T) {
+func TestAValueOfACellOpIsTheKeysOfATaggedCell(t *testing.T) {
 	for want, value := range map[string]any{
 		`{"value":null}`:                         nil,
-		`{"value":1}`:                            1,
 		`{"date":"2024-01-31"}`:                  Date{2024, 1, 31},
 		`{"style":"x"}`:                          Cell{Style: "x"},
 		`{"style":""}`:                           Cell{},
@@ -40,6 +39,27 @@ func TestACellIsTheSameObjectInARow(t *testing.T) {
 	}
 }
 
+func TestACellTakesEachOfGosNumberTypes(t *testing.T) {
+	for _, value := range []any{
+		int(7), int8(7), int16(7), int32(7), int64(7), uint(7), uint8(7), uint16(7), uint32(7), uint64(7), float32(7), float64(7),
+	} {
+		for want, of := range map[string]any{
+			`{"value":7}`:                 value,
+			`{"style":"x","value":7}`:     Cell{Value: value, Style: "x"},
+			`{"formula":"A1","result":7}`: Formula{Text: "A1", Result: value},
+		} {
+			members, fault := cellMembers(of)
+			if fault != nil {
+				t.Errorf("%T: %v", value, fault)
+				continue
+			}
+			if got, err := optionJSON(members); err != nil || string(got) != want {
+				t.Errorf("%T: got  %s, %v\nwant %s", value, got, err, want)
+			}
+		}
+	}
+}
+
 func TestACellDoesNotChangeTheCallersMap(t *testing.T) {
 	cell := map[string]any{"string": "a"}
 
@@ -51,8 +71,11 @@ func TestACellDoesNotChangeTheCallersMap(t *testing.T) {
 	same(t, cell, map[string]any{"string": "a"})
 }
 
+// fuzzedKinds is how many kinds of value [fuzzedCell] makes.
+const fuzzedKinds = 22
+
 // fuzzedCell is the value of kind made of the parts, and the keys it must be
-// read back as; nil when it is an error.
+// read back as, all of them; nil when it is an error.
 func fuzzedCell(kind uint8, text string, whole int64, number float64) (value any, want map[string]any) {
 	ok := utf8.ValidString(text)
 	finite := !math.IsNaN(number) && !math.IsInf(number, 0)
@@ -63,7 +86,7 @@ func fuzzedCell(kind uint8, text string, whole int64, number float64) (value any
 		return map[string]any{key: back}
 	}
 	part := func(shift int) int { return int(int8(whole >> shift)) }
-	switch kind % 14 {
+	switch kind % fuzzedKinds {
 	case 0:
 		return text, when(ok, "value", text)
 	case 1:
@@ -93,20 +116,66 @@ func fuzzedCell(kind uint8, text string, whole int64, number float64) (value any
 		_, err := time.Parse(time.DateOnly, date.String())
 		return date, when(err == nil && date.Year > 0 && date.Year < 10000, "date", date)
 	case 11:
-		return Cell{Value: whole, Style: text}, when(ok, "value", whole)
+		if ok {
+			want = map[string]any{"value": whole, "style": text}
+		}
+		return Cell{Value: whole, Style: text}, want
 	case 12:
-		return Formula{Text: text, Result: number}, when(ok && text != "" && finite, "result", number)
+		if ok && strings.TrimSpace(text) != "" && finite {
+			want = map[string]any{"formula": text, "result": number, "style": text}
+		}
+		return Formula{Text: text, Result: number, Style: &text}, want
+	case 13:
+		inside := []any{number, map[string]any{"k": text, "none": nil}}
+		return map[string]any{text: inside}, when(ok && finite && text != "op" && text != "sheet" && text != "at", text, inside)
+	case 14:
+		return int(whole), when(true, "value", whole)
+	case 15:
+		return int8(whole), when(true, "value", int64(int8(whole)))
+	case 16:
+		return int16(whole), when(true, "value", int64(int16(whole)))
+	case 17:
+		return int32(whole), when(true, "value", int64(int32(whole)))
+	case 18:
+		return uint(whole), when(true, "value", uint64(whole))
+	case 19:
+		return uint8(whole), when(true, "value", uint64(uint8(whole)))
+	case 20:
+		return uint16(whole), when(true, "value", uint64(uint16(whole)))
 	default:
-		return map[string]any{text: []any{number, map[string]any{"k": text}}}, when(ok && finite && text != "op" && text != "sheet" && text != "at", text, nil)
+		return uint32(whole), when(true, "value", uint64(uint32(whole)))
 	}
 }
 
-// readsAs reports whether raw, the JSON of a key, is want.
+// readsAs reports whether raw is the JSON of want: of a map, of its keys and no
+// other.
 func readsAs(raw json.RawMessage, want any) bool {
 	into := func(to any) bool { return json.Unmarshal(raw, to) == nil }
 	var text string
 	switch v := want.(type) {
 	case nil:
+		return string(raw) == "null"
+	case map[string]any:
+		object, err := objectOf(raw)
+		if err != nil || len(object) != len(v) {
+			return false
+		}
+		for key, inside := range v {
+			if value, has := object[key]; !has || !readsAs(value, inside) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		var items []json.RawMessage
+		if !into(&items) || len(items) != len(v) {
+			return false
+		}
+		for i, inside := range v {
+			if !readsAs(items[i], inside) {
+				return false
+			}
+		}
 		return true
 	case string:
 		return into(&text) && text == v
@@ -160,11 +229,12 @@ func readsAs(raw json.RawMessage, want any) bool {
 }
 
 // FuzzCellJSON writes any value of a cell to an op, which is one line of JSON
-// that reads back as the value, or is an error.
+// that reads back as the value and holds nothing else, or is an error.
 func FuzzCellJSON(f *testing.F) {
-	for kind := range uint8(14) {
+	for kind := range uint8(fuzzedKinds) {
 		f.Add(kind, "a\"\\\n\u2028é", int64(20240131), 0.1)
 		f.Add(kind, "\xff", int64(math.MinInt64), math.Inf(1))
+		f.Add(kind, " \n", int64(1), 1.5)
 		f.Add(kind, "", int64(-1), -1e300)
 		f.Add(kind, "at", int64(0x07e8<<16|2<<8|29), math.Copysign(0, -1))
 		f.Add(kind, "x", int64(999<<24|59<<16|59<<8|23), float64(1<<53+2))
@@ -191,17 +261,9 @@ func FuzzCellJSON(f *testing.F) {
 			}
 			return
 		}
-		read, readErr := objectOf(line)
-		if readErr != nil || strings.ContainsAny(string(line), "\n\r") {
-			t.Fatalf("%#v: %q is no line of JSON: %v", value, line, readErr)
-		}
-		if !readsAs(read["op"], "cell") || !readsAs(read["sheet"], "S") || !readsAs(read["at"], "A1") {
-			t.Fatalf("%#v: %s", value, line)
-		}
-		for key, back := range want {
-			if raw, has := read[key]; !has || !readsAs(raw, back) {
-				t.Fatalf("%#v: %s", value, line)
-			}
+		want["op"], want["sheet"], want["at"] = "cell", "S", "A1"
+		if strings.ContainsAny(string(line), "\n\r") || !readsAs(line, want) {
+			t.Fatalf("%#v: %q is not one line that reads as %v", value, line, want)
 		}
 	})
 }

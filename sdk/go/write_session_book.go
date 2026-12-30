@@ -5,8 +5,10 @@ package xlsxgraft
 // write-ops-workbook`).
 
 // AddSheet adds the sheet name, after the last sheet or at options.Position.
-// A new workbook has no sheet until the first is added. An empty name is sent,
-// and the engine refuses it.
+// In a workbook the session creates, every op but [WriteSession.Style] is
+// refused before the first AddSheet, whose position can only be 1. The engine
+// refuses a position past the end. An empty name is sent, and the engine
+// refuses it.
 //
 // The error is as [WriteSession] says for every op method: a mistake in the
 // arguments that cannot be written, such as text that is not UTF-8. What the
@@ -29,14 +31,15 @@ func (s *WriteSession) DeleteSheet(sheet string) error {
 }
 
 // MoveSheet moves sheet to position, counted from 1. A 0 is sent, and the
-// engine refuses it in the [Result].
+// engine refuses it in the [Result]. The engine refuses a position past the
+// last sheet too.
 func (s *WriteSession) MoveSheet(sheet string, position int) error {
 	return s.write(callOf("MoveSheet", sheet), opLine{"op": "moveSheet", "sheet": sheet, "position": position})
 }
 
 // SetSheetState makes sheet [Visible], [Hidden] or [VeryHidden]. Another
 // state, the empty one too, is sent, and the engine refuses it in the
-// [Result].
+// [Result]. The engine refuses to hide the only visible sheet.
 func (s *WriteSession) SetSheetState(sheet string, state SheetState) error {
 	return s.write(callOf("SetSheetState", sheet), opLine{"op": "setSheetState", "sheet": sheet, "state": string(state)})
 }
@@ -49,7 +52,9 @@ func (s *WriteSession) ActivateSheet(sheet string) error {
 
 // SetDefinedName sets the defined name name to formula, which has no leading
 // `=`, for the workbook or for the sheet options.Scope. It replaces the one of
-// that name and scope. An empty name or formula is sent, and the engine refuses
+// that name and scope. The engine does not refuse a leading `=`, unlike that
+// of a [Formula], and saves it as part of the name's formula: leave it out. An
+// empty name or formula is sent, and the engine refuses
 // it in the [Result].
 func (s *WriteSession) SetDefinedName(name, formula string, options DefinedNameOptions) error {
 	return s.write(callOf("SetDefinedName", name), opLine{"op": "setDefinedName", "name": name, "formula": formula}.optional("scope", options.Scope))
@@ -64,8 +69,8 @@ func (s *WriteSession) RemoveDefinedName(name string, options DefinedNameOptions
 
 // Style declares format under name, for the cells written after it to name
 // ([Cell], [CellOptions], [WriteSession.StyleCell]). It changes nothing in the
-// workbook until a cell uses it. A name is declared once; an empty one is sent,
-// and the engine refuses it in the [Result].
+// workbook until a cell uses it. The engine refuses a name declared before, in
+// the [Result]. An empty one is sent, and the engine refuses it there too.
 //
 //	session.Style("money", xlsxgraft.StyleFormat{NumberFormat: new("#,##0.00")})
 func (s *WriteSession) Style(name string, format StyleFormat) error {

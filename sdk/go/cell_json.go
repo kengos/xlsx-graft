@@ -1,9 +1,11 @@
 package xlsxgraft
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
 	"reflect"
+	"strings"
 	"time"
 )
 
@@ -35,9 +37,11 @@ func cellOp(sheet, at string, value any, options CellOptions) (opLine, *jsonFaul
 	return op.optional("style", options.Style).optional("replaceFormat", whenTrue(options.ReplaceFormat)), nil
 }
 
-// cellMembers are the keys of the tagged cell that value is, in a `cell` op and
-// in a row. A [Cell] with a nil Value is a format alone. The map returned may
-// be the caller's own.
+// cellMembers are the keys of the tagged cell that value is in a `cell` op. A
+// row holds a [Cell], a [Formula], a map and a tagged value the same way, but a
+// nil and a plain value as they are: there `{"value":null}` is a cell with the
+// column's format, and `null` is none. A [Cell] with a nil Value is a format
+// alone. The map returned may be the caller's own.
 func cellMembers(value any) (opLine, *jsonFault) {
 	switch v := value.(type) {
 	case Cell:
@@ -50,7 +54,7 @@ func cellMembers(value any) (opLine, *jsonFault) {
 		}
 		return v, nil
 	}
-	return valueCell(value)
+	return valueCell(value, false)
 }
 
 func styledCell(cell Cell) (opLine, *jsonFault) {
@@ -64,7 +68,7 @@ func styledCell(cell Cell) (opLine, *jsonFault) {
 	case map[string]any:
 		return nil, &jsonFault{why: "a map in a Cell: give the map alone, with its key `style`"}
 	}
-	members, fault := valueCell(cell.Value)
+	members, fault := valueCell(cell.Value, true)
 	if fault != nil {
 		return nil, fault
 	}
@@ -73,11 +77,11 @@ func styledCell(cell Cell) (opLine, *jsonFault) {
 }
 
 func formulaCell(formula Formula) (opLine, *jsonFault) {
-	if formula.Text == "" {
+	if strings.TrimSpace(formula.Text) == "" {
 		return nil, &jsonFault{why: "a Formula with no Text"}
 	}
 	if !isPlain(formula.Result) {
-		return nil, misfit(formula.Result, "Result of a Formula")
+		return nil, misfit(formula.Result, "Result of a Formula", "a string, a bool, an integer or a finite float")
 	}
 	return opLine{"formula": formula.Text}.
 		optional("result", formula.Result).
@@ -85,8 +89,9 @@ func formulaCell(formula Formula) (opLine, *jsonFault) {
 		optional("style", formula.Style), nil
 }
 
-// valueCell is the tagged cell of a value that has no format.
-func valueCell(value any) (opLine, *jsonFault) {
+// valueCell is the tagged cell of value without a format, which is the Value of
+// a [Cell] when styled is true.
+func valueCell(value any, styled bool) (opLine, *jsonFault) {
 	switch v := value.(type) {
 	case Text:
 		return opLine{"string": string(v)}, nil
@@ -102,7 +107,7 @@ func valueCell(value any) (opLine, *jsonFault) {
 		return opLine{"error": v.Text}, nil
 	}
 	if !isPlain(value) {
-		return nil, misfit(value, "cell value")
+		return nil, misfit(value, "cell value", cellAdvice(value, styled))
 	}
 	return opLine{"value": value}, nil
 }
@@ -136,7 +141,7 @@ func timeCell(clock TimeOfDay) (opLine, *jsonFault) {
 
 func dateTimeCell(at time.Time) (opLine, *jsonFault) {
 	if year := at.Year(); year < 1 || year > 9999 {
-		return nil, &jsonFault{why: fmt.Sprintf("the time.Time is in the year %d of its location: a cell takes the years 1 to 9999", year)}
+		return nil, &jsonFault{why: fmt.Sprintf("the time.Time is in the year %d of its location, which is not from 1 to 9999", year)}
 	}
 	// Format cuts what is past the millisecond, and rounds nothing.
 	return opLine{"datetime": at.Format("2006-01-02T15:04:05.000")}, nil
@@ -155,23 +160,40 @@ func durationText(d time.Duration) string {
 }
 
 // misfit is value being no what (`cell value`), and what to give in its place.
-func misfit(value any, what string) *jsonFault {
-	of := reflect.TypeOf(value)
-	give := "a float64 or a string"
-	switch kind := of.Kind(); kind {
-	case reflect.Pointer:
-		give = "the value it points to"
-	case reflect.Map:
-		give = "a map[string]any"
-	case reflect.Slice, reflect.Array:
-		give = "one value for each cell"
-		if of == reflect.TypeFor[[]byte]() {
-			give = "string(value)"
-		}
-	case reflect.String, reflect.Bool, reflect.Float32, reflect.Float64,
-		reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		give = kind.String() + "(value)"
+func misfit(value any, what, give string) *jsonFault {
+	return &jsonFault{why: fmt.Sprintf("a %s is no %s: give %s", quoted(reflect.TypeOf(value).String()), what, give)}
+}
+
+// cellAdvice is what to give in the place of value, which no cell takes: what
+// is taken there and means the same. It is the Value of a [Cell] when styled is
+// true.
+func cellAdvice(value any, styled bool) string {
+	if _, is := value.(json.Number); is {
+		// A string to Go, and a number to the caller.
+		return "its Int64 or its Float64, or Text(value) for its digits as text"
 	}
-	return &jsonFault{why: fmt.Sprintf("a %s is no %s: give %s", quoted(of.String()), what, give)}
+	of := reflect.ValueOf(value)
+	switch kind := of.Kind(); {
+	case kind == reflect.Pointer && styled:
+		return "the value it points to, or nil without the Cell when it is a nil pointer"
+	case kind == reflect.Pointer:
+		return "the value it points to, or nil when it is a nil pointer"
+	case kind == reflect.Map && styled:
+		return "a map[string]any without the Cell, with its key `style`"
+	case kind == reflect.Map:
+		return "a map[string]any"
+	case kind == reflect.Slice && of.Type().Elem().Kind() == reflect.Uint8:
+		return "string(value)"
+	case kind == reflect.Slice, kind == reflect.Array:
+		return "one value for each cell"
+	// The kind of an integer does not say what it counts: one of the caller's
+	// made of a time.Duration would be saved as its nanoseconds.
+	case of.CanInt():
+		return "int64(value), or the type of this package or of time it stands for"
+	case of.CanUint():
+		return "uint64(value), or the type of this package or of time it stands for"
+	case kind == reflect.String, kind == reflect.Bool, of.CanFloat():
+		return kind.String() + "(value)"
+	}
+	return "a float64 or a string"
 }

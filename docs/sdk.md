@@ -1866,9 +1866,9 @@ are sent in chunks.
   - The SDK does not check the content of a value (only a class of its own
     for a date or a time checks its parts, when it is made; Go's `Cell` checks
     those of a `Date` and a `TimeOfDay`, which are plain structs, and refuses a
-    `Formula` with no `Text`, which the engine takes): a value the
-    engine does not take ends the session with an `op_invalid` or
-    `op_refused` diagnostic.
+    `Formula` whose `Text` is empty or only white space, which the engine
+    takes): a value the engine does not take ends the session with an
+    `op_invalid` or `op_refused` diagnostic.
   - A method returns nothing (Go: an `error`, above). Once the session has
     stopped, a method sends nothing. In Go it does not look at its arguments
     then either, and returns nil: a `build` that returns the error it is given
@@ -1884,7 +1884,7 @@ are sent in chunks.
     mistake is refused by the engine rather than left out of a workbook that is
     then saved. (The options of a read, such as `SheetRequest`, leave zero
     values out: nothing is saved there.)
-  - `null` is sent by a method of its own (`ResetColumnWidth`,
+  - A null width or height is sent by a method of its own (`ResetColumnWidth`,
     `ResetRowHeight`), and a cell with a format or a formula is a struct (`Cell`,
     `Formula`).
   - While a row method (of the later change) reads its rows, the session takes
@@ -2081,15 +2081,15 @@ are sent in chunks.
   | PHP | `CellError` | `{"error":"#N/A"}` |
   | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
   | Go | `nil` | `null`: `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
-  | Go | `string`, `bool`, any integer type, a finite `float64` or `float32` | the value as it is; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`) |
-  | Go | `Text` | `{"string":"..."}`, text whatever the column's type is |
-  | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error |
+  | Go | `string`, `bool`, any integer type, a finite `float64` or `float32` | the value as it is; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`). A string longer than 32,767 UTF-16 code units is cut to that length and saved, with the diagnostic `cell_truncated`; `FailOn` `warn` in the rules refuses it |
+  | Go | `Text` | `{"string":"..."}`, text whatever the column's type is. It is cut as a `string` is |
+  | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
   | Go | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}`. One with a part out of its range is an error |
-  | Go | `time.Time` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the location is left out, not converted to UTC), truncated to milliseconds. One whose year in its location is not from 1 to 9999 is an error |
+  | Go | `time.Time` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the location is left out, not converted to UTC), truncated to milliseconds. One whose year in its location is not from 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
   | Go | `time.Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Go | `CellError` | `{"error":"#N/A"}` |
   | Go | `Cell{Value, Style}` | what the `Value` is sent as, with `"style"`. The `Style` is always sent, an empty one too, which the engine refuses (`style_undeclared`). A nil `Value` is an error of the method `Cell` |
-  | Go | `Formula{Text, Result, Array, Style}` | `{"formula":"..."}`, with `"result"`, `"array"` and `"style"` where they are not nil |
+  | Go | `Formula{Text, Result, Array, Style}` | `{"formula":"..."}`, with `"result"`, `"array"` and `"style"` where they are not nil. A `Text` that is empty or only white space is an error, and a string `Result` is cut as a `string` is |
   | Go | `map[string]any` | a tagged cell of the reference page `rows-json`, its keys unchanged; its other values are not converted (a `Date` inside it is refused). A nil map is an error |
 
   On a sheet the session added there is no cell to empty: the engine refuses
@@ -2576,11 +2576,11 @@ are sent in chunks.
   that `Default` refuses, and `Cell` also for a value the table of Cell values
   does not list (a type of the caller's own, a pointer, a `[]byte`, a
   `json.Number`), for those the table says are an error, for a `Cell` whose
-  `Value` is nil, a `Cell`, a `Formula` or a map, for a `Formula` with no `Text`
-  or whose `Result` is not nil, a `string`, a `bool`, an integer or a finite
-  float, for a map with the key `op`, `sheet` or `at`, and for a style given by
-  both the value and `CellOptions`. The message names the call and the place
-  (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`,
+  `Value` is nil, a `Cell`, a `Formula` or a map, for a `Formula` whose `Text` is
+  empty or only white space or whose `Result` is not nil, a `string`, a `bool`,
+  an integer or a finite float, for a map with the key `op`, `sheet` or `at`, and
+  for a style given by both the value and `CellOptions`. The message names the
+  call and the place (`xlsxgraft: call 12: RawOp: rows[3].cells[2]: ...`,
   `xlsxgraft: call 3: Cell("Sales", "B2"): a main.Decimal is no cell value: give
   a float64 or a string`), with at most 200 characters of each text it quotes
   and on one line. As for a verifier, a string of the policy

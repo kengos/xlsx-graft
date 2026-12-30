@@ -23,11 +23,12 @@ type Cell struct {
 // refuses.
 type Formula struct {
 	// Text is the formula without the leading `=`, its functions named as Excel
-	// shows them: `SUM(B2:B9)`. An empty one is an error of this package, as
-	// the engine does not refuse it.
+	// shows them: `SUM(B2:B9)`. One that is empty or only white space is an
+	// error of this package, as the engine does not refuse it.
 	Text string
 	// Result is what the formula was last calculated to: a string, a number or
-	// a bool. Nil writes none. Excel calculates it when it opens the workbook.
+	// a bool. A string is cut as one of [WriteSession.Cell] is. Nil writes
+	// none. Excel calculates it when it opens the workbook.
 	Result any
 	// Array makes it an array formula over this range, whose top-left cell is
 	// the formula's own: `E3:G5`. Nil makes it none.

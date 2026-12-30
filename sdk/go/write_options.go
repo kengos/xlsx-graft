@@ -33,11 +33,6 @@ type WriteOpenOptions struct {
 	Rules VerifyRules
 }
 
-// The options of the op methods of a [WriteSession]. A field left out, nil (or
-// false for a bool), is not sent. Any other value is, 0, an empty string and
-// an empty map too, and the engine says in the [Result] when it does not take
-// it: `new(0)` is a position of 0, which it refuses, and not no position.
-
 // AddSheetOptions are the options of [WriteSession.AddSheet].
 type AddSheetOptions struct {
 	// Position is where the sheet goes, counted from 1. Nil puts it last.
@@ -99,20 +94,22 @@ type StyleCellOptions struct {
 // MergeOptions are the options of [WriteSession.Merge].
 type MergeOptions struct {
 	// ClearValues clears the values of the cells but the top-left one, on a
-	// sheet the workbook had.
+	// sheet the workbook had. False keeps those values in the workbook, where
+	// Excel does not show them.
 	ClearValues bool
 }
 
 // ProtectOptions are the options of [WriteSession.ProtectSheet].
 type ProtectOptions struct {
 	// Password is asked for to remove the protection. Nil protects the sheet
-	// without one; an empty one is refused by the engine.
+	// without one; an empty one is refused by the engine. The engine takes 1 to
+	// 255 UTF-16 code units.
 	Password *string
 	// Salt is the salt of the password's hash, 16 bytes in base64. Nil is
 	// random. The engine takes it only with a Password.
 	Salt *string
 	// SpinCount is the spin count of the password's hash. Nil is 100000. The
-	// engine takes it only with a Password.
+	// engine takes 1 to 10000000, and only with a Password.
 	SpinCount *int
 	// Allow is what the protected sheet allows, by the engine's names
 	// (`xlsx-graft reference write-ops-content`): `{"sort": true}`. Nil, and
