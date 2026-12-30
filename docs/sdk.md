@@ -1559,7 +1559,7 @@ later SDK takes the same shape in its own language's idiom.
 
 A message of an SDK that quotes a text the SDK did not write (an argument, a key
 or a value of the caller's, the CLI's output) keeps it on one line and short.
-So far the PHP and Go SDKs do this, in the messages their sections name:
+Every SDK does this:
 
 1. Each run of characters of the general category C (control, format,
    private-use, surrogate and unassigned) and of line and paragraph separators
@@ -1575,6 +1575,19 @@ quote of the CLI's output is trimmed of them, before the cut. With this rule a
 text with format characters, such as emoji joined by U+200D, shows its parts
 apart in the quote, while the value itself is unchanged. An error the message
 wraps keeps its whole text.
+
+The rule does not cover:
+
+- a value the environment gives, such as the path of the engine library or the
+  CLI in the message that says it cannot be loaded or run: whoever reads it
+  needs all of it, and its line breaks stay;
+- the name of a type;
+- the message of a result's `Diagnostic`. The engine keeps what its own messages
+  quote short. One an SDK makes holds its text, such as a path, as it is, but
+  for the CLI's output, which is quoted as above;
+- a message of the engine's that refuses a value, such as a `sheet` or `range`
+  of `describe-sheet` or a key of a policy: the engine keeps the value short,
+  and a second cut would take off the reason after it.
 
 The engine's `Echo`, which quotes in a diagnostic, differs: it removes control
 characters, the characters that set the direction of text, line and paragraph
