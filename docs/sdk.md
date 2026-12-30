@@ -658,8 +658,8 @@ not (Go). It is never a result.
   | exit other than 0, or killed by a signal (but [`sheets`](#listing-sheets-sheets)' exit 1 with its object, [`read`](#reading-rows-read)'s with its end line and [`verify`](#verifying-verify)'s and [`write`](#writing-write)'s 1 or 2 with their object, and [`tree`](#listing-parts-tree)'s and [`describe-sheet`](#describing-a-sheet-describe-sheet)'s 1 with its object; `describe-sheet`'s 2 is an argument error, which PHP throws and Go returns), or an end that could not be read (in PHP, only when stdout does not hold the whole result; below) | failed, diagnostic `exit_status`: the status, the signal or that the end could not be read, and the start of stderr |
   | exit 0, stdout not JSON, not an object, or without what the call reads | failed, diagnostic `invalid_output`: the start of stdout, if any |
 
-  A diagnostic's message quotes at most 200 characters of the output, cut
-  between characters (and marked `...`) and on one line. The codes are
+  A diagnostic's message quotes the output as
+  [Text a message quotes](#text-a-message-quotes) says. The codes are
   provisional, as the status codes are: the engine's own diagnostics replace
   them once the CLI reports some.
 - **What raises.** A run that never started:
@@ -1554,6 +1554,33 @@ later SDK takes the same shape in its own language's idiom.
   their run stopped by their end, their `Close` or the book's close. A
   book takes a lock of its own, so its goroutines may share it; each rows
   object is one goroutine's at a time.
+
+## Text a message quotes
+
+A message of an SDK that quotes a text the SDK did not write (an argument, a key
+or a value of the caller's, the CLI's output) keeps it on one line and short.
+So far the PHP and Go SDKs do this, in the messages their sections name:
+
+1. Each run of characters of the general category C (control, format,
+   private-use, surrogate and unassigned) and of line and paragraph separators
+   becomes one space, at the ends of the text too. Which characters are
+   unassigned follows the Unicode version the language has (PHP: its PCRE
+   library). Of a text that is not UTF-8, the printable ASCII alone is kept,
+   each run of anything else one space.
+2. Then a text of more than 200 characters (code points) is its first 200 and
+   `...`, never cut through a character.
+
+Spaces at either end of a text are kept, as they may be the mistake; only the
+quote of the CLI's output is trimmed of them, before the cut. With this rule a
+text with format characters, such as emoji joined by U+200D, shows its parts
+apart in the quote, while the value itself is unchanged. An error the message
+wraps keeps its whole text.
+
+The engine's `Echo`, which quotes in a diagnostic, differs: it removes control
+characters, the characters that set the direction of text, line and paragraph
+separators and tag characters, keeps the rest (U+200D too), and marks a cut with
+`…`. A message here is one sentence, and removing a line feed would join the
+words at either side of it.
 
 ## Writing in an SDK
 
@@ -2633,13 +2660,9 @@ are sent in chunks.
   those of an op method are thrown to `build`, also once the session has stopped,
   except for the rows and their cells: a row method reads no rows then. A path
   that is not UTF-8 is not refused: it goes to the CLI as it is. The message of
-  an `InvalidArgumentException` for the policy, the `default` or an op quotes at
-  most 200 characters of a key of the caller's arrays, or of the JSON pointer
-  that holds it, cut between characters (and marked `...`). Each run of control
-  and format characters, line and paragraph separators, private-use characters
-  and code points for which the PCRE library of the PHP has no character is
-  written as one space; of a policy key that is not UTF-8, the printable ASCII
-  alone is quoted.
+  an `InvalidArgumentException` for the policy, the `default` or an op quotes a
+  key of the caller's arrays, or the JSON pointer that holds it, as
+  [Text a message quotes](#text-a-message-quotes) says.
 
   Go returns an error from `NewWriter` for a policy that JSON cannot write and
   for no CLI found (`*CLINotFoundError`), and from the methods, beside a zero
@@ -2665,8 +2688,10 @@ are sent in chunks.
   value and `CellOptions`. The message names the call and the place (`xlsxgraft:
   call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3: Cell("Sales",
   "B2"): a main.Decimal is no cell value: WriteSession.Cell lists the types of
-  one, and a value of another type is not converted`), with at most 200
-  characters of each text it quotes and on one line. For a cell value of a type
+  one, and a value of another type is not converted`), and quotes each text as
+  [Text a message quotes](#text-a-message-quotes) says. The error of a policy
+  that cannot be written as JSON quotes the message of `json.Marshal`'s error in
+  the same way. For a cell value of a type
   that is not listed, the message does not say what to give in its place: that
   depends on what the type means and on the sheet written. As for a verifier, a string of the policy that is not UTF-8
   is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as it is.

@@ -104,8 +104,8 @@ func TestAValueThatIsNoJSONIsAnErrorThatSaysWhere(t *testing.T) {
 		"v: +Inf is not a number JSON has":                           {"v": math.Inf(1)},
 		"v: -Inf is not a number JSON has":                           {"v": float32(math.Inf(-1))},
 		"rows[1].at[0]: a string that is not UTF-8":                  {"rows": []any{1, map[string]any{"at": []any{"a\xff"}}}},
-		`a.b: a key that is not UTF-8: "key"`:                        {"a": map[string]any{"b": map[string]any{"key\xff": 1}}},
-		`a key that is not UTF-8: ""`:                                {"\xff": 1},
+		`a.b: a key that is not UTF-8: "key "`:                       {"a": map[string]any{"b": map[string]any{"key\xff": 1}}},
+		`a key that is not UTF-8: " "`:                               {"\xff": 1},
 		"v: the type time.Time is not written as JSON" + takes:       {"v": time.Now()},
 		"v: the type []string is not written as JSON" + takes:        {"v": []string{"a"}},
 		"v: the type xlsxgraft.named is not written as JSON" + takes: {"v": named("a")},
@@ -114,7 +114,7 @@ func TestAValueThatIsNoJSONIsAnErrorThatSaysWhere(t *testing.T) {
 		`v: the json.Number "1 {}" is not a number JSON has`:         {"v": json.Number("1\n{}")},
 		`v: the json.Number "" is not a number JSON has`:             {"v": json.Number("")},
 		`v: the json.Number "01" is not a number JSON has`:           {"v": json.Number("01")},
-		`v: the json.Number "12" is not a number JSON has`:           {"v": json.Number("12\n")},
+		`v: the json.Number "12 " is not a number JSON has`:          {"v": json.Number("12\n")},
 	} {
 		if got, err := rawOpJSON(op); got != nil || err == nil || err.Error() != want {
 			t.Errorf("got  %q, %v\nwant %s", got, err, want)

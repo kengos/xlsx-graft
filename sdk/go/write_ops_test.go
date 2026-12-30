@@ -344,30 +344,30 @@ func TestAnArgumentThatIsNoJSONIsAnErrorThatNamesTheCallAndThePlace(t *testing.T
 	long := strings.Repeat("é", 300)
 	utf8 := "a string that is not UTF-8"
 	for want, call := range map[string]func(*WriteSession) error{
-		`AddSheet(""): name: ` + utf8:            func(s *WriteSession) error { return s.AddSheet(bad, AddSheetOptions{}) },
+		`AddSheet(" "): name: ` + utf8:           func(s *WriteSession) error { return s.AddSheet(bad, AddSheetOptions{}) },
 		`RenameSheet("A"): name: ` + utf8:        func(s *WriteSession) error { return s.RenameSheet("A", bad) },
-		`DeleteSheet("a b"): sheet: ` + utf8:     func(s *WriteSession) error { return s.DeleteSheet("a\nb" + bad) },
-		`MoveSheet(""): sheet: ` + utf8:          func(s *WriteSession) error { return s.MoveSheet(bad, 1) },
+		`DeleteSheet("a b "): sheet: ` + utf8:    func(s *WriteSession) error { return s.DeleteSheet("a\nb" + bad) },
+		`MoveSheet(" "): sheet: ` + utf8:         func(s *WriteSession) error { return s.MoveSheet(bad, 1) },
 		`SetSheetState("A"): state: ` + utf8:     func(s *WriteSession) error { return s.SetSheetState("A", SheetState(bad)) },
-		`ActivateSheet(""): sheet: ` + utf8:      func(s *WriteSession) error { return s.ActivateSheet(bad) },
+		`ActivateSheet(" "): sheet: ` + utf8:     func(s *WriteSession) error { return s.ActivateSheet(bad) },
 		`SetDefinedName("N"): formula: ` + utf8:  func(s *WriteSession) error { return s.SetDefinedName("N", bad, DefinedNameOptions{}) },
 		`RemoveDefinedName("N"): scope: ` + utf8: func(s *WriteSession) error { return s.RemoveDefinedName("N", DefinedNameOptions{Scope: &bad}) },
 		`Style("N"): font.size: NaN is not a number JSON has`: func(s *WriteSession) error {
 			return s.Style("N", StyleFormat{Font: map[string]any{"size": math.NaN()}})
 		},
 		`StyleCell("A", "B2"): style: ` + utf8:                       func(s *WriteSession) error { return s.StyleCell("A", "B2", bad, StyleCellOptions{}) },
-		`Merge("A", ""): cells: ` + utf8:                             func(s *WriteSession) error { return s.Merge("A", bad, MergeOptions{}) },
-		`Unmerge("A", ""): cells: ` + utf8:                           func(s *WriteSession) error { return s.Unmerge("A", bad) },
+		`Merge("A", " "): cells: ` + utf8:                            func(s *WriteSession) error { return s.Merge("A", bad, MergeOptions{}) },
+		`Unmerge("A", " "): cells: ` + utf8:                          func(s *WriteSession) error { return s.Unmerge("A", bad) },
 		`ColumnWidth("A", "B"): width: NaN is not a number JSON has`: func(s *WriteSession) error { return s.ColumnWidth("A", "B", math.NaN()) },
-		`ResetColumnWidth("A", ""): columns: ` + utf8:                func(s *WriteSession) error { return s.ResetColumnWidth("A", bad) },
+		`ResetColumnWidth("A", " "): columns: ` + utf8:               func(s *WriteSession) error { return s.ResetColumnWidth("A", bad) },
 		`RowHeight("A", 4): height: +Inf is not a number JSON has`:   func(s *WriteSession) error { return s.RowHeight("A", 4, math.Inf(1)) },
-		`ResetRowHeight("", 5): sheet: ` + utf8:                      func(s *WriteSession) error { return s.ResetRowHeight(bad, 5) },
-		`FreezePanes(""): sheet: ` + utf8:                            func(s *WriteSession) error { return s.FreezePanes(bad, 1, 1) },
-		`ProtectSheet("A"): allow: a key that is not UTF-8: "sort"`: func(s *WriteSession) error {
+		`ResetRowHeight(" ", 5): sheet: ` + utf8:                     func(s *WriteSession) error { return s.ResetRowHeight(bad, 5) },
+		`FreezePanes(" "): sheet: ` + utf8:                           func(s *WriteSession) error { return s.FreezePanes(bad, 1, 1) },
+		`ProtectSheet("A"): allow: a key that is not UTF-8: "sort "`: func(s *WriteSession) error {
 			return s.ProtectSheet("A", ProtectOptions{Allow: map[string]bool{"sort" + bad: true}})
 		},
-		`UnprotectSheet(""): sheet: ` + utf8:                               func(s *WriteSession) error { return s.UnprotectSheet(bad) },
-		`Merge("` + strings.Repeat("é", 200) + `...", ""): cells: ` + utf8: func(s *WriteSession) error { return s.Merge(long, bad, MergeOptions{}) },
+		`UnprotectSheet(" "): sheet: ` + utf8:                               func(s *WriteSession) error { return s.UnprotectSheet(bad) },
+		`Merge("` + strings.Repeat("é", 200) + `...", " "): cells: ` + utf8: func(s *WriteSession) error { return s.Merge(long, bad, MergeOptions{}) },
 		// A key of the caller's keeps its name.
 		`Style("N"): font.range: NaN is not a number JSON has`: func(s *WriteSession) error {
 			return s.Style("N", StyleFormat{Font: map[string]any{"range": math.NaN()}})
