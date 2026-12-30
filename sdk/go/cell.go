@@ -20,8 +20,8 @@ type Cell struct {
 }
 
 // Formula is a formula, for a cell. The fields but Text may be left out. Any
-// value of them but nil is sent, an empty string too, which the engine
-// refuses.
+// value of them but nil is sent, an empty string too: the engine takes one as
+// the Result, and refuses one as the Array or the Style.
 type Formula struct {
 	// Text is the formula without the leading `=`, its functions named as Excel
 	// shows them: `SUM(B2:B9)`. One that is empty or only white space is an

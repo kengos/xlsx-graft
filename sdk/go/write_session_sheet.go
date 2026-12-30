@@ -13,8 +13,8 @@ package xlsxgraft
 //   - nil empties the cell, of a sheet the workbook had. The engine refuses it,
 //     without a style, on a sheet the session added. With a style in the options
 //     it is taken on both, as an empty cell with that format.
-//   - a string, a bool, an integer of any of Go's types, or a finite float64 or
-//     float32. Text that looks like a number or a date stays text. A string
+//   - a string, a bool, an integer of any of Go's types but uintptr, or a finite
+//     float64 or float32. Text that looks like a number or a date stays text. A string
 //     longer than 32,767 UTF-16 code units is cut to that length and saved, as
 //     is the Result of a [Formula]: the [Result] is a success, with the
 //     diagnostic `cell_truncated`. FailOn "warn" in the rules refuses it. A rune

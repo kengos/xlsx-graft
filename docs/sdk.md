@@ -2123,7 +2123,7 @@ are sent in chunks.
   | PHP | `CellError` | `{"error":"#N/A"}` |
   | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
   | Go | `nil` | `null`: a row writes no cell; `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
-  | Go | `string`, `bool`, any integer type, a finite `float64` or `float32` | the value as it is, read by the column's type; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`). A string longer than 32,767 UTF-16 code units is cut to that length and saved, with the diagnostic `cell_truncated`; `FailOn` `warn` in the rules refuses it |
+  | Go | `string`, `bool`, any integer type but `uintptr`, a finite `float64` or `float32` | the value as it is, read by the column's type; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`). A string longer than 32,767 UTF-16 code units is cut to that length and saved, with the diagnostic `cell_truncated`; `FailOn` `warn` in the rules refuses it |
   | Go | `Text` | `{"string":"..."}`, text whatever the column's type is. It is cut as a `string` is |
   | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error. The engine refuses one before the workbook's first day, 1900-01-01 in a new workbook (`date_out_of_range`) |
   | Go | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}`. One with a part out of its range is an error |
@@ -2628,7 +2628,7 @@ are sent in chunks.
   call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3: Cell("Sales",
   "B2"): a main.Decimal is no cell value: WriteSession.Cell lists the types of
   one, and a value of another type is not converted`), with at most 200
-  characters of each text it quotes and on one line. The message names the type
-  and not what to give in its place: that depends on what the type means and on
-  the sheet written. As for a verifier, a string of the policy that is not UTF-8
+  characters of each text it quotes and on one line. For a cell value of a type
+  that is not listed, the message does not say what to give in its place: that
+  depends on what the type means and on the sheet written. As for a verifier, a string of the policy that is not UTF-8
   is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as it is.
