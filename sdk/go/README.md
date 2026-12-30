@@ -629,6 +629,8 @@ func writeReadings(ctx context.Context, writer *xlsxgraft.Writer, output string,
 }
 ```
 
+- A closed channel ends the rows as if they were all. A sender that can fail must
+  send its error too, for the function of rows to yield.
 - A function of rows that calls an API for each page can ask `session.Stopped()`
   before the next call.
 - The methods of a session may be called from several goroutines. Wait for all of
