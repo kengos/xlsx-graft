@@ -680,7 +680,8 @@ callback throws, is:
 - `ClosedException`: a book or a write session used after its callback, a write
   session that an exception of a signal handler interrupted, and a write session
   or a read used in a process forked from the one that began it.
-- `DateInvalidTimeZoneException`, PHP's own: a `timezone` PHP does not know.
+- `DateInvalidTimeZoneException`, PHP's own class: a `timezone` PHP does not
+  know. `getPrevious()` is the exception PHP threw, with its whole message.
 - `InvalidArgumentException`:
   - a `CalendarDate` or a `TimeOfDay` made with a part outside its range
   - a negative sheet index

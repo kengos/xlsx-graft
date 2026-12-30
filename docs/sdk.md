@@ -1565,8 +1565,10 @@ Every SDK does this:
    private-use, surrogate and unassigned) and of line and paragraph separators
    becomes one space, at the ends of the text too. Which characters are
    unassigned follows the Unicode version the language has (PHP: its PCRE
-   library). Of a text that is not UTF-8, the printable ASCII alone is kept,
-   each run of anything else one space.
+   library). In a language whose strings are bytes (PHP, Go and Ruby), of a
+   text that is not valid UTF-8 the printable ASCII alone is kept, each run of
+   anything else one space. In the others a lone surrogate is one such
+   character, and the text around it is kept.
 2. Then a text of more than 200 characters (code points) is its first 200 and
    `...`, never cut through a character.
 
@@ -1582,12 +1584,18 @@ The rule does not cover:
   CLI in the message that says it cannot be loaded or run: whoever reads it
   needs all of it, and its line breaks stay;
 - the name of a type;
-- the message of a result's `Diagnostic`. The engine keeps what its own messages
-  quote short. One an SDK makes holds its text, such as a path, as it is, but
-  for the CLI's output, which is quoted as above;
-- a message of the engine's that refuses a value, such as a `sheet` or `range`
-  of `describe-sheet` or a key of a policy: the engine keeps the value short,
-  and a second cut would take off the reason after it.
+- the message of a result's `Diagnostic`. The engine keeps the names, keys and
+  values it quotes short, but the message of an `io` error holds the path as the
+  caller gave it, whole and with its line breaks. One an SDK makes holds its
+  text, such as a path, as it is, but for the CLI's output, which is quoted as
+  above;
+- a message of the engine's that refuses a value, such as a `range` of
+  `describe-sheet` or a key of a policy: the engine keeps each value short, and
+  a second cut would take off the reason after it. The message about a policy
+  names every key that is wrong, so it grows with their number;
+- an exception that the language, its library or an object of the caller's
+  raises and the SDK passes on unchanged, such as the one for a named argument a
+  method does not have.
 
 The engine's `Echo`, which quotes in a diagnostic, differs: it removes control
 characters, the characters that set the direction of text, line and paragraph
