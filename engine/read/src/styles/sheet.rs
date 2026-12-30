@@ -1,5 +1,6 @@
 //! [`read`]: the styles part, in memory, read into the kind of each cell
-//! format, its shape held to the schema as the crate root says.
+//! format, its shape held to the schema as
+//! [`Styles`](crate::Styles) says.
 //!
 //! The elements read are a stack of frames, each held to the schema shape
 //! (`shape.rs`). A child that is skipped (every child of `styleSheet` but

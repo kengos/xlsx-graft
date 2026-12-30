@@ -1,7 +1,7 @@
 //! xlsx-graft host: what the hosts (the CLI, the C ABI and the MCP server)
-//! share to verify a workbook and to view one (its tree and the cells of a
-//! sheet), so that each reads the policy, the rules and the options of a
-//! view, and writes the result, the same way.
+//! share to verify a workbook and to view one (its tree, its list of sheets,
+//! its defined names and the cells of a sheet), so that each reads the policy,
+//! the rules and the options of a view, and writes the result, the same way.
 //!
 //! A verification has three parts:
 //!
@@ -39,7 +39,12 @@
 //! [`describe_sheet_path`] and [`describe_sheet_bytes`] give the [`View`] of
 //! a [`Grid`]: the cells of one sheet, which a [`SheetRequest`] says (the
 //! sheet, a range, and how many rows and columns), and which [`GridText`]
-//! writes as a table. A view takes the [`HostLimits`] of a
+//! writes as a table. [`sheets`] and [`sheets_path`] give the [`View`] of a
+//! [`SheetList`]: the sheets of the workbook, which [`SheetListText`] writes
+//! as a table. [`defined_names`](fn@defined_names) and
+//! [`defined_names_path`] give the [`View`] of [`DefinedNames`]: the defined
+//! names of the workbook that a [`DefinedNamesRequest`] asks for, which
+//! [`DefinedNamesText`] writes as a table. A view takes the [`HostLimits`] of a
 //! policy and no rules, and has the `ok`, `error` and `diagnostics` of a
 //! [`Report`], with the keys of what it shows after them. A view has no
 //! `failOn` and no `counts`; see [`View`] for what decides its `ok`.
@@ -100,16 +105,20 @@
 //! returns and [`FunctionText`] the text a person reads. A name the table does
 //! not list is described as unknown, not as an error.
 
+mod defined_names;
+mod formula;
 mod function;
 mod input;
 mod open;
 mod policy;
 mod prepare;
+mod quoted;
 mod report;
 pub mod rows;
 mod rules;
 mod save;
 mod sheet;
+mod sheets;
 mod skip;
 #[cfg(test)]
 mod support;
@@ -120,6 +129,11 @@ mod view;
 mod walk;
 mod write;
 
+pub use defined_names::{
+    DefinedNames, DefinedNamesRequest, DefinedNamesText, ListedName, NameText, defined_names,
+    defined_names_path,
+};
+pub use formula::{FormulaOmitted, StatedFormula};
 pub use function::{FunctionDescription, FunctionText, describe_function};
 pub use input::{Input, MAX_REQUEST_BYTES, MAX_SETTING_BYTES, read_setting};
 pub use policy::Policy;
@@ -135,6 +149,7 @@ pub use sheet::{
     Grid, GridCell, GridRow, GridSheet, GridText, SheetArgumentsError, SheetRequest,
     SheetRequestError, Truncated, describe_sheet, describe_sheet_bytes, describe_sheet_path,
 };
+pub use sheets::{ListedSheet, SheetList, SheetListText, sheets, sheets_path};
 pub use text::{DiagnosticsText, ReportText};
 pub use tree::{
     Tree, TreePart, TreeRelationship, TreeTarget, TreeText, tree, tree_bytes, tree_path,

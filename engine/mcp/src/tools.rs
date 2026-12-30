@@ -10,10 +10,12 @@
 //! name no tool themselves.
 
 mod arguments;
+mod defined_names;
 mod describe_function;
 mod describe_sheet;
 mod reference;
 mod schema;
+mod sheets;
 mod tree;
 mod verify;
 mod version;
@@ -71,6 +73,8 @@ pub(crate) const TOOLS: &[Tool] = &[
     reference::GET,
     verify::TOOL,
     tree::TOOL,
+    sheets::TOOL,
+    defined_names::TOOL,
     describe_sheet::TOOL,
     describe_function::TOOL,
 ];
@@ -158,9 +162,9 @@ fn structured_with_text(value: &Value, text: &str, is_error: IsError) -> Value {
     })
 }
 
-/// The result of a view (`tree`, `describe_sheet`): `view` as
-/// `structuredContent`, and as the one text part `notice`, a blank line and
-/// `text`.
+/// The result of a view (`tree`, `sheets`, `defined_names`,
+/// `describe_sheet`): `view` as `structuredContent`, and as the one text
+/// part `notice`, a blank line and `text`.
 ///
 /// `isError` is true when the view has an `error`: the host could not read
 /// the file, or (`describe_sheet`) the sheet could not be chosen or read. A

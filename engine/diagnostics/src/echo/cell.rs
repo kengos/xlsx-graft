@@ -8,6 +8,14 @@ use super::is_unsafe;
 /// The most characters a [`CellEcho`] keeps.
 pub const MAX_CELL_ECHO: usize = 1_000;
 
+/// Whether `c` may not appear in multi-line text such as a cell's: a
+/// character [`Echo`](super::Echo) strips, other than the tab, the line
+/// feed and the carriage return.
+#[must_use]
+pub fn is_unsafe_in_text(c: char) -> bool {
+    !matches!(c, '\t' | '\n' | '\r') && is_unsafe(c)
+}
+
 /// The text of a cell, quoted for display: the tab, the line feed and the
 /// carriage return kept; every other control character, and every
 /// character [`Echo`](super::Echo) strips as bidirectional formatting or as
@@ -29,9 +37,7 @@ impl CellEcho {
     /// cuts a multi-byte character.
     #[must_use]
     pub fn new(text: &str) -> Self {
-        let mut kept = text
-            .chars()
-            .filter(|c| matches!(c, '\t' | '\n' | '\r') || !is_unsafe(*c));
+        let mut kept = text.chars().filter(|c| !is_unsafe_in_text(*c));
         let text: String = kept.by_ref().take(MAX_CELL_ECHO).collect();
         Self {
             text,

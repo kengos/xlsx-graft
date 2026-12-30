@@ -53,6 +53,18 @@ pub(crate) fn unescape(src: &str) -> (String, Vec<Malformed>) {
     (out, malformed)
 }
 
+/// Whether `text`, decoded already, holds an escape that [`unescape`] would
+/// keep as written and report as malformed: one naming a surrogate, or one
+/// written `_XHHHH_`. An `_x0041_` in decoded text is no such escape: it is
+/// seven characters.
+pub(crate) fn keeps_escape(text: &str) -> bool {
+    text.match_indices('_').any(|(at, _)| {
+        let tail = text.get(at..).unwrap_or("");
+        matches!(tail.as_bytes().get(1), Some(b'x' | b'X'))
+            && matches!(escape(tail), Some(Escape::Kept(..)))
+    })
+}
+
 /// Where the first `_x` or `_X` in `rest` is.
 fn start(rest: &str) -> Option<usize> {
     rest.match_indices('_')

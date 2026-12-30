@@ -6,12 +6,17 @@
 //! `sheetData` is passed over with all it holds, as is a
 //! `mc:AlternateContent` right inside `worksheet`, an element in a
 //! namespace `mc:Ignorable` names, and a cell's formula and extension
-//! list. Where each row and cell stands, and what a cell's value is, is
-//! `cell.rs`.
+//! list; a formula is gathered as it is passed over (`formulas.rs`), when
+//! it is asked for. Where each row and cell stands, and what a cell's value
+//! is, is `cell.rs`, and what is read inside a skipped element is
+//! `walk/skipped.rs`.
+
+mod skipped;
 
 use super::Halt;
 use super::cell::{Cells, Open};
 use super::extent::Extent;
+use super::formulas::Formulas;
 use super::shape::{self, Child, Frame, attributes, child};
 use crate::compat::{Ignorable, MARKUP_COMPATIBILITY};
 use crate::schema::{NAMESPACES, UNDERSTOOD, is_blank, namespace, refuse, resolve};
@@ -40,6 +45,8 @@ pub(super) struct Walk {
     pub(super) open: Open,
     /// The `dimension` and the merged ranges read.
     pub(super) extent: Extent,
+    /// The formulas of the row being read.
+    pub(super) formulas: Formulas,
     /// The buffer each event is read into.
     buf: Vec<u8>,
 }
@@ -55,6 +62,7 @@ impl Walk {
             value: Xstring::default(),
             open: Open::default(),
             extent: Extent::new(max_merged_cells),
+            formulas: Formulas::default(),
             buf: Vec::new(),
         }
     }
@@ -120,11 +128,7 @@ impl Walk {
         cells: &mut Cells<'_>,
     ) -> Result<bool, Halt> {
         if self.skipped > 0 {
-            // A `mergeCell` right inside `mergeCells`.
-            if self.extent.in_merges && self.skipped == 1 && self.is_merge_cell(reader, start) {
-                self.extent.merge(start);
-            }
-            self.skipped = self.skipped.saturating_add(u64::from(opened));
+            self.start_skipped(reader, start, opened);
             return Ok(false);
         }
         let (resolved, local) = reader.resolve_element(start.name());
@@ -168,6 +172,13 @@ impl Walk {
         match child {
             Child::Dimension => self.extent.dimension(start),
             Child::Merges => self.extent.in_merges = opened,
+            Child::Formula => {
+                let cell = self.open.reference();
+                self.formulas.begin(start, cell, cells.max_row_bytes);
+                if !opened {
+                    self.formulas.end(cells.row);
+                }
+            }
             Child::Skip | Child::Read(_) => {}
         }
         let Child::Read(mut frame) = child else {
@@ -177,7 +188,10 @@ impl Walk {
         self.ignorable.enter();
         let values = attributes(&frame, start, reader, &mut self.ignorable, offset)?;
         match &mut frame {
-            Frame::Row { .. } => self.open.row(values.row, cells)?,
+            Frame::Row { .. } => {
+                self.formulas.row();
+                self.open.row(values.row, cells)?;
+            }
             Frame::Cell { inline, .. } => {
                 self.open.cell(&values, offset, cells)?;
                 *inline = values.kind == shape::Kind::Inline;
@@ -193,24 +207,10 @@ impl Walk {
         if opened { Ok(false) } else { self.end(cells) }
     }
 
-    /// Whether `start` is a `mergeCell` in the sheet's own namespace.
-    fn is_merge_cell<B: BufRead>(
-        &self,
-        reader: &XmlStreamReader<B>,
-        start: &BytesStart<'_>,
-    ) -> bool {
-        let (resolved, local) = reader.resolve_element(start.name());
-        let ours = (self.flavor)
-            .and_then(|flavor| NAMESPACES.get(flavor))
-            .copied();
-        namespace(&resolved) == ours && local.as_ref() == "mergeCell"
-    }
-
     /// Reads the end of the element read last. `true` when it ends a row.
     fn end(&mut self, cells: &mut Cells<'_>) -> Result<bool, Halt> {
         if self.skipped > 0 {
-            self.skipped = self.skipped.saturating_sub(1);
-            self.extent.in_merges &= self.skipped > 0;
+            self.end_skipped(cells.row);
             return Ok(false);
         }
         self.ignorable.leave();
@@ -250,7 +250,10 @@ impl Walk {
         // A value takes any text; none stands before or after the root,
         // where the XML reader refuses text itself.
         let name = match self.frames.last() {
-            _ if self.skipped > 0 => return Ok(false),
+            _ if self.skipped > 0 => {
+                self.text_skipped(text);
+                return Ok(false);
+            }
             Some(Frame::Value | Frame::Rst(rst::Frame::Text)) => {
                 self.value.push(text, false, |piece| cells.push(piece))?;
                 return Ok(false);

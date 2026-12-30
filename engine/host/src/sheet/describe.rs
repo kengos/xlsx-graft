@@ -4,15 +4,14 @@
 use super::collect::Collector;
 use super::request::{Selection, SheetRequest};
 use super::{Grid, GridSheet, Span, Truncated};
-use crate::open::open_regular;
+use crate::open::{failed, open_book, open_regular};
 use crate::policy::limits::HostLimits;
 use crate::report::Failure;
 use crate::view::View;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 use xlsx_graft_diagnostics::{Diagnostics, Echo};
-use xlsx_graft_package::PackageError;
-use xlsx_graft_read::{Book, ReadError, Refusal, Row, SheetChoice, SheetRows};
+use xlsx_graft_read::{Refusal, Row, SheetChoice, SheetRows};
 use xlsx_graft_spool::{SpoolFactory, TempFiles};
 
 /// The cells of the sheet `request` asks for, in the workbook `reader`
@@ -60,17 +59,9 @@ pub(crate) fn describe<R: Read + Seek>(
     spools: &mut dyn SpoolFactory,
 ) -> View<Grid> {
     let mut diagnostics = Diagnostics::with_limit(limits.max_diagnostics);
-    let opened = Book::open(
-        reader,
-        &limits.verify.package,
-        &limits.read_limits(),
-        spools,
-        &mut diagnostics,
-    );
-    let book = match opened {
-        Ok(Some(book)) => book,
-        Ok(None) => return stopped(Grid::default(), diagnostics, Refusal::WorkbookUnreadable),
-        Err(error) => return View::finished(Grid::default(), diagnostics, Some(failed(error))),
+    let book = match open_book(reader, limits, spools, &mut diagnostics) {
+        Ok(book) => book,
+        Err(failure) => return View::finished(Grid::default(), diagnostics, Some(failure)),
     };
     let choice = match &request.sheet {
         Selection::First => SheetChoice::Index(0),
@@ -154,16 +145,4 @@ fn refused(refusal: Refusal) -> Failure {
         other => other,
     };
     Failure::new(refusal.code(), refusal.to_string())
-}
-
-/// The `io` failure of the host that `error` is.
-fn failed(error: ReadError) -> Failure {
-    match error {
-        ReadError::Package(PackageError::Io(error)) => {
-            Failure::io(format!("the package could not be read: {error}"))
-        }
-        ReadError::Spool(error) => Failure::io(format!(
-            "the shared strings could not be moved to a temporary file: {error}"
-        )),
-    }
 }

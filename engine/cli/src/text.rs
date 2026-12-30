@@ -1,7 +1,6 @@
 //! What every command prints the same way in text, which is for a person
 //! and not a contract: the problems found, a line each on stderr.
 
-use crate::workbook::Refused;
 use std::fmt;
 use std::io::Write;
 use xlsx_graft_diagnostics::Record;
@@ -9,12 +8,16 @@ use xlsx_graft_diagnostics::Record;
 /// Writes each of `diagnostics`, then `error`, as a line to `err`. A
 /// stderr that refuses them is passed over: the status still says the
 /// run failed, and a closed stderr must not pass for a closed stdout.
-pub(crate) fn problems(err: &mut dyn Write, diagnostics: &[Record], error: Option<&Refused>) {
+pub(crate) fn problems(
+    err: &mut dyn Write,
+    diagnostics: &[Record],
+    error: Option<&dyn fmt::Display>,
+) {
     for record in diagnostics {
         let _ = writeln!(err, "xlsx-graft: {}", Problem(record));
     }
     if let Some(error) = error {
-        let _ = writeln!(err, "xlsx-graft: {}", error.0);
+        let _ = writeln!(err, "xlsx-graft: {error}");
     }
 }
 

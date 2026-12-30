@@ -169,3 +169,24 @@ fn the_help_of_sheets_gives_the_json_contract() {
     assert!(help.contains("\"kind\": KIND"));
     assert!(help.contains("veryHidden"));
 }
+
+#[test]
+fn json_prints_a_name_exactly_however_long_and_whatever_it_holds() {
+    let long = "x".repeat(201);
+    let (_dir, path) = write(&xlsx(&[
+        worksheet("a&#10;b&#x202E;c&#xE0041;d", ""),
+        worksheet(&long, ""),
+    ]));
+    let output = run(&["sheets", path.to_str().unwrap(), "--format", "json"]);
+    let sheet = |index: usize, name: &str| json!({ "index": index, "name": name, "kind": "worksheet", "state": "visible" });
+    let listing: Value = serde_json::from_str(stdout(&output)).unwrap();
+    assert_eq!(
+        listing,
+        json!({
+            "ok": true,
+            "sheets": [sheet(0, "a\nb\u{202e}c\u{e0041}d"), sheet(1, &long)],
+            "error": null,
+            "diagnostics": [],
+        })
+    );
+}

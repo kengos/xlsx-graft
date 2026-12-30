@@ -105,12 +105,18 @@ mod arguments;
 mod cell;
 mod collect;
 mod describe;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "no view returns the formula of a cell yet")
+)]
+mod formulas;
 mod request;
 mod text;
 
+use crate::sheets::label;
 use serde::{Serialize, Serializer};
 use xlsx_graft_diagnostics::Echo;
-use xlsx_graft_read::{CellRange, Sheet, SheetKind, SheetState};
+use xlsx_graft_read::{CellRange, Sheet};
 
 pub use arguments::SheetArgumentsError;
 pub use cell::GridCell;
@@ -200,23 +206,11 @@ impl Serialize for Span {
 
 impl GridSheet {
     fn of(index: usize, sheet: &Sheet) -> Self {
-        let kind = match sheet.part().map(|part| part.kind()) {
-            Some(SheetKind::Worksheet) => "worksheet",
-            Some(SheetKind::Chartsheet) => "chartsheet",
-            Some(SheetKind::Dialogsheet) => "dialogsheet",
-            Some(SheetKind::Macrosheet) => "macrosheet",
-            None => "unknown",
-        };
-        let state = match sheet.state() {
-            SheetState::Visible => "visible",
-            SheetState::Hidden => "hidden",
-            SheetState::VeryHidden => "veryHidden",
-        };
         Self {
             index,
             name: Echo::new(sheet.name()),
-            kind,
-            state,
+            kind: label::kind(sheet),
+            state: label::state(sheet),
         }
     }
 }

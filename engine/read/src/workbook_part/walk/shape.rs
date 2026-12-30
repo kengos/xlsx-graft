@@ -11,10 +11,8 @@
 //! ignores it in either (MS-OI29500 on §18.2.28, note j).
 
 use crate::compat::Ignorable;
-use crate::schema::{RELATIONSHIPS, boolean, is_space, namespace, refuse};
+use crate::schema::{RELATIONSHIPS, boolean, is_space, namespace, refuse, unescaped};
 use crate::workbook_part::SheetState;
-use std::convert::Infallible;
-use xlsx_graft_cell::unescape;
 use xlsx_graft_diagnostics::{Diagnostic, SchemaReason};
 use xlsx_graft_xml::XmlReader;
 use xlsx_graft_xml::XmlVersion;
@@ -188,14 +186,7 @@ pub(super) fn attributes(
                 _ => return Err(invalid()),
             },
             "date1904" if unbound => values.date1904 = boolean(&value).ok_or_else(invalid)?,
-            "name" if unbound => {
-                let mut sheet = String::new();
-                let Ok(_) = unescape(&value, true, |piece| {
-                    sheet.push_str(piece);
-                    Ok::<(), Infallible>(())
-                });
-                values.name = Some(sheet);
-            }
+            "name" if unbound => values.name = Some(unescaped(&value)),
             "sheetId" if unbound => {
                 let id = value.trim_matches(is_space).parse::<u32>();
                 values.sheet_id = Some(id.map_err(|_| invalid())?);

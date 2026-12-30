@@ -1,5 +1,6 @@
 //! [`classify`]: the [`FormatKind`] of a number format code
-//! (ECMA-376-1:2016 §18.8.31), read token by token, as the crate root says.
+//! (ECMA-376-1:2016 §18.8.31), read token by token, as
+//! [`Styles`](crate::Styles) says.
 
 use super::FormatKind;
 

@@ -55,7 +55,8 @@ impl Sink for Text<'_> {
     /// Writes the problems to `err` once the rows before them are out.
     fn end(&mut self, end: &End) -> Result<(), CliError> {
         self.out.flush().map_err(CliError::Write)?;
-        problems(self.err, &end.diagnostics, end.error.as_ref());
+        let error = end.error.as_ref().map(|error| error as _);
+        problems(self.err, &end.diagnostics, error);
         Ok(())
     }
 }

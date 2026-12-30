@@ -5,11 +5,13 @@
 
 mod cell;
 mod extent;
+mod formulas;
 mod shape;
 mod walk;
 
 use crate::{CellRange, DateSystem, ReadError, ReadLimits, Row, SharedStrings, Styles};
 use cell::Cells;
+pub use formulas::{CellFormula, FormulaKind};
 use std::cell::RefCell;
 use std::io::{self, BufReader, Read, Seek};
 use std::rc::Rc;
@@ -24,19 +26,27 @@ use xlsx_graft_xml::XmlStreamReader;
 /// row and puts it in the caller's [`Row`]. The memory it holds does not
 /// grow with the rows: one XML event, under `maxXmlEventBytes`, the walk's
 /// frames, and the row the caller hands in, whose text is held to
-/// `maxRowBytes` (`row_too_large`) and whose values to 16,384.
+/// `maxRowBytes` (`row_too_large`) and whose values to 16,384. When
+/// [`with_formulas`](Self::with_formulas) asks for them, the row also holds
+/// up to 16,384 formulas, their texts to `maxRowBytes` again.
 ///
 /// A worksheet (ECMA-376-1:2016 §18.3) is read as a stream: of
 /// `worksheet`, only `sheetData` is read, and of it each `row` and each
-/// `c`; every other child, a cell's formula (`f`, its cached value `v`
-/// being the value) and the extension lists are skipped unread, but for
-/// two: the `dimension` and the `mergeCells` give only their `ref`
-/// ([`dimension`](Self::dimension), [`merges`](Self::merges)), and what
-/// else they hold, and whether they are well formed, is not checked, as
-/// writers do not all keep them right and a sheet's rows are read whatever
-/// they say. Only the rows written come, each with its number, and each
-/// holds the value of every column from A to its last cell, a column with
-/// no cell being empty.
+/// `c`; every other child and the extension lists are skipped unread. Of
+/// three skipped elements something is still taken:
+///
+/// - of a cell's formula (`f`), its attributes and its text, only when
+///   [`with_formulas`](Self::with_formulas) asks for them
+///   ([`Row::formulas`]). Asking changes neither the values nor the
+///   diagnostics: a cell's value is its cached `v`, never its formula;
+/// - of the `dimension` and of the `mergeCells`, only their `ref`
+///   ([`dimension`](Self::dimension), [`merges`](Self::merges)).
+///
+/// Neither the attributes nor the contents of those three are held to the
+/// schema, as writers do not all keep them right and a sheet's rows are
+/// read whatever they say. Only the rows written come, each with its
+/// number, and each holds the value of every column from A to its last
+/// cell, a column with no cell being empty.
 ///
 /// - **Where**: a row's `r` is its number, from 1 to 1,048,576, and a
 ///   cell's `r` its A1 reference, up to XFD, in its row. Without `r`, a

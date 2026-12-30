@@ -59,6 +59,10 @@
 //! the words in its scope that name it, and the `[y]` of a LAMBDA, which
 //! Excel saves as `_xlop.y`. Each is an [`UnprefixedParam`].
 //!
+//! [`RelativeFormula`] reads a formula once and writes it with its relative
+//! references shifted by a number of columns and rows. It returns no text
+//! for a formula it could shift wrongly ([`Unshiftable`]).
+//!
 //! # Failing closed
 //!
 //! A misread must make a formula look more dangerous, never less.
@@ -93,15 +97,21 @@
 //! Nothing recurses. [`analyze`] and [`Splice`] take time linear in the text.
 //! [`unprefixed_params`] takes O(n log n) in the number of tokens: one pass
 //! over the tokens, then a sort of the scopes of each name and a binary
-//! search for each word. The text's length is bounded by the caller (an XML
-//! event is at most `max_event_bytes`); there are no more tokens than bytes,
-//! and no more facts than tokens.
+//! search for each word. [`RelativeFormula::read`] takes time linear in the
+//! text and O(n log n) in the number of tokens: a sort of the spans the facts
+//! give and a binary search for each token. [`RelativeFormula::shifted`]
+//! takes time linear in the text, or constant time when a reference would
+//! leave the worksheet; the text it returns is at most five times as long as
+//! the one read. The text's length is bounded by the caller (an XML event is
+//! at most `max_event_bytes`); there are no more tokens than bytes, and no
+//! more facts than tokens.
 
 mod facts;
 mod lexer;
 mod net;
 mod params;
 pub mod places;
+mod relative;
 mod splice;
 mod token;
 mod unescape;
@@ -112,6 +122,7 @@ pub use facts::{
 };
 pub use lexer::MAX_BRACKET_DEPTH;
 pub use params::{UnprefixedParam, required_after_optional, unprefixed_params};
+pub use relative::{RelativeFormula, Unshiftable};
 pub use splice::Splice;
 pub use token::{Span, Token, TokenKind};
 
