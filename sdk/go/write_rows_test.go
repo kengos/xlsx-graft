@@ -723,6 +723,27 @@ func TestAContextDoneWhileRowsAreReadEndsThemAtTheNextRow(t *testing.T) {
 	}
 }
 
+func TestAContextDoneAsTheRowsEndIsTheErrorOfTheRowMethod(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var failed error
+
+	result, err := engineWriter(t, nil).CreateBytes(ctx, WriteCreateOptions{}, oneSheet(func(s *WriteSession) error {
+		failed = s.Rows("S", func(yield func(WriteRow, error) bool) {
+			if !yield(WriteRow{Cells: []any{1}}, nil) {
+				t.Error("the row was not taken")
+			}
+			cancel()
+		}, RowsOptions{})
+		return nil
+	}))
+
+	if failed != context.Canceled || err != failed {
+		t.Errorf("the rows gave %v, the session %v", failed, err)
+	}
+	same(t, result, Result[*WriteOutput]{})
+}
+
 func TestRowsThatWaitEndWithTheContextWhenTheyLookAtIt(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
