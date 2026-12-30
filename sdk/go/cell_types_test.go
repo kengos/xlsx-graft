@@ -62,6 +62,7 @@ var untaken = map[string][]any{
 	"[]interface {}":                        {[]any(nil), []any{1, "b"}},
 	"[]string":                              {[]string(nil), []string{"a"}},
 	"map[string]string":                     {map[string]string(nil), map[string]string{"string": "a"}},
+	"uintptr":                               {uintptr(1)},
 	"complex128":                            {complex(1, 1)},
 	"func()":                                {(func())(nil), func() {}},
 	"chan int":                              {(chan int)(nil), make(chan int)},
