@@ -7,9 +7,12 @@
 // either way. The error beside it is a setup with no runnable CLI in it
 // ([*CLINotFoundError]), a sheet request the CLI refuses
 // ([*InvalidRequestError], from [Viewer.DescribeSheet] and
-// [Viewer.DescribeSheetBytes]), and for [Open] the
-// caller's own: the error its function returned, its context done, or a
-// negative sheet index.
+// [Viewer.DescribeSheetBytes]), a context that is done, a policy or an option
+// that cannot be written, and for the calls that take a function of the
+// caller's ([Open] and the methods of [Writer]) the caller's own: the error the
+// function returned, and a mistake in what it gave this package, such as a
+// negative sheet index or an op that [WriteSession.RawOp]
+// does not take.
 //
 //	result, err := xlsxgraft.Open(ctx, "book.xlsx", func(book *xlsxgraft.Book) (int, error) {
 //		rows := book.SheetAt(0).Rows()
@@ -55,4 +58,19 @@
 //	if grid.Value != nil {
 //		fmt.Println(len(grid.Value.Rows), "rows")
 //	}
+//
+// A [Writer] creates a workbook or edits one, from the ops a function writes,
+// by running `xlsx-graft write`:
+//
+//	writer, err := xlsxgraft.NewWriter(nil)
+//	if err != nil {
+//		log.Fatal(err)
+//	}
+//	written, err := writer.Create(ctx, "new.xlsx", xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+//		return session.RawOp(map[string]any{"op": "addSheet", "name": "Data"})
+//	})
+//	if err != nil {
+//		log.Fatal(err)
+//	}
+//	fmt.Println(written.Success)
 package xlsxgraft

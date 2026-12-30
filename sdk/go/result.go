@@ -2,7 +2,8 @@ package xlsxgraft
 
 // Result is what every call into the engine returns: whether the call worked,
 // the value when it did, why it did not when it stopped, and the diagnostics
-// either way. Value is T's zero value on a failure, except for a view.
+// either way. Value is T's zero value on a failure, except for a view and a
+// write.
 //
 // Error says why a read stopped short: the workbook or a sheet asked for was
 // refused, or the CLI failed. A read can fail with Error nil too: one that a
@@ -22,6 +23,11 @@ package xlsxgraft
 // `invalid_output` or `invalid_arg`, or `io` for a temporary file that could
 // not be written. The zero Result returned beside a non-nil error also has a
 // nil Value. A file the CLI cannot open is an `io` Error with a Value.
+//
+// A write ([Writer]) has a Value, a [*WriteOutput], also when it fails: it then
+// says which call the engine stopped at. Value is nil only when this package
+// did not get one, as for a view; `io` is then also a workbook in memory that
+// could not be read back from its temporary file.
 type Result[T any] struct {
 	Success     bool
 	Value       T
