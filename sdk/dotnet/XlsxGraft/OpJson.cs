@@ -76,6 +76,22 @@ internal static class OpJson
         }
     }
 
+    /// <summary>The first of <paramref name="keys"/> that <paramref name="members"/> has, or <see langword="null"/>.</summary>
+    /// <param name="members">The object; the framework reads a parsed one when it is first asked for a key.</param>
+    /// <param name="keys">The keys to look for.</param>
+    /// <exception cref="ArgumentException">The framework cannot read the object (the same key twice, a key holding a lone surrogate).</exception>
+    internal static string? FirstKey(JsonObject members, string[] keys)
+    {
+        try
+        {
+            return Array.Find(keys, members.ContainsKey);
+        }
+        catch (Exception error) when (Unwritable(error))
+        {
+            throw Refused(error);
+        }
+    }
+
     /// <summary><paramref name="text"/>, checked to be a string UTF-8 can encode.</summary>
     /// <param name="text">The string.</param>
     /// <exception cref="ArgumentException">The string holds a lone surrogate.</exception>
@@ -86,7 +102,7 @@ internal static class OpJson
         error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException;
 
     // The message of an exception of the framework is quoted: it can hold a key
-    // of the caller's. A refusal of this package is given as it is.
+    // of the caller's. A Refusal can be longer than a quote and is given whole.
     private static ArgumentException Refused(Exception error)
     {
         var why = error is Refusal ? error.Message : Quoted.Of(error.Message);

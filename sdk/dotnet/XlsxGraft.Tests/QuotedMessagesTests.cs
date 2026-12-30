@@ -42,7 +42,7 @@ public sealed class QuotedMessagesTests
             Refused(Unwritable + said, () => session.RawOp(Twice(key)));
             Refused(Unwritable + said, () => session.Cell("S", "A1", new JsonObject { ["formula"] = Twice(key) }));
             // Cell reads the keys of the object itself before it writes them.
-            Refused(said, () => session.Cell("S", "A1", Twice(key)));
+            Refused(Unwritable + said, () => session.Cell("S", "A1", Twice(key)));
         });
     }
 
@@ -58,6 +58,26 @@ public sealed class QuotedMessagesTests
             Assert.All(calls, call => Assert.Equal(
                 Before + key + After,
                 Assert.Throws<ArgumentException>(call).InnerException?.Message));
+        });
+    }
+
+    [Fact]
+    public void A_parsed_key_with_a_lone_surrogate_is_refused_the_same_way_by_each_method()
+    {
+        InSession(session =>
+        {
+            Action[] calls =
+            [
+                () => session.RawOp(JsonNode.Parse("{\"a\\ud800\":1}")!.AsObject()),
+                () => session.Cell("S", "A1", JsonNode.Parse("{\"a\\ud800\":1}")),
+            ];
+
+            Assert.All(calls, call =>
+            {
+                var error = Assert.Throws<ArgumentException>(call);
+                Assert.IsType<InvalidOperationException>(error.InnerException);
+                Assert.Equal(Unwritable + error.InnerException.Message, error.Message);
+            });
         });
     }
 
