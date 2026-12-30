@@ -28,12 +28,12 @@ final class WriteRun
 
     private ?WriteHandle $handle = null;
 
-    /** What {@see self::processId()} returned in the process that made the run. */
-    private readonly int|false|null $process;
+    /** The process that made the run. */
+    private readonly OwnProcess $process;
 
     private function __construct(private readonly WritePlan $plan)
     {
-        $this->process = self::processId();
+        $this->process = new OwnProcess();
         $this->files = new WriteFiles($plan);
     }
 
@@ -135,18 +135,12 @@ final class WriteRun
      */
     private function close(): void
     {
-        $this->process === self::processId() && UserHandlers::aside(function (): void {
+        $this->process->isCurrent() && UserHandlers::aside(function (): void {
             $this->handle?->close();
             // $child is set here too when an exception of a signal handler left the wait() of result().
             $this->child?->wait();
             $this->child = null;
             $this->files->remove();
         });
-    }
-
-    /** The id of the process that runs this, or null where getmypid() is disabled (disable_functions). */
-    private static function processId(): int|false|null
-    {
-        return function_exists('getmypid') ? getmypid() : null;
     }
 }
