@@ -1536,7 +1536,7 @@ later SDK takes the same shape in its own language's idiom.
 
 A message of an SDK that quotes a text the SDK did not write (an argument, a key
 or a value of the caller's, the CLI's output) keeps it on one line and short.
-The PHP and Go SDKs do this, where their sections say they quote:
+So far the PHP and Go SDKs do this, in the messages their sections name:
 
 1. Each run of characters of the general category C (control, format,
    private-use, surrogate and unassigned) and of line and paragraph separators
@@ -1548,12 +1548,16 @@ The PHP and Go SDKs do this, where their sections say they quote:
    `...`, never cut through a character.
 
 Spaces at either end of a text are kept, as they may be the mistake; only the
-quote of the CLI's output is trimmed of them, before the cut. The engine's
-`Echo` removes such characters instead: a message here is one sentence, and
-removing a line feed would join the words at either side of it. So a text with
-format characters, such as emoji joined by U+200D, shows their parts apart in
-the quote, while the value itself is unchanged. An error the message wraps
-keeps its whole text.
+quote of the CLI's output is trimmed of them, before the cut. With this rule a
+text with format characters, such as emoji joined by U+200D, shows its parts
+apart in the quote, while the value itself is unchanged. An error the message
+wraps keeps its whole text.
+
+The engine's `Echo`, which quotes in a diagnostic, differs: it removes control
+characters, the characters that set the direction of text, line and paragraph
+separators and tag characters, keeps the rest (U+200D too), and marks a cut with
+`…`. A message here is one sentence, and removing a line feed would join the
+words at either side of it.
 
 ## Writing in an SDK
 
@@ -2662,8 +2666,9 @@ are sent in chunks.
   call 12: RawOp: rows[3].cells[2]: ...`, `xlsxgraft: call 3: Cell("Sales",
   "B2"): a main.Decimal is no cell value: WriteSession.Cell lists the types of
   one, and a value of another type is not converted`), and quotes each text as
-  [Text a message quotes](#text-a-message-quotes) says, as the error of a policy
-  that cannot be written as JSON quotes `json.Marshal`'s. For a cell value of a type
+  [Text a message quotes](#text-a-message-quotes) says. The error of a policy
+  that cannot be written as JSON quotes the message of `json.Marshal`'s error in
+  the same way. For a cell value of a type
   that is not listed, the message does not say what to give in its place: that
   depends on what the type means and on the sheet written. As for a verifier, a string of the policy that is not UTF-8
   is sent as U+FFFD, and a path that is not UTF-8 goes to the CLI as it is.

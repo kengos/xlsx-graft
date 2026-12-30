@@ -26,6 +26,8 @@ func TestQuoted(t *testing.T) {
 		{"\xff", " "},
 		{"key\xff", "key "},
 		{"é\xffa\x00", " a "},
+		{"a  \xffb\x7f", "a   b "},
+		{"a\u0378b", "a b"}, // unassigned
 		{x(200), x(200)},
 		{x(201), x(200) + "..."},
 		{strings.Repeat("表", 201), strings.Repeat("表", 200) + "..."},
