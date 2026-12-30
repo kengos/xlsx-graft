@@ -1,5 +1,5 @@
 //! The messages of `op_invalid` and `op_refused`. The reasons are in
-//! `reason/op.rs`.
+//! `reason/op.rs` and `reason/op/refusal.rs`.
 
 use crate::{Echo, OpReason, OpRefusal, OptionalNumber};
 
