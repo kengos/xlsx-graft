@@ -1,9 +1,9 @@
 //! Unit tests for the reason enums: each prints as it serializes.
 
 use super::{
-    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, OpReason, OpRefusal,
-    PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp,
-    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    DataLimit, DataReason, EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason,
+    OpReason, OpRefusal, PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason,
+    TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 use serde::Serialize;
 use std::fmt::Display;
@@ -264,6 +264,26 @@ fn every_setting_reason_prints_as_its_wire_string() {
     );
 }
 
+#[test]
+fn every_data_reason_prints_as_its_wire_string() {
+    assert_wire(
+        DataReason::ALL,
+        r#"["not_utf8","malformed","non_finite","not_allowed","over_limit","not_object"]"#,
+    );
+}
+
+#[test]
+fn every_data_limit_prints_as_its_wire_string() {
+    assert_wire(
+        DataLimit::ALL,
+        concat!(
+            r#"["depth","nodes","alias_events","text_bytes","anchored_text_bytes","#,
+            r#""anchored_values","schema_depth","schema_nodes","enum_values","display_formats","#,
+            r#""key_path"]"#
+        ),
+    );
+}
+
 /// Whether `wire` is snake_case: lower-case ASCII letters and digits in
 /// words joined by single underscores, with no underscore at either end.
 fn is_snake_case(wire: &str) -> bool {
@@ -318,6 +338,8 @@ fn every_reason_wire_string_is_snake_case() {
     all.extend(spellings("TargetFallback", TargetFallback::ALL));
     all.extend(spellings("OpReason", OpReason::ALL));
     all.extend(spellings("OpRefusal", OpRefusal::ALL));
+    all.extend(spellings("DataReason", DataReason::ALL));
+    all.extend(spellings("DataLimit", DataLimit::ALL));
     let not_snake: Vec<_> = all
         .iter()
         .filter(|(_, wire)| !is_snake_case(wire))

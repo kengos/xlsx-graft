@@ -14,10 +14,11 @@
 
 use crate::table::diagnostics;
 use crate::{
-    DecidedBy, Echo, EncodingReason, Fix, FormulaMalformedReason, FunctionDenial, InflateReason,
-    Limit, OpReason, OpRefusal, OptionalNumber, PartKind, PartNameReason, RowArgs, SchemaReason,
-    SettingReason, SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason,
-    ZipDirectoryReason, ZipHeaderField,
+    DataDocument, DataLimit, DataReason, DecidedBy, Echo, EncodingReason, Fix,
+    FormulaMalformedReason, FunctionDenial, InflateReason, Limit, OpReason, OpRefusal,
+    OptionalNumber, PartKind, PartNameReason, RowArgs, SchemaReason, SettingReason,
+    SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason,
+    ZipHeaderField,
 };
 
 diagnostics! {
@@ -1547,6 +1548,124 @@ diagnostics! {
         message: format!("the text of a cell of the sheet `{sheet}` is longer than the 32,767 UTF-16 code units a cell holds, so it was cut to that length"),
         decided_by: None,
         fix: None;
+
+    /// The document that says what the params hold, definitions.yml, cannot be
+    /// read: it is not UTF-8, it is not well-formed, or something in it may
+    /// not be there. Reading stops at the first problem of the document.
+    DefinitionsInvalid {
+        /// Where in the document, as the keys and positions from the top
+        /// (`properties.total.type`). Empty for the whole document, and when
+        /// the reader does not say.
+        key: Echo,
+        /// Why it cannot be read.
+        reason: DataReason,
+        /// What is wrong, in the reader's own English words. Empty for
+        /// `not_utf8`, which says it all.
+        detail: Echo,
+        /// The line of the document, the first being 1. Left out of `args`
+        /// when the reader does not know it, as `column` is.
+        line: OptionalNumber,
+        /// The column in the line, the first being 1.
+        column: OptionalNumber,
+    } => "definitions_invalid", Error,
+        message: DataDocument::Definitions.invalid_message(key, *reason, detail, *line, *column),
+        decided_by: None,
+        fix: None;
+
+    /// The data a template is filled with, params.json, cannot be
+    /// read: it is not UTF-8, it is not well-formed, or something in it may
+    /// not be there. Reading stops at the first problem of the document.
+    ParamsInvalid {
+        /// Where in the document, as the keys and positions from the top
+        /// (`order.lines[2].name`). Empty for the whole document, and when
+        /// the reader does not say.
+        key: Echo,
+        /// Why it cannot be read.
+        reason: DataReason,
+        /// What is wrong, in the reader's own English words. Empty for
+        /// `not_utf8` and `not_object`, which say it all.
+        detail: Echo,
+        /// The line of the document, the first being 1. Left out of `args`
+        /// when the reader does not know it, as `column` is.
+        line: OptionalNumber,
+        /// The column in the line, the first being 1.
+        column: OptionalNumber,
+    } => "params_invalid", Error,
+        message: DataDocument::Params.invalid_message(key, *reason, detail, *line, *column),
+        decided_by: None,
+        fix: None;
+
+    /// definitions.yml is larger than the limit. It is not read.
+    DefinitionsTooLarge {
+        /// The document's size in bytes.
+        length: u64,
+        /// The most bytes allowed.
+        limit: Limit,
+    } => "definitions_too_large", Error,
+        message: DataDocument::Definitions.too_large_message(*length, *limit),
+        decided_by: Some(DataDocument::Definitions.decided_by_size(*limit)),
+        fix: Some(DataDocument::Definitions.fix_size(*length));
+
+    /// params.json is larger than the limit. It is not read.
+    ParamsTooLarge {
+        /// The document's size in bytes.
+        length: u64,
+        /// The most bytes allowed.
+        limit: Limit,
+    } => "params_too_large", Error,
+        message: DataDocument::Params.too_large_message(*length, *limit),
+        decided_by: Some(DataDocument::Params.decided_by_size(*limit)),
+        fix: Some(DataDocument::Params.fix_size(*length));
+
+    /// definitions.yml is over a limit other than its size. Reading stops
+    /// there, so how much the whole document needs may not be known.
+    DefinitionsLimitExceeded {
+        /// Where in the document, as for `definitions_invalid`.
+        key: Echo,
+        /// Which limit. A policy key may decide more than one: `decidedBy`
+        /// names the key.
+        exceeded: DataLimit,
+        /// What is over it, in the reader's own English words.
+        detail: Echo,
+        /// The least value of the policy key that could admit the document:
+        /// what the document has when the reader counted all of it, else one
+        /// more than `limit`.
+        needed: u64,
+        /// The value of the policy key that decides the limit.
+        limit: Limit,
+        /// The line of the document, as for `definitions_invalid`.
+        line: OptionalNumber,
+        /// The column in the line, as for `definitions_invalid`.
+        column: OptionalNumber,
+    } => "definitions_limit_exceeded", Error,
+        message: DataDocument::Definitions.limit_message(key, detail, *line, *column),
+        decided_by: Some(DataDocument::Definitions.decided_by(*exceeded, *limit)),
+        fix: Some(DataDocument::Definitions.fix(*exceeded, *needed));
+
+    /// params.json is over a limit other than its size. Reading stops
+    /// there, so how much the whole document needs may not be known.
+    ParamsLimitExceeded {
+        /// Where in the document, as for `params_invalid`.
+        key: Echo,
+        /// Which limit. A policy key may decide more than one: `decidedBy`
+        /// names the key.
+        exceeded: DataLimit,
+        /// What is over it, in the reader's own English words.
+        detail: Echo,
+        /// The least value of the policy key that could admit the document:
+        /// what the document has when the reader counted all of it, else one
+        /// more than `limit`.
+        needed: u64,
+        /// The value of the policy key that decides the limit.
+        limit: Limit,
+        /// The line of the document, as for `params_invalid`.
+        line: OptionalNumber,
+        /// The column in the line, as for `params_invalid`.
+        column: OptionalNumber,
+    } => "params_limit_exceeded", Error,
+        message: DataDocument::Params.limit_message(key, detail, *line, *column),
+        decided_by: Some(DataDocument::Params.decided_by(*exceeded, *limit)),
+        fix: Some(DataDocument::Params.fix(*exceeded, *needed));
 }
 
 #[cfg(test)]

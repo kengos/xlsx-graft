@@ -79,6 +79,7 @@ pub(crate) const PAGES: &[PageSource] = &[
     page!("describe-function"),
     page!("describe-sheet"),
     page!("diagnostics-content"),
+    page!("diagnostics-data"),
     page!("diagnostics-host"),
     page!("diagnostics-package"),
     page!("diagnostics-targets"),

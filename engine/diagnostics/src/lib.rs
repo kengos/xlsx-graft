@@ -31,6 +31,7 @@
 mod arg;
 mod code;
 mod collect;
+mod data;
 mod decided;
 mod echo;
 mod limit;
@@ -45,15 +46,16 @@ mod target;
 pub use arg::{OptionalNumber, RowArgs};
 pub use code::{Code, Diagnostic};
 pub use collect::Diagnostics;
+pub use data::DataDocument;
 pub use decided::{DecidedBy, Fix};
 pub use echo::cell::{CellEcho, MAX_CELL_ECHO};
 pub use echo::{Echo, MAX_ECHO};
 pub use limit::{Limit, LimitSource};
 pub use location::Location;
 pub use reason::{
-    EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason, OpReason, OpRefusal,
-    PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason, TargetApp,
-    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    DataLimit, DataReason, EncodingReason, FormulaMalformedReason, FunctionDenial, InflateReason,
+    OpReason, OpRefusal, PartKind, PartNameReason, SchemaReason, SettingReason, SheetNameReason,
+    TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
 };
 pub use record::Record;
 

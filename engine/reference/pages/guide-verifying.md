@@ -23,6 +23,7 @@ tools: []
 | `shared_strings_*`, `shared_string_*`, `cell_formats_too_many`, `cell_reference_invalid`, `cell_order_invalid`, `cell_style_missing`, `number_formats_too_many`, `sheet_*`, `defined_name_*`, `table_*`, `row_*`, `column_style_missing`, `merged_cells_*`, `inline_string_too_long` | `xlsx-graft://reference/diagnostics-workbook` |
 | `part_denied`, `part_forbidden`, `formula_*`, `defined_names_too_many`, `function_*` | `xlsx-graft://reference/diagnostics-content` |
 | `target_function_unsupported`, `target_feature_unsupported`, `best_effort_*` | `xlsx-graft://reference/diagnostics-targets` |
+| `definitions_*`, `params_*` | `xlsx-graft://reference/diagnostics-data` |
 | `diagnostics_truncated`, `target_invalid`, `policy_invalid`, `rules_invalid` | `xlsx-graft://reference/diagnostics-host` |
 | `write_entry_unreadable`, `op_invalid`, `op_refused`, `cell_truncated` | `xlsx-graft://reference/diagnostics-write` |
 
@@ -42,5 +43,6 @@ The `args`, `location`, `message` and `fix` of a diagnostic can quote the workbo
 - `xlsx-graft://reference/diagnostics-workbook`
 - `xlsx-graft://reference/diagnostics-content`
 - `xlsx-graft://reference/diagnostics-targets`
+- `xlsx-graft://reference/diagnostics-data`
 - `xlsx-graft://reference/diagnostics-host`
 - `xlsx-graft://reference/diagnostics-write`

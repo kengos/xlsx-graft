@@ -48,6 +48,13 @@ fn diagnostics_pages() -> Value {
             "mimeType": "text/markdown"
         },
         {
+            "uri": "xlsx-graft://reference/diagnostics-data",
+            "title": r#"Diagnostics: the data of a template"#,
+            "summary": r#"The diagnostic codes `definitions_*` and `params_*`, for the two documents that a template takes its data from (definitions.yml and params.json) when one cannot be read or is over a limit, one section per code."#,
+            "tools": [],
+            "mimeType": "text/markdown"
+        },
+        {
             "uri": "xlsx-graft://reference/diagnostics-host",
             "title": r#"Diagnostics: the policy, the rules and the result"#,
             "summary": r#"The diagnostic codes `diagnostics_truncated`, `target_invalid`, `policy_invalid` and `rules_invalid`, for the result and for a policy or rules that are not valid, one section per code."#,
@@ -188,6 +195,8 @@ describe-sheet        describe_sheet
     Show the cells of one sheet of a workbook, with their cached values and types, to see what a sheet holds.
 diagnostics-content   Diagnostics: denied parts, formulas and functions
     The diagnostic codes `part_denied`, `part_forbidden`, `formula_*`, `defined_names_too_many` and `function_*`, for denied parts, formulas and functions, one section per code.
+diagnostics-data      Diagnostics: the data of a template
+    The diagnostic codes `definitions_*` and `params_*`, for the two documents that a template takes its data from (definitions.yml and params.json) when one cannot be read or is over a limit, one section per code.
 diagnostics-host      Diagnostics: the policy, the rules and the result
     The diagnostic codes `diagnostics_truncated`, `target_invalid`, `policy_invalid` and `rules_invalid`, for the result and for a policy or rules that are not valid, one section per code.
 diagnostics-package   Diagnostics: XML, parts and relationships
