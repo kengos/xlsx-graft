@@ -8,6 +8,7 @@
  */
 
 import * as opJson from './opJson.js';
+import * as quoted from './quoted.js';
 
 const DAY = 86_400_000;
 
@@ -50,7 +51,9 @@ export class Zone {
         era: 'short',
       });
     } catch (error) {
-      throw new RangeError(`timezone ${JSON.stringify(name)} is no zone Intl takes (${error})`);
+      // Intl's error quotes the name too.
+      const shown = quoted.of(JSON.stringify(name));
+      throw new RangeError(`timezone ${shown} is no zone Intl takes (${quoted.of(String(error))})`);
     }
     this.name = name;
     // UTC, the default, has one offset: no need to ask Intl for it.
