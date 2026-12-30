@@ -19,6 +19,7 @@ mod existing_pivot;
 mod existing_rows;
 mod formulas;
 mod layout;
+mod numbers;
 mod rows;
 mod salt;
 mod schema;
