@@ -15,6 +15,7 @@ xlsx-graft-cell
 xlsx-graft-write
 xlsx-graft-read
 xlsx-graft-style
+xlsx-graft-template
 xlsx-graft-reference
 xlsx-graft-verify
 xlsx-graft-host

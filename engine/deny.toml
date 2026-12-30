@@ -49,6 +49,16 @@ unused-allowed-license = "allow"
 # each unless an entry in `skip` says why not.
 multiple-versions = "deny"
 wildcards = "deny"
+# The YAML parser is only for docdefs, which reads every YAML document here
+# under limits and refuses what YAML allows and JSON does not (duplicate keys,
+# keys that are not strings, non-finite numbers, local tags). A crate that
+# used the parser itself could skip all of it.
+deny = [
+    { crate = "serde-saphyr", wrappers = ["docdefs"] },
+    # docdefs itself is only for engine/template, which sets every limit and
+    # turns what docdefs refuses into diagnostics.
+    { crate = "docdefs", wrappers = ["xlsx-graft-template"] },
+]
 skip = [
     # syn 2 and syn 3 are both in the lockfile. syn 2 comes from zeroize_derive
     # (rust_xlsxwriter -> zip -> zeroize), which only xlsx-graft-fixtures-gen
