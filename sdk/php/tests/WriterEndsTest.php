@@ -33,7 +33,7 @@ final class WriterEndsTest extends TestCase
 {
     use SameValue;
 
-    private const OF_ANOTHER_PROCESS = 'the write session belongs to the process that made it, not to this one, which was forked from it: end this process with exit() in build';
+    private const OF_ANOTHER_PROCESS = 'the write session belongs to the process that made it, not to this one, which was forked from it: end this process with exit()';
 
     private string $cli;
 
@@ -246,9 +246,15 @@ final class WriterEndsTest extends TestCase
         self::assertSame([], Processes::withArgument($this->dir));
     }
 
-    /** @return iterable<string, array{string}> PHP code after which `$signal()` is called while the package holds the signals */
+    /** @return iterable<string, array{string}> PHP code after which `$signal()` is called in a step of the package */
     public static function stepsOfThePackage(): iterable
     {
+        yield 'before the files are written and the CLI is started' => [<<<'PHP'
+            spl_autoload_register(function ($name) use ($signal) {
+                $name === 'XlsxGraft\WriteFiles' && $signal();
+            }, prepend: true);
+
+            PHP];
         yield 'while the CLI is started' => [<<<'PHP'
             spl_autoload_register(function ($name) use ($signal) {
                 $name === 'XlsxGraft\CliChild' && $signal();
@@ -291,7 +297,8 @@ final class WriterEndsTest extends TestCase
 
             PHP.$step.<<<'PHP'
             try {
-                $result = (new XlsxGraft\Writer())->create($argv[1], function ($book) use (&$built) {
+                // The policy is a file of the run, in its temporary folder.
+                $result = (new XlsxGraft\Writer(['max_entries' => 10000]))->create($argv[1], function ($book) use (&$built) {
                     $book->addSheet('New');
                     $built = true;
                 });
@@ -304,6 +311,130 @@ final class WriterEndsTest extends TestCase
 
         self::assertSame('Before', self::sheets($out));
         self::assertSame([0, 'ClosedException '.self::OF_ANOTHER_PROCESS."\nDomainException of the parent\n", ''], [$status, $stdout, $stderr]);
+        self::assertSame(['out.xlsx'], self::entries($this->dir));
+        self::assertSame([], Processes::withArgument($this->dir));
+    }
+
+    /** @return iterable<string, array{string}> PHP code after which `$signal()` is called once build has returned, outside the steps that hold the signals */
+    public static function momentsAfterBuild(): iterable
+    {
+        yield 'as the step that sends the last ops starts' => [<<<'PHP'
+            eval(<<<'CODE'
+                namespace XlsxGraft;
+                function function_exists(string $name): bool
+                {
+                    $GLOBALS['built'] && $name === 'pcntl_async_signals' && $GLOBALS['signal']();
+
+                    return \function_exists($name);
+                }
+                CODE);
+
+            PHP];
+        yield 'while the CLI saves' => [<<<'PHP'
+            eval(<<<'CODE'
+                namespace XlsxGraft;
+                function proc_get_status($process): array
+                {
+                    $GLOBALS['built'] && $GLOBALS['signal']();
+
+                    return \proc_get_status($process);
+                }
+                // The package calls it before it reads what the CLI wrote.
+                function rewind($stream): bool
+                {
+                    $GLOBALS['forked'] === 0 && print 'read ';
+
+                    return \rewind($stream);
+                }
+                CODE);
+
+            PHP];
+    }
+
+    #[DataProvider('momentsAfterBuild')]
+    public function testAProcessThatASignalHandlerForksAfterBuildNeitherWritesNorGetsAResult(string $moment): void
+    {
+        $out = "{$this->dir}/out.xlsx";
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $built = false;
+            $forked = null;
+            $signal = function () use (&$forked) {
+                $forked === null && posix_kill(getmypid(), SIGUSR1);
+            };
+            pcntl_async_signals(true);
+            pcntl_signal(SIGUSR1, function () use (&$forked) {
+                $forked = pcntl_fork();
+                $forked === 0 || pcntl_waitpid($forked, $ended);
+            });
+
+            PHP.$moment.<<<'PHP'
+            try {
+                $result = (new XlsxGraft\Writer())->createBytes(function ($book) use (&$built) {
+                    $book->addSheet('New');
+                    $built = true;
+                });
+                echo $result->success ? 'saved' : 'failed', "\n";
+                file_put_contents($argv[1], $result->value?->workbook);
+            } catch (Exception $e) {
+                echo basename(strtr(get_class($e), '\\', '/')), ' ', $e->getMessage(), "\n";
+            }
+            $forked === 0 && exit(0);
+            PHP, [$out]);
+
+        self::assertSame([0, 'ClosedException '.self::OF_ANOTHER_PROCESS."\nsaved\n", ''], [$status, $stdout, $stderr]);
+        self::assertSame('New', self::sheets($out));
+        self::assertSame(['out.xlsx'], self::entries($this->dir));
+        self::assertSame([], Processes::withArgument($this->dir));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function usesInASignalHandler(): iterable
+    {
+        yield 'stopped()' => ['stopped'];
+        yield 'an op' => ['addSheet'];
+    }
+
+    #[DataProvider('usesInASignalHandler')]
+    public function testAProcessThatASignalHandlerForksWhileOpsAreSentCannotUseTheSessionInTheHandler(string $use): void
+    {
+        $out = "{$this->dir}/out.xlsx";
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $book = $forked = null;
+            pcntl_async_signals(true);
+            pcntl_signal(SIGUSR1, function () use ($argv, &$forked, &$book) {
+                $forked = pcntl_fork();
+                if ($forked === 0) {
+                    $argv[2] === 'stopped' ? $book->stopped() : $book->addSheet('Forked');
+                    echo $argv[2], ' ';
+
+                    return;
+                }
+                pcntl_waitpid($forked, $ended);
+            });
+            eval(<<<'CODE'
+                namespace XlsxGraft;
+                function fwrite($stream, string $data): int|false
+                {
+                    $GLOBALS['book'] && $GLOBALS['forked'] === null && posix_kill(getmypid(), SIGUSR1);
+
+                    return \fwrite($stream, $data);
+                }
+                CODE);
+            try {
+                $result = (new XlsxGraft\Writer())->create($argv[1], function ($session) use (&$book) {
+                    $session->addSheet('New');
+                    $book = $session;
+                    $session->stopped();
+                });
+                echo $result->success ? 'saved' : 'failed', "\n";
+            } catch (Exception $e) {
+                echo basename(strtr(get_class($e), '\\', '/')), ' ', $e->getMessage(), "\n";
+            }
+            $forked === 0 && exit(0);
+            PHP, [$out, $use]);
+
+        self::assertSame([0, 'ClosedException '.self::OF_ANOTHER_PROCESS."\nsaved\n", ''], [$status, $stdout, $stderr]);
+        self::assertSame('New', self::sheets($out));
         self::assertSame(['out.xlsx'], self::entries($this->dir));
         self::assertSame([], Processes::withArgument($this->dir));
     }

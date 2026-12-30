@@ -21,8 +21,9 @@ namespace XlsxGraft;
  * either).
  *
  * Only the process that made the session uses it. In one forked from it, each
- * method that takes an op, sends lines or saves throws a {@see ClosedException}
- * ({@see WritePipe::checkProcess()}), also when it would only hold a line.
+ * method that `build` can reach, and {@see self::finish()}, throws a
+ * {@see ClosedException} ({@see WritePipe::checkProcess()}), also when it would
+ * only hold a line or answer what is known.
  *
  * @internal
  */
@@ -103,6 +104,8 @@ final class WriteHandle
     public function stopped(): bool
     {
         if ($this->running && !$this->ended()) {
+            $this->pipe->checkProcess();
+
             return $this->interrupt !== null || $this->stopped;
         }
 

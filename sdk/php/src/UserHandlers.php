@@ -25,8 +25,14 @@ namespace XlsxGraft;
  *
  * - Code that uses a file, a pipe or a process, and a `catch` of its failures,
  *   runs in `$body`. The one wait outside is the wait for the CLI to save
- *   ({@see WriteRun}), and the one `catch` around a call of aside() is that of
- *   {@see WriteHandle}, which records the exception that interrupts a session.
+ *   ({@see WriteRun}), which only asks whether the CLI still runs
+ *   ({@see CliChild::running()}), and the one `catch` around a call of aside()
+ *   is that of {@see WriteHandle}, which records the exception that interrupts
+ *   a session.
+ * - {@see WriteRun} and {@see WritePipe} call {@see OwnProcess::aside()} and
+ *   {@see OwnProcess::cleanUp()}, never aside() itself: a signal handler may
+ *   fork wherever it runs, and the forked process goes on from there. It is
+ *   refused at the next step that uses what belongs to the session.
  * - `$body` calls no code of the application, such as `build`.
  * - An op method makes the JSON of its op outside aside(): an exception of a
  *   signal handler then reaches `build` with nothing of that op sent. A row

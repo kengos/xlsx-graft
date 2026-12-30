@@ -17,7 +17,9 @@ namespace XlsxGraft;
  * engine skips a line of white space alone, and counts it.
  *
  * Only the process that made the session writes. One forked from it has the
- * same pipe, and {@see self::checkProcess()} refuses it.
+ * same pipe, and {@see OwnProcess::aside()}, which each write goes through,
+ * refuses it. {@see self::close()} checks nothing: {@see WriteRun} calls it, in
+ * OwnProcess too.
  *
  * @internal
  */

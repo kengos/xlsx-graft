@@ -13,7 +13,7 @@ namespace XlsxGraft;
  */
 final class OwnProcess
 {
-    private const FORKED = 'the write session belongs to the process that made it, not to this one, which was forked from it: end this process with exit() in build';
+    private const FORKED = 'the write session belongs to the process that made it, not to this one, which was forked from it: end this process with exit()';
 
     private readonly int|false|null $id;
 

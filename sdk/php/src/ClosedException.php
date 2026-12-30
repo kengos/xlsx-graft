@@ -20,8 +20,9 @@ namespace XlsxGraft;
  * when a signal handler writes an op while the package holds or sends one.
  *
  * Only the process that made a write session uses it. In a process forked from
- * it while the session is open, each method of the session throws this
- * exception, and so does the method of {@see Writer} when `build` returns
- * there. The session of the process that made it goes on.
+ * it while the session is open, by `build` or by a signal handler, each method
+ * of the session throws this exception, and so does the method of
+ * {@see Writer}, also when the fork came once `build` had returned, while the
+ * CLI saves. The session of the process that made it goes on.
  */
 final class ClosedException extends XlsxGraftException {}
