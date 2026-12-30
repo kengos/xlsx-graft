@@ -716,7 +716,9 @@ not (Go). It is never a result.
   - A call during whose wait for the CLI a signal handler forks throws a
     `ClosedException` in the forked process, once the handler has returned. When
     the handler forks before the CLI is started, or once it has ended, the call
-    returns a result in both processes.
+    returns a result in both processes. While `rows()` waits for a row, the
+    handler runs once the row has come: the forked process gets that row too,
+    and the next one throws.
   - The forked process may call `sheets()` and `rows()` of the book itself,
     which starts a run of its own. The file of `openBytes` is removed when the
     callback of the process that wrote it returns, so that process waits in the
