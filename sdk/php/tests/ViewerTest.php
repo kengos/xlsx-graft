@@ -179,6 +179,19 @@ final class ViewerTest extends TestCase
         }
     }
 
+    /** The engine cuts the value it quotes, so the SDK passes on its whole message, the reason after the value. */
+    public function testTheMessageOfARefusedRangeThatIsLongAndHasALineBreakIsTheEngines(): void
+    {
+        $message = null;
+        try {
+            (new Viewer())->describeSheet(Engine::fixture('table.xlsx'), range: "A1\n:".str_repeat('x', 300));
+        } catch (\InvalidArgumentException $e) {
+            $message = $e->getMessage();
+        }
+
+        self::assertSame('--range "A1:'.str_repeat('x', 197).'…" is not a range of cells such as A1:H50 (columns A to XFD, rows 1 to 1048576)', $message);
+    }
+
     private static function cell(Grid $grid, string $ref): GridCell
     {
         foreach ($grid->rows as $row) {
