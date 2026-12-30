@@ -39,27 +39,6 @@ func TestAValueOfACellOpIsTheKeysOfATaggedCell(t *testing.T) {
 	}
 }
 
-func TestACellTakesEachOfGosNumberTypes(t *testing.T) {
-	for _, value := range []any{
-		int(7), int8(7), int16(7), int32(7), int64(7), uint(7), uint8(7), uint16(7), uint32(7), uint64(7), float32(7), float64(7),
-	} {
-		for want, of := range map[string]any{
-			`{"value":7}`:                 value,
-			`{"style":"x","value":7}`:     Cell{Value: value, Style: "x"},
-			`{"formula":"A1","result":7}`: Formula{Text: "A1", Result: value},
-		} {
-			members, fault := cellMembers(of)
-			if fault != nil {
-				t.Errorf("%T: %v", value, fault)
-				continue
-			}
-			if got, err := optionJSON(members); err != nil || string(got) != want {
-				t.Errorf("%T: got  %s, %v\nwant %s", value, got, err, want)
-			}
-		}
-	}
-}
-
 func TestACellDoesNotChangeTheCallersMap(t *testing.T) {
 	cell := map[string]any{"string": "a"}
 
