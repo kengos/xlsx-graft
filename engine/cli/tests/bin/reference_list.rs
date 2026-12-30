@@ -7,8 +7,18 @@ use serde_json::{Value, json};
 
 const HOW_TO_READ: &str = r#"Before you start a task, read its guide page: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the pages to read for it. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook` and `write-ops-content` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
 
-/// Every page: name, title, summary, tools and mimeType, as the reference pages declare them.
+/// Every page, in the order of its name: name, title, summary, tools and
+/// mimeType, as the reference pages declare them.
 fn expected_pages() -> Value {
+    let groups = [describe_pages(), diagnostics_pages(), later_pages()];
+    let pages = groups
+        .iter()
+        .flat_map(|group| group.as_array().unwrap().clone());
+    pages.collect()
+}
+
+/// The pages before the diagnostics pages.
+fn describe_pages() -> Value {
     json!([
         {
             "uri": "xlsx-graft://reference/describe-function",
@@ -23,7 +33,13 @@ fn expected_pages() -> Value {
             "summary": r#"Show the cells of one sheet of a workbook, with their cached values and types, to see what a sheet holds."#,
             "tools": ["describe_sheet"],
             "mimeType": "text/markdown"
-        },
+        }
+    ])
+}
+
+/// The pages of the diagnostic codes.
+fn diagnostics_pages() -> Value {
+    json!([
         {
             "uri": "xlsx-graft://reference/diagnostics-content",
             "title": r#"Diagnostics: denied parts, formulas and functions"#,
@@ -72,7 +88,13 @@ fn expected_pages() -> Value {
             "summary": r#"The diagnostic codes `not_a_zip`, `ole_compound_file`, `zip_*` and `entry_name_*`, for the zip container of the file, one section per code."#,
             "tools": [],
             "mimeType": "text/markdown"
-        },
+        }
+    ])
+}
+
+/// The pages after the diagnostics pages.
+fn later_pages() -> Value {
+    json!([
         {
             "uri": "xlsx-graft://reference/guide-reading",
             "title": r#"Reading a workbook"#,
@@ -156,7 +178,7 @@ fn expected_pages() -> Value {
             "summary": r#"The write ops that change the sheets of the workbook, its defined names and the styles a session declares - addSheet, renameSheet, deleteSheet, moveSheet, setSheetState, activateSheet, setDefinedName, removeDefinedName and style."#,
             "tools": [],
             "mimeType": "text/markdown"
-        },
+        }
     ])
 }
 
