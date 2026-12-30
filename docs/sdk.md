@@ -1770,7 +1770,12 @@ are sent in chunks.
   array is `{}` when it is the op itself and `[]` inside it. A `stdClass` inside
   the op is written as an object, so an empty one is `{}`. JavaScript reads
   each value of an op, of `rawOp` and of the op methods below, once, writes what
-  it read and checked, and calls no `toJSON`. Go writes the keys of a map in
+  it read and checked, and calls no `toJSON`. PHP's `rawOp` refuses the op
+  `save` with `InvalidArgumentException` and sends nothing of it: the CLI saves
+  when its stdin ends after one, so it would save also when `build` throws. Go's
+  `RawOp` refuses it for the same reason, with an error the session keeps
+  (above). In the SDKs that write through the C ABI or the Node.js addon, a
+  session that ends without `finish` saves nothing. Go writes the keys of a map in
   order, a nil map inside the op as `{}`, a nil `[]any` as `[]`, and a float
   that is a whole number as an integer, but one past 2^53 with an exponent
   (`1e+18`), as the engine takes no integer there (`inexact_integer`). Any other
@@ -2571,7 +2576,8 @@ are sent in chunks.
   constructor; an element of `targets`, `bestEffort`, `allowFunctions` or
   `allowParts` that is not a string; a rule that is not UTF-8; a date whose year
   in UTC is not from 1 to 9999; a `default` with two keys of one array that are
-  the same in camelCase; in `default` or `rawOp`, NAN, INF, a string or a key
+  the same in camelCase; the op `save` given to `rawOp`; in `default` or
+  `rawOp`, NAN, INF, a string or a key
   that is not UTF-8, arrays nested more than 512 deep, and a resource or an
   object, such as a `DateTimeInterface` or an enum, except a `stdClass` in
   `rawOp`; a `build` that returns a generator or an object with a `then`

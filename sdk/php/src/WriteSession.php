@@ -21,9 +21,9 @@ namespace XlsxGraft;
  * only a sheet the session added, or only one the workbook had: the engine
  * refuses the op for the other kind.
  *
- * A method does not check what the engine takes: an op that is not valid, or
- * that the engine refuses, stops the session, and the {@see Result} of the
- * writer's call says why. Once the session has stopped, an op is not sent. Its
+ * A method does not check what the engine takes (but {@see self::rawOp()}
+ * refuses a `save`): an op that is not valid, or that the engine refuses,
+ * stops the session, and the {@see Result} of the writer's call says why. Once the session has stopped, an op is not sent. Its
  * arguments are still checked for what cannot be written as JSON, except the
  * rows of a row method, which are not read then.
  *
@@ -325,16 +325,27 @@ final class WriteSession
      * stdClass is an object, so `new \stdClass()` writes `{}`. The other values
      * are null, a string, an int, a float and a bool.
      *
+     * An op whose `op` is `save` is refused, and nothing of it is sent: the
+     * writer saves when `build` returns. The engine saves when its input ends
+     * after a `save`, so one written here would save also when `build` throws.
+     *
      * @param array<mixed> $op
      *
-     * @throws \InvalidArgumentException for a value that is not one of those above, NAN, INF, a string or a key
-     *                                   that is not UTF-8, and arrays nested more than 512 deep
+     * @throws \InvalidArgumentException for the op `save`, a value that is not one of those above, NAN, INF, a
+     *                                   string or a key that is not UTF-8, and arrays nested more than 512 deep
      * @throws ClosedException once `build` has ended, once the session was interrupted, and in a signal handler
      *                         that runs while the package holds or sends an op
      */
     public function rawOp(array $op): void
     {
-        $this->ops->send(static fn(): string => OpJson::line($op));
+        $this->ops->send(static function () use ($op): string {
+            // The keys and the values are written as they are, so the line says `save` only when `$op` does. The copy
+            // ends the references `$op` holds, by which a signal handler could change a value after the check.
+            $op = array_map(static fn(mixed $value): mixed => $value, $op);
+            ($op['op'] ?? null) === 'save' && throw OpJson::refused('/op', 'is save, which rawOp does not take: the writer saves when build returns');
+
+            return OpJson::line($op);
+        });
     }
 
     /**
