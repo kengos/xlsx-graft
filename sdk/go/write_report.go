@@ -1,5 +1,10 @@
 package xlsxgraft
 
+import (
+	"strconv"
+	"strings"
+)
+
 // What `xlsx-graft write` ended with, as a [Result] (docs/sdk.md § Writing
 // (`write`)).
 
@@ -54,9 +59,23 @@ func stopOf(diagnostics []Diagnostic, originAt func(line int) lineOrigin) *Write
 		// line gives 0, which is no line.
 		line, _ := d.Location["line"].(float64)
 		if origin := originAt(int(line)); origin.call != noCall {
-			return &WriteOutputStop{Call: origin.call}
+			return &WriteOutputStop{Call: origin.call, Item: itemOf(d, origin.item)}
 		}
 		return nil
 	}
 	return nil
+}
+
+// itemOf is the row d is at, in the rows given to the call that wrote its line,
+// which starts with the row first: its pointer is `/rows/N`, or under it. Nil
+// for any other pointer, and for a line that no row method wrote.
+func itemOf(d Diagnostic, first int) *int {
+	pointer, _ := d.Location["pointer"].(string)
+	row, isRow := strings.CutPrefix(pointer, "/rows/")
+	number, _, _ := strings.Cut(row, "/")
+	n, err := strconv.ParseUint(number, 10, 31)
+	if first == noItem || !isRow || err != nil {
+		return nil
+	}
+	return new(first + int(n))
 }

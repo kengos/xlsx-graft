@@ -45,7 +45,9 @@ import (
 //
 //   - the error build returned
 //   - the error an op method of the session returned, also when build dropped
-//     it: a mistake in the op's arguments, or ctx's error
+//     it: a mistake in the op's arguments, an error of the rows it was given,
+//     [ErrRowsUnfinished], or ctx's error
+//   - [ErrRowsUnfinished], when build returned nil before a row method did
 //   - ctx's error, when ctx was done and the CLI did not end well
 //
 // Before the session starts, and build is not called then, it is a mistake

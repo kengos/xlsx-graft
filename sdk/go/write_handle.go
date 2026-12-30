@@ -12,7 +12,13 @@ const chunkBytes = 64 * 1024
 type lineOrigin struct {
 	// call is the call of an op method, from 0; [noCall] when none did.
 	call int
+	// item is the row that the line starts with, from 0 in the rows given to
+	// the call of a row method; [noItem] for any other line.
+	item int
 }
+
+// noItem is the item of a line that no row method wrote.
+const noItem = -1
 
 // noCall is the call of a line that no call of an op method wrote.
 const noCall = -1
@@ -41,7 +47,7 @@ type writeHandle struct {
 // newWriteHandle is a session on process whose first line is first.
 func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
 	h := &writeHandle{process: process}
-	h.hold(first, lineOrigin{call: noCall})
+	h.hold(first, lineOrigin{noCall, noItem})
 	return h
 }
 
@@ -50,30 +56,48 @@ func newWriteHandle(process *writeProcess, first []byte) *writeHandle {
 func (h *writeHandle) op(name string, encode func() ([]byte, *jsonFault)) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if takes, err := h.state.takes(); !takes {
+	call, takes, err := h.admit(name)
+	if !takes {
 		return err
 	}
-	call := h.calls
-	h.calls++
 	line, fault := encode()
 	if fault != nil {
-		err := fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, fault)
-		h.state = h.state.faulted(err)
-		return err
+		return h.refuse(call, name, fault)
 	}
-	h.hold(line, lineOrigin{call: call})
+	h.hold(line, lineOrigin{call, noItem})
 	if len(h.held) < chunkBytes {
 		return nil
 	}
 	return h.flush()
 }
 
+// admit is the number of a call of the op method name, and whether the session
+// takes it. When it does not, the method returns the error.
+func (h *writeHandle) admit(name string) (int, bool, error) {
+	h.state = h.state.interrupted(name + " was called: wait for the row method to return before another op")
+	if takes, err := h.state.takes(); !takes {
+		return noCall, false, err
+	}
+	call := h.calls
+	h.calls++
+	return call, true, nil
+}
+
+// refuse keeps the error of a call that was given what fault says, and returns
+// it.
+func (h *writeHandle) refuse(call int, name string, fault *jsonFault) error {
+	err := fmt.Errorf("xlsxgraft: call %d: %s: %w", call, name, fault)
+	h.state = h.state.faulted(err)
+	return err
+}
+
 // stopped sends the lines held, and reports whether the session takes no more
-// ops, as it does once ctx is done.
+// ops, as it does once ctx is done. While a row method reads its rows, no line
+// is held.
 func (h *writeHandle) stopped() bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if takes, _ := h.state.takes(); takes {
+	if !h.state.stopped() {
 		// The error is in the state.
 		_ = h.flush()
 	}
@@ -118,7 +142,7 @@ func (h *writeHandle) originAt(line int) lineOrigin {
 	if i := line - h.sent - 1; i >= 0 && i < len(h.stoppedAt) {
 		return h.stoppedAt[i]
 	}
-	return lineOrigin{call: noCall}
+	return lineOrigin{noCall, noItem}
 }
 
 func (h *writeHandle) hold(line []byte, origin lineOrigin) {

@@ -2,6 +2,7 @@ package xlsxgraft
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -10,7 +11,9 @@ import (
 
 func TestEachStateAnswersAndMovesAsTheTableSays(t *testing.T) {
 	kept, later, done := errors.New("kept"), errors.New("later"), errors.New("ctx done")
+	unfinishedBuild := fmt.Errorf("%w: build returned nil: wait for the row method there", ErrRowsUnfinished)
 	open := sessionState{}
+	reading := sessionState{phase: phaseReading}
 	stopped := sessionState{phase: phaseStopped}
 	failed := sessionState{phase: phaseFailed, err: kept}
 	closed := sessionState{phase: phaseClosed}
@@ -28,9 +31,20 @@ func TestEachStateAnswersAndMovesAsTheTableSays(t *testing.T) {
 		// The state after an error of an op, a send the engine did not read,
 		// ctx done at a send or when Stopped is asked, and the end of build.
 		faulted, refused, cut, ended sessionState
+		// goesOn and left are what a row method that reads its rows does.
+		goesOn bool
+		left   error
 	}{
 		"open": {
 			state: open, takes: true, saves: true, endDone: done,
+			faulted: sessionState{phase: phaseFailed, err: later},
+			refused: stopped,
+			cut:     sessionState{phase: phaseFailed, err: done},
+			ended:   closed,
+		},
+		"reading": {
+			// An op interrupts it before it is taken: below.
+			state: reading, goesOn: true, end: unfinishedBuild, endDone: unfinishedBuild,
 			faulted: sessionState{phase: phaseFailed, err: later},
 			refused: stopped,
 			cut:     sessionState{phase: phaseFailed, err: done},
@@ -41,11 +55,11 @@ func TestEachStateAnswersAndMovesAsTheTableSays(t *testing.T) {
 			faulted: stopped, refused: stopped, cut: stopped, ended: closed,
 		},
 		"failed": {
-			state: failed, answer: kept, stopped: true, end: kept, endDone: kept,
+			state: failed, answer: kept, left: kept, stopped: true, end: kept, endDone: kept,
 			faulted: failed, refused: failed, cut: failed, ended: closed,
 		},
 		"closed": {
-			state: closed, answer: ErrSessionClosed, stopped: true, end: ErrSessionClosed, endDone: ErrSessionClosed,
+			state: closed, answer: ErrSessionClosed, left: ErrSessionClosed, stopped: true, end: ErrSessionClosed, endDone: ErrSessionClosed,
 			faulted: closed, refused: closed, cut: closed, ended: closed,
 		},
 	} {
@@ -55,10 +69,18 @@ func TestEachStateAnswersAndMovesAsTheTableSays(t *testing.T) {
 			savesDone, endDone := row.state.saves(done)
 			same(t, []any{takes, answer, row.state.stopped()}, []any{row.takes, row.answer, row.stopped})
 			same(t, []any{saves, end, savesDone, endDone}, []any{row.saves, row.end, false, row.endDone})
+			goesOn, left := row.state.reads()
+			same(t, []any{goesOn, left}, []any{row.goesOn, row.left})
 			same(t, row.state.faulted(later), row.faulted)
 			same(t, row.state.unsent(nil), row.refused)
 			same(t, row.state.unsent(done), row.cut)
 			same(t, row.state.ended(), row.ended)
+			if row.state != reading {
+				same(t, row.state.interrupted("an op"), row.state)
+			}
 		})
 	}
+	same(t, open.reading(), reading)
+	same(t, reading.finished(), open)
+	same(t, reading.interrupted("an op"), sessionState{phase: phaseFailed, err: fmt.Errorf("%w: an op", ErrRowsUnfinished)})
 }

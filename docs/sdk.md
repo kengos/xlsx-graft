@@ -1711,8 +1711,9 @@ are sent in chunks.
 
   **A session of Go keeps its first error**, where the other SDKs save the ops
   written before an exception that `build` catches. An op method returns an
-  error for a mistake in its arguments and for a `ctx` that is done, whose error
-  the session also keeps when `Stopped()` finds it done. Until
+  error for a mistake in its arguments, for an error that the rows of a row
+  method give, for an op while a row method reads (below) and for a `ctx` that
+  is done, whose error the session also keeps when `Stopped()` finds it done. Until
   `build` ends, every op after it sends nothing and returns the same error, and
   `Stopped()` is true; nothing is saved, and the method returns the error when
   `build` drops it and returns nil. An error is easy to drop in Go, and the
@@ -1874,9 +1875,8 @@ are sent in chunks.
     then either, and returns nil: a `build` that returns the error it is given
     would otherwise put it in the place of the engine's diagnostics.
 
-  An op that has no method is written with `raw_op`. In Go these are `rows`,
-  `appendRows` and `replaceRows` so far; a later change adds the row methods.
-  Go's op methods differ from Ruby's as follows:
+  An op that has no method is written with `raw_op`. Go's op methods differ from
+  Ruby's as follows:
   - An optional argument is a field of an options struct, of a type that can say
     "not given": a pointer, a map, a slice or an `any`, which is not sent when
     it is nil (and a `bool`, only where leaving the key out means `false`). Any
@@ -1887,10 +1887,14 @@ are sent in chunks.
   - `null` is sent by a method of its own (`ResetColumnWidth`,
     `ResetRowHeight`), and a cell with a format or a formula is a struct (`Cell`,
     `Formula`).
-  - While a row method (of the later change) reads its rows, the session takes
-    no other op, on any sheet and from any goroutine, the code that gives the
-    rows included; as in JavaScript with an async iterable, `Stopped()` still
-    answers.
+  - While a row method reads its rows, the session takes no other op, on any
+    sheet and from any goroutine, the code that gives the rows included; as in
+    JavaScript with an async iterable, `Stopped()` still answers. Such an op
+    sends nothing and returns `ErrRowsUnfinished` (`errors.Is`), which the
+    session keeps: the row method returns it once it is given the next row, and
+    so does the `Writer`'s method, and nothing is saved. The SDK compares no
+    sheet names, which the engine does by rules of its own. Two sheets are
+    written from one read in batches of rows, by turns.
 
   | SDK | Methods |
   | --- | --- |
@@ -1900,7 +1904,7 @@ are sent in chunks.
   | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
   | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
   | PHP | `addSheet($name, $position = null)`, `renameSheet($sheet, $name)`, `deleteSheet($sheet)`, `moveSheet($sheet, $position)`, `setSheetState($sheet, $state)`, `activateSheet($sheet)`, `setDefinedName($name, $formula, $scope = null)`, `removeDefinedName($name, $scope = null)`, `style($name, $font = null, $fill = null, $border = null, $numberFormat = null, $alignment = null, $protection = null)`, `rows($sheet, $rows, $columns = null)`, `appendRows($sheet, $rows, $columns = null)`, `replaceRows($sheet, $rows, $columns = null)`, `cell($sheet, $at, $value, $style = null, $replaceFormat = null)`, `styleCell($sheet, $at, $style, $replaceFormat = null)`, `merge($sheet, $range, $clearValues = null)`, `unmerge($sheet, $range)`, `columnWidth($sheet, $columns, $width)`, `rowHeight($sheet, $row, $height)`, `freezePanes($sheet, $rows = null, $columns = null)`, `protectSheet($sheet, $password = null, $salt = null, $spinCount = null, $allow = null)`, `unprotectSheet($sheet)` |
-  | Go | `AddSheet(name, AddSheetOptions{Position})`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, DefinedNameOptions{Scope})`, `RemoveDefinedName(name, DefinedNameOptions{Scope})`, `Style(name, StyleFormat{Font, Fill, Border, NumberFormat, Alignment, Protection})`, `Cell(sheet, at, value, CellOptions{Style, ReplaceFormat})`, `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})`, `Merge(sheet, cells, MergeOptions{ClearValues})`, `Unmerge(sheet, cells)`, `ColumnWidth(sheet, columns, width)`, `ResetColumnWidth(sheet, columns)`, `RowHeight(sheet, row, height)`, `ResetRowHeight(sheet, row)`, `FreezePanes(sheet, rows, columns)`, `ProtectSheet(sheet, ProtectOptions{Password, Salt, SpinCount, Allow})`, `UnprotectSheet(sheet)` |
+  | Go | `AddSheet(name, AddSheetOptions{Position})`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, DefinedNameOptions{Scope})`, `RemoveDefinedName(name, DefinedNameOptions{Scope})`, `Style(name, StyleFormat{Font, Fill, Border, NumberFormat, Alignment, Protection})`, `Cell(sheet, at, value, CellOptions{Style, ReplaceFormat})`, `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})`, `Rows(sheet, rows, RowsOptions{Columns})`, `AppendRows(sheet, rows, RowsOptions{Columns})`, `ReplaceRows(sheet, rows, RowsOptions{Columns})`, `Merge(sheet, cells, MergeOptions{ClearValues})`, `Unmerge(sheet, cells)`, `ColumnWidth(sheet, columns, width)`, `ResetColumnWidth(sheet, columns)`, `RowHeight(sheet, row, height)`, `ResetRowHeight(sheet, row)`, `FreezePanes(sheet, rows, columns)`, `ProtectSheet(sheet, ProtectOptions{Password, Salt, SpinCount, Allow})`, `UnprotectSheet(sheet)` |
 
   `rows`, `append_rows` and `replace_rows` take the rows as an Enumerable. A
   row is an Array of cells, or a Hash `{row:, height:, cells:}`. `columns:` is
@@ -1952,6 +1956,14 @@ are sent in chunks.
   `[]` for a column that declares nothing. `$columns` that are not a list array,
   which would give a declaration to another column, and a column that is not an
   array throw `InvalidArgumentException`; the engine judges what a column holds.
+  In Go the rows are an `iter.Seq2[WriteRow, error]`: a function that yields a
+  `WriteRow{Cells, Number, Height}` with a nil error, or an error when it cannot
+  go on, so that a read that fails cannot end as a workbook with fewer rows.
+  `Cells` is a `[]any` (nil is a row with no cell), and `Number` (the key `row`)
+  and `Height` are pointers, not sent when they are nil. `RowsOf(rows...)` makes
+  such a function of rows that are held already, each a `[]any` or a `WriteRow`.
+  `Columns` is a `[]Column{Type, Style}`, both pointers, `Column{}` for a column
+  that declares nothing.
 - **Rows in chunks.** An SDK reads the rows of `rows`, `append_rows` and
   `replace_rows` one at a time (Ruby: with `each`; Python: by iterating over
   the iterable; .NET: with `foreach`, which disposes of the enumerator when the
@@ -1962,7 +1974,9 @@ are sent in chunks.
   when the row method returns unless the caller holds the generator; when the
   row method throws, the exception may hold the generator too
   (`zend.exception_ignore_args` is off), and they run once the exception is
-  dropped) and sends them as the lines of one or more ops of the same name on
+  dropped; Go: with `for range`, which returns false to the function that gives
+  the rows, so that it ends, when the SDK stops reading) and sends them as the
+  lines of one or more ops of the same name on
   the same sheet, each with the `op`, `sheet`, `columns` (when given) and
   `rows` keys, and each at most a size the SDK chooses, or at most the policy's
   `maxOpsLineBytes` when the policy's value is smaller (the engine's limit is
@@ -1987,7 +2001,8 @@ are sent in chunks.
   `GetEnumerator` when the session has stopped, Java does not call `iterator()`
   and JavaScript does not call `[Symbol.iterator]()` or
   `[Symbol.asyncIterator]()`; in PHP no code of a generator runs and
-  `getIterator()` of an `IteratorAggregate` is not called. In JavaScript and
+  `getIterator()` of an `IteratorAggregate` is not called; Go does not call the
+  function that gives the rows. In JavaScript and
   PHP, an op that the iterator of the rows (PHP: the generator or iterator)
   writes on the same session is written after the op lines already sent and
   before the line not yet sent. When the engine stops the session at such an
@@ -2000,10 +2015,21 @@ are sent in chunks.
   calls a row method given an async iterable, all the lines of the rows of that
   synchronous iterable are sent before those of the async one.
 
-  In PHP a row method makes one send for each op line, and lines of spaces
-  follow each send (see Stopping, below), so a policy with a small
-  `maxOpsLineBytes` makes a row method slow. Where the pipe to the CLI holds
-  more than 64 KiB, a row method, as `stopped()` does, may learn that the
+  In Go, the function that gives the rows is called without the lock of the
+  session, so it may wait, read another workbook, and ask `Stopped()`, which
+  sends nothing then. A row method looks at the state of the session each time
+  the function gives a row or ends. `build` must wait for a row method that runs
+  on another goroutine: when it returns nil before, the `Writer`'s method does
+  not wait for the rows, saves nothing and returns `ErrRowsUnfinished`, also when
+  the engine had refused an op (which the SDK may not know yet), and the row
+  method returns `ErrSessionClosed` once it is given the next row. When a panic
+  or `runtime.Goexit` of that function leaves the row method, the session keeps
+  `ErrRowsUnfinished`, so nothing is saved when `build` recovers the panic.
+
+  In PHP and Go a row method makes one send for each op line, and lines of
+  spaces follow each send (see Stopping, below), so a policy with a small
+  `maxOpsLineBytes` makes a row method slow, as does a call for each row. Where
+  the pipe to the CLI holds more than 64 KiB, a row method, as `stopped()` does, may learn that the
   session has stopped only at a later op line, and reads rows until then.
 
   A value given as the rows that is not a sequence of rows (Ruby: an object
@@ -2015,7 +2041,10 @@ are sent in chunks.
   `TypeError` for every other value that is not an iterable, and for a string,
   and also for an async iterable given to the session of a synchronous method;
   it throws also when the session has stopped. In PHP a value that is not an
-  `iterable` is PHP's own `TypeError`. A cell the SDK refuses in the
+  `iterable` is PHP's own `TypeError`. In Go rows that are nil are an error. In
+  Go too, a cell the SDK refuses and an error the rows give are errors the
+  session keeps, so nothing is saved; an error of the rows is returned as it is,
+  not wrapped. In the other SDKs, a cell the SDK refuses in the
   middle of the rows raises as for any value, and so does an exception raised by
   the caller's own `each` (Python, Java and JavaScript: iterator; .NET:
   enumerator; PHP: generator or iterator): the op lines completed before that
@@ -2080,15 +2109,15 @@ are sent in chunks.
   | PHP | `DateTimeInterface` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the zone is left out, not converted to UTC), truncated to milliseconds. One whose year in its zone is not from 1 to 9999 throws `InvalidArgumentException` |
   | PHP | `CellError` | `{"error":"#N/A"}` |
   | PHP | an array that is not a list array | a tagged cell of the reference page `rows-json`, its string keys, and those of the arrays inside it, snake_case or camelCase; its other values are not converted (a `CalendarDate` inside it is refused) |
-  | Go | `nil` | `null`: `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
-  | Go | `string`, `bool`, any integer type, a finite `float64` or `float32` | the value as it is; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`) |
+  | Go | `nil` | `null`: a row writes no cell; `Cell` sends `{"value":null}`, which empties the cell of a sheet the opened workbook had (for a sheet the session added, see the paragraph after this table) |
+  | Go | `string`, `bool`, any integer type, a finite `float64` or `float32` | the value as it is, read by the column's type; `Cell` sends it as `{"value":...}`. A float is written with the fewest digits that read back as it, and one past 2^53 with an exponent; an integer past 2^53 is sent, and the engine refuses it (`inexact_integer`) |
   | Go | `Text` | `{"string":"..."}`, text whatever the column's type is |
   | Go | `Date` | `{"date":"YYYY-MM-DD"}`. One that is no day of the years 1 to 9999 is an error |
   | Go | `TimeOfDay` | `{"time":"hh:mm:ss.sss"}`. One with a part out of its range is an error |
   | Go | `time.Time` | `{"datetime":"YYYY-MM-DDThh:mm:ss.sss"}`, in the value's own wall-clock time (the location is left out, not converted to UTC), truncated to milliseconds. One whose year in its location is not from 1 to 9999 is an error |
   | Go | `time.Duration` | `{"duration":"h:mm:ss.sss"}`, truncated toward zero to milliseconds; one that is still negative after the truncation is sent with `-`, which the engine refuses (a negative value under one millisecond is sent as `0:00:00.000`) |
   | Go | `CellError` | `{"error":"#N/A"}` |
-  | Go | `Cell{Value, Style}` | what the `Value` is sent as, with `"style"`. The `Style` is always sent, an empty one too, which the engine refuses (`style_undeclared`). A nil `Value` is an error of the method `Cell` |
+  | Go | `Cell{Value, Style}` | what the `Value` is sent as, with `"style"`. The `Style` is always sent, an empty one too, which the engine refuses (`style_undeclared`). A nil `Value` is a cell with a format alone in a row, and an error of the method `Cell` |
   | Go | `Formula{Text, Result, Array, Style}` | `{"formula":"..."}`, with `"result"`, `"array"` and `"style"` where they are not nil |
   | Go | `map[string]any` | a tagged cell of the reference page `rows-json`, its keys unchanged; its other values are not converted (a `Date` inside it is refused). A nil map is an error |
 
@@ -2231,7 +2260,7 @@ are sent in chunks.
   unknown name; Go's `Stopped()` is not counted); `item` says which element of
   the rows given to a row method the engine stopped at, from 0 (Ruby: an Integer; Python: an
   `int`; .NET: an `int?`; Java: an `Integer`; JavaScript: a `number | null`; PHP:
-  an `?int`; Go: an `*int`, nil so far as there is no row method):
+  an `?int`; Go: an `*int`):
   when the diagnostic's `location.line` is a line of a row method's ops and its
   `location.pointer` is `/rows/N` or a pointer under it (`/rows/N/cells/0`),
   `item` is the number of the element the line starts at plus N. It is nil when

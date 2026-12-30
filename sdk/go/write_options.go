@@ -77,6 +77,29 @@ type StyleFormat struct {
 	Protection map[string]any
 }
 
+// RowsOptions are the options of [WriteSession.Rows],
+// [WriteSession.AppendRows] and [WriteSession.ReplaceRows].
+type RowsOptions struct {
+	// Columns declares the columns of the rows, the first being column A. It
+	// may be shorter than a row. Nil declares none.
+	Columns []Column
+}
+
+// Column is how a row method writes the cells of one column.
+type Column struct {
+	// Type is how the engine reads the strings, the numbers and the bools of
+	// the column: `auto`, `string`, `number`, `bool`, `date`, `time`,
+	// `datetime` or `duration` (`xlsx-graft reference rows-json`). With `date`,
+	// the string "2024-01-31" is a date. Nil is `auto`, each value being what
+	// it is. A [Text], a [Date] and the other types of this package and of
+	// package time are what they are whatever the type is.
+	Type *string
+	// Style is the name of a style that [WriteSession.Style] declared, for the
+	// cells of the column that have none of their own. Nil gives them no
+	// format.
+	Style *string
+}
+
 // CellOptions are the options of [WriteSession.Cell].
 type CellOptions struct {
 	// Style is the name of a style that [WriteSession.Style] declared, laid
