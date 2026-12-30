@@ -166,7 +166,8 @@ module XlsxGraft
     end
 
     def utf8(path)
-      PathInput.utf8(File.path(path)) || raise(ArgumentError, "#{path.inspect} is not UTF-8")
+      PathInput.utf8(File.path(path)) ||
+        raise(ArgumentError, "#{Quoted.of(path.inspect)} is not UTF-8")
     end
   end
 end

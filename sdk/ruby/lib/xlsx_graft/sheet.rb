@@ -10,8 +10,9 @@ module XlsxGraft
     # @api private: {Book#sheet} makes it
     # @raise [ArgumentError] for neither a String nor an Integer from 0
     def initialize(book, which)
-      raise ArgumentError, "a sheet is a name or an index from 0, not #{which.inspect}" unless
-        which.is_a?(String) || (which.is_a?(Integer) && which.between?(0, MAX_INDEX))
+      unless which.is_a?(String) || (which.is_a?(Integer) && which.between?(0, MAX_INDEX))
+        raise ArgumentError, "a sheet is a name or an index from 0, not #{Quoted.of(which.inspect)}"
+      end
 
       @book = book
       @which = which

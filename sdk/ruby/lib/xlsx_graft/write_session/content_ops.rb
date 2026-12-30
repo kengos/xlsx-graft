@@ -224,7 +224,7 @@ module XlsxGraft
         end
         nil
       rescue JSON::GeneratorError, JSON::NestingError => e
-        raise ArgumentError, "the op cannot be written as JSON: #{e.message}"
+        raise ArgumentError, "the op cannot be written as JSON: #{Quoted.of(e.message)}"
       end
 
       # The cell's keys besides the op's: the style alone when the value is left out.
