@@ -9,7 +9,7 @@ import inspect
 import os
 from typing import TYPE_CHECKING, Any, cast
 
-from xlsx_graft import report_errors, session_lines, status_diagnostic, write_report
+from xlsx_graft import quoted, report_errors, session_lines, status_diagnostic, write_report
 from xlsx_graft.errors import Error
 from xlsx_graft.library import Library
 from xlsx_graft.policy import camelized, checked, rules
@@ -307,6 +307,7 @@ def _utf8(path: StrOrBytesPath, what: str) -> bytes:
     try:
         encoded.decode("utf-8")
     except UnicodeDecodeError:
-        message = f"{what}: {path!r} is not UTF-8, which the engine needs for a path"
+        shown = quoted.of(repr(path))
+        message = f"{what}: {shown} is not UTF-8, which the engine needs for a path"
         raise ValueError(message) from None
     return encoded
