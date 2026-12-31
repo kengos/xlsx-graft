@@ -7,8 +7,10 @@ use super::SheetEdit;
 use crate::error::WriteError;
 use crate::sheet::CellRange;
 use crate::table::ExistingTable;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 use std::io::{Read, Seek};
-use xlsx_graft_diagnostics::{Diagnostics, Location};
+use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
 use xlsx_graft_package::{Package, PartName, Target};
 use xlsx_graft_xml::XmlLimits;
 
@@ -71,9 +73,9 @@ impl SheetEdit {
 
 /// The tables of the part at `index` of the package's parts, in the order of
 /// its relationships; a table whose `ref` is not a range (or is left out) is
-/// left out. `None` when a table part cannot be read: it is too large or its
-/// zip entry is damaged (the package pushed the diagnostic) or its XML is not
-/// well formed (pushed by `read`, located at the table part).
+/// left out. A part that more than one relationship targets is read once, and
+/// its table is in the list for each of them. `None` when a table part cannot
+/// be read ([`parsed`]).
 ///
 /// # Errors
 ///
@@ -93,26 +95,56 @@ pub(super) fn read<R: Read + Seek>(
             Target::External(_) => None,
         })
         .collect();
+    let mut read: HashMap<usize, Option<SheetTable>> = HashMap::new();
     let mut tables = Vec::new();
     for target in targets {
-        let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
-            return Ok(None);
-        };
-        let part = package.parts().get(target).map(|part| part.name().clone());
-        match ExistingTable::read(&bytes, limits) {
-            Ok(found) => tables.extend(part.zip(found).map(|(part, found)| SheetTable {
-                part,
-                table: found.range,
-                header: found.header,
-                insert_row: found.insert_row,
-                columns: found.columns,
-            })),
-            Err(diagnostic) => {
-                let location = part.map(|part| Location::default().with_part(part.as_str()));
-                diagnostics.push(diagnostic, location.unwrap_or_default());
-                return Ok(None);
+        let table = match read.entry(target) {
+            Entry::Occupied(read) => read.into_mut(),
+            Entry::Vacant(unread) => {
+                let found = parsed(package, target, limits, diagnostics, ExistingTable::read)?;
+                let Some(found) = found else {
+                    return Ok(None);
+                };
+                let part = package.parts().get(target).map(|part| part.name().clone());
+                unread.insert(part.zip(found).map(|(part, found)| SheetTable {
+                    part,
+                    table: found.range,
+                    header: found.header,
+                    insert_row: found.insert_row,
+                    columns: found.columns,
+                }))
             }
-        }
+        };
+        tables.extend(table.clone());
     }
     Ok(Some(tables))
+}
+
+/// What `parse` reads of the table part at `index` of the package's parts.
+/// `None` when the part cannot be read: it is too large or its zip entry is
+/// damaged (the package pushed the diagnostic) or `parse` refuses its XML
+/// (pushed here, located at the part).
+///
+/// # Errors
+///
+/// [`WriteError::Io`] when reading the package fails.
+fn parsed<R: Read + Seek, T>(
+    package: &mut Package<R>,
+    index: usize,
+    limits: &XmlLimits,
+    diagnostics: &mut Diagnostics,
+    parse: impl FnOnce(&[u8], &XmlLimits) -> Result<T, Diagnostic>,
+) -> Result<Option<T>, WriteError> {
+    let Some(bytes) = package.read_xml_part(index, limits.max_bytes, diagnostics)? else {
+        return Ok(None);
+    };
+    match parse(&bytes, limits) {
+        Ok(found) => Ok(Some(found)),
+        Err(diagnostic) => {
+            let part = package.parts().get(index);
+            let location = part.map(|part| Location::default().with_part(part.name().as_str()));
+            diagnostics.push(diagnostic, location.unwrap_or_default());
+            Ok(None)
+        }
+    }
 }

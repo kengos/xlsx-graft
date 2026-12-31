@@ -9,7 +9,7 @@
 //! `append_heights` (the rows appended that have a height), `replace` (the rows
 //! of `sheetData` replaced), `clear` (the values of merged ranges cleared),
 //! `formats` (the `s` of cells read again), `headers` (the header rows of the
-//! tables), `views` (the `sheetViews` a height adds) and `dimension` what each
+//! tables), `tables` (the parts of the tables read), `views` (the `sheetViews` a height adds) and `dimension` what each
 //! concern writes (exact XML), `order` the order of the root's children, the
 //! prefix of the root and what is written as it was, `refuse` a part whose
 //! edited element is out of order or wrapped, `wrapped` the look-ahead into an
@@ -40,6 +40,7 @@ mod replace;
 mod rows;
 mod table_parts;
 mod table_parts_properties;
+mod tables;
 mod views;
 mod wrapped;
 
