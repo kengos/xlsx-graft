@@ -34,7 +34,7 @@ if err != nil {
 	log.Fatal(err)
 }
 if result.Error != nil {
-	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, result.Error.Message)
+	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
 }
 for _, d := range result.Diagnostics {
 	fmt.Fprintf(os.Stderr, "%s %s: %s\n", d.Severity, d.Code, d.Message)
@@ -122,13 +122,19 @@ if result.Error != nil {
 }
 ```
 
-`Detail` is always valid UTF-8, and as long as what you passed or, for
-`exit_status`, what the CLI wrote to stderr. A file that `Open` cannot open is
-an `exit_status`: with a long path, the reason is in `Detail` alone, as it is
+Log `Message`: it is one line. `Detail` keeps line feeds and control characters,
+and `%v` of a `Diagnostic` prints it too, so escape them before you write them to
+a log or a terminal.
+
+`Detail` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes or, for `exit_status`, what the CLI wrote
+to stderr. It is always valid UTF-8. A file that `Open` cannot open is an
+`exit_status`: with a long path, the reason can be in `Detail` alone, as it can
 for a temporary file that cannot be written (`io`). What a message quotes from
-the workbook or from the CLI's output stays cut, with no `Detail`; the
-diagnostics of `result.Diagnostics` have none (`Args["detail"]` of some codes is
-another thing, the workbook's words).
+the workbook or from the CLI's output (`invalid_output`, `unknown_value`) stays
+cut, with no `Detail`. The engine's own diagnostics in `result.Diagnostics` have
+none (`Args["detail"]` of some codes is another thing, the workbook's words); the
+one a failed `Version` puts there is this package's own, and can have one.
 
 ## The engine's version
 
