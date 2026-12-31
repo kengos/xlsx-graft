@@ -46,11 +46,10 @@
 - `appendRows` extends a table of the sheet over the rows it writes right under
   it: the table's `ref` and that of its filter. The table stays as it is when it
   has a totals row or its data is from a query or an XML map, when the rows have
-  no cell in its columns or an array formula there, and when it would share a
-  cell with another table, a merged range or the filter of the sheet, and when
-  another worksheet has its part too. No session
-  that succeeded is refused. A table that showed an empty row to type in no
-  longer does once that row is written.
+  no cell in its columns or an array formula there, when it would share a cell
+  with another table, a merged range or the filter of the sheet, or when another
+  worksheet has its part too. No session that succeeded is refused. A table that
+  showed an empty row to type in no longer does once that row is written.
 - `setDefinedName` writes the name `_xlnm._FilterDatabase` with `hidden="1"`, as
   Excel writes it.
 - The text of the fault `single_cell_range` says that the op takes a range of
