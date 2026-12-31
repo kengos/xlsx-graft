@@ -223,14 +223,14 @@ final class ViewRunTest extends TestCase
     public function testAFailedViewKeepsItsValueAndAnOkOneKeepsItsDiagnostics(): void
     {
         $diagnostic = '{"code":"part_unreadable","severity":"error","message":"m","args":{"part":"/p"},"location":{"part":"/p"},"decidedBy":null,"fix":null}';
-        $failed = str_replace('"ok":true,"error":null,"diagnostics":[]', '"ok":false,"error":{"code":"io","message":"gone"},"diagnostics":['.$diagnostic.']', self::TREE);
+        $failed = str_replace('"ok":true,"error":null,"diagnostics":[]', '"ok":false,"error":{"code":"io","message":"gone","detail":null},"diagnostics":['.$diagnostic.']', self::TREE);
         $expected = new Diagnostic('part_unreadable', 'm', 'error', ['part' => '/p'], ['part' => '/p']);
 
         foreach ([0, 1] as $status) {
             $result = ViewRun::path(Engine::fakeCli($this->dir, 'echo '.escapeshellarg($failed)."; exit {$status}"), ViewRun::TREE, [], 'book.xlsx');
             self::assertEquals(Result::failure([$expected], new Diagnostic('io', 'gone'), new Tree(true, true, [], [])), $result);
         }
-        $notFound = str_replace('"ok":true,"error":null', '"ok":false,"error":{"code":"sheet_not_found","message":"no"}', self::GRID);
+        $notFound = str_replace('"ok":true,"error":null', '"ok":false,"error":{"code":"sheet_not_found","message":"no","detail":null}', self::GRID);
         $grid = ViewRun::path(Engine::fakeCli($this->dir, 'echo '.escapeshellarg($notFound).'; exit 1'), ViewRun::DESCRIBE_SHEET, [], 'book.xlsx');
 
         self::assertSame('sheet_not_found', $grid->error?->code);

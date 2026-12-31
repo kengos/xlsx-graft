@@ -125,7 +125,7 @@ final class CliJson
         $error = self::field($object, 'error');
         if ($error !== null) {
             $error = self::asObject($error);
-            $error = new Diagnostic(self::string($error, 'code'), self::string($error, 'message'));
+            $error = new Diagnostic(self::string($error, 'code'), self::string($error, 'message'), detail: self::nullableString($error, 'detail'));
         }
         $diagnostics = [];
         foreach (self::objects($object, 'diagnostics') as $record) {

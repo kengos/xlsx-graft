@@ -154,6 +154,6 @@ final class UnreadEndTest extends TestCase
     /** @return array<string, mixed> an `exit_status` diagnostic as JSON */
     private static function exitStatus(string $message): array
     {
-        return ['code' => 'exit_status', 'message' => $message, 'severity' => 'error', 'args' => [], 'location' => [], 'decidedBy' => null, 'fix' => null];
+        return ['code' => 'exit_status', 'message' => $message, 'severity' => 'error', 'args' => [], 'location' => [], 'decidedBy' => null, 'fix' => null, 'detail' => null];
     }
 }

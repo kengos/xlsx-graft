@@ -131,8 +131,8 @@ final class VerifyRunTest extends TestCase
     public function testExit1And2WithTheObjectAreResultsAndTheErrorIsTakenOnlyWhenNotOk(): void
     {
         $diagnostic = '{"code":"part_denied","severity":"error","message":"m","args":{"kind":"macro"},"location":{"part":"/p"},"decidedBy":null,"fix":null}';
-        $notOk = '{"ok":false,"failOn":"error","counts":{"error":1,"warn":0,"notice":0},"error":{"code":"io","message":"gone"},"diagnostics":['.$diagnostic.']}';
-        $ok = '{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"error":{"code":"io","message":"ignored"},"diagnostics":['.$diagnostic.']}';
+        $notOk = '{"ok":false,"failOn":"error","counts":{"error":1,"warn":0,"notice":0},"error":{"code":"io","message":"gone","detail":null},"diagnostics":['.$diagnostic.']}';
+        $ok = '{"ok":true,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"error":{"code":"io","message":"ignored","detail":null},"diagnostics":['.$diagnostic.']}';
         $expected = new Diagnostic('part_denied', 'm', 'error', ['kind' => 'macro'], ['part' => '/p']);
 
         foreach ([1, 2] as $status) {
