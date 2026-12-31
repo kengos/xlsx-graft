@@ -107,6 +107,29 @@ and a time of day are not `time.Time`s, which would put them at a midnight
 or on a day the workbook never gave; each prints in its ISO 8601 form
 (`2024-01-31`, `18:00:00.000`).
 
+## Messages and their `Detail`
+
+A `Diagnostic`'s `Message` is one short line. When it quotes a path, a sheet
+name you gave, a location's name, the operating system's words or the CLI's
+stderr and cuts the text or takes a character from it, `Detail` is the same
+message with the text whole, line feeds and control characters included;
+otherwise `Detail` is `""`. So `cmp.Or(d.Detail, d.Message)` is all there is to
+show:
+
+```go
+if result.Error != nil {
+	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
+}
+```
+
+`Detail` is always valid UTF-8, and as long as what you passed or, for
+`exit_status`, what the CLI wrote to stderr. A file that `Open` cannot open is
+an `exit_status`: with a long path, the reason is in `Detail` alone, as it is
+for a temporary file that cannot be written (`io`). What a message quotes from
+the workbook or from the CLI's output stays cut, with no `Detail`; the
+diagnostics of `result.Diagnostics` have none (`Args["detail"]` of some codes is
+another thing, the workbook's words).
+
 ## The engine's version
 
 ```go
