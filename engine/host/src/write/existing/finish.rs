@@ -1,13 +1,15 @@
 //! [`ExistingSheet::finish`]: what an existing sheet gives the save, once its
-//! cell formats are resolved, its ranges merged, its filter compared with its
-//! tables and its rows given to the edit.
+//! cell formats are resolved, its ranges merged, its rows given to the edit,
+//! and the tables added given their ranges and compared with what the sheet
+//! holds.
 
 use super::rows::RowsWritten;
-use super::{ExistingSheet, Writer, auto_filter};
+use super::{ExistingSheet, Writer};
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use std::collections::BTreeMap;
+use crate::write::tables::{Around, PlacedTable};
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_package::PartName;
@@ -26,21 +28,25 @@ pub(in super::super) struct Finished {
     /// The op and the rows that `appendRows` or `replaceRows` ops wrote; `None`
     /// when neither op named the sheet.
     pub(in super::super) rows: Option<RowsWritten>,
+    /// The tables to add to the sheet, in the order of their ops.
+    pub(in super::super) tables: Vec<PlacedTable>,
 }
 
 impl ExistingSheet<'_> {
     /// The edit with the cell formats resolved, the ranges held merged and the
     /// rows of `appendRows` and `replaceRows` given to it, when the session
     /// saves: the part, the last op that wrote a value to each
-    /// cell, the ranges the `merge` ops with `clearValues` cleared and the
-    /// rows written come with it.
+    /// cell, the ranges the `merge` ops with `clearValues` cleared, the
+    /// rows written and the tables to add come with it. A table whose op gave
+    /// no `lastRow` ends at the last row of the sheet, the rows appended
+    /// included.
     ///
     /// # Errors
     ///
     /// See [`PendingFormats::resolve`](super::formats::PendingFormats::resolve),
     /// [`HeldMerges::merge_into`](super::merges::HeldMerges::merge_into),
-    /// [`auto_filter::check`] and
-    /// [`SheetRows::finish`](super::rows::SheetRows::finish).
+    /// [`SheetRows::finish`](super::rows::SheetRows::finish) and
+    /// [`Around::check`].
     pub(in super::super) fn finish<R: Read + Seek>(
         self,
         styles: &mut Styles,
@@ -48,15 +54,32 @@ impl ExistingSheet<'_> {
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
+        let merges = self.merges.given();
         let mut edit = self.merges.merge_into(edit)?;
-        auto_filter::check(self.filter, edit.table_ranges())?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
+        let tables = self.tables.placed(edit.last_row());
+        let around = Around {
+            tables: edit.table_ranges(),
+            merged: &merged_before(&edit, &merges),
+            merges: &merges,
+            filter: edit.filter_range().map(|range| (range, self.filter_line)),
+        };
+        around.check(&tables)?;
         Ok(Finished {
             edit,
             part: self.part,
             writers: self.writers,
             clears: self.clears,
             rows,
+            tables,
         })
     }
+}
+
+/// The ranges `edit` merges that no op of `merges` gave.
+fn merged_before(edit: &SheetEdit, merges: &[(CellRange, u64)]) -> Vec<CellRange> {
+    let given: HashSet<CellRange> = merges.iter().map(|(range, _)| *range).collect();
+    let mut merged = edit.merged_ranges();
+    merged.retain(|range| !given.contains(range));
+    merged
 }

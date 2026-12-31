@@ -8,15 +8,15 @@ use super::{ADD, CREATE, DATES, fixture, ops};
 use crate::support::{main_rels, played, rel_of, rels, zip, zip_entry, zip_names};
 use serde_json::{Value, json};
 
-const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-const STRICT: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
-const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const OPEN: &str = r#"{"op":"open"}"#;
-const SAVE: &str = r#"{"op":"save"}"#;
-const DATA: &str = "xl/worksheets/sheet1.xml";
+pub(super) const MAIN: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+pub(super) const STRICT: &str = "http://purl.oclc.org/ooxml/spreadsheetml/main";
+pub(super) const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+pub(super) const OPEN: &str = r#"{"op":"open"}"#;
+pub(super) const SAVE: &str = r#"{"op":"save"}"#;
+pub(super) const DATA: &str = "xl/worksheets/sheet1.xml";
 
 /// The start of the root of a worksheet the session added.
-const ADDED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+pub(super) const ADDED: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#;
 
 /// The filter Excel saves with a condition and a sort, the rows its condition
@@ -35,7 +35,7 @@ const FILTERED: &str = concat!(
 const FILTER_NAME: &str = r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Data!$A$1:$B$3</definedName>"#;
 
 /// A worksheet around `body`.
-fn sheet(body: &str) -> String {
+pub(super) fn sheet(body: &str) -> String {
     format!(r#"<worksheet xmlns="{MAIN}">{body}</worksheet>"#)
 }
 
@@ -43,7 +43,7 @@ fn sheet(body: &str) -> String {
 /// `J10:K12` that has a header row and a table `M1:N3` that has none),
 /// `Chart` (a chartsheet) and `Plain` (an empty worksheet), with the
 /// `definedNames` element `names`.
-fn workbook(data: &str, names: &str) -> Vec<u8> {
+pub(super) fn workbook(data: &str, names: &str) -> Vec<u8> {
     let kind = |name: &str| format!("{R}/{name}");
     let book = format!(
         r#"<workbook xmlns="{MAIN}" xmlns:r="{R}"><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="Plain" sheetId="3" r:id="rId3"/></sheets>{names}</workbook>"#
@@ -111,7 +111,7 @@ fn filter(name: &str, range: &str) -> String {
 
 /// The result and the workbook of the session `lines`, which is `ok` and has
 /// no diagnostic.
-fn written(lines: &[&str], input: Option<&[u8]>) -> (Value, Vec<u8>) {
+pub(super) fn written(lines: &[&str], input: Option<&[u8]>) -> (Value, Vec<u8>) {
     let (report, bytes) = played(&ops(lines), input);
     assert_eq!(report["ok"], true, "{report}");
     assert_eq!(report["diagnostics"], json!([]), "{report}");
@@ -119,7 +119,7 @@ fn written(lines: &[&str], input: Option<&[u8]>) -> (Value, Vec<u8>) {
 }
 
 /// The first diagnostic of a session that is not `ok`, but for its severity.
-fn found(lines: &[&str], input: Option<&[u8]>) -> Value {
+pub(super) fn found(lines: &[&str], input: Option<&[u8]>) -> Value {
     let (report, bytes) = played(&ops(lines), input);
     assert_eq!(report["ok"], false, "{report}");
     assert_eq!(bytes, None);
@@ -137,18 +137,18 @@ fn fault(code: &str, reason: &str, hint: &str, line: u64, pointer: &str) -> Valu
 }
 
 /// What the workbook part has after its `sheets` element.
-fn after_sheets(bytes: &[u8]) -> String {
+pub(super) fn after_sheets(bytes: &[u8]) -> String {
     let part = zip_entry(bytes, "xl/workbook.xml").unwrap();
     let (_, rest) = part.split_once("</sheets>").unwrap();
     rest.strip_suffix("</workbook>").unwrap().to_owned()
 }
 
-fn data(bytes: &[u8]) -> String {
+pub(super) fn data(bytes: &[u8]) -> String {
     zip_entry(bytes, DATA).unwrap()
 }
 
 /// The names of the parts of `output` whose content `input` does not have.
-fn changed(input: &[u8], output: &[u8]) -> Vec<String> {
+pub(super) fn changed(input: &[u8], output: &[u8]) -> Vec<String> {
     let mut names = zip_names(output);
     names.retain(|name| zip_entry(output, name) != zip_entry(input, name));
     names

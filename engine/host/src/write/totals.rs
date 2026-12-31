@@ -18,6 +18,15 @@ pub(super) const MAX_COLUMN_RUNS: usize = 65_536;
 /// the session keeps the number of each until it saves.
 pub(super) const MAX_ROW_HEIGHTS: usize = 65_536;
 
+/// The most tables that `addTable` ops add to the sheets of a session in all:
+/// the session keeps each until it saves.
+pub(super) const MAX_TABLES: usize = 1_024;
+
+/// The most columns the tables that `addTable` ops add to the sheets of a
+/// session have in all: the session keeps the name of each, of at most 255
+/// UTF-16 code units, until it saves.
+pub(super) const MAX_TABLE_COLUMNS: usize = 16_384;
+
 /// The most sheets of a session that are written rows at once: each holds the
 /// state of a compressor and a buffer, about 0.45 MiB, until the session
 /// saves.
@@ -35,6 +44,10 @@ pub(super) struct Totals {
     pub(super) sheets_with_rows: usize,
     /// The rows of the sheets the workbook had that an op gave a height.
     pub(super) row_heights: usize,
+    /// The tables that `addTable` ops added.
+    pub(super) tables: usize,
+    /// The columns of those tables.
+    pub(super) table_columns: usize,
 }
 
 /// What one sheet of a session holds: the counts [`Totals`] adds up.
@@ -47,6 +60,10 @@ pub(super) struct Held {
     pub(super) sheets_with_rows: usize,
     /// The rows that an op gave a height.
     pub(super) row_heights: usize,
+    /// The tables that `addTable` ops added.
+    pub(super) tables: usize,
+    /// The columns of those tables.
+    pub(super) table_columns: usize,
 }
 
 impl Totals {
@@ -57,6 +74,8 @@ impl Totals {
         self.column_runs -= held.column_runs;
         self.sheets_with_rows -= held.sheets_with_rows;
         self.row_heights -= held.row_heights;
+        self.tables -= held.tables;
+        self.table_columns -= held.table_columns;
     }
 
     /// Counts one more merged range, for the op `run`.
@@ -95,6 +114,27 @@ impl Totals {
             let reason = OpRefusal::ColumnWidthsTooMany;
             return Err(too_many(run, "/columns", reason, MAX_COLUMN_RUNS));
         }
+        Ok(())
+    }
+
+    /// Counts one more table of `columns` columns, for the op `run`.
+    ///
+    /// # Errors
+    ///
+    /// `tables_too_many` when the sheets of the session hold the most tables
+    /// already, then `table_columns_too_many` when their tables would have
+    /// more than the most columns with these; nothing is counted then.
+    pub(super) fn add_table(&mut self, columns: usize, run: &Run<'_>) -> Result<(), Stop> {
+        if self.tables >= MAX_TABLES {
+            let reason = OpRefusal::TablesTooMany;
+            return Err(too_many(run, "/op", reason, MAX_TABLES));
+        }
+        if self.table_columns + columns > MAX_TABLE_COLUMNS {
+            let reason = OpRefusal::TableColumnsTooMany;
+            return Err(too_many(run, "/columns", reason, MAX_TABLE_COLUMNS));
+        }
+        self.tables += 1;
+        self.table_columns += columns;
         Ok(())
     }
 

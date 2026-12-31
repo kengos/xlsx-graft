@@ -45,13 +45,15 @@
 //!   refused.
 //! - A value written to a cell of the header rows of a table of the sheet is
 //!   `table_header` (hint: the table's `ref`) at the `/at` of the op, when the
-//!   op is applied (`headers.rs`). It is reported after the faults of the
+//!   op is applied (`headers.rs`), and so is one written to the header of a
+//!   table that an earlier `addTable` op added (hint: the range of the header). It is reported after the faults of the
 //!   cell that are found when the cell is read (`required`, `op_invalid`,
 //!   `style_undeclared`, the refusals of the styles part), so an op with such a
 //!   fault is reported as that fault. A `style` alone, with or without
 //!   `replaceFormat`, writes no value and is not refused.
 
 use super::headers::header_refusal;
+use super::tables::added_header_refusal;
 use super::{ExistingOp, ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::rows::cell::decode;
@@ -145,6 +147,7 @@ impl ExistingSheet<'_> {
         let replacement = if op.replace_format { style } else { None };
         if tag {
             header_refusal(self.edit.table_headers(), Some(op.at), run, "/at")?;
+            added_header_refusal(self.tables.header_at(op.at), run, "/at")?;
             let written = (self.edit)
                 .set_cell(op.at, &value, replacement, self.system)
                 .map_err(|error| cell_stop(error, run))?;

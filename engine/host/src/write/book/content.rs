@@ -3,7 +3,8 @@
 //! session added (once the ops such a sheet does not take are refused, and
 //! with the style names of the op resolved) or to the sheet the workbook had.
 //! The cells whose strings were cut are then reported. The range of an
-//! `autoFilter` op is also set as the defined name of the sheet's filter.
+//! `autoFilter` op is also set as the defined name of the sheet's filter, and
+//! the name of an `addTable` op is taken in the workbook.
 
 use super::super::added::accepted;
 use super::super::content_op::{Content, ContentOp};
@@ -37,6 +38,10 @@ impl<R: Read + Seek> Book<'_, R> {
         let Content { sheet, op } = content;
         let filter = match &op {
             ContentOp::AutoFilter(range) => Some(*range),
+            _ => None,
+        };
+        let table = match &op {
+            ContentOp::AddTable(table) => Some(table.name.clone()),
             _ => None,
         };
         let mut run = Run {
@@ -79,10 +84,15 @@ impl<R: Read + Seek> Book<'_, R> {
             self.recalculate();
         }
         outcome?;
-        filter.map_or(Ok(()), |range| {
-            (self.edit(limits, diagnostics)?)
-                .set_filter_name(&sheet, range)
-                .map_err(|error| refusal::of_filter_name(&error, line))
-        })
+        let edit = self.edit(limits, diagnostics)?;
+        if let Some(range) = filter {
+            let set = edit.set_filter_name(&sheet, range);
+            set.map_err(|error| refusal::of_filter_name(&error, line))?;
+        }
+        if let Some(name) = table {
+            let added = edit.add_table_name(&sheet, &name);
+            added.map_err(|error| refusal::of_table_name(&error, line))?;
+        }
+        Ok(())
     }
 }

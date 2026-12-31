@@ -1,6 +1,6 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `autoFilter`, `protectSheet` and
+//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `protectSheet` and
 //! `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
@@ -22,14 +22,16 @@
 //! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
 //! its range and clears the values of the range's cells other than its top-left
 //! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
-//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]).
+//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]). An
+//! `addTable` op writes the header cells of its table, and the table is held
+//! until the session saves (`tables.rs`).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
 //! `clearValues` not yet merged, and those with `clearValues`, merged when
 //! the op is applied), the runs of columns an op gave a width (a `null` width
-//! is a run too), the rows an op gave a height (a `null` height too), and the
-//! sheets the session writes rows to.
+//! is a run too), the rows an op gave a height (a `null` height too), the
+//! tables added and their columns, and the sheets the session writes rows to.
 
 mod accepted;
 mod auto_filter;
@@ -40,8 +42,8 @@ mod headers;
 mod layout;
 mod merges;
 mod rows;
+mod tables;
 
-use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
 use self::rows::SheetRows;
@@ -49,6 +51,7 @@ use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
+use super::tables::HeldTables;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use std::collections::{BTreeMap, BTreeSet};
@@ -79,9 +82,11 @@ pub(super) struct ExistingSheet<'s> {
     writers: BTreeMap<CellRef, Writer>,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
-    /// The range of the last `autoFilter` op, to compare with the tables of
-    /// the sheet when the session saves.
-    filter: HeldFilter,
+    /// The line of the last `autoFilter` op, when it gave a range: the filter
+    /// is compared with the tables of the sheet when the session saves.
+    filter_line: Option<u64>,
+    /// The tables `addTable` ops added.
+    tables: HeldTables,
     /// The columns an op gave a width, or no width, as runs: held to count
     /// them.
     widths: ColumnRuns<Option<f64>>,
@@ -91,8 +96,8 @@ pub(super) struct ExistingSheet<'s> {
     maker: Maker<'s>,
     /// The rows `appendRows` and `replaceRows` ops wrote.
     rows: SheetRows<'s>,
-    /// `true` when a `cell`, `rowHeight`, `appendRows` or `merge` op with
-    /// `clearValues` changed the rows; `replaceRows` is then refused.
+    /// `true` when a `cell`, `rowHeight`, `appendRows`, `addTable` or `merge`
+    /// op with `clearValues` changed the rows; `replaceRows` is then refused.
     edited: bool,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
@@ -120,7 +125,8 @@ impl<'s> ExistingSheet<'s> {
             formats: PendingFormats::default(),
             writers: BTreeMap::new(),
             merges: HeldMerges::default(),
-            filter: None,
+            filter_line: None,
+            tables: HeldTables::default(),
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
             maker,
@@ -186,6 +192,7 @@ impl<'s> ExistingSheet<'s> {
                 self.auto_filter(run, range);
                 Ok(())
             }
+            ExistingOp::AddTable(table) => self.add_table(run, table, totals),
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -205,6 +212,8 @@ impl<'s> ExistingSheet<'s> {
             column_runs: self.widths.len(),
             sheets_with_rows: self.rows.held(),
             row_heights: self.heights.len(),
+            tables: self.tables.count(),
+            table_columns: self.tables.column_count(),
         }
     }
 }

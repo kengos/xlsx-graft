@@ -1,12 +1,14 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
+use super::super::added::Shared;
 use super::super::existing::{Finished, Writer};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::super::styles_part::Open;
+use super::super::tables::PlacedTable;
 use super::Book;
 use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
@@ -19,15 +21,20 @@ use xlsx_graft_write::metadata::DynamicArray;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
+use xlsx_graft_write::table::NewTable;
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the edits of the worksheets the workbook had,
+/// when no sheet op ran), then the tables added to its sheets, then the edits
+/// of the worksheets the workbook had,
 /// in the order of their parts, then the removal of the cached values of the
 /// worksheets in `cached`, then the pivot cache definitions whose data is on
 /// the worksheets in `refreshed`, then the metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
+    /// The tables to add once the sheet ops are applied, before the edits of
+    /// the worksheets, in the order of their ops.
+    pub(in super::super) tables: Vec<SheetTable>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The worksheets the workbook had that no sheet op deleted, whose formula
     /// cells, and the cells inside the ranges of their array formulas, have
@@ -43,6 +50,32 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) refreshed: Vec<PartName>,
     /// The metadata of the dynamic arrays, when a formula used it.
     pub(in super::super) arrays: Option<DynamicArray>,
+}
+
+/// A table to add to a sheet of the workbook.
+pub(in super::super) struct SheetTable {
+    /// The line of its `addTable` op.
+    line: u64,
+    pub(in super::super) place: TablePlace,
+    pub(in super::super) table: NewTable,
+}
+
+/// The sheet a table is added to.
+#[derive(Clone)]
+pub(in super::super) enum TablePlace {
+    /// The sheet of the name, which the session added, and its worksheet.
+    Added(String, Shared),
+    /// The worksheet of the position in [`Edits::sheet_edits`], and its part.
+    Existing(usize, PartName),
+}
+
+/// The tables `tables` of the sheet `place`.
+fn placed(tables: Vec<PlacedTable>, place: &TablePlace) -> impl Iterator<Item = SheetTable> {
+    tables.into_iter().map(|placed| SheetTable {
+        line: placed.line,
+        place: place.clone(),
+        table: placed.table,
+    })
 }
 
 /// What the ops wrote to a worksheet the workbook had, to find the line and
@@ -89,7 +122,14 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
-        let rows = self.added.finish()?;
+        let mut tables = Vec::new();
+        // The first and last row written to each sheet added.
+        let mut rows = BTreeMap::new();
+        for sheet in self.added.finish()? {
+            rows.insert(key(&sheet.name), sheet.rows);
+            let place = TablePlace::Added(sheet.name, sheet.shared);
+            tables.extend(placed(sheet.tables, &place));
+        }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
@@ -109,6 +149,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
+            let place = TablePlace::Existing(sheet_edits.len(), finished.part.clone());
+            tables.extend(placed(finished.tables, &place));
             let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
@@ -118,6 +160,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             );
             sheet_edits.push(finished.edit);
         }
+        tables.sort_by_key(|table| table.line);
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
@@ -138,6 +181,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             edits: Edits {
                 package: self.package,
                 structure: self.structure,
+                tables,
                 sheet_edits,
                 cached,
                 refreshed,

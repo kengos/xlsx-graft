@@ -39,7 +39,7 @@
 //! [`part_spill_bytes`](xlsx_graft_write::WriteLimits::part_spill_bytes) of
 //! them for each sheet in memory before the host's scratch storage takes them.
 //! So the sheets of a session that were given a row are at most 8, the sheets
-//! a session deleted not counted: a `rows` or `cell` op that gives a row to a
+//! a session deleted not counted: a `rows`, `cell` or `addTable` op that gives a row to a
 //! ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
 //! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
 //! not counted. Once the limit is reached, a sheet that holds rows is still given
@@ -166,7 +166,7 @@ impl<'s> AddedSheet<'s> {
     /// `cell_behind_rows` at `/at` for a cell that is not after the last
     /// given, `date_out_of_range` and `sheets_with_rows_too_many` as for
     /// [`cell`](Self::cell).
-    fn put(
+    pub(super) fn put(
         &mut self,
         run: &Run<'_>,
         row: u32,

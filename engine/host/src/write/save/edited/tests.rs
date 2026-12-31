@@ -108,6 +108,7 @@ fn edits(deleted: bool) -> Edits<Cursor<Vec<u8>>> {
     Edits {
         package,
         structure: Some(structure),
+        tables: Vec::new(),
         sheet_edits: vec![sheet],
         cached: Vec::new(),
         refreshed: Vec::new(),
@@ -356,6 +357,7 @@ fn poisoned_edits(written: bool, poison: impl FnOnce(&[u8]) -> (u64, u64)) -> Ed
     Edits {
         package: package.unwrap().unwrap(),
         structure: None,
+        tables: Vec::new(),
         sheet_edits: Vec::new(),
         cached: Vec::new(),
         refreshed,

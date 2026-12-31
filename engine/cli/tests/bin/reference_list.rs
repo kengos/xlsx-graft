@@ -163,7 +163,7 @@ fn expected_write_ops_pages() -> Value {
         {
             "uri": "xlsx-graft://reference/write-ops-tables",
             "title": r#"Write ops for tables and filters"#,
-            "summary": r#"The write op autoFilter, which gives the sheet its `sheet` names the filter buttons of a range, or removes them."#,
+            "summary": r#"The write ops for a table and for the filter of a sheet - addTable, which adds a table with its header row to the sheet its `sheet` names, and autoFilter, which gives that sheet the filter buttons of a range or removes them."#,
             "tools": [],
             "mimeType": "text/markdown"
         },
@@ -218,7 +218,7 @@ write-ops-content     Write ops for the content of a sheet
 write-ops-schema      JSON Schema of the ops of a write session
     The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-tables, and the cells of rows in rows-json.
 write-ops-tables      Write ops for tables and filters
-    The write op autoFilter, which gives the sheet its `sheet` names the filter buttons of a range, or removes them.
+    The write ops for a table and for the filter of a sheet - addTable, which adds a table with its header row to the sheet its `sheet` names, and autoFilter, which gives that sheet the filter buttons of a range or removes them.
 write-ops-workbook    Write ops for the sheets, defined names and styles of a workbook
     The write ops that change the sheets of the workbook, its defined names and the styles a session declares - addSheet, renameSheet, deleteSheet, moveSheet, setSheetState, activateSheet, setDefinedName, removeDefinedName and style.
 

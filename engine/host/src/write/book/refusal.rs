@@ -5,7 +5,9 @@
 use super::super::sheet_op::SheetOp;
 use super::super::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
+use xlsx_graft_write::structure::{
+    DefinedNameFault, SheetNameFault, StructureError, TableNameError,
+};
 
 /// An `op_refused` of the sheet ops, apart from the line and the op's name.
 #[derive(Debug, PartialEq, Eq)]
@@ -106,6 +108,20 @@ pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
         // The op was applied to the sheet, so the workbook has it.
         other => Stop::io(other.to_string()),
     }
+}
+
+/// The `Stop` for the engine's error `error` on the name of the table that the
+/// `addTable` op of line `line` adds.
+pub(super) fn of_table_name(error: &TableNameError, line: u64) -> Stop {
+    let (reason, hint) = match error {
+        TableNameError::Invalid { reason, .. } => {
+            (OpRefusal::TableNameInvalid, defined_fault(*reason))
+        }
+        TableNameError::Taken { other, .. } => (OpRefusal::TableNameTaken, other.as_str()),
+        // The op was applied to the sheet, so the workbook has it.
+        TableNameError::SheetMissing { .. } => return Stop::io(error.to_string()),
+    };
+    Refusal::new(reason, "/name", hint).stop(line, "addTable")
 }
 
 /// The rule of a sheet name, as the `hint` says it.

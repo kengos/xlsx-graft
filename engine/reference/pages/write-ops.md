@@ -43,6 +43,7 @@ An op that names a sheet gives its name as `sheet`. The name is compared as the 
 | `columnWidth` | either | `write-ops-content` |
 | `rowHeight` | open | `write-ops-content` |
 | `freezePanes` | either | `write-ops-content` |
+| `addTable` | either | `write-ops-tables` |
 | `autoFilter` | either | `write-ops-tables` |
 | `protectSheet` | either | `write-ops-content` |
 | `unprotectSheet` | open | `write-ops-content` |

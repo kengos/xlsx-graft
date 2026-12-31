@@ -1,6 +1,7 @@
 //! The package edit of a `save`: when the session wrote a value to a worksheet
 //! the workbook had, the workbook is read for the pivot cache definitions (before the
-//! package is given to the edit), the sheet ops are applied, then the edits of
+//! package is given to the edit), the sheet ops are applied, the parts of the
+//! tables that `addTable` ops added are added, then the edits of
 //! the worksheets the workbook had (the sheet ops first, as the engine's
 //! `SheetEdit::apply` asks), the cached values of the formulas of the
 //! worksheets that are to have them removed are removed (after the worksheet
@@ -11,11 +12,12 @@
 //! metadata of the dynamic arrays is added, then the dates of the core
 //! properties are set.
 
-use super::super::book::Edits;
+use super::super::book::{Edits, SheetTable, TablePlace};
 use super::super::op::Properties;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::dates::{refusal, set_dates};
+use std::collections::HashMap;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
@@ -52,14 +54,15 @@ pub(super) fn edited<R: Read + Seek>(
     let Edits {
         mut package,
         structure,
-        sheet_edits,
+        tables,
+        mut sheet_edits,
         cached,
         refreshed,
         arrays,
     } = edits;
     let pivots = open_pivots(&mut package, &refreshed, limits).map_err(Stop::from)?;
     let mut edit = PackageEdit::new(package);
-    let failed = apply_structure(structure, &mut edit)
+    let failed = apply_structure(structure, tables, &mut sheet_edits, &mut edit)
         .err()
         .or_else(|| apply_sheets(sheet_edits, &mut edit).err())
         .or_else(|| apply_cached(&cached, &mut edit, limits).err())
@@ -74,12 +77,43 @@ pub(super) fn edited<R: Read + Seek>(
     stop.map_or(Ok(edit), Err)
 }
 
-/// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran.
+/// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran, and
+/// then adds the part of each of `tables`, in their order, whose sheet names
+/// it: the worksheet of a sheet the session added, or the edit of
+/// `sheet_edits` for a worksheet the workbook had. An op that adds a table is
+/// applied with the structure edit open, so there is no table without one.
 fn apply_structure<R: Read + Seek>(
     structure: Option<StructureEdit<'static>>,
+    tables: Vec<SheetTable>,
+    sheet_edits: &mut [SheetEdit],
     edit: &mut PackageEdit<'static, R>,
 ) -> Result<(), WriteError> {
-    structure.map_or(Ok(()), |structure| structure.apply(edit).map(drop))
+    let Some(structure) = structure else {
+        return Ok(());
+    };
+    let mut parts = structure.table_parts();
+    let report = structure.apply(edit)?;
+    let added: HashMap<&str, &PartName> = (report.added_sheets().iter())
+        .map(|sheet| (sheet.sheet(), sheet.part()))
+        .collect();
+    for SheetTable { place, table, .. } in tables {
+        match place {
+            TablePlace::Added(name, shared) => {
+                let part = added.get(name.as_str());
+                let part = part.ok_or(WriteError::PartMissing { name })?;
+                let id = parts.add(edit, part, table)?;
+                shared.borrow_mut().table_parts.push(id);
+            }
+            TablePlace::Existing(index, part) => {
+                let id = parts.add(edit, &part, table)?;
+                let name = part.to_string();
+                let sheet = sheet_edits.get_mut(index);
+                let sheet = sheet.ok_or(WriteError::PartMissing { name })?;
+                sheet.add_table_part(id);
+            }
+        }
+    }
+    Ok(())
 }
 
 /// Applies the edits `sheet_edits` of the worksheets the workbook had to

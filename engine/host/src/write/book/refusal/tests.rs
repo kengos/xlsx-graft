@@ -1,11 +1,13 @@
 //! The refusal each error of the engine's structure edit is: its reason, its
 //! place in the op, its hint and its largest position.
 
-use super::{Refusal, defined_fault, of, of_filter_name, sheet_fault};
+use super::{Refusal, defined_fault, of, of_filter_name, of_table_name, sheet_fault};
 use crate::write::sheet_op::SheetOp;
 use crate::write::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
+use xlsx_graft_write::structure::{
+    DefinedNameFault, SheetNameFault, StructureError, TableNameError,
+};
 
 fn text(value: &str) -> String {
     value.to_owned()
@@ -208,6 +210,48 @@ fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_e
     // The op was applied to the sheet before, so a missing sheet is no fault
     // of the op.
     let stop = of_filter_name(&StructureError::SheetMissing { name: text("A") }, 7);
+    assert!(
+        matches!(&stop, Stop::Failed(failure) if failure.code == "io"),
+        "{stop:?}"
+    );
+}
+
+#[test]
+fn an_error_of_the_name_of_a_table_is_a_refusal_of_the_op_or_a_failure_of_the_engine() {
+    let (name, other) = (text("a1"), text("Sales"));
+    let reason = DefinedNameFault::Reference;
+    for (error, reason, hint) in [
+        (
+            TableNameError::Invalid {
+                name: name.clone(),
+                reason,
+            },
+            OpRefusal::TableNameInvalid,
+            "reference",
+        ),
+        (
+            TableNameError::Taken { name, other },
+            OpRefusal::TableNameTaken,
+            "Sales",
+        ),
+    ] {
+        let stop = of_table_name(&error, 7);
+        let Stop::Refused(refused) = stop else {
+            panic!("not refused: {stop:?}");
+        };
+        assert_eq!((refused.line, refused.reason), (7, reason));
+        assert_eq!(
+            (refused.op.as_str(), refused.pointer.as_str()),
+            ("addTable", "/name")
+        );
+        assert_eq!(
+            (refused.hint.as_str(), refused.extra),
+            (hint, Extra::default())
+        );
+    }
+    // The op was applied to the sheet before, so a missing sheet is no fault
+    // of the op.
+    let stop = of_table_name(&TableNameError::SheetMissing { name: text("A") }, 7);
     assert!(
         matches!(&stop, Stop::Failed(failure) if failure.code == "io"),
         "{stop:?}"

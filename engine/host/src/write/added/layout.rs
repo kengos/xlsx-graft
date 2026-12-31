@@ -31,6 +31,7 @@
 
 use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;
+use super::super::tables::{Around, PlacedTable};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{
     AutoFilter, CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet,
@@ -46,7 +47,8 @@ pub(super) struct Layout {
     /// earlier one's.
     widths: ColumnRuns<f64>,
     panes: Option<FrozenPanes>,
-    filter: Option<CellRange>,
+    /// The range of the filter, with the line of the op that gave it.
+    filter: Option<(CellRange, u64)>,
     protection: Option<SheetProtection>,
 }
 
@@ -77,10 +79,10 @@ impl Layout {
         self.panes = Some(panes);
     }
 
-    /// Gives the sheet the filter of `range`, or none, in place of an earlier
-    /// op's.
-    pub(super) fn auto_filter(&mut self, range: Option<CellRange>) {
-        self.filter = range;
+    /// Gives the sheet the filter of `range`, or none, as the op on line `line`
+    /// says, in place of an earlier op's.
+    pub(super) fn auto_filter(&mut self, range: Option<CellRange>, line: u64) {
+        self.filter = range.map(|range| (range, line));
     }
 
     /// Protects the sheet as `protection` says, in place of an earlier op's.
@@ -88,21 +90,31 @@ impl Layout {
         self.protection = Some(protection);
     }
 
-    /// Writes the layout into `sheet`. The columns of the same width that
+    /// Writes the layout into `sheet`, to which `tables` are added. The columns of the same width that
     /// follow one another are one `col`.
     ///
     /// # Errors
     ///
     /// `merge_overlap` at the line of the op whose range overlaps one before
-    /// it; the engine's failure when it refuses a value the ops were checked
-    /// for.
-    pub(super) fn apply(self, sheet: &mut NewWorksheet) -> Result<(), Stop> {
+    /// it; the refusals of [`Around::check`]; the engine's failure when it
+    /// refuses a value the ops were checked for.
+    pub(super) fn apply(
+        self,
+        sheet: &mut NewWorksheet,
+        tables: &[PlacedTable],
+    ) -> Result<(), Stop> {
         sheet.columns = columns(self.runs())?;
         sheet.panes = self.panes;
-        sheet.auto_filter = self.filter.map(AutoFilter::new);
+        sheet.auto_filter = self.filter.map(|(range, _)| AutoFilter::new(range));
         sheet.protection = self.protection;
         sheet.merges = merges(&self.merges)?;
-        Ok(())
+        let around = Around {
+            tables: &[],
+            merged: &[],
+            merges: &self.merges,
+            filter: self.filter.map(|(range, line)| (range, Some(line))),
+        };
+        around.check(tables)
     }
 
     /// The columns that have a width as `(first, last, width)`, the columns of

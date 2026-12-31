@@ -17,6 +17,7 @@
 use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};
 use super::super::totals::Totals;
+use super::tables::added_header_refusal;
 use super::{ExistingSheet, engine};
 use std::collections::HashMap;
 use xlsx_graft_diagnostics::OpRefusal;
@@ -77,6 +78,18 @@ impl HeldMerges {
     /// How many ranges are held.
     pub(super) fn count(&self) -> usize {
         self.count + self.merged.len()
+    }
+
+    /// The ranges the ops merge, those with `clearValues` too, each with the
+    /// line of its op.
+    pub(super) fn given(&self) -> Vec<(CellRange, u64)> {
+        let merged = self.merged.iter().map(|(range, line)| (*range, *line));
+        self.merges
+            .iter()
+            .flatten()
+            .copied()
+            .chain(merged)
+            .collect()
     }
 
     /// The edit `edit` with the ranges held merged.
@@ -147,7 +160,8 @@ impl ExistingSheet<'_> {
     ///
     /// `rows_replaced` after a `replaceRows` op and `row_in_appended_rows` for
     /// a range whose last row is not above the first row an `appendRows` op
-    /// wrote (see `rows.rs`); `merges_too_many` when the session holds
+    /// wrote (see `rows.rs`); `table_header` for one that clears a cell of the
+    /// header of a table added (`tables.rs`); `merges_too_many` when the session holds
     /// 262,144 ranges already or the sheet would hold more than 262,144,
     /// `merge_overlap` for a range that overlaps a range the sheet holds when
     /// the op is applied and `merge_table` for one that overlaps a table, at
@@ -161,6 +175,7 @@ impl ExistingSheet<'_> {
         let last_row = range.last().row();
         self.rows
             .refusal(run, last_row, ("/clearValues", "/range"))?;
+        added_header_refusal(self.tables.header_cleared(range), run, "/range")?;
         totals.add_merge(run)?;
         let merged = self.edit.merge(range);
         merged.map_err(|error| refusal_at(run.line, &error))?;

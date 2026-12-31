@@ -15,7 +15,8 @@ reasons! {
         /// The relationships of the package, or of the part an op adds a
         /// relationship to (the workbook part for the styles, the worksheet
         /// for a table), are not all known, so one cannot be added without
-        /// risking a repeated `Id`; `hint` is the part.
+        /// risking a repeated `Id`; `hint` is the worksheet part for a table, and
+        /// the Relationships part otherwise.
         RelationshipsUnknown => "relationships_unknown",
         /// A position is 0, and positions count from 1.
         PositionFromOne => "position_from_one",
@@ -94,12 +95,12 @@ reasons! {
         /// The sheets of the session would hold more than `max` merged ranges
         /// in all.
         MergesTooMany => "merges_too_many",
-        /// A `rows` or `cell` op for a sheet the session added, or an
+        /// A `rows`, `cell` or `addTable` op for a sheet the session added, or an
         /// `appendRows` or `replaceRows` op for a sheet the workbook had,
         /// would be the first to write rows to that sheet, and the session
         /// already writes rows to `max` sheets, the most it may. A sheet that
-        /// is deleted is not counted, and a `cell` op for a sheet the workbook
-        /// had does not make that sheet count.
+        /// is deleted is not counted, and a `cell` or `addTable` op for a sheet
+        /// the workbook had does not make that sheet count.
         SheetsWithRowsTooMany => "sheets_with_rows_too_many",
         /// A `columnWidth` op would leave the sheets of the session with more
         /// than `max` ranges of columns that have a width in all.
