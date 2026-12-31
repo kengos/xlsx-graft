@@ -87,6 +87,7 @@ def test_a_value_of_a_kind_newer_than_the_package_stops_the_sheet_with_unknown_v
     assert result.error.message == (
         "row 1: the engine returned a value of kind 9, which this package does not know"
     )
+    assert result.error.detail is None
 
 
 def test_a_stop_of_the_packages_before_a_refused_sheet_is_kept_as_the_error(

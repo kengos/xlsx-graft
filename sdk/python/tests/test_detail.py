@@ -24,7 +24,6 @@ from xlsx_graft import (
     WriteSession,
     XlsxReader,
     path_input,
-    report_errors,
     status_diagnostic,
 )
 from xlsx_graft.capi import Capi
@@ -32,6 +31,7 @@ from xlsx_graft.write_call import WriteCall
 
 TABLE = Path(__file__).resolve().parents[3] / "fixtures" / "table.xlsx"
 MISSING = ": No such file or directory (os error 2)"
+NOT_OPENED = " could not be opened: No such file or directory (os error 2)"
 READ = "the file could not be read: "
 
 
@@ -65,6 +65,7 @@ class TestDiagnostic:
         assert cut != Diagnostic("io", "error", "m")
         assert cut != Diagnostic("io", "error", "m", detail="e")
         assert hash(cut) == hash(Diagnostic("io", "error", "m", detail="d"))
+        assert hash(cut) != hash(Diagnostic("io", "error", "m"))
         assert copy.copy(cut) == cut
         assert dataclasses.replace(cut, message="n").detail == "d"
         assert "detail='d'" in repr(cut)
@@ -74,6 +75,7 @@ class TestOfTheEngine:
     """A file the engine cannot open, through each entry point."""
 
     ENTRIES = ("read", "verify", "tree", "describe_sheet", "write input", "write output")
+    OPENING = ENTRIES[:-1]
 
     def error(self, entry: str, path: str, engine_library: str, tmp_path: Path) -> Diagnostic:
         result: Result[Any]
@@ -95,23 +97,17 @@ class TestOfTheEngine:
         assert result.error.code == "io"
         return result.error
 
-    @pytest.mark.parametrize("entry", ENTRIES)
-    def test_of_a_long_path_has_a_short_message_and_the_whole_as_detail(
-        self, entry: str, engine_library: str, tmp_path: Path
+    def test_of_a_long_output_path_quotes_the_error_of_the_temporary_file(
+        self, engine_library: str, tmp_path: Path
     ) -> None:
         path = missing(400)
-        error = self.error(entry, path, engine_library, tmp_path)
+        error = self.error("write output", path, engine_library, tmp_path)
         assert error.detail is not None
-        if entry == "write output":
-            # The operating system's sentence, which names the temporary file
-            # beside the output, is what is quoted.
-            assert error.message.endswith("\u2026")
-            assert error.detail.startswith(error.message[:-1])
-            assert f"{Path(path).parent}/.xlsx-graft-" in error.detail
-        else:
-            assert error.detail == error.message.replace(f"{path[:200]}\u2026", path)
-            assert f"{path[:200]}\u2026" in error.message
-            assert path not in error.message
+        # The operating system's sentence, which names the temporary file
+        # beside the output, is what is quoted.
+        assert error.message.endswith("\u2026")
+        assert error.detail.startswith(error.message[:-1])
+        assert f"{Path(path).parent}/.xlsx-graft-" in error.detail
 
     @pytest.mark.parametrize("entry", ENTRIES)
     def test_of_a_short_path_has_no_detail(
@@ -119,30 +115,33 @@ class TestOfTheEngine:
     ) -> None:
         assert self.error(entry, missing(60), engine_library, tmp_path).detail is None
 
+    @pytest.mark.parametrize("entry", OPENING)
     @pytest.mark.parametrize(
-        ("path", "message", "detail"),
+        ("path", "quoted", "detail"),
         [
-            pytest.param(missing(200), f"{missing(200)}{MISSING}", None, id="200 characters"),
+            pytest.param(missing(200), missing(200), None, id="200 characters"),
             pytest.param(
-                missing(201),
-                f"{missing(201)[:200]}\u2026{MISSING}",
-                f"{missing(201)}{MISSING}",
-                id="201 characters",
+                missing(201), missing(201)[:200] + "\u2026", missing(201), id="201 characters"
             ),
             pytest.param(
-                "/nonexistent/a\nb",
-                f"/nonexistent/ab{MISSING}",
-                f"/nonexistent/a\nb{MISSING}",
-                id="a line feed",
+                "/nonexistent/a\nb", "/nonexistent/ab", "/nonexistent/a\nb", id="a line feed"
             ),
         ],
     )
-    def test_of_a_book_that_cannot_be_opened_is_the_whole_of_a_cut_message(
-        self, engine_library: str, path: str, message: str, detail: str | None
+    def test_of_a_file_that_cannot_be_opened_is_the_whole_of_a_cut_message(
+        self,
+        entry: str,
+        path: str,
+        quoted: str,
+        detail: str | None,
+        engine_library: str,
+        tmp_path: Path,
     ) -> None:
-        with XlsxReader.open(path, library=engine_library) as book:
-            pass
-        assert book.result.error == io(message, detail)
+        # The C ABI's book says the reason after a colon; the results of the
+        # other entry points say that the file could not be opened.
+        reason = MISSING if entry == "read" else NOT_OPENED
+        whole = None if detail is None else detail + reason
+        assert self.error(entry, path, engine_library, tmp_path) == io(quoted + reason, whole)
 
     def test_of_an_earlier_failure_of_the_thread_is_not_kept(self, engine_library: str) -> None:
         with XlsxReader.open(missing(400), library=engine_library) as long:
@@ -153,23 +152,40 @@ class TestOfTheEngine:
         assert long.result.error.detail is not None
         assert short.result.error == io(f"/nonexistent/a{MISSING}")
 
-    def test_of_a_sheet_no_name_of_the_caller_has_is_the_whole_sentence(
-        self, engine_library: str
+    @pytest.mark.parametrize("entry", ["read", "describe_sheet"])
+    def test_of_a_sheet_the_workbook_does_not_have_is_the_whole_sentence(
+        self, entry: str, engine_library: str
     ) -> None:
         name = "n" * 201
-        with XlsxReader.open(TABLE, library=engine_library) as book:
-            list(book.sheet(name).rows())
-        error = book.result.error
-        assert error is not None
-        assert error.code == "sheet_not_found"
-        assert error.detail is not None
-        assert name in error.detail
-        assert name not in error.message
-        assert error.detail == error.message.replace("n" * 200 + "\u2026", name)
+        result: Result[Any]
+        if entry == "read":
+            with XlsxReader.open(TABLE, library=engine_library) as book:
+                list(book.sheet(name).rows())
+            result = book.result
+        else:
+            result = Viewer(library=engine_library).describe_sheet(TABLE, sheet=name)
+        assert result.error == Diagnostic(
+            code="sheet_not_found",
+            severity="error",
+            message=f'no sheet is named "{"n" * 200}\u2026"',
+            detail=f'no sheet is named "{name}"',
+        )
 
 
 class TestThreadFailure:
     """``XLSX_GRAFT_ERR_IO``, whose reason the engine keeps for the thread."""
+
+    def test_is_not_read_for_another_status(
+        self, engine_library: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with XlsxReader.open(missing(400), library=engine_library):
+            pass
+        monkeypatch.setattr(Capi, "rows_open", lambda *_: 2)
+        with XlsxReader.open(TABLE, library=engine_library) as book:
+            list(book.sheet().rows())
+        assert book.result.error == Diagnostic(
+            "panic", "error", "the engine panicked; the call did not complete"
+        )
 
     @pytest.mark.parametrize(
         ("lent", "detail"), [("short\nand more", "short\nand more"), ("", None)]
@@ -242,13 +258,20 @@ class TestFileThePackageReads:
         whole = None if detail is None else READ + detail
         assert self.failed() == io(READ + quoted, whole)
 
-    def test_of_a_long_path_has_the_path_whole_in_the_detail(self, tmp_path: Path) -> None:
+    @pytest.mark.parametrize("entry", ["verify", "tree", "describe_sheet"])
+    def test_of_a_long_path_has_the_path_whole_in_the_detail(
+        self, entry: str, engine_library: str, tmp_path: Path
+    ) -> None:
         path = os.fsencode(tmp_path) + (b"/" + b"d" * 100) * 3 + b"/\xff.xlsx"
-        with pytest.raises(OSError, match="No such file") as raised:
-            Path(os.fsdecode(path)).read_bytes()
-        whole = str(raised.value)
-        result: Result[None] = path_input.call(path, lambda *_: Result.ok(None))
-        assert result.error == io(f"{READ}{whole[:200]}...", READ + whole)
+        result: Result[Any]
+        if entry == "verify":
+            result = Verifier(library=engine_library).verify(path)
+        elif entry == "tree":
+            result = Viewer(library=engine_library).tree(path)
+        else:
+            result = Viewer(library=engine_library).describe_sheet(path)
+        text = f"[Errno 2] No such file or directory: {os.fsdecode(path)!r}"
+        assert result.error == io(f"{READ}{text[:200]}...", READ + text)
 
 
 class TestQuoting:
@@ -269,19 +292,25 @@ class TestQuoting:
                 json.dumps(made.detail, ensure_ascii=False).encode("utf-8")
 
 
-def unreadable_report(_path: Path) -> Diagnostic:
-    result = report_errors.unreadable(KeyError("k" * 300 + "\n"))
-    assert result.error is not None
-    return result.error
-
-
 class TestUnreadable:
     """What the engine wrote may hold text of the workbook, so its whole is
     not given.
     """
 
-    def test_of_a_report_is_cut_with_no_detail(self) -> None:
-        assert unreadable_report(TABLE) == Diagnostic(
+    def test_of_a_report_is_cut_with_no_detail(
+        self, engine_library: str, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        verifier = Verifier(library=engine_library)
+        data = b'{"ok":false,"error":null,"diagnostics":[{}]}'
+        monkeypatch.setattr("xlsx_graft.verify_call.VerifyCall.verify_bytes", lambda *_: (0, data))
+
+        # No JSON makes Python say more than 200 characters, so reading a
+        # diagnostic of it is what raises here.
+        def unreadable(_record: Any) -> Any:
+            raise KeyError("k" * 300 + "\n")
+
+        monkeypatch.setattr("xlsx_graft.engine_diagnostics.diagnostic", unreadable)
+        assert verifier.verify_bytes(b"").error == Diagnostic(
             code="diagnostics_unreadable",
             severity="error",
             message=f"the engine's result could not be read: '{'k' * 199}...",
