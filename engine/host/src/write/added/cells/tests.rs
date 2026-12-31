@@ -55,7 +55,7 @@ fn at(text: &str) -> CellRef {
 
 /// The `<sheetData>` the sheet is written with once it is finished.
 fn written(sheet: AddedSheet<'_>, shared: &Shared) -> (Option<(u32, u32)>, String) {
-    let rows = sheet.finish().ok().unwrap();
+    let rows = sheet.finish().ok().unwrap().rows;
     let mut out = Vec::new();
     SharedSheet(Rc::clone(shared)).write(&mut out).unwrap();
     (rows, String::from_utf8(out).unwrap())

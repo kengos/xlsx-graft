@@ -1,6 +1,7 @@
 //! The refusal of a part whose edited element cannot be placed: one that
 //! comes after the place its kind was written (the part's children are out
-//! of the schema's order) or that is wrapped in `mc:AlternateContent`.
+//! of the schema's order) or that has an `mc:AlternateContent` around or inside
+//! it.
 
 use crate::error::WriteError;
 use crate::sheet::WorksheetChild;

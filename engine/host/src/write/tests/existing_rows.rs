@@ -140,7 +140,7 @@ pub(super) fn refused(
 
 /// The diagnostic of the refusal `reason`, whose args are only `reason`, `op`
 /// and the empty `hint`.
-fn plain(reason: &str, op: &str, line: u64, pointer: &str) -> Value {
+pub(super) fn plain(reason: &str, op: &str, line: u64, pointer: &str) -> Value {
     refused(reason, op, "", (line, pointer), &json!({}))
 }
 

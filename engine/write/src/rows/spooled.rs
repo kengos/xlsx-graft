@@ -1,6 +1,7 @@
 //! `SpooledRows`: the deflated `<row>` elements a `RowsWriter` collected,
 //! with the range of their cells, written out by inflating them again.
 
+use super::columns::{ColumnSet, WrittenColumns};
 use super::extent::Extent;
 use crate::error::WriteError;
 use crate::inflate::Inflater;
@@ -20,6 +21,7 @@ pub struct SpooledRows {
     pub(super) buffer: SpillBuffer,
     pub(super) written: Option<(u32, u32)>,
     pub(super) extent: Option<Extent>,
+    pub(super) columns: WrittenColumns,
     pub(super) truncated: u64,
     pub(super) heights: bool,
 }
@@ -58,6 +60,19 @@ impl SpooledRows {
     #[must_use]
     pub fn cells(&self) -> Option<(CellRef, CellRef)> {
         self.extent.and_then(Extent::corners)
+    }
+
+    /// The columns that a cell was written in.
+    #[must_use]
+    pub fn cell_columns(&self) -> &ColumnSet {
+        &self.columns.cells
+    }
+
+    /// The columns that the range of an array formula written covers: that of a
+    /// dynamic array formula is its cell, or the range given for it.
+    #[must_use]
+    pub fn array_columns(&self) -> &ColumnSet {
+        &self.columns.arrays
     }
 
     /// The first and last row written, a row with only a height included;

@@ -1,5 +1,5 @@
 //! [`Layout`]: what the ops of a sheet the session added say of its merged
-//! cells, column widths, frozen panes and protection, held until the sheet is
+//! cells, column widths, frozen panes, filter and protection, held until the sheet is
 //! finished and written into its [`NewWorksheet`].
 //!
 //! - `merge` merges the `range` (`A1:B2`; one cell is `single_cell_range`).
@@ -20,6 +20,8 @@
 //! - `freezePanes` freezes the first `rows` rows and `columns` columns (each
 //!   0 when left out; 0 and 0 freeze nothing); the panes of a later op replace
 //!   those of an earlier one.
+//! - `autoFilter` gives the sheet the filter of `range`, or none when it is
+//!   `null`; a later op replaces the filter of an earlier one.
 //! - `protectSheet` protects the sheet, with the `password` (hashed with the
 //!   `salt`, 16 bytes in base64 or, when left out, those of
 //!   [`WriteRequest::salt`](crate::write::WriteRequest::salt), and the
@@ -29,13 +31,14 @@
 
 use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;
+use super::super::tables::{Around, PlacedTable};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{
-    CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet, SheetError,
-    SheetProtection,
+    AutoFilter, CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet,
+    SheetError, SheetProtection,
 };
 
-/// The merged ranges, widths, panes and protection of a sheet added.
+/// The merged ranges, widths, panes, filter and protection of a sheet added.
 #[derive(Default)]
 pub(super) struct Layout {
     /// The ranges to merge, each with the line of the op that gave it.
@@ -44,6 +47,8 @@ pub(super) struct Layout {
     /// earlier one's.
     widths: ColumnRuns<f64>,
     panes: Option<FrozenPanes>,
+    /// The range of the filter, with the line of the op that gave it.
+    filter: Option<(CellRange, u64)>,
     protection: Option<SheetProtection>,
 }
 
@@ -74,25 +79,42 @@ impl Layout {
         self.panes = Some(panes);
     }
 
+    /// Gives the sheet the filter of `range`, or none, as the op on line `line`
+    /// says, in place of an earlier op's.
+    pub(super) fn auto_filter(&mut self, range: Option<CellRange>, line: u64) {
+        self.filter = range.map(|range| (range, line));
+    }
+
     /// Protects the sheet as `protection` says, in place of an earlier op's.
     pub(super) fn protect(&mut self, protection: SheetProtection) {
         self.protection = Some(protection);
     }
 
-    /// Writes the layout into `sheet`. The columns of the same width that
+    /// Writes the layout into `sheet`, to which `tables` are added. The columns of the same width that
     /// follow one another are one `col`.
     ///
     /// # Errors
     ///
     /// `merge_overlap` at the line of the op whose range overlaps one before
-    /// it; the engine's failure when it refuses a value the ops were checked
-    /// for.
-    pub(super) fn apply(self, sheet: &mut NewWorksheet) -> Result<(), Stop> {
+    /// it; the refusals of [`Around::check`]; the engine's failure when it
+    /// refuses a value the ops were checked for.
+    pub(super) fn apply(
+        self,
+        sheet: &mut NewWorksheet,
+        tables: &[PlacedTable],
+    ) -> Result<(), Stop> {
         sheet.columns = columns(self.runs())?;
         sheet.panes = self.panes;
+        sheet.auto_filter = self.filter.map(|(range, _)| AutoFilter::new(range));
         sheet.protection = self.protection;
         sheet.merges = merges(&self.merges)?;
-        Ok(())
+        let around = Around {
+            tables: &[],
+            merged: &[],
+            merges: &self.merges,
+            filter: self.filter.map(|(range, line)| (range, Some(line))),
+        };
+        around.check(tables)
     }
 
     /// The columns that have a width as `(first, last, width)`, the columns of

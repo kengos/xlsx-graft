@@ -245,23 +245,24 @@ and keeps the cell's value, in this example the formula in B4.
   book has no `save` or `close`, and a book used after `build` returned raises
   `xlsx_graft.ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
-  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
-  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
-  `protect_sheet` and `unprotect_sheet`. A value the op needs is a
-  positional argument, in the order of the op's table in the reference
-  pages `write-ops-workbook` and `write-ops-content`
-  (`xlsx-graft reference <page>`); a key it may leave out is a keyword
-  argument. A keyword left out or `None` is not sent, and a positional
-  `None` is sent as `null` (`column_width("Data", "B", None)` removes the
-  width). The keys of a mapping such as `font=` or `allow=` may be
-  snake_case or camelCase. A method returns `None`. The package does not
-  check the content of a value; the engine does, and stops the session for
-  one it does not take. An op that has no method is written with
-  `raw_op(mapping)`, with the engine's names as they are. The package holds
-  the ops and sends them once 64 KiB are held, when `stopped` is read, when
-  a row method is called, or when `build` ends.
+  `protect_sheet` and `unprotect_sheet`. A value the op needs is a positional
+  argument, in the order of the op's table in the reference pages
+  `write-ops-workbook` and `write-ops-content` (`xlsx-graft reference <page>`);
+  a key it may leave out is a keyword argument. A keyword left out or `None` is
+  not sent, and a positional `None` is sent as `null`
+  (`column_width("Data", "B", None)` removes the width). The keys of a mapping
+  such as `font=` or `allow=` may be snake_case or camelCase. A method returns
+  `None`. The package does not check the content of a value; the engine does,
+  and stops the session for one it does not take. An op that has no method,
+  such as `addTable`, is written with `raw_op(mapping)`, with the engine's
+  names as they are. The package holds the ops and sends them once 64 KiB are
+  held, when `stopped` is read, when a row method is called, or when `build`
+  ends.
 - `rows`, `append_rows` and `replace_rows` take rows: an iterable, read one at
   a time, each row a `list` or `tuple` of cells, or a mapping `{"row": 2,
   "height": 30, "cells": [...]}`. `columns=` is a sequence of `{"type": ...,

@@ -5,7 +5,7 @@
 //! numbers of the op resolved as for a sheet the session added.
 
 use super::super::content_op::ContentOp;
-use super::super::existing::{ExistingSheet, accepted, overlay_of};
+use super::super::existing::{ExistingOp, ExistingSheet, accepted, overlay_of};
 use super::super::op_run::Run;
 use super::super::row_stream::Maker;
 use super::super::stop::Stop;
@@ -14,8 +14,10 @@ use super::super::styles_part::Open;
 use super::Book;
 use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
+use std::rc::Rc;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
+use xlsx_graft_package::Package;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
@@ -29,7 +31,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ///
     /// `sheet_missing` for a name that is no sheet of the workbook;
     /// `rows_on_existing_sheet` and `not_worksheet` for the ops the sheet
-    /// refuses (checked in that order), the refusals of the ops that
+    /// refuses (checked in that order), `relationships_unknown` for an
+    /// `addTable` op and a sheet whose relationships are not all known, the
+    /// refusals of the ops that
     /// change the layout, write a cell or write rows, and the failure to read
     /// the part.
     pub(super) fn existing_content(
@@ -55,12 +59,15 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 return Err(Stop::refused(run.line, run.op, pointer, reason, ""));
             }
         };
+        if let ExistingOp::AddTable(_) = &op {
+            relationships_known(&self.package, index, run)?;
+        }
         let existing = match self.existing.entry(index) {
             Entry::Occupied(occupied) => occupied.into_mut(),
             Entry::Vacant(vacant) => {
                 let package = &mut self.package;
                 let maker = Maker::new(self.spools.clone(), limits.part_spill_bytes, system);
-                let made = (system, maker);
+                let made = (system, maker, Rc::clone(&self.shared));
                 let opened = ExistingSheet::open(package, index, limits, diagnostics, made);
                 vacant.insert(opened?)
             }
@@ -81,4 +88,26 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             existing.apply(run, op, reading, &mut self.totals)
         })
     }
+}
+
+/// Refuses the op `run`, which adds a relationship to the part `index` of
+/// `package`, when the relationships of the part are not all known: the `Id`
+/// of the new one could be that of one left out.
+///
+/// # Errors
+///
+/// `relationships_unknown` at `/sheet`, with the name of the Relationships part
+/// of the part as the hint.
+fn relationships_known<R: Read + Seek>(
+    package: &Package<R>,
+    index: usize,
+    run: &Run<'_>,
+) -> Result<(), Stop> {
+    let part = package.parts().get(index);
+    let Some(unknown) = part.filter(|part| !part.relationships_known()) else {
+        return Ok(());
+    };
+    let reason = OpRefusal::RelationshipsUnknown;
+    let hint = unknown.name().relationships_part().to_string();
+    Err(Stop::refused(run.line, run.op, "/sheet", reason, &hint))
 }

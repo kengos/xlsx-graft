@@ -1,4 +1,5 @@
-//! Which elements of a worksheet `SheetEdit` takes for the ones it knows: by
+//! Which elements of a worksheet `SheetEdit`, and of a table part
+//! `table::TableEdit`, takes for the ones it knows: by
 //! namespace (the main one, Transitional or Strict, or markup
 //! compatibility) and local name.
 
@@ -17,18 +18,26 @@ const MAIN: [&str; 2] = [
 const MARKUP: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
 /// An element name resolved as the reader resolves one.
-pub(in crate::sheet) type Resolved<'a, 'n> = (ResolveResult<'a>, LocalName<'n>);
+pub(crate) type Resolved<'a, 'n> = (ResolveResult<'a>, LocalName<'n>);
 
 /// Whether the name is `local` in the main namespace.
-pub(in crate::sheet) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> bool {
+pub(crate) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> bool {
     in_main(&resolved.0) && resolved.1.as_ref() == local
+}
+
+/// Whether the name is in the main namespace of a Strict workbook.
+pub(super) fn is_strict(resolved: &Resolved<'_, '_>) -> bool {
+    matches!(resolved.0, ResolveResult::Bound(Namespace(ns)) if ns == MAIN[1])
 }
 
 /// Whether the name is `local` in the markup compatibility namespace.
 pub(super) fn is_markup(resolved: &Resolved<'_, '_>, local: &str) -> bool {
-    let (namespace, name) = resolved;
-    matches!(namespace, ResolveResult::Bound(Namespace(ns)) if *ns == MARKUP)
-        && name.as_ref() == local
+    in_markup(resolved) && resolved.1.as_ref() == local
+}
+
+/// Whether the name is in the markup compatibility namespace.
+pub(super) fn in_markup(resolved: &Resolved<'_, '_>) -> bool {
+    matches!(resolved.0, ResolveResult::Bound(Namespace(ns)) if ns == MARKUP)
 }
 
 /// The child of a worksheet's root the name is, when it is an element of the

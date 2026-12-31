@@ -3,14 +3,47 @@
 
 use thiserror::Error;
 
+/// Why the name of a table to add is refused.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum TableNameError {
+    /// A name a formula cannot name, or that Excel does not take: the rules
+    /// are those of a defined name of the workbook.
+    #[error("the table name {name:?} cannot be written: {reason:?}")]
+    Invalid {
+        /// The name as the caller gave it.
+        name: String,
+        /// The first rule it breaks.
+        reason: DefinedNameFault,
+    },
+    /// A name that a table or a defined name of any scope has, letter case
+    /// aside.
+    #[error("the table name {name:?} is that of {other:?}, letter case aside")]
+    Taken {
+        /// The name as the caller gave it.
+        name: String,
+        /// The name of the table or the defined name, its `_xHHHH_` escapes
+        /// undone.
+        other: String,
+    },
+    /// No sheet has the name, letter case aside.
+    #[error("the workbook has no sheet {name:?}")]
+    SheetMissing {
+        /// The name as the caller gave it.
+        name: String,
+    },
+}
+
 /// A name, a position or a formula the caller gave that the workbook cannot
-/// hold: the caller's mistake, never a problem in the workbook.
+/// hold: the caller's mistake, not a problem in the workbook. Only
+/// [`StructureEdit::set_filter_name`](super::StructureEdit::set_filter_name)
+/// also refuses a name the workbook has.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum StructureError {
     /// A sheet name Excel does not take.
     #[error("the sheet name {name:?} cannot be written: {reason:?}")]
     SheetNameInvalid {
-        /// The name as the caller gave it.
+        /// The name as the caller gave it, or as the workbook has it for the
+        /// sheet of a filter.
         name: String,
         /// The first rule it breaks.
         reason: SheetNameFault,

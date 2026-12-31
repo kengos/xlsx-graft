@@ -70,7 +70,7 @@ A formula that spills (one that calls `SEQUENCE`, `FILTER` and the like) is a dy
 
 A session that writes a formula, or a value to a worksheet the workbook had, asks Excel to calculate the workbook when it is opened. When the rules' `targets` name an application other than Excel, the session also removes the cached values of the formulas of the worksheets the workbook had, does not write any `result` and sets the `Application` of `docProps/app.xml` to `xlsx-graft`, because another application does not calculate the cached values the way Excel does. On those worksheets it also removes the values of the other cells of the range of an array formula. A value an op of the session wrote there is removed too, except a string, which is written as an inline string and stays. On a sheet the session added, the values the ops wrote stay.
 
-The range of an `array` and the spill range of a formula are not checked against other array formulas, merged cells or tables: a range that overlaps one of them is written as it is, and Excel asks to repair such a workbook.
+The range of an `array` and the spill range of a formula are not checked against other array formulas, merged cells or tables: a range that overlaps one of them is written as it is, and Excel asks to repair such a workbook. The one exception is the table whose rows `replaceRows` replaces: an array formula, or a formula that spills, in one of its columns is `table_array` (see `write-ops-tables`).
 
 ## Cell formats
 

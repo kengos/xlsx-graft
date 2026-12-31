@@ -3,7 +3,8 @@
 //! `table` of each table part: the `headerRowCount` (absent or not a number:
 //! 1; 0: no header row; clipped to the rows of the `ref`), the order of the
 //! sheet's relationships, and that `merge` still refuses a range that
-//! overlaps the `ref` of a table without a header row.
+//! overlaps the `ref` of a table without a header row. Also `SheetEdit::tables`
+//! and the range `SheetEdit::set_table_range` gives one of them.
 
 use super::{NS, R, SHEET, TABLE, package, part, r, sheet, zip};
 use crate::WriteLimits;
@@ -161,4 +162,61 @@ fn a_table_with_no_header_row_still_refuses_a_merge_that_overlaps_its_ref() {
             table: r("J10:K12"),
         })
     );
+}
+
+#[test]
+fn the_tables_of_the_sheet_have_their_parts_and_say_whether_their_columns_can_be_put_in_order() {
+    let table = |range: &str| {
+        let columns = r#"<tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns>"#;
+        format!(r#"<table xmlns="{NS}" ref="{range}">{columns}</table>"#)
+    };
+    // The second is no table, but its part is there; the third has two columns
+    // and one name.
+    let edit = with_tables(&[table("B2:B5"), table(""), table("A7:B8")]);
+    let found: Vec<(&str, String, bool)> = (edit.tables().iter())
+        .map(|table| {
+            let range = table.range.to_string();
+            (table.part.as_str(), range, table.reorderable)
+        })
+        .collect();
+    let expected = [
+        ("/xl/tables/table1.xml", "B2:B5".to_owned(), true),
+        ("/xl/tables/table3.xml", "A7:B8".to_owned(), false),
+    ];
+    assert_eq!(found, expected);
+}
+
+#[test]
+fn a_merge_is_compared_with_the_range_a_table_is_given() {
+    let mut edit = with_tables(&[table(r#"ref="A1:B5""#), table(r#"ref="D1:E5""#)]);
+    edit.set_table_range(1, r("D1:E9"));
+    edit.set_table_range(2, r("A1:Z9"));
+    assert_eq!(edit.table_ranges(), [r("A1:B5"), r("D1:E9")]);
+    assert_eq!(edit.tables()[1].range, r("D1:E5"));
+    edit.merge(r("A6:B6")).unwrap();
+    let error = edit.merge(r("E9:F9")).unwrap_err();
+    let expected = SheetError::MergeTable {
+        range: r("E9:F9"),
+        table: r("D1:E9"),
+    };
+    assert_eq!(error, expected);
+}
+
+#[test]
+fn what_a_table_grows_beside_is_known_when_each_table_part_gives_a_range() {
+    let (good, other) = (table(r#"ref="A1:B2""#), table(r#"ref="D1:E2""#));
+    for tables in [vec![], vec![good.clone()], vec![good.clone(), other]] {
+        assert!(with_tables(&tables).table_neighbors_known(), "{tables:?}");
+    }
+    for attributes in ["", r#"ref="zz""#, r#"ref="$H$1:$H$3""#] {
+        let bad = table(attributes);
+        for tables in [
+            vec![bad.clone()],
+            vec![good.clone(), bad.clone()],
+            vec![bad, good.clone()],
+        ] {
+            let edit = with_tables(&tables);
+            assert!(!edit.table_neighbors_known(), "{tables:?}");
+        }
+    }
 }

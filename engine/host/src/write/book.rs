@@ -34,14 +34,16 @@ use super::stop::Stop;
 use super::totals::Totals;
 use added_sheets::AddedSheets;
 use refusal::Refusal;
-pub(super) use saved::{CellLines, Edits, Saved, Written};
+pub(super) use saved::{CellLines, Edits, Saved, SheetTable, TablePlace, Written};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
+use std::rc::Rc;
 use xlsx_graft_diagnostics::{Diagnostics, OpReason, OpRefusal};
 use xlsx_graft_package::Package;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::SheetFormat;
 use xlsx_graft_write::structure::StructureEdit;
+use xlsx_graft_write::table::SharedTables;
 
 /// The workbook of a session.
 pub(super) struct Book<'s, R> {
@@ -64,6 +66,9 @@ pub(super) struct Book<'s, R> {
     /// the sheets opened. A sheet that an `appendRows` or `replaceRows` op
     /// wrote rows to also holds the writer of its rows.
     existing: BTreeMap<usize, ExistingSheet<'s>>,
+    /// The table parts of the workbook that more than one worksheet targets, read
+    /// once for the session.
+    shared: Rc<SharedTables>,
     /// The scratch storage the rows of each sheet added are deflated into.
     spools: Spools<'s>,
     /// The targets name an application other than Excel, which may show the
@@ -96,6 +101,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         spools: Spools<'s>,
     ) -> Self {
         Self {
+            shared: Rc::new(SharedTables::of(&package)),
             package,
             structure: None,
             placeholder: created,

@@ -4,8 +4,11 @@
 
 use super::super::sheet_op::SheetOp;
 use super::super::stop::{Extra, Stop};
-use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
+use std::fmt::Display;
+use xlsx_graft_diagnostics::{Echo, OpRefusal};
+use xlsx_graft_write::structure::{
+    DefinedNameFault, SheetNameFault, StructureError, TableNameError,
+};
 
 /// An `op_refused` of the sheet ops, apart from the line and the op's name.
 #[derive(Debug, PartialEq, Eq)]
@@ -94,6 +97,47 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
             Refusal::new(R::FormulaSheetMissing, "/formula", &sheet)
         }
     }
+}
+
+/// The `Stop` for the engine's error `error` on the defined name of the filter
+/// that the `autoFilter` op of line `line` sets.
+pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
+    match error {
+        StructureError::DefinedNamesTooMany => {
+            Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, "autoFilter")
+        }
+        // The op gives no name, so no place in it is at fault.
+        StructureError::DefinedNameTable { table, .. } => {
+            Refusal::new(OpRefusal::DefinedNameTable, "", table).stop(line, "autoFilter")
+        }
+        StructureError::SheetNameInvalid { reason, .. } => {
+            Refusal::new(OpRefusal::SheetNameInvalid, "/sheet", sheet_fault(*reason))
+                .stop(line, "autoFilter")
+        }
+        // The op was applied to the sheet, so the workbook has it.
+        other => unexpected(other),
+    }
+}
+
+/// The `Stop` for the engine's error `error` on the name of the table that the
+/// `addTable` op of line `line` adds.
+pub(super) fn of_table_name(error: &TableNameError, line: u64) -> Stop {
+    let (reason, hint) = match error {
+        TableNameError::Invalid { reason, .. } => {
+            (OpRefusal::TableNameInvalid, defined_fault(*reason))
+        }
+        TableNameError::Taken { other, .. } => (OpRefusal::TableNameTaken, other.as_str()),
+        // The op was applied to the sheet, so the workbook has it.
+        TableNameError::SheetMissing { .. } => return unexpected(error),
+    };
+    Refusal::new(reason, "/name", hint).stop(line, "addTable")
+}
+
+/// The `Stop` for an error of the engine that the ops were checked for. The
+/// error can quote a name of the workbook, so the message is cut short, with no
+/// `detail`.
+fn unexpected(error: &dyn Display) -> Stop {
+    Stop::io(Echo::new(&error.to_string()).as_str().to_owned())
 }
 
 /// The rule of a sheet name, as the `hint` says it.

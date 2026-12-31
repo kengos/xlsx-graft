@@ -39,12 +39,12 @@
 //! [`part_spill_bytes`](xlsx_graft_write::WriteLimits::part_spill_bytes) of
 //! them for each sheet in memory before the host's scratch storage takes them.
 //! So the sheets of a session that were given a row are at most 8, the sheets
-//! a session deleted not counted: a `rows` or `cell` op that gives a row to a
+//! a session deleted not counted: a `rows`, `cell` or `addTable` op that gives a row to a
 //! ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
 //! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
 //! not counted. Once the limit is reached, a sheet that holds rows is still given
 //! more rows, and every sheet, with rows or not, is still given `merge`,
-//! `columnWidth`, `freezePanes` and `protectSheet`.
+//! `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`.
 
 use super::AddedSheet;
 use crate::rows::Lookups;
@@ -52,7 +52,7 @@ use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
 use crate::write::fields::OpFault;
 use crate::write::op_run::{Cut, Run};
-use crate::write::row_stream::{self, Stream};
+use crate::write::row_stream::{self, Start, Stream};
 use crate::write::rows_fault;
 use crate::write::stop::{Extra, Stop};
 use crate::write::totals::Totals;
@@ -70,7 +70,7 @@ impl<'s> AddedSheet<'s> {
     /// session writes rows to the most sheets already.
     fn stream(&mut self, run: &Run<'_>, totals: &mut Totals) -> Result<&mut Stream<'s>, Stop> {
         let maker = &self.maker;
-        Stream::opened(&mut self.stream, 0, || {
+        Stream::opened(&mut self.stream, Start::default(), || {
             totals.open_rows_sheet(run)?;
             Ok(maker.writer())
         })
@@ -105,7 +105,7 @@ impl<'s> AddedSheet<'s> {
             line,
             lookups,
             &mut self.stream,
-            0,
+            Start::default(),
             &mut |run| {
                 totals.open_rows_sheet(run)?;
                 Ok(maker.writer())
@@ -141,11 +141,42 @@ impl<'s> AddedSheet<'s> {
             let fault = OpFault::at(OpReason::Required, "", "value");
             return Err(Stop::in_op(run.line, run.op, fault));
         }
-        let (row, column) = (at.row(), at.column());
+        let written = self.put(
+            run,
+            at.row(),
+            &RowCell::new(at.column(), style, value),
+            totals,
+        )?;
+        if written == Written::Truncated {
+            // A formula cell is cut only in its `result`, the one string it
+            // holds that is not limited to 8,192 units on its own.
+            let formula = matches!(value, CellValue::Formula { .. });
+            run.cuts.push(Cut {
+                pointer: String::from(if formula { "/result" } else { "" }),
+                place: at,
+            });
+        }
+        Ok(())
+    }
+
+    /// Writes `cell` to the row `row`, after the rows and cells given.
+    ///
+    /// # Errors
+    ///
+    /// `cell_behind_rows` at `/at` for a cell that is not after the last
+    /// given, `date_out_of_range` and `sheets_with_rows_too_many` as for
+    /// [`cell`](Self::cell).
+    pub(super) fn put(
+        &mut self,
+        run: &Run<'_>,
+        row: u32,
+        cell: &RowCell<'_>,
+        totals: &mut Totals,
+    ) -> Result<Written, Stop> {
         let stream = self.stream(run, totals)?;
         let last = stream.last_row();
         let open = stream.open_column();
-        let behind_in_row = !open.is_some_and(|open| column > open);
+        let behind_in_row = !open.is_some_and(|open| cell.column > open);
         if row < last || (row == last && behind_in_row) {
             let last_column = open.filter(|_| row == last);
             let extra = Extra {
@@ -158,19 +189,7 @@ impl<'s> AddedSheet<'s> {
                 run.line, run.op, "/at", reason, "", extra,
             ));
         }
-        let written = stream
-            .put(row, &RowCell::new(column, style, value))
-            .map_err(|error| cell_stop(error, run))?;
-        if written == Written::Truncated {
-            // A formula cell is cut only in its `result`, the one string it
-            // holds that is not limited to 8,192 units on its own.
-            let formula = matches!(value, CellValue::Formula { .. });
-            run.cuts.push(Cut {
-                pointer: String::from(if formula { "/result" } else { "" }),
-                place: at,
-            });
-        }
-        Ok(())
+        stream.put(row, cell).map_err(|error| cell_stop(error, run))
     }
 }
 

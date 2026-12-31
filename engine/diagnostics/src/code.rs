@@ -1529,7 +1529,7 @@ diagnostics! {
         /// session wrote to the sheet).
         rows: Box<RowArgs>,
     } => "op_refused", Error,
-        message: crate::op::refused_message(*reason, hint, *max, rows.row, rows.last_row, rows.last_column, rows.first_row),
+        message: crate::op::refused_message(*reason, op, hint, *max, **rows),
         decided_by: None,
         fix: None;
 

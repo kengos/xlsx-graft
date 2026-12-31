@@ -444,7 +444,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets may be left out:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets may be left out:
 
   ```text
   addSheet(name, [position])                 cell(sheet, at, value, [style], [replaceFormat])
@@ -465,8 +466,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
   [write-ops-content](../../engine/reference/pages/write-ops-content.md)
   describe each op. `styleCell` is a `cell` op without a value. An op that has
-  no method is written with `rawOp(Map<String, ?>)`, with the engine's names as
-  they are.
+  no method, such as `addTable`
+  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)),
+  is written with `rawOp(Map<String, ?>)`, with the engine's names as they are.
 - `null` for an argument in brackets, and for `rows` or `columns` of
   `freezePanes`, is as if it were left out. `null` for another argument is sent
   as `null`: `columnWidth("Data", "B", null)` removes the width of a column of a

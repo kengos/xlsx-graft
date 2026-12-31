@@ -747,8 +747,10 @@ func splitOrders(ctx context.Context, writer *xlsxgraft.Writer, output string, f
 
 `RawOp` writes an op as the engine's reference describes it
 ([workbook](../../engine/reference/pages/write-ops-workbook.md),
-[content](../../engine/reference/pages/write-ops-content.md)). This runs the ops
-of a JSON file:
+[content](../../engine/reference/pages/write-ops-content.md),
+[tables and filters](../../engine/reference/pages/write-ops-tables.md)). An op
+that has no method yet (`addTable` and `autoFilter`) is written with it. This
+runs the ops of a JSON file:
 
 ```go
 // runOps writes the ops that input holds, JSON objects one after the other.

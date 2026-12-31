@@ -45,13 +45,15 @@
 //!   refused.
 //! - A value written to a cell of the header rows of a table of the sheet is
 //!   `table_header` (hint: the table's `ref`) at the `/at` of the op, when the
-//!   op is applied (`headers.rs`). It is reported after the faults of the
+//!   op is applied (`headers.rs`), and so is one written to the header of a
+//!   table that an earlier `addTable` op added (hint: the range of the header). It is reported after the faults of the
 //!   cell that are found when the cell is read (`required`, `op_invalid`,
 //!   `style_undeclared`, the refusals of the styles part), so an op with such a
 //!   fault is reported as that fault. A `style` alone, with or without
 //!   `replaceFormat`, writes no value and is not refused.
 
-use super::headers::header_refusal;
+use super::headers::{header_at, header_refusal};
+use super::tables::added_header_refusal;
 use super::{ExistingOp, ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::rows::cell::decode;
@@ -66,6 +68,13 @@ use xlsx_graft_cell::{CellValue, Written};
 use xlsx_graft_diagnostics::{OpReason, OpRefusal};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::sheet::{CellValueReason, SheetError};
+
+/// An op that wrote a value to a cell: its line and its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in super::super) struct Writer {
+    pub(in super::super) line: u64,
+    pub(in super::super) op: &'static str,
+}
 
 /// The style the `cell` op `op` lays over its cell's format: the one its
 /// `style` names when an op declared it and the op does not replace the
@@ -137,7 +146,8 @@ impl ExistingSheet<'_> {
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
         let replacement = if op.replace_format { style } else { None };
         if tag {
-            header_refusal(self.edit.table_headers(), Some(op.at), run, "/at")?;
+            header_refusal(header_at(self.edit.table_headers(), op.at), run, "/at")?;
+            added_header_refusal(self.tables.header_at(op.at), run, "/at")?;
             let written = (self.edit)
                 .set_cell(op.at, &value, replacement, self.system)
                 .map_err(|error| cell_stop(error, run))?;
@@ -150,7 +160,11 @@ impl ExistingSheet<'_> {
                     place: op.at,
                 });
             }
-            self.lines.insert(op.at, run.line);
+            let writer = Writer {
+                line: run.line,
+                op: "cell",
+            };
+            self.writers.insert(op.at, writer);
             run.formulas = true;
         } else if let Some(format) = replacement {
             engine(self.edit.set_cell_style(op.at, format))?;

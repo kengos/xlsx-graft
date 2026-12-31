@@ -2,14 +2,16 @@
 //! §18.3.1.55 and §18.3.1.54).
 
 mod columns_tree;
+mod grown;
 mod sweep;
 
 use super::{CellRange, SheetError, write_attributes};
 use std::io::{self, Write};
 
 pub(crate) use columns_tree::ColumnsTree;
+pub use grown::grown_overlaps;
 pub(crate) use sweep::first_overlap;
-pub(crate) use sweep::overlap_indices;
+pub use sweep::overlap_indices;
 
 /// The ranges of cells a sheet merges: none of one cell, none that share a
 /// cell, and no more than a sheet holds.

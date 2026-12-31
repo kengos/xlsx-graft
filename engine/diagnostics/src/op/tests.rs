@@ -3,13 +3,24 @@
 
 use super::{invalid_message, refused_message};
 use crate::Echo;
-use crate::{OpReason, OpRefusal, OptionalNumber};
+use crate::{OpReason, OpRefusal, OptionalNumber, RowArgs};
 
-/// The message of `op_refused` for `reason` with a `hint` and none of the
-/// numbers.
+/// The message of `op_refused` for `reason` with a `hint`, none of the numbers
+/// and an op that no message tells from another.
 fn refused(reason: OpRefusal, hint: &str) -> String {
+    refused_of("cell", reason, hint)
+}
+
+/// As [`refused`], for the op `op`.
+fn refused_of(op: &str, reason: OpRefusal, hint: &str) -> String {
     let none = OptionalNumber(None);
-    refused_message(reason, &Echo::new(hint), none, none, none, none, none)
+    refused_message(
+        reason,
+        &Echo::new(op),
+        &Echo::new(hint),
+        none,
+        RowArgs::default(),
+    )
 }
 
 fn none() -> OptionalNumber {
@@ -130,7 +141,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     );
     assert_eq!(
         said(RelationshipsUnknown, "/_rels/.rels"),
-        "the relationships of `/_rels/.rels` are not all known, so the core properties relationship cannot be added"
+        "the relationships of `/_rels/.rels` are not all known, so a relationship cannot be added to them"
     );
     assert_eq!(
         said(PositionFromOne, ""),
@@ -139,12 +150,10 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     assert_eq!(
         refused_message(
             PositionOutOfRange,
+            &Echo::new("cell"),
             &Echo::new(""),
             some(4),
-            OptionalNumber(None),
-            OptionalNumber(None),
-            OptionalNumber(None),
-            OptionalNumber(None)
+            RowArgs::default()
         ),
         "the position is past the end of the sheets; it must be 1 to 4"
     );
@@ -226,7 +235,7 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     );
     assert_eq!(
         said(SingleCellRange, ""),
-        "the range covers one cell, and a merged range covers more than one"
+        "the range covers one cell, and the op takes a range of more than one"
     );
     assert_eq!(
         said(NotCellReference, ""),
@@ -280,22 +289,23 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
         said(ArrayNotAtCell, "A3"),
         "the range of an array formula must start at the cell the formula is written in, `A3`"
     );
+    assert_eq!(
+        said(ColumnNameTaken, "Item"),
+        "the column name is that of an earlier column, `Item`, letter case aside"
+    );
 }
 
 #[test]
 fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
     use OpRefusal::*;
     let numbers = |reason, hint: &str, max, row, last_row, last_column| {
-        let none = OptionalNumber(None);
-        refused_message(
-            reason,
-            &Echo::new(hint),
-            max,
+        let rows = RowArgs {
             row,
             last_row,
             last_column,
-            none,
-        )
+            ..RowArgs::default()
+        };
+        refused_message(reason, &Echo::new("cell"), &Echo::new(hint), max, rows)
     };
     let none = OptionalNumber(None);
     assert_eq!(
@@ -367,12 +377,14 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
     assert_eq!(
         refused_message(
             RowInAppendedRows,
+            &Echo::new("cell"),
             &Echo::new(""),
             none,
-            some(12),
-            none,
-            none,
-            some(10)
+            RowArgs {
+                row: some(12),
+                first_row: some(10),
+                ..RowArgs::default()
+            }
         ),
         "row 12 is not above row 10, the first row `appendRows` wrote, so the op cannot change it"
     );
@@ -388,12 +400,86 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
         refused(TableHeader, "A1:C5"),
         "the op would write to the header rows of the table `A1:C5`, and Excel repairs a table whose header cell is not the name of its column"
     );
+    assert_eq!(
+        refused(AutoFilterTable, "A1:C5"),
+        "the range of the op overlaps `A1:C5`, and the filter of a sheet and a table share no cell"
+    );
+}
+
+#[test]
+fn the_op_refusals_of_the_tables_added_have_a_sentence() {
+    use OpRefusal::*;
+    let most = |reason, max| {
+        let hint = Echo::new("");
+        refused_message(
+            reason,
+            &Echo::new("addTable"),
+            &hint,
+            some(max),
+            RowArgs::default(),
+        )
+    };
+    for (found, expected) in [
+        (
+            refused(TableArray, "A1:C5"),
+            "the rows hold an array formula, or a formula that spills, in a column of the table `A1:C5`, and a table holds none",
+        ),
+        (
+            refused(TableNameInvalid, "character"),
+            "the table name is not one Excel takes (character)",
+        ),
+        (
+            refused(TableNameTaken, "Sales"),
+            "the table name is the name of the table or the defined name `Sales`, letter case aside",
+        ),
+        (
+            refused(TableOverlap, "A1:C5"),
+            "the table overlaps the table `A1:C5`, and two tables share no cell",
+        ),
+        (
+            refused(TableMerge, "A1:B1"),
+            "the table overlaps the merged range `A1:B1`, and cells of a table cannot be merged",
+        ),
+        (
+            most(TablesTooMany, 1024),
+            "the session would add more than 1024 tables in all",
+        ),
+        (
+            most(TableColumnsTooMany, 16384),
+            "the tables the session adds would have more than 16384 columns in all",
+        ),
+    ] {
+        assert_eq!(found, expected);
+    }
+}
+
+#[test]
+fn the_refusals_of_replacerows_about_a_table_say_what_the_rows_do_to_it() {
+    use OpRefusal::*;
+    for (reason, hint, expected) in [
+        (
+            TableHeader,
+            "A1:C5",
+            "`replaceRows` cannot keep the table `A1:C5`: it takes rows only for the one table of a sheet, with one header row, no totals row and the cells of the sheet as its data, and the row of its header must hold the name of each of its columns once; the reference page `write-ops-tables` gives every condition",
+        ),
+        (
+            AutoFilterTable,
+            "C3:F9",
+            "the range the table would have overlaps the filter `C3:F9` of the sheet, and the filter of a sheet and a table share no cell",
+        ),
+        (
+            TableMerge,
+            "C3:D3",
+            "the range the table would have overlaps the merged range `C3:D3`, and cells of a table cannot be merged",
+        ),
+    ] {
+        assert_eq!(refused_of("replaceRows", reason, hint), expected);
+    }
 }
 
 #[test]
 fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
     use OpRefusal::*;
-    let none = OptionalNumber(None);
     assert_eq!(
         refused(MergeTable, "J10:K12"),
         "the range overlaps the table `J10:K12`, and cells of a table cannot be merged"
@@ -409,12 +495,10 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
     assert_eq!(
         refused_message(
             RowHeightsTooMany,
+            &Echo::new("cell"),
             &Echo::new(""),
             some(65_536),
-            none,
-            none,
-            none,
-            none
+            RowArgs::default()
         ),
         "the sheets of the session would hold more than 65536 rows with a height in all"
     );

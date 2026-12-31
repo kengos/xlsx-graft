@@ -1,12 +1,14 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
-use super::super::existing::Finished;
+use super::super::added::Shared;
+use super::super::existing::{Finished, Writer};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::super::styles_part::Open;
+use super::super::tables::PlacedTable;
 use super::Book;
 use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
@@ -19,16 +21,25 @@ use xlsx_graft_write::metadata::DynamicArray;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
+use xlsx_graft_write::table::{NewTable, TableEdit};
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the edits of the worksheets the workbook had,
-/// in the order of their parts, then the removal of the cached values of the
+/// when no sheet op ran), then the tables added to its sheets, then the edits
+/// of the worksheets the workbook had,
+/// in the order of their parts, then those of the parts of their tables, then the
+/// removal of the cached values of the
 /// worksheets in `cached`, then the pivot cache definitions whose data is on
 /// the worksheets in `refreshed`, then the metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
+    /// The tables to add once the sheet ops are applied, before the edits of
+    /// the worksheets, in the order of their ops.
+    pub(in super::super) tables: Vec<SheetTable>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
+    /// The changes to the parts of the tables the workbook had, by the order of
+    /// the worksheets; a part that two of them share has none.
+    pub(in super::super) table_edits: Vec<TableEdit>,
     /// The worksheets the workbook had that no sheet op deleted, whose formula
     /// cells, and the cells inside the ranges of their array formulas, have
     /// their cached values removed: those of a session that wrote a formula, or
@@ -36,7 +47,7 @@ pub(in super::super) struct Edits<R> {
     /// application other than Excel; none otherwise.
     pub(in super::super) cached: Vec<PartName>,
     /// The worksheets the workbook had that no sheet op deleted, that the session
-    /// wrote a value to: a `cell` op with a tag, a `merge` with
+    /// wrote a value to: a `cell` op with a tag, an `addTable`, a `merge` with
     /// `clearValues`, an `appendRows` or a `replaceRows`, whether or not the op
     /// gave a row. The pivot cache definitions whose data is on one of them are
     /// set to be refreshed when the workbook is opened.
@@ -45,11 +56,37 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) arrays: Option<DynamicArray>,
 }
 
+/// A table to add to a sheet of the workbook.
+pub(in super::super) struct SheetTable {
+    /// The line of its `addTable` op.
+    pub(in super::super) line: u64,
+    pub(in super::super) place: TablePlace,
+    pub(in super::super) table: NewTable,
+}
+
+/// The sheet a table is added to.
+#[derive(Clone)]
+pub(in super::super) enum TablePlace {
+    /// The sheet of the name, which the session added, and its worksheet.
+    Added(String, Shared),
+    /// The worksheet of the position in [`Edits::sheet_edits`], and its part.
+    Existing(usize, PartName),
+}
+
+/// The tables `tables` of the sheet `place`.
+fn placed(tables: Vec<PlacedTable>, place: &TablePlace) -> impl Iterator<Item = SheetTable> {
+    tables.into_iter().map(|placed| SheetTable {
+        line: placed.line,
+        place: place.clone(),
+        table: placed.table,
+    })
+}
+
 /// What the ops wrote to a worksheet the workbook had, to find the line and
 /// the op a `cell_in_formula` refusal is reported at.
 pub(in super::super) struct Written {
-    /// The line of the last `cell` op that wrote a value to each cell.
-    pub(in super::super) cells: BTreeMap<CellRef, u64>,
+    /// The last op that wrote a value to each cell.
+    pub(in super::super) cells: BTreeMap<CellRef, Writer>,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     pub(in super::super) clears: Vec<(CellRange, u64)>,
@@ -89,10 +126,18 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
-        let rows = self.added.finish()?;
+        let mut tables = Vec::new();
+        // The first and last row written to each sheet added.
+        let mut rows = BTreeMap::new();
+        for sheet in self.added.finish()? {
+            rows.insert(key(&sheet.name), sheet.rows);
+            let place = TablePlace::Added(sheet.name, sheet.shared);
+            tables.extend(placed(sheet.tables, &place));
+        }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
+        let mut table_edits = Vec::new();
         let mut cell_lines = CellLines::new();
         let mut written_rows = BTreeMap::new();
         let mut refreshed = Vec::new();
@@ -109,7 +154,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
-            let (cells, clears) = (finished.lines, finished.clears);
+            let place = TablePlace::Existing(sheet_edits.len(), finished.part.clone());
+            tables.extend(placed(finished.tables, &place));
+            let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
                 finished
@@ -117,7 +164,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                     .map(|written| (index, (written.op, written.rows))),
             );
             sheet_edits.push(finished.edit);
+            table_edits.extend(finished.table_edits);
         }
+        tables.sort_by_key(|table| table.line);
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
@@ -138,7 +187,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             edits: Edits {
                 package: self.package,
                 structure: self.structure,
+                tables,
                 sheet_edits,
+                table_edits,
                 cached,
                 refreshed,
                 arrays: self.arrays.finish(),
@@ -169,11 +220,11 @@ impl<R: Read + Seek> Book<'_, R> {
 }
 
 /// Whether the session wrote a value to the worksheet whose edit is `finished`: a
-/// `cell` op with a tag, a `merge` with `clearValues`, or an `appendRows` or
-/// `replaceRows` op (also one that gave no row). A format, a height, a
-/// merged range, a width, a pane and a protection are not values.
+/// `cell` op with a tag, an `addTable`, a `merge` with `clearValues`, or an
+/// `appendRows` or `replaceRows` op (also one that gave no row). A format, a
+/// height, a merged range, a width, a pane and a protection are not values.
 fn wrote_values(finished: &Finished) -> bool {
-    !finished.lines.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
+    !finished.writers.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
 }
 
 /// The names of the sheets of a workbook no sheet op changed. The findings of

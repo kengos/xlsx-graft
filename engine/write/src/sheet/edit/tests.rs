@@ -1,7 +1,10 @@
 //! Tests for `SheetEdit`, on workbooks built in memory, opened with
 //! `SheetEdit::open`, changed through its calls and written by a `PackageEdit`:
 //! `open` covers what is read of the part and refused, `merges`, `merge_all`,
-//! `columns`, `rows`, `panes`, `protection`, `cells` (with `cells_rows` for the
+//! `columns`, `rows`, `panes`, `protection`, `auto_filter` (with
+//! `auto_filter_wrapped` for a filter in an `mc:AlternateContent` and
+//! `auto_filter_properties` for worksheets of any shape), `table_parts` (with
+//! `table_parts_properties` for worksheets of any shape), `cells` (with `cells_rows` for the
 //! rows they are in, `cells_formula` for the cells a formula owns), `append`
 //! (the rows added at the end and `last_row`), `append_heights` (the rows
 //! appended that have a height), `replace` (the rows of `sheetData` replaced),
@@ -11,10 +14,14 @@
 //! (exact XML), `order` the order of the root's children, the prefix of the
 //! root and what is written as it was, `refuse` a part whose edited element is
 //! out of order or wrapped, `wrapped` the look-ahead into an
-//! `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
+//! `mc:AlternateContent`, `veil` which parts are refused for one around an
+//! element or inside one that is read (with `veil_properties` for one in any place), and `chain` the use after `StructureEdit`.
 
 mod append;
 mod append_heights;
+mod auto_filter;
+mod auto_filter_properties;
+mod auto_filter_wrapped;
 mod cells;
 mod cells_formula;
 mod cells_rows;
@@ -34,6 +41,10 @@ mod protection;
 mod refuse;
 mod replace;
 mod rows;
+mod table_parts;
+mod table_parts_properties;
+mod veil;
+mod veil_properties;
 mod views;
 mod wrapped;
 
@@ -282,10 +293,15 @@ pub(super) fn text(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
     run(xml, act).sheet()
 }
 
-/// Opens the sheet `xml`, lets `act` call the edit, applies it and writes
-/// the package, which must refuse the part: no zip, and one diagnostic,
-/// given as `code message part`.
+/// What [`outcome`] says of a sheet `xml` that must be refused after `act`.
 pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
+    outcome(xml, act).unwrap_err()
+}
+
+/// Opens the sheet `xml`, lets `act` call the edit, applies it and writes
+/// the package: the text of the sheet, or, when the part is refused, the one
+/// diagnostic, given as `code message part`, and no zip.
+pub(super) fn outcome(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> Result<String, String> {
     let mut package = package(zip(&[xml], &[]));
     let limits = WriteLimits::default();
     let mut diagnostics = Diagnostics::new();
@@ -303,8 +319,11 @@ pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
             &mut diagnostics,
         )
         .unwrap();
-    assert!(written.is_none());
     let records = diagnostics.records();
+    if let Some(sink) = written {
+        assert!(records.is_empty());
+        return Ok(Output { bytes: sink.bytes }.sheet());
+    }
     assert_eq!(records.len(), 1, "{} diagnostics", records.len());
     let at = records[0]
         .location
@@ -312,12 +331,12 @@ pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
         .as_ref()
         .map(|echo| echo.as_str().to_owned());
     let diagnostic = &records[0].diagnostic;
-    format!(
+    Err(format!(
         "{} {} {}",
         diagnostic.code(),
         diagnostic.message(),
         at.unwrap_or_default()
-    )
+    ))
 }
 
 /// Opens the sheet `xml`, lets `act` call the edit, applies it and writes

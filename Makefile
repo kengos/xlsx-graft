@@ -283,7 +283,12 @@
 #                               style declaration), ops-rows.xlsx (create, two
 #                               sheets, styles, and rows, cell, merge,
 #                               columnWidth, freezePanes and protectSheet ops
-#                               on one of them), and for each workbook of
+#                               on one of them), ops-auto-filter.xlsx (create,
+#                               two sheets of rows with an autoFilter on
+#                               each, one renamed), ops-add-table.xlsx
+#                               (create, three tables on two sheets, one
+#                               whose rows are written after it, and a
+#                               formula that names it), and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
 #                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at
@@ -301,14 +306,21 @@
 #                               values and of formulas, and save),
 #                               <stem>-append.<ext> (open, cell ops, a merge
 #                               that clears values, two appendRows ops, and
-#                               save), chart-replace.xlsx (chart.xlsx:
+#                               save), <stem>-table.<ext> (open, an addTable on
+#                               its first worksheet, the cells below its
+#                               header, and save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
-#                               worksheet, and save) and pivot-ops.xlsx
+#                               worksheet, and save), pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in
 #                               the body of the table of its sheet Data and
 #                               of a style alone on a header cell, and save;
-#                               its pivot cache is set to refresh on load);
-#                               then, on a Mac,
+#                               its pivot cache is set to refresh on load),
+#                               pivot-follow.xlsx (pivot.xlsx: open, an
+#                               appendRows op under that table, which covers
+#                               the rows, and save) and pivot-reorder.xlsx
+#                               (pivot.xlsx: open, a replaceRows op with the
+#                               columns of that table in another order, and
+#                               save); then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair

@@ -191,7 +191,7 @@ func schemaObjects(t *testing.T) (ops, defs map[string]schemaObject) {
 	// A Formula is the tagged cell whose tag is `formula`, so it needs that key.
 	ops["cellTags"] = schemaObject{Properties: tags.Properties, Required: []string{"formula"}}
 	ops["column"], ops["row"] = schema.Defs["column"], schema.Defs["row"]
-	if len(ops) != 26 || len(cell.Properties) != 17 {
+	if len(ops) != 28 || len(cell.Properties) != 17 {
 		t.Fatalf("%d ops, and `cell` has %d keys", len(ops), len(cell.Properties))
 	}
 	return ops, schema.Defs
@@ -265,9 +265,25 @@ func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
 	same(t, state, any(map[string]any{"enum": []any{string(Visible), string(Hidden), string(VeryHidden)}}))
 }
 
+// withoutMethod are the ops of the Schema that have no method yet: a caller
+// sends them with RawOp. An op here that is given a method fails
+// TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod until it is taken out.
+var withoutMethod = []string{"addTable", "autoFilter"}
+
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 	want, got := map[string][]string{}, map[string][]string{}
-	for op, object := range opSchema(t) {
+	schema := opSchema(t)
+	for _, op := range withoutMethod {
+		if _, has := schema[op]; !has {
+			t.Errorf("the schema has no op %s", op)
+		}
+		method := strings.ToUpper(op[:1]) + op[1:]
+		if _, has := reflect.TypeFor[*WriteSession]().MethodByName(method); has {
+			t.Errorf("%s has a method: take it out of withoutMethod", op)
+		}
+		delete(schema, op)
+	}
+	for op, object := range schema {
 		switch op {
 		case "create", "open", "save", "cellTags":
 			// The Writer sends the first three, and the last is no op.

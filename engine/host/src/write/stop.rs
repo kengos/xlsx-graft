@@ -138,8 +138,9 @@ impl Stop {
         Self::Baseline(Box::new(report))
     }
 
-    /// An `io` failure saying `message`, which quotes nothing but numbers,
-    /// ranges of cells and fixed words.
+    /// An `io` failure saying `message`, with no `detail`. The message quotes
+    /// nothing that has to be kept short: numbers, ranges of cells, fixed
+    /// words, or a text of the workbook already cut to an `Echo`.
     pub(super) fn io(message: String) -> Self {
         Self::Failed(Failure::io(message))
     }

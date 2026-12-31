@@ -3,6 +3,7 @@
 
 use super::cell_refusal;
 use crate::write::book::{CellLines, Written};
+use crate::write::existing::Writer;
 use crate::write::stop::{Extra, Stop};
 use std::collections::BTreeMap;
 use xlsx_graft_cell::CellRef;
@@ -30,7 +31,22 @@ fn error(part: &str, at: &str) -> WriteError {
 fn lines_with(clears: &[(&str, u64)]) -> CellLines {
     let mut lines = CellLines::new();
     let part = PartName::parse("/xl/worksheets/sheet2.xml").unwrap();
-    let cells = BTreeMap::from([(cell("E5"), 7), (cell("B3"), 4)]);
+    let cells = BTreeMap::from([
+        (
+            cell("E5"),
+            Writer {
+                line: 7,
+                op: "cell",
+            },
+        ),
+        (
+            cell("B3"),
+            Writer {
+                line: 4,
+                op: "cell",
+            },
+        ),
+    ]);
     let clears = clears
         .iter()
         .map(|(range, line)| (CellRange::parse(range).unwrap(), *line))
