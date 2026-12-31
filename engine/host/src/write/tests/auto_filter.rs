@@ -558,3 +558,78 @@ fn a_filter_the_workbook_holds_in_an_alternate_content_is_not_left_there_in_sile
         }
     }
 }
+
+/// A filter by icon as Excel keeps it: an `mc:AlternateContent` in the
+/// `filterColumn` (MS-XLSX 2.2.4.12).
+const BY_ICON: &str = concat!(
+    r#"<autoFilter ref="A1:B9"><filterColumn colId="0">"#,
+    r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+    r#"<mc:Choice Requires="x14" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">"#,
+    r#"<x14:iconFilter iconSet="3Arrows"/></mc:Choice>"#,
+    r#"<mc:Fallback><customFilters><customFilter val="1"/></customFilters></mc:Fallback>"#,
+    r#"</mc:AlternateContent></filterColumn></autoFilter>"#,
+);
+
+/// A filter with a sort by icon beside it: an `mc:AlternateContent` in the
+/// `sortState` (MS-XLSX 2.2.4.12).
+const SORTED_BY_ICON: &str = concat!(
+    r#"<autoFilter ref="A1:B9"/><sortState ref="A2:B9">"#,
+    r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+    r#"<mc:Choice Requires="x14" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main">"#,
+    r#"<x14:sortCondition sortBy="icon" ref="B2:B9" iconSet="3Arrows"/></mc:Choice>"#,
+    r#"<mc:Fallback><sortCondition ref="B2:B9"/></mc:Fallback>"#,
+    r#"</mc:AlternateContent></sortState>"#,
+);
+
+/// Replaces and removes the filter of a sheet whose filter is `old`: nothing of
+/// it stays.
+fn replaced_and_removed(old: &str) {
+    let body = |filter: &str| sheet(&format!("<sheetData/>{filter}<pageMargins/>"));
+    let input = workbook(&body(old), "");
+    for (range, expected) in [(r#""A1:C9""#, r#"<autoFilter ref="A1:C9"/>"#), ("null", "")] {
+        let (_, bytes) = written(&[OPEN, &filter("Data", range), SAVE], Some(&input));
+        assert_eq!(zip_entry(&bytes, DATA).unwrap(), body(expected), "{range}");
+    }
+}
+
+/// Adds a table to a sheet whose filter is `kept`, of the range `A1:B9`: beside
+/// it the table is written and the filter is as it was, over it the table is
+/// refused.
+fn takes_a_table_beside(kept: &str) {
+    let table = |at: &str| {
+        format!(
+            r#"{{"op":"addTable","sheet":"Data","name":"Sales","at":"{at}","columns":["a","b"]}}"#
+        )
+    };
+    let body =
+        |rows: &str, parts: &str| sheet(&format!("<sheetData>{rows}</sheetData>{kept}{parts}"));
+    let input = workbook(&body("", ""), "");
+    let (_, bytes) = written(&[OPEN, &table("E1"), SAVE], Some(&input));
+    let header = r#"<row r="1"><c r="E1" t="inlineStr"><is><t>a</t></is></c><c r="F1" t="inlineStr"><is><t>b</t></is></c></row>"#;
+    let parts =
+        format!(r#"<tableParts count="1"><tablePart xmlns:r="{R}" r:id="rId3"/></tableParts>"#);
+    assert_eq!(zip_entry(&bytes, DATA).unwrap(), body(header, &parts));
+    let mut expected = fault("op_refused", "auto_filter_table", "A1:B9", 2, "/at");
+    expected["args"]["op"] = json!("addTable");
+    assert_eq!(found(&[OPEN, &table("B9"), SAVE], Some(&input)), expected);
+}
+
+#[test]
+fn a_filter_by_icon_is_replaced_and_removed_whole() {
+    replaced_and_removed(BY_ICON);
+}
+
+#[test]
+fn a_sort_by_icon_is_removed_whole_with_the_filter() {
+    replaced_and_removed(SORTED_BY_ICON);
+}
+
+#[test]
+fn a_table_is_added_beside_a_filter_by_icon() {
+    takes_a_table_beside(BY_ICON);
+}
+
+#[test]
+fn a_table_is_added_beside_a_sort_by_icon() {
+    takes_a_table_beside(SORTED_BY_ICON);
+}

@@ -14,7 +14,7 @@ use crate::sheet::{RootChild, WorksheetChild};
 use xlsx_graft_xml::events::{BytesStart, Event};
 
 pub use children::Veiled;
-pub(super) use children::WrappedChildren;
+pub(super) use children::{Reach, WrappedChildren};
 
 /// The kinds that a call for the filter of the sheet depends on: it changes
 /// both.
@@ -31,6 +31,17 @@ pub(super) const BESIDE_TABLE: [WorksheetChild; 4] = [
     WorksheetChild::MergeCells,
     WorksheetChild::SheetData,
 ];
+
+/// How far a child of the root of the kind `kind` is read or rewritten. The
+/// `ref` of an `autoFilter` is read and the element, as the `sortState` beside
+/// it, is replaced or dropped whole. Excel keeps an `mc:AlternateContent` inside
+/// both, for an icon filter or a sort by icon (MS-XLSX 2.2.4.12).
+pub(super) fn reach(kind: WorksheetChild) -> Reach {
+    match kind {
+        WorksheetChild::AutoFilter | WorksheetChild::SortState => Reach::StartTag,
+        _ => Reach::Content,
+    }
+}
 
 /// The most events looked ahead inside an `mc:AlternateContent`: past them
 /// the wrapper is an [`RootChild::Other`]. The events are held until the
@@ -122,7 +133,9 @@ impl SheetEdit {
     /// an `mc:AlternateContent`, or has one inside of: an element of the kind
     /// is in an `mc:Choice` or `mc:Fallback` that is not in an element of
     /// another kind, or an element of the kind that is a child of the root has
-    /// an `mc:AlternateContent` with an end tag inside it, at any depth.
+    /// an `mc:AlternateContent` with an end tag inside it, at any depth. One
+    /// inside an `autoFilter` or a `sortState` does not count: these are read by
+    /// their start tag alone, and Excel keeps an icon filter that way.
     ///
     /// What the calls of a `SheetEdit` say of a kind
     /// ([`filter_range`](Self::filter_range),

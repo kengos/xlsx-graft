@@ -14,8 +14,8 @@
 //! (exact XML), `order` the order of the root's children, the prefix of the
 //! root and what is written as it was, `refuse` a part whose edited element is
 //! out of order or wrapped, `wrapped` the look-ahead into an
-//! `mc:AlternateContent`, `veil` which parts are refused for one around or
-//! inside an element (with `veil_properties` for one in any place), and `chain` the use after `StructureEdit`.
+//! `mc:AlternateContent`, `veil` which parts are refused for one around an
+//! element or inside one that is read (with `veil_properties` for one in any place), and `chain` the use after `StructureEdit`.
 
 mod append;
 mod append_heights;

@@ -177,11 +177,11 @@ impl SheetEdit {
     /// through wherever it is.
     ///
     /// Before anything is written, the part is refused in the same way when an
-    /// `mc:AlternateContent` is around or inside an element of a kind the
-    /// calls depend on, in any place ([`veiled`](Self::veiled)): the
-    /// `autoFilter` and the `sortState` when the filter is set, or removed from
-    /// a sheet that has one; the `tableParts`, the `autoFilter`, the
-    /// `mergeCells` and the `sheetData` when a table is added. The offset is
+    /// `mc:AlternateContent` hides an element of a kind the calls depend on, in
+    /// any place ([`veiled`](Self::veiled)): one around the `autoFilter` or the
+    /// `sortState` when the filter is set, or removed from a sheet that has one;
+    /// one around the `autoFilter`, or around or inside the `tableParts`, the
+    /// `mergeCells` or the `sheetData`, when a table is added. The offset is
     /// that of the outermost `mc:AlternateContent` in the part that was
     /// opened. The calls that write the other kinds do not ask this.
     ///

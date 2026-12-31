@@ -123,10 +123,10 @@ impl SheetEdit {
     /// of the sheet targets, the `Id` that
     /// [`TableParts::add`](crate::table::TableParts::add) returned: a
     /// `tablePart` is added to the `tableParts` of the part, or to a new one.
-    /// A part with an `mc:AlternateContent` around or inside its `tableParts`,
-    /// `autoFilter`, `mergeCells` or `sheetData` ([`veiled`](Self::veiled)) is
-    /// refused ([`apply`](Self::apply)): what is there is not in
-    /// [`filter_range`](Self::filter_range) or
+    /// A part with an `mc:AlternateContent` around its `autoFilter`, or around or
+    /// inside its `tableParts`, `mergeCells` or `sheetData`
+    /// ([`veiled`](Self::veiled)), is refused ([`apply`](Self::apply)): what is
+    /// there is not in [`filter_range`](Self::filter_range) or
     /// [`merged_ranges`](Self::merged_ranges), which the caller compares the
     /// table with, nor in [`last_row`](Self::last_row).
     /// The header cells of the table are written by the caller, and the

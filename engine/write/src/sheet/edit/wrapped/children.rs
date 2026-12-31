@@ -15,6 +15,16 @@ pub struct Veiled<K> {
     pub offset: u64,
 }
 
+/// How far an element of a kind is read or rewritten. What is copied or dropped
+/// whole is not read: a markup compatibility element in it hides nothing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::sheet::edit) enum Reach {
+    /// Its start tag alone.
+    StartTag,
+    /// The elements in it too, at any depth.
+    Content,
+}
+
 /// The kinds of child that are veiled, each with the first place that veils
 /// it, in the order of the part.
 ///
@@ -24,23 +34,26 @@ pub struct Veiled<K> {
 ///
 /// - an element K has only transparent elements, one or more, between it and
 ///   the root; or
-/// - an element K that is a child of the root has a transparent element with
-///   an end tag inside it, at any depth.
+/// - an element K that is a child of the root, and whose content is read
+///   ([`Reach::Content`]), has a transparent element with an end tag inside it,
+///   at any depth.
 ///
 /// What is read of the children of the root is all there is of K only when K
 /// is not veiled. So an edit whose result depends on a kind, because it changes
 /// that kind or compares a range with it, asks here for the kind
 /// ([`first_of`](Self::first_of)) and refuses the part when it is veiled; what
-/// is in the transparent element is neither read nor changed. The rule is the
-/// same for every kind and at every depth:
+/// is in the transparent element is neither read nor changed. The caller says
+/// with each element how far its kind is read; the rule is otherwise the same
+/// for every kind and at every depth:
 ///
 /// | The part has | Example | K |
 /// | --- | --- | --- |
 /// | K in an `mc:Choice` or `mc:Fallback` of a root wrapper, in any place | `mc:Fallback` > `autoFilter` | veiled |
 /// | the same in nested wrappers | `mc:Choice` > `mc:AlternateContent` > `mc:Choice` > `autoFilter` | veiled |
 /// | K in markup that is not well made | `mc:AlternateContent` > `autoFilter` | veiled |
-/// | a wrapper as a child of a K of the root | `mergeCells` > wrapper > `mergeCell` | veiled |
-/// | a wrapper deeper in a K of the root | `row` > wrapper > `c` | veiled |
+/// | a wrapper as a child of a K of the root whose content is read | `mergeCells` > wrapper > `mergeCell` | veiled |
+/// | a wrapper deeper in such a K | `row` > wrapper > `c` | veiled |
+/// | a wrapper in a K of the root whose start tag alone is read | `autoFilter` > `filterColumn` > wrapper > `x14:iconFilter` | not veiled |
 /// | K in an element of another kind in a wrapper | `customSheetView` > `autoFilter` | not veiled |
 /// | an `mc:AlternateContent` with no end tag, which holds nothing | | not veiled |
 /// | a wrapper around or inside another kind | wrapper > `controls` | not veiled |
@@ -56,8 +69,8 @@ pub(in crate::sheet::edit) struct WrappedChildren<K> {
     /// Where the outermost of them starts.
     offset: u64,
     /// The kind of the last child of the root, `None` for one of no kind and
-    /// for a transparent one.
-    child: Option<K>,
+    /// for a transparent one, and how far it is read.
+    child: Option<(K, Reach)>,
 }
 
 impl<K> Default for WrappedChildren<K> {
@@ -74,11 +87,11 @@ impl<K> Default for WrappedChildren<K> {
 impl<K: Copy + PartialEq> WrappedChildren<K> {
     /// The element `name` starts at `offset`, `depth` elements (the root
     /// included) inside; `kind` is the kind of child of the root it would be,
-    /// and `opened` is whether it has an end tag.
+    /// with how far that is read, and `opened` is whether it has an end tag.
     pub(in crate::sheet::edit) fn enter(
         &mut self,
         name: &Resolved<'_, '_>,
-        kind: Option<K>,
+        kind: Option<(K, Reach)>,
         (depth, opened): (usize, bool),
         offset: u64,
     ) {
@@ -94,12 +107,16 @@ impl<K: Copy + PartialEq> WrappedChildren<K> {
         }
         if !in_markup(name) {
             if around > 0 && seen_through {
-                self.veil(kind, self.offset);
+                self.veil(kind.map(|(kind, _)| kind), self.offset);
             }
         } else if opened && seen_through {
             self.transparent += 1;
         } else if opened {
-            self.veil(self.child, offset);
+            let read = self.child.and_then(|(kind, reach)| match reach {
+                Reach::StartTag => None,
+                Reach::Content => Some(kind),
+            });
+            self.veil(read, offset);
         }
     }
 

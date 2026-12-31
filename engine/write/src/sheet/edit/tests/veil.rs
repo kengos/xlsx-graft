@@ -1,7 +1,7 @@
 //! Which worksheets the calls that depend on a kind of child refuse for a
-//! markup compatibility element around or inside an element of that kind:
-//! each kind in each form of the table of `WrappedChildren`, with the whole
-//! refusal, and the calls that do not ask.
+//! markup compatibility element around an element of that kind, or inside one
+//! whose content is read: each kind in each form of the table of
+//! `WrappedChildren`, with the whole refusal, and the calls that do not ask.
 
 use super::wrapped::MC;
 use super::{NS, R, SHEET, outcome, r};
@@ -72,12 +72,30 @@ impl Kind {
         element(self.start, &element(self.child, inside))
     }
 
+    /// Whether what the element holds is read too, and not its start tag alone.
+    fn is_read_inside(&self) -> bool {
+        match self.kind {
+            WorksheetChild::AutoFilter | WorksheetChild::SortState => false,
+            WorksheetChild::TableParts | WorksheetChild::MergeCells | WorksheetChild::SheetData => {
+                true
+            }
+            other => panic!("no case for {other:?}"),
+        }
+    }
+
     /// The children of the root in which the kind is veiled.
     fn veiled(&self) -> Vec<String> {
+        let mut bodies = self.around();
+        if self.is_read_inside() {
+            bodies.extend(self.inside());
+        }
+        bodies
+    }
+
+    /// Markup compatibility elements around the element.
+    fn around(&self) -> Vec<String> {
         let whole = self.holding("");
         let other = "<sheetCalcPr/>";
-        let child = element(self.child, "");
-        let deeper = element(self.deeper, "");
         vec![
             // In an `mc:Choice` or an `mc:Fallback`, in any place.
             alternate(&choice(&whole)),
@@ -93,6 +111,14 @@ impl Kind {
             choice(&whole),
             choice(&choice(&whole)),
             fallback(&format!("{other}{whole}")),
+        ]
+    }
+
+    /// Markup compatibility elements inside the element.
+    fn inside(&self) -> Vec<String> {
+        let child = element(self.child, "");
+        let deeper = element(self.deeper, "");
+        vec![
             // As a child of the element.
             element(self.start, &alternate(&choice(&child))),
             element(self.start, &format!("{child}{}", alternate(""))),
@@ -122,7 +148,7 @@ impl Kind {
             WorksheetChild::TableParts => format!("{other}{whole}"),
             _ => format!("{whole}{other}"),
         };
-        vec![
+        let mut bodies = vec![
             whole.clone(),
             // In an element of another kind in a wrapper.
             alternate(&choice(&view(&whole))),
@@ -141,7 +167,11 @@ impl Kind {
                 r#"<q:{} xmlns:q="urn:q"/>"#,
                 self.kind.local_name()
             ))),
-        ]
+        ];
+        if !self.is_read_inside() {
+            bodies.extend(self.inside());
+        }
+        bodies
     }
 
     /// The worksheet with the child `child`, and a `sheetData` when that is

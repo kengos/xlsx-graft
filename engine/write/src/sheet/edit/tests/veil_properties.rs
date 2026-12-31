@@ -195,8 +195,11 @@ fn veil(root: &Node, starts: &[u64], kind: WorksheetChild) -> Option<Veiled<Work
         let within = is_kind(number)
             && !around.is_empty()
             && around.iter().all(|&number| list[number].0.is_markup());
-        // Markup in a child of the root that is of the kind.
-        let holding = element.is_markup()
+        // Markup in a child of the root that is of the kind, but for a filter
+        // and a sort: their start tag alone is read.
+        let start_tag = matches!(kind, WorksheetChild::AutoFilter | WorksheetChild::SortState);
+        let holding = !start_tag
+            && element.is_markup()
             && !element.empty
             && around.first().is_some_and(|&number| is_kind(number));
         match (within, holding) {

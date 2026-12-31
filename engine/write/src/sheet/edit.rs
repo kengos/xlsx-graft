@@ -91,8 +91,10 @@ use xlsx_graft_package::{Package, PartName};
 /// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
 /// writes nothing ([`apply`](Self::apply) says more). A part a table is added to
-/// is refused too when an `mc:AlternateContent` is around or inside its
-/// `autoFilter`, `mergeCells` or `sheetData` ([`veiled`](Self::veiled)).
+/// is refused too when an `mc:AlternateContent` is around its `autoFilter`, or
+/// around or inside its `tableParts`, `mergeCells` or `sheetData`, and one whose
+/// filter is set or removed when it is around the `autoFilter` or the
+/// `sortState` ([`veiled`](Self::veiled)).
 ///
 /// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
 /// `clear_merged_values` clears and the rows `append_rows` appends are applied

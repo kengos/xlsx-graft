@@ -14,7 +14,7 @@ use super::protection::ProtectionEdit;
 use super::table_parts::TablePartsEdit;
 use super::tables;
 use super::tag::attribute;
-use super::wrapped::WrappedChildren;
+use super::wrapped::{WrappedChildren, reach};
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
@@ -83,7 +83,7 @@ impl Scan {
         self.has_views |= self.depth >= 1 && is("sheetViews");
         self.wrapped.enter(
             &name,
-            child_kind(&name),
+            child_kind(&name).map(|kind| (kind, reach(kind))),
             (self.depth, opened),
             reader.offset(),
         );
