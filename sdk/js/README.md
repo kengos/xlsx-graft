@@ -13,7 +13,8 @@ diagnostic's `detail` is the same sentence whole, line breaks and control
 characters included. Otherwise `detail` is `null`, so this is the fullest there is:
 
 ```js
-if (result.error) console.error(result.error.detail ?? result.error.message);
+// As JSON, which escapes a line break and what a terminal would act on.
+if (result.error) console.error(JSON.stringify(result.error.detail ?? result.error.message));
 ```
 
 Log `message`: it is one line. `detail` keeps line breaks and control
