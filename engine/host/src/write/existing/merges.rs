@@ -99,6 +99,45 @@ impl HeldMerges {
 }
 
 impl ExistingSheet<'_> {
+    /// Holds the range `range` of the op on line `run.line` to merge when the
+    /// session saves. `totals` counts the ranges the session holds in all.
+    ///
+    /// # Errors
+    ///
+    /// `merges_too_many` when the session holds the most ranges already.
+    pub(super) fn merge(
+        &mut self,
+        run: &Run<'_>,
+        range: CellRange,
+        totals: &mut Totals,
+    ) -> Result<(), Stop> {
+        totals.add_merge(run)?;
+        self.merges.hold(range, run.line);
+        Ok(())
+    }
+
+    /// Removes every range with the corners of `range`: the sheet's own and
+    /// the ones held to merge.
+    ///
+    /// # Errors
+    ///
+    /// `merge_missing` when the sheet merges no such range.
+    pub(super) fn unmerge(
+        &mut self,
+        run: &Run<'_>,
+        range: CellRange,
+        totals: &mut Totals,
+    ) -> Result<(), Stop> {
+        let removed = self.merges.release(range);
+        let in_part = self.edit.unmerge(range).is_ok();
+        if removed == 0 && !in_part {
+            let reason = OpRefusal::MergeMissing;
+            return Err(Stop::refused(run.line, run.op, "/range", reason, ""));
+        }
+        totals.merges -= removed;
+        Ok(())
+    }
+
     /// Merges `range`, the range of the `merge` op with `clearValues` of
     /// `run`, and clears the values of its cells other than its top-left one.
     /// `totals` counts the ranges the session holds in all.

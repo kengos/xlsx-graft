@@ -34,6 +34,7 @@
 mod accepted;
 mod auto_filter;
 mod cells;
+mod finish;
 mod formats;
 mod headers;
 mod layout;
@@ -43,19 +44,17 @@ mod rows;
 use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
-use self::rows::{RowsWritten, SheetRows};
+use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
-use super::styles::Styles;
-use super::styles_part::Open;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::{CellRef, DateSystem};
-use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
+use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
@@ -63,6 +62,7 @@ use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
 pub(super) use cells::overlay_of;
+pub(super) use finish::Finished;
 
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet<'s> {
@@ -197,40 +197,6 @@ impl<'s> ExistingSheet<'s> {
         }
     }
 
-    /// Holds the range `range` of the op on line `run.line` to merge when the
-    /// session saves. `totals` counts the ranges the session holds in all.
-    ///
-    /// # Errors
-    ///
-    /// `merges_too_many` when the session holds the most ranges already.
-    fn merge(&mut self, run: &Run<'_>, range: CellRange, totals: &mut Totals) -> Result<(), Stop> {
-        totals.add_merge(run)?;
-        self.merges.hold(range, run.line);
-        Ok(())
-    }
-
-    /// Removes every range with the corners of `range`: the sheet's own and
-    /// the ones held to merge.
-    ///
-    /// # Errors
-    ///
-    /// `merge_missing` when the sheet merges no such range.
-    fn unmerge(
-        &mut self,
-        run: &Run<'_>,
-        range: CellRange,
-        totals: &mut Totals,
-    ) -> Result<(), Stop> {
-        let removed = self.merges.release(range);
-        let in_part = self.edit.unmerge(range).is_ok();
-        if removed == 0 && !in_part {
-            let reason = OpRefusal::MergeMissing;
-            return Err(Stop::refused(run.line, run.op, "/range", reason, ""));
-        }
-        totals.merges -= removed;
-        Ok(())
-    }
-
     /// What the sheet holds, for [`Totals::remove`] when the session deletes
     /// it.
     pub(super) fn held(&self) -> Held {
@@ -241,51 +207,6 @@ impl<'s> ExistingSheet<'s> {
             row_heights: self.heights.len(),
         }
     }
-
-    /// The edit with the cell formats resolved, the ranges held merged and the
-    /// rows of `appendRows` and `replaceRows` given to it, when the session
-    /// saves: the part, the line of the last op that wrote a value to each
-    /// cell, the ranges the `merge` ops with `clearValues` cleared and the
-    /// rows written come with it.
-    ///
-    /// # Errors
-    ///
-    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`],
-    /// [`auto_filter::check`] and
-    /// [`SheetRows::finish`].
-    pub(super) fn finish<R: Read + Seek>(
-        self,
-        styles: &mut Styles,
-        open: &mut Open<'_, R>,
-    ) -> Result<Finished, Stop> {
-        let mut edit = self.edit;
-        self.formats.resolve(&mut edit, styles, open)?;
-        let mut edit = self.merges.merge_into(edit)?;
-        auto_filter::check(self.filter, edit.table_ranges())?;
-        let rows = self.rows.finish(&mut edit, &self.maker)?;
-        Ok(Finished {
-            edit,
-            part: self.part,
-            lines: self.lines,
-            clears: self.clears,
-            rows,
-        })
-    }
-}
-
-/// An [`ExistingSheet`] when the session saves it.
-pub(super) struct Finished {
-    pub(super) edit: SheetEdit,
-    /// The worksheet part of the edit.
-    pub(super) part: PartName,
-    /// The line of the last op that wrote a value to each cell.
-    pub(super) lines: BTreeMap<CellRef, u64>,
-    /// The ranges the `merge` ops with `clearValues` cleared, each with the
-    /// line of its op.
-    pub(super) clears: Vec<(CellRange, u64)>,
-    /// The op and the rows that `appendRows` or `replaceRows` ops wrote; `None`
-    /// when neither op named the sheet.
-    pub(super) rows: Option<RowsWritten>,
 }
 
 #[cfg(test)]
