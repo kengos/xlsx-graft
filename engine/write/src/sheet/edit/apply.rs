@@ -2,9 +2,8 @@
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`, `columns`,
 //! `rows`, `cells`, `panes`, `protection`, `auto_filter`, `table_parts`,
-//! `dimension`), the
-//! kinds the part lacks written where `ChildPlacer` says, and every other byte
-//! as it was.
+//! `dimension`), the kinds the part lacks written where `ChildPlacer` says, and
+//! every other byte as it was.
 
 mod rewriter;
 
@@ -161,12 +160,11 @@ impl SheetEdit {
     ///
     /// Of an `mc:AlternateContent`, the first element of its first
     /// `mc:Choice` says what it wraps. An `autoFilter`, a `sortState` and a
-    /// `tableParts` are
-    /// found in every branch, also of an `mc:AlternateContent` inside a
-    /// branch, so that a change of the filter never leaves a filter or a sort
-    /// the part had (the first of them is the kind named) and a table added
-    /// never makes a second `tableParts`; the
-    /// `autoFilter` of a custom view (`customSheetViews`) is not the sheet's.
+    /// `tableParts` are found in every branch, also of an `mc:AlternateContent`
+    /// inside a branch, so that a change of the filter never leaves a filter or
+    /// a sort the part had (the first of them is the kind named) and a table
+    /// added never makes a second `tableParts`; the `autoFilter` of a custom
+    /// view (`customSheetViews`) is not the sheet's.
     ///
     /// # Call `StructureEdit::apply` first
     ///
