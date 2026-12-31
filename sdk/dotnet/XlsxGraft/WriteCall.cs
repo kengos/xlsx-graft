@@ -98,12 +98,7 @@ internal unsafe class WriteCall
     internal virtual int Close(IntPtr handle) => writeClose(handle);
 
     /// <summary>As <see cref="Capi.ErrorMessage"/>.</summary>
-    internal virtual string ErrorMessage()
-    {
-        byte* address = null;
-        nuint length = 0;
-        return errorMessage(&address, &length) == StatusDiagnostic.Ok ? Capi.Text(address, length) : string.Empty;
-    }
+    internal virtual string ErrorMessage() => Capi.FailureText(errorMessage);
 
     private static (int Status, byte[]? Bytes) Lent(delegate* unmanaged[Cdecl]<IntPtr, byte**, nuint*, int> lend, IntPtr handle)
     {

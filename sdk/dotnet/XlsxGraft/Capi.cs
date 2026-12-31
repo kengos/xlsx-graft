@@ -166,11 +166,14 @@ internal unsafe class Capi
     /// failed: the operating system's thread, so call it right after the call
     /// that failed.
     /// </summary>
-    internal virtual string ErrorMessage()
+    internal virtual string ErrorMessage() => FailureText(errorMessage);
+
+    /// <summary>What <paramref name="function"/> lends of the thread's last failure, copied out; empty when it lends none.</summary>
+    internal static string FailureText(delegate* unmanaged[Cdecl]<byte**, nuint*, int> function)
     {
         byte* address = null;
         nuint length = 0;
-        return errorMessage(&address, &length) == StatusDiagnostic.Ok ? Text(address, length) : string.Empty;
+        return function(&address, &length) == StatusDiagnostic.Ok ? Text(address, length) : string.Empty;
     }
 }
 
