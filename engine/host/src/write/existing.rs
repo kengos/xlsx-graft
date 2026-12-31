@@ -35,6 +35,7 @@
 mod accepted;
 mod auto_filter;
 mod cells;
+mod finish;
 mod formats;
 mod headers;
 mod layout;
@@ -43,14 +44,13 @@ mod rows;
 
 use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
+use self::headers::{Header, headers_of};
 use self::merges::HeldMerges;
-use self::rows::{RowsWritten, SheetRows};
+use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
-use super::styles::Styles;
-use super::styles_part::Open;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use std::collections::{BTreeMap, BTreeSet};
@@ -64,10 +64,14 @@ use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
 pub(super) use cells::overlay_of;
+pub(super) use finish::Finished;
 
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet<'s> {
     edit: SheetEdit,
+    /// The header rows of the tables of the sheet, which no op writes a value
+    /// to.
+    headers: Vec<Header>,
     /// The worksheet part the edit is of.
     part: PartName,
     /// The date system the workbook counts the dates of its cells in.
@@ -114,6 +118,7 @@ impl<'s> ExistingSheet<'s> {
         maker: Maker<'s>,
     ) -> Self {
         Self {
+            headers: headers_of(edit.tables()),
             edit,
             part,
             system,
@@ -241,50 +246,6 @@ impl<'s> ExistingSheet<'s> {
             row_heights: self.heights.len(),
         }
     }
-
-    /// The edit with the cell formats resolved, the ranges held merged, the
-    /// auto filter set and the rows of `appendRows` and `replaceRows` given to
-    /// it, when the session saves: the part, the line of the last op that
-    /// wrote a value to each cell, the ranges the `merge` ops with
-    /// `clearValues` cleared and the rows written come with it.
-    ///
-    /// # Errors
-    ///
-    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`],
-    /// [`HeldFilter::set_in`] and [`SheetRows::finish`].
-    pub(super) fn finish<R: Read + Seek>(
-        self,
-        styles: &mut Styles,
-        open: &mut Open<'_, R>,
-    ) -> Result<Finished, Stop> {
-        let mut edit = self.edit;
-        self.formats.resolve(&mut edit, styles, open)?;
-        let mut edit = self.merges.merge_into(edit)?;
-        self.filter.set_in(&mut edit)?;
-        let rows = self.rows.finish(&mut edit, &self.maker)?;
-        Ok(Finished {
-            edit,
-            part: self.part,
-            lines: self.lines,
-            clears: self.clears,
-            rows,
-        })
-    }
-}
-
-/// An [`ExistingSheet`] when the session saves it.
-pub(super) struct Finished {
-    pub(super) edit: SheetEdit,
-    /// The worksheet part of the edit.
-    pub(super) part: PartName,
-    /// The line of the last op that wrote a value to each cell.
-    pub(super) lines: BTreeMap<CellRef, u64>,
-    /// The ranges the `merge` ops with `clearValues` cleared, each with the
-    /// line of its op.
-    pub(super) clears: Vec<(CellRange, u64)>,
-    /// The op and the rows that `appendRows` or `replaceRows` ops wrote; `None`
-    /// when neither op named the sheet.
-    pub(super) rows: Option<RowsWritten>,
 }
 
 #[cfg(test)]

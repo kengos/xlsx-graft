@@ -47,7 +47,7 @@ impl SheetEdit {
     ///   it opens the workbook.
     /// - A table of the sheet whose header cell is not the text of its
     ///   `tableColumn`'s `name` is repaired by Excel: the caller reads
-    ///   [`table_headers`](Self::table_headers) and refuses the call
+    ///   [`tables`](Self::tables) and refuses the call
     ///   when the sheet has a table with a header row, since the rows
     ///   replace the header cells too.
     /// - `sharedStrings` is neither read nor written: the strings the part's

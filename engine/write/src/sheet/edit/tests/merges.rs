@@ -257,3 +257,15 @@ fn a_range_merged_and_unmerged_is_not_written_and_one_merged_again_is_written_on
     });
     assert_eq!(got, sheet("<sheetData/>"));
 }
+
+#[test]
+fn the_ranges_merged_now_are_the_ones_of_the_part_not_unmerged_and_the_ones_added() {
+    let bad = ONE.replace("</mergeCells>", r#"<mergeCell ref="x"/></mergeCells>"#);
+    let mut edit = open(&sheet(&format!("<sheetData/>{bad}")));
+    edit.merge(r("G1:H2")).unwrap();
+    edit.merge(r("J1:K2")).unwrap();
+    edit.unmerge(r("A1:B2")).unwrap();
+    edit.unmerge(r("J1:K2")).unwrap();
+    let ranges: Vec<_> = edit.merged_ranges().collect();
+    assert_eq!(ranges, [r("D1:E2"), r("G1:H2")]);
+}

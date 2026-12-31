@@ -231,7 +231,7 @@ impl<'s> ExistingSheet<'s> {
             let reason = OpRefusal::RowsEdited;
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
-        header_refusal(self.edit.table_headers(), None, run, "")?;
+        header_refusal(&self.headers, None, run, "")?;
         self.rows.op = Some(RowsOp::ReplaceRows);
         self.push_rows(run, line, lookups, 0, totals)?;
         run.formulas = true;

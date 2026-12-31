@@ -164,6 +164,13 @@ impl Merges {
 }
 
 impl SheetEdit {
+    /// The ranges the sheet merges now: the part's that were not unmerged, then
+    /// those the calls added. A `mergeCell` whose `ref` cannot be read as a
+    /// range is not among them.
+    pub fn merged_ranges(&self) -> impl Iterator<Item = CellRange> + '_ {
+        self.merges.current()
+    }
+
     /// Merges the cells of `range`.
     ///
     /// The check is O(n) in the ranges the sheet holds, so a caller that

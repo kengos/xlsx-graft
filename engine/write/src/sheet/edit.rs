@@ -65,7 +65,7 @@ use panes::PaneEdit;
 use protection::ProtectionEdit;
 use rows::RowOps;
 use std::io::{Read, Seek};
-pub use tables::TableHeader;
+pub use tables::SheetTable;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 
@@ -121,8 +121,8 @@ pub struct SheetEdit {
     /// The rows that replace the rows of the part's `sheetData`
     /// (`replace_rows`).
     replaced: Option<SpooledRows>,
-    /// The tables of the sheet that have a header row.
-    headers: Vec<TableHeader>,
+    /// The tables of the sheet.
+    tables: Vec<SheetTable>,
     /// The greatest `r` of the part's rows, 0 for none.
     part_last_row: u32,
 }
@@ -154,10 +154,9 @@ impl SheetEdit {
         Self::read(package, part, limits, diagnostics)
     }
 
-    /// The tables of the sheet that have a header row, in the order of the
-    /// sheet's relationships, read when the sheet was opened. A table with
-    /// `headerRowCount="0"`, and one whose `ref` is left out or is not a
-    /// range, is not in the list.
+    /// The tables of the sheet, in the order of the sheet's relationships, read
+    /// when the sheet was opened. One whose `ref` is left out or is not a range
+    /// is not in the list.
     ///
     /// The caller that writes a value to a cell of a header, or replaces the
     /// rows of a sheet that has a table with a header row, refuses it: Excel
@@ -165,8 +164,8 @@ impl SheetEdit {
     /// other than its column's name, and `set_cell`, `clear_merged_values` and
     /// `replace_rows` do not refuse such a write.
     #[must_use]
-    pub fn table_headers(&self) -> &[TableHeader] {
-        &self.headers
+    pub fn tables(&self) -> &[SheetTable] {
+        &self.tables
     }
 }
 

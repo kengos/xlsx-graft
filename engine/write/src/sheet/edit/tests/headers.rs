@@ -1,4 +1,4 @@
-//! `SheetEdit::table_headers`: the tables of a sheet that have a header row,
+//! `SheetEdit::tables`: the tables of a sheet that have a header row,
 //! each with its `ref` and the cells of its header rows, read from the root
 //! `table` of each table part: the `headerRowCount` (absent or not a number:
 //! 1; 0: no header row; clipped to the rows of the `ref`), the order of the
@@ -52,8 +52,8 @@ fn table(attributes: &str) -> String {
 /// sheet that has the tables `tables`.
 fn headers(tables: &[String]) -> Vec<(String, String)> {
     let edit = with_tables(tables);
-    (edit.table_headers().iter())
-        .map(|found| (found.table.to_string(), found.header.to_string()))
+    (edit.tables().iter())
+        .filter_map(|found| Some((found.table.to_string(), found.header?.to_string())))
         .collect()
 }
 

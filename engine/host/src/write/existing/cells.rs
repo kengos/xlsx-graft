@@ -137,7 +137,7 @@ impl ExistingSheet<'_> {
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
         let replacement = if op.replace_format { style } else { None };
         if tag {
-            header_refusal(self.edit.table_headers(), Some(op.at), run, "/at")?;
+            header_refusal(&self.headers, Some(op.at), run, "/at")?;
             let written = (self.edit)
                 .set_cell(op.at, &value, replacement, self.system)
                 .map_err(|error| cell_stop(error, run))?;

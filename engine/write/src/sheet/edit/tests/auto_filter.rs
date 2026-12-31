@@ -2,7 +2,7 @@
 //! conditions and the `sortState` after it.
 
 use super::{NS, R, TABLE, open, r, run, run_in, sheet, text, zip};
-use crate::sheet::SheetError;
+use crate::sheet::{SheetEdit, SheetError};
 
 const OLD: &str = concat!(
     r#"<autoFilter ref="A1:B9"><filterColumn colId="0"><filters><filter val="x"/></filters></filterColumn>"#,
@@ -141,4 +141,33 @@ fn the_message_of_the_error_names_both_ranges() {
     );
     // An edit that was opened and not changed gives no such error.
     assert!(open(&sheet("<sheetData/>")).set_auto_filter(None).is_ok());
+}
+
+/// The ranges of the auto filter of the sheet `edit`, as text.
+fn ranges(edit: &SheetEdit) -> Vec<String> {
+    let ranges = edit.auto_filter_ranges().iter();
+    ranges.map(ToString::to_string).collect()
+}
+
+#[test]
+fn the_ranges_of_the_filter_are_the_refs_of_the_part_until_a_call_sets_or_removes_it() {
+    let wrapped = concat!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+        r#"<mc:Choice Requires="x"><autoFilter ref="A1:B2"/></mc:Choice>"#,
+        r#"<mc:Fallback><autoFilter ref="C1:D2"/></mc:Fallback></mc:AlternateContent>"#,
+    );
+    for (part, expected) in [
+        ("", vec![]),
+        (r#"<autoFilter ref=" B9:A1 "/>"#, vec!["A1:B9"]),
+        (r#"<autoFilter ref="nothing"/>"#, vec![]),
+        ("<autoFilter/>", vec![]),
+        (wrapped, vec!["A1:B2", "C1:D2"]),
+    ] {
+        let mut edit = open(&sheet(&format!("<sheetData/>{part}")));
+        assert_eq!(ranges(&edit), expected, "{part}");
+        edit.set_auto_filter(Some(r("E1:F2"))).unwrap();
+        assert_eq!(ranges(&edit), ["E1:F2"]);
+        edit.set_auto_filter(None).unwrap();
+        assert!(ranges(&edit).is_empty());
+    }
 }

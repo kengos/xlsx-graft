@@ -74,7 +74,7 @@ impl Scan {
         let is = |local| is_main(&reader.resolve_element(start.name()), local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
         let name = reader.resolve_element(start.name());
-        self.auto_filter.enter(&name, self.depth, opened);
+        self.auto_filter.enter((&name, start), self.depth, opened);
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -204,7 +204,10 @@ impl SheetEdit {
         Ok(Some(Self {
             part: part.clone(),
             limits: *limits,
-            merges: Merges::new(scan.merges, tables.refs),
+            merges: Merges::new(
+                scan.merges,
+                tables.iter().map(|table| table.table).collect(),
+            ),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
@@ -213,7 +216,7 @@ impl SheetEdit {
             auto_filter: AutoFilterEdit::new(scan.auto_filter.finish()),
             appended: None,
             replaced: None,
-            headers: tables.headers,
+            tables,
             part_last_row: scan.last_row,
         }))
     }

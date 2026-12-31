@@ -212,9 +212,9 @@ impl SheetEdit {
     /// of the table's `tableColumn` in a cell of a table's header row, Excel
     /// 16.115 repairs the table when it opens the workbook. `SheetEdit` reads
     /// the `ref` and the `headerRowCount` of each table
-    /// ([`table_headers`](Self::table_headers)) but not the `name` of its
+    /// ([`tables`](Self::tables)) but not the `name` of its
     /// `tableColumn`s, so it does not refuse such a cell; the caller reads
-    /// `table_headers` and does not call `set_cell` for a cell of a header.
+    /// `tables` and does not call `set_cell` for a cell of a header.
     ///
     /// After a [`clear_merged_values`](Self::clear_merged_values) for the
     /// cell, the value is the one this call sets.

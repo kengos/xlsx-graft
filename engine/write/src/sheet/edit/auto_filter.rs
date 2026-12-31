@@ -21,6 +21,8 @@ pub(super) struct PartFilter {
     /// Whether it has an `autoFilter`, as a child of the root or in place of
     /// one, in any branch of an `mc:AlternateContent`.
     pub(super) has_filter: bool,
+    /// The `ref` of each such `autoFilter` that can be read as a range.
+    pub(super) ranges: Vec<CellRange>,
     /// The first element of a kind of [`REPLACED`] that is in place of a child
     /// of the root in a branch of an `mc:AlternateContent`.
     pub(super) wrapped: Option<WrappedChild>,
@@ -77,6 +79,20 @@ impl AutoFilterEdit {
 }
 
 impl SheetEdit {
+    /// The ranges of the auto filter the sheet has now: the one of the last
+    /// [`set_auto_filter`](Self::set_auto_filter) call, or, when there was none,
+    /// the `ref` of each `autoFilter` of the part (one inside an
+    /// `mc:AlternateContent` that is a child of the root included, in any of
+    /// its branches, so there may be several). A `ref` that cannot be read as
+    /// a range is not among them.
+    #[must_use]
+    pub fn auto_filter_ranges(&self) -> &[CellRange] {
+        match &self.auto_filter.request {
+            Some(range) => range.as_slice(),
+            None => &self.auto_filter.part.ranges,
+        }
+    }
+
     /// Sets the range of the sheet's auto filter, from its header row to its
     /// last row, or removes the auto filter for `None`. The last call wins.
     ///

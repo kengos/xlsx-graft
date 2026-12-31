@@ -9,29 +9,51 @@ use crate::write::op_run::Run;
 use crate::write::stop::Stop;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::sheet::{CellRange, TableHeader};
+use xlsx_graft_write::sheet::{CellRange, SheetTable};
+
+/// The header rows of a table of a sheet, and the range that a refusal of a
+/// value written to them gives as its hint.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Header {
+    /// The cells of the header rows.
+    pub(super) cells: CellRange,
+    /// The range the hint gives.
+    pub(super) hint: CellRange,
+}
+
+/// The header rows of the tables `tables` that have them, each with the `ref`
+/// of its table as the hint.
+pub(super) fn headers_of(tables: &[SheetTable]) -> Vec<Header> {
+    let of = |found: &SheetTable| {
+        found.header.map(|cells| Header {
+            cells,
+            hint: found.table,
+        })
+    };
+    tables.iter().filter_map(of).collect()
+}
 
 /// Returns `table_header` for the op `run` when `at` (`Some`: the cell the op
-/// writes) is in the header rows of a table of `headers`, or, when `at` is
+/// writes) is in one of `headers`, or, when `at` is
 /// `None` (the op replaces every row of the sheet), when `headers` is not
-/// empty. The refusal is at `pointer`, with the `ref` of the table as the
-/// hint: the table that holds `at`, or the first of `headers`.
+/// empty. The refusal is at `pointer`, with the hint of the header that holds
+/// `at`, or of the first of `headers`.
 ///
 /// # Errors
 ///
 /// `table_header` as above.
 pub(super) fn header_refusal(
-    headers: &[TableHeader],
+    headers: &[Header],
     at: Option<CellRef>,
     run: &Run<'_>,
     pointer: &str,
 ) -> Result<(), Stop> {
     let found = match at {
-        Some(at) => headers.iter().find(|found| covers(found.header, at)),
+        Some(at) => headers.iter().find(|found| covers(found.cells, at)),
         None => headers.first(),
     };
     found.map_or(Ok(()), |found| {
-        let hint = found.table.to_string();
+        let hint = found.hint.to_string();
         Err(Stop::refused(
             run.line,
             run.op,
