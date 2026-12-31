@@ -3,6 +3,7 @@
 
 use super::NewTable;
 use super::part::TablePart;
+use crate::edit::Added;
 use crate::structure::{RELATIONSHIPS, flavor, free_part, media};
 use crate::{Link, LinkSource, PackageEdit, WriteError};
 use std::collections::BTreeSet;
@@ -87,8 +88,11 @@ impl TableParts {
             rel_type: format!("{base}/table"),
         };
         let strict = self.strict;
-        let writer = Box::new(TablePart { strict, id, table });
-        let id = edit.add(name, media(TABLE_MEDIA)?, writer, Some(link))?;
-        Ok(id.unwrap_or_default())
+        let part = Added {
+            name,
+            content_type: media(TABLE_MEDIA)?,
+            writer: Box::new(TablePart { strict, id, table }),
+        };
+        edit.add_linked(part, link)
     }
 }
