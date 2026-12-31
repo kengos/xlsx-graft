@@ -134,6 +134,18 @@ fn the_conditions_the_sort_and_the_insert_row_are_removed_and_the_buttons_stay()
 }
 
 #[test]
+fn a_button_hidden_for_one_column_is_shown_again() {
+    let hidden = items("A1:C3").replace(
+        r#"<autoFilter ref="A1:C3"/>"#,
+        r#"<autoFilter ref="A1:C3"><filterColumn colId="1" hiddenButton="1"/></autoFilter>"#,
+    );
+    assert_ne!(hidden, items("A1:C3"));
+    let given = replace(r#"[{"cells":["a","b","c"]},{"cells":[1]},{"cells":[1]}]"#);
+    let got = after(&rows(3, ""), &[hidden], &[&given]);
+    assert_eq!(got, [items("A1:C3")]);
+}
+
+#[test]
 fn rows_without_the_names_of_the_columns_in_the_header_row_are_table_header() {
     let expected = replace_refused("table_header", "A1:C5", 2);
     for given in [

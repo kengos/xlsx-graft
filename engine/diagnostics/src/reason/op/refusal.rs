@@ -212,9 +212,9 @@ reasons! {
         TableOverlap => "table_overlap",
         /// The table of an `addTable` op, or the range a table has after a
         /// `replaceRows` op, shares a cell with a range the sheet merged in the
-        /// workbook; `hint` is the merged range. Found when the
-        /// workbook is saved. A range that a `merge` op merged is `merge_table`
-        /// for the `merge` op.
+        /// workbook; `hint` is the merged range. Found when the workbook is
+        /// saved. A range that a `merge` op merged is `merge_table` for the
+        /// `merge` op.
         TableMerge => "table_merge",
         /// The session would add more than `max` tables in all. The tables of a
         /// sheet that is deleted are not counted.
