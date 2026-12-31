@@ -45,11 +45,8 @@ impl Merges {
     /// table of the sheet.
     fn table(&self, ranges: &[CellRange]) -> Option<MergeAllError> {
         ranges.iter().enumerate().find_map(|(index, &range)| {
-            let table = self.tables.iter().find(|table| table.overlaps(range))?;
-            let error = SheetError::MergeTable {
-                range,
-                table: *table,
-            };
+            let table = self.table_over(range)?;
+            let error = SheetError::MergeTable { range, table };
             Some(MergeAllError { index, error })
         })
     }

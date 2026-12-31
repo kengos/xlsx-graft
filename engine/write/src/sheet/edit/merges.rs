@@ -90,6 +90,13 @@ impl Merges {
         kept.chain(added).filter_map(|entry| entry.range)
     }
 
+    /// The `ref` of the first table of the sheet that shares a cell with
+    /// `range`.
+    pub(super) fn table_over(&self, range: CellRange) -> Option<CellRange> {
+        let mut tables = self.tables.iter().copied();
+        tables.find(|table| table.overlaps(range))
+    }
+
     /// Merges `range`, as `SheetEdit::merge` says.
     pub(super) fn merge(&mut self, range: CellRange) -> Result<(), SheetError> {
         if range.is_single_cell() {
@@ -105,7 +112,7 @@ impl Merges {
         if let Some(other) = self.current().find(|other| other.overlaps(range)) {
             return Err(SheetError::MergeOverlap { range, other });
         }
-        if let Some(&table) = self.tables.iter().find(|table| table.overlaps(range)) {
+        if let Some(table) = self.table_over(range) {
             return Err(SheetError::MergeTable { range, table });
         }
         self.push(range);

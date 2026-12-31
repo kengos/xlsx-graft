@@ -4,7 +4,10 @@
 
 use super::NewWorksheet;
 use crate::sheet::tests::{range, written};
-use crate::sheet::{ColumnWidth, Columns, FrozenPanes, MergedCells, SheetFormat, SheetProtection};
+use crate::sheet::{
+    ColumnWidth, Columns, Due, FrozenPanes, MergedCells, SheetFormat, SheetProtection,
+    WorksheetChild,
+};
 use crate::tests::{Sink, Unreadables};
 use crate::{PartWriter, Row, RowCell, RowsWriter, SpooledRows, WriteError};
 use xlsx_graft_cell::{CellValue, DateSystem};
@@ -94,6 +97,22 @@ fn every_field_is_written_in_the_order_of_the_schema() {
     .concat();
     assert!(expected.contains("<sheetViews>") && expected.contains("<mergeCells"));
     assert_eq!(text(&mut sheet), expected);
+}
+
+#[test]
+fn a_kind_that_the_worksheet_does_not_list_writes_nothing() {
+    let sheet = full(false, rows(&[]));
+    let due = Due {
+        child: WorksheetChild::PageMargins,
+        found: false,
+    };
+    assert_eq!(
+        written(|out| {
+            sheet.write_due(out, due).unwrap();
+            Ok(())
+        }),
+        ""
+    );
 }
 
 #[test]

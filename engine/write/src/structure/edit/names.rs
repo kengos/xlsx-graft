@@ -56,6 +56,7 @@ impl State<'_> {
                     text: Text::Changed(formula.to_owned()),
                     origin: None,
                     name_changed: false,
+                    hidden: false,
                     unresolved: None,
                 });
             }

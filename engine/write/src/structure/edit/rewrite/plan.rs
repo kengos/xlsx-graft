@@ -65,6 +65,7 @@ impl Plan {
             let out = NameOut {
                 name: entry.written.clone(),
                 local,
+                hidden: entry.hidden,
                 text: match &entry.text {
                     Text::Original(text) => text.clone(),
                     Text::Changed(text) => escaped(text),
