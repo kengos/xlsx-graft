@@ -110,7 +110,9 @@ show:
 
 ```php
 if ($result->error !== null) {
-    fwrite(STDERR, "{$result->error->code}: ".($result->error->detail ?? $result->error->message)."\n");
+    // As JSON, so that a line feed or a control character in it is written as an escape.
+    $said = json_encode($result->error->detail ?? $result->error->message, JSON_UNESCAPED_SLASHES);
+    fwrite(STDERR, "{$result->error->code}: {$said}\n");
 }
 ```
 
@@ -127,6 +129,8 @@ characters, so escape it before you write it to a log or a terminal.
   `invalid_output`, output this package cannot read).
 - The engine's diagnostics in `$result->diagnostics` have none. The `detail` in
   the `args` of some is another thing: a text of the workbook, cut short.
+  `XlsxGraft::version()` has its failure in `diagnostics` rather than in
+  `error`, and that one is this package's own, so it can have a `detail`.
 
 ## Verifying a workbook
 

@@ -11,7 +11,8 @@ namespace XlsxGraft;
  * every field of the JSON every host prints, keys as written there, JSON
  * objects as arrays. One this package makes itself, such as a CLI run that
  * failed, is an `error` with `args` and `location` empty and no `decidedBy`
- * or `fix`.
+ * or `fix`. It is the `error` of a result, but for the engine's version, whose
+ * failure is in the diagnostics.
  *
  * `$message` is one short line when it quotes a path, a name, a time zone, the
  * operating system's words or what the CLI wrote. `$detail` is then the same
