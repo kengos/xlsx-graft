@@ -123,7 +123,8 @@ class DiagnosticDetailTest {
         new Viewer().describeSheetBytes(data, SheetRequest.first().sheet(name)).error();
 
     for (Diagnostic error : Arrays.asList(read, view)) {
-      assertEquals(error.message().replace(times("n", 200) + "\u2026", name), error.detail());
+      assertEquals("no sheet is named \"" + times("n", 200) + "\u2026\"", error.message());
+      assertEquals("no sheet is named \"" + name + "\"", error.detail());
     }
   }
 
@@ -131,7 +132,7 @@ class DiagnosticDetailTest {
   void aFileThePackageReadsItselfHasTheWholeErrorInTheDetail() {
     String sentence = "the file could not be read: ";
     for (String path : Arrays.asList(missing(200), missing(201), "/nowhere/a\nb")) {
-      Diagnostic error = PathInput.read(Paths.get(path), data -> Result.<Void>ok(null)).error();
+      Diagnostic error = new Verifier().verify(NonUnicodePath.standingFor(Paths.get(path))).error();
 
       boolean whole = path.equals(missing(200));
       String shown = path.equals(missing(201)) ? missing(200) + "..." : path.replace("\n", " ");

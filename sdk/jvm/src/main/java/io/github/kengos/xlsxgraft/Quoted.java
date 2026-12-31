@@ -1,5 +1,6 @@
 // How a message quotes text this package did not write: on one line, without control characters,
-// and no longer than LIMIT.
+// and no longer than LIMIT (of); and all of that text, for a detail, with a surrogate on its own
+// replaced by U+FFFD (whole).
 
 package io.github.kengos.xlsxgraft;
 

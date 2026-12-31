@@ -86,8 +86,8 @@ given as such: no time zone is applied.
 
 ## Messages and their `detail`
 
-A `Diagnostic`'s `message()` is one short line. When it quotes a path, a sheet
-name you gave or the operating system's words and cuts the text or takes a
+A `message()` that quotes a path, a sheet name you gave or the operating
+system's words quotes it short, on one line. When that cuts the text or takes a
 character from it, `detail()` is the same message with the text whole, line
 feeds and control characters included; otherwise `detail()` is null. So this is
 all there is to show:
@@ -100,10 +100,16 @@ if (error != null) {
 }
 ```
 
-`detail()` is as long as what you passed, and holds no unpaired surrogate. What
-a message quotes from the workbook stays cut, with no `detail()`; the
-diagnostics of `result.diagnostics()` have none (`args().get("detail")` of some
-codes is another thing, the workbook's words).
+Log `message()`: it is one line. `detail()` keeps line feeds and control
+characters, so escape it before you write it to a log or a terminal. The
+diagnostic's `toString()` has the message alone.
+
+`detail()` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes. It is always valid Unicode, with no
+unpaired surrogate. What a message quotes from the workbook stays cut, with no
+`detail()`, and so does the reason a result could not be read
+(`diagnostics_unreadable`). The diagnostics of `result.diagnostics()` have none
+(`args().get("detail")` of some codes is another thing, the workbook's words).
 
 ## Verifying a workbook
 

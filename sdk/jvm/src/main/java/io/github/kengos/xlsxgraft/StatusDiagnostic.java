@@ -6,6 +6,9 @@
 // in its end line's `error.code`; the book's diagnostics say them in full,
 // naming the sheet. The others name the status codes of
 // engine/capi/include/xlsx_graft.h.
+//
+// Also the package's own "error" diagnostics (error), and the one whose message
+// quotes a text short and whose detail has the whole of it (quoting).
 
 package io.github.kengos.xlsxgraft;
 

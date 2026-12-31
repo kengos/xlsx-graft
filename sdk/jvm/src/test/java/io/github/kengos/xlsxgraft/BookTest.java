@@ -129,16 +129,6 @@ class BookTest {
         error);
   }
 
-  @Test
-  void theFailureToLendTheDiagnosticsKeepsItsDetail() {
-    FakeCapi capi = new FakeCapi();
-    capi.bookDiagnosticsWith = book -> new Capi.Lent(StatusDiagnostic.IO, new byte[0]);
-    capi.reasonWith = () -> "cut";
-    capi.detailWith = () -> "whole";
-
-    assertEquals(StatusDiagnostic.error("io", "cut", "whole"), read(capi).result.error());
-  }
-
   @ParameterizedTest
   @ValueSource(
       strings = {

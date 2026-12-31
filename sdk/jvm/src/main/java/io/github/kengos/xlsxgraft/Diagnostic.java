@@ -111,7 +111,8 @@ public final class Diagnostic {
   }
 
   /**
-   * The whole of {@link #message()}, when it is cut.
+   * The whole of {@link #message()}, when that cuts the text it quotes or takes a character from
+   * it.
    *
    * @return the message with its text whole, or null
    */
