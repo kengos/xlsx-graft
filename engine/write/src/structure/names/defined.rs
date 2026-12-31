@@ -45,6 +45,28 @@ fn defined_name(
     sheet_scoped: bool,
     tables: &mut dyn Iterator<Item = &str>,
 ) -> Result<(), StructureError> {
+    if let Some(reason) = defined_name_fault(name, sheet_scoped) {
+        return Err(StructureError::DefinedNameInvalid {
+            name: name.to_owned(),
+            reason,
+        });
+    }
+    match same_name(name, tables) {
+        Some(table) => Err(StructureError::DefinedNameTable {
+            name: name.to_owned(),
+            table: table.to_owned(),
+        }),
+        None => Ok(()),
+    }
+}
+
+/// The first of [`DefinedNameFault`]'s variants, in their order, that `name`
+/// breaks as a defined name scoped to a sheet when `sheet_scoped` and to the
+/// workbook otherwise. The name of a table keeps the rules of the latter.
+pub(in crate::structure) fn defined_name_fault(
+    name: &str,
+    sheet_scoped: bool,
+) -> Option<DefinedNameFault> {
     let built_in = after_prefix(name, "_xlnm.");
     let is_built_in = built_in.is_some_and(|rest| {
         BUILT_IN
@@ -55,7 +77,7 @@ fn defined_name(
     // a LAMBDA parameter), so the engine would not see a defined name that
     // starts with one.
     let function = !xlsx_graft_formula::function_prefix(name).is_empty();
-    let fault = first(&[
+    first(&[
         (!can_be_named(name), DefinedNameFault::Character),
         (!name.chars().all(is_xml_char), DefinedNameFault::Xml),
         (
@@ -72,20 +94,7 @@ fn defined_name(
             DefinedNameFault::ReservedPrefix,
         ),
         (is_built_in && !sheet_scoped, DefinedNameFault::BuiltinScope),
-    ]);
-    if let Some(reason) = fault {
-        return Err(StructureError::DefinedNameInvalid {
-            name: name.to_owned(),
-            reason,
-        });
-    }
-    match same_name(name, tables) {
-        Some(table) => Err(StructureError::DefinedNameTable {
-            name: name.to_owned(),
-            table: table.to_owned(),
-        }),
-        None => Ok(()),
-    }
+    ])
 }
 
 /// The spelling a built-in name is written with: `_xlnm.` and the name of

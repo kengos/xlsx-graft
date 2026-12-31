@@ -3,7 +3,8 @@
 
 use super::StructureEdit;
 use super::state::State;
-use crate::structure::{StructureError, check_defined_name};
+use crate::structure::StructureError;
+use crate::structure::names::defined_name_fault;
 use crate::table::TableParts;
 use xlsx_graft_cell::unescaped;
 
@@ -28,12 +29,12 @@ impl State<'_> {
     fn add_table_name(&mut self, sheet: &str, name: &str) -> Result<(), StructureError> {
         let (_, found) = self.find_sheet(sheet)?;
         let sheet = found.key;
-        check_defined_name(name, false, []).map_err(|error| match error {
-            StructureError::DefinedNameInvalid { name, reason } => {
-                StructureError::TableNameInvalid { name, reason }
-            }
-            other => other,
-        })?;
+        if let Some(reason) = defined_name_fault(name, false) {
+            return Err(StructureError::TableNameInvalid {
+                name: name.to_owned(),
+                reason,
+            });
+        }
         let folded = name.to_lowercase();
         let defined = || self.names.iter().find(|entry| entry.folded == folded);
         let other = (self.table_named(&folded).map(str::to_owned))
@@ -63,7 +64,7 @@ impl StructureEdit<'_> {
     /// - [`StructureError::SheetMissing`];
     /// - [`StructureError::TableNameInvalid`] for a name that breaks a rule of
     ///   a defined name scoped to the workbook
-    ///   ([`check_defined_name`]);
+    ///   ([`check_defined_name`](crate::structure::check_defined_name));
     /// - [`StructureError::TableNameTaken`] when a table of the workbook, or a
     ///   defined name of any scope, has the name, letter case aside.
     ///

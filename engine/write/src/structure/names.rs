@@ -5,8 +5,8 @@
 
 mod defined;
 
-pub(super) use defined::builtin_spelling;
 pub use defined::check_defined_name;
+pub(super) use defined::{builtin_spelling, defined_name_fault};
 
 use super::{SheetNameFault, StructureError};
 
