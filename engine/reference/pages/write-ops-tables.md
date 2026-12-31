@@ -8,6 +8,8 @@ tools: []
 
 Each of these ops names the sheet it writes to as `sheet`: one the session added with `addSheet`, or one the workbook had. A sheet that is not a worksheet (a chartsheet, a dialogsheet or a macro sheet) is `not_worksheet`.
 
+The range of a table the workbook had follows the rows `appendRows` writes right below it; `write-ops-content` says when. The range of a table an `addTable` op adds is the one its section below says.
+
 This is a session that puts a filter on the rows it writes to one sheet, and makes a table of the rows it writes to another.
 
 ```ndjson

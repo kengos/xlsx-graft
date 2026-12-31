@@ -126,7 +126,7 @@ pub(crate) use edit::tag::{attribute, retag};
 pub use edit::{MergeAllError, SheetEdit, SheetTable};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
-pub use merges::{MergedCells, overlap_indices};
+pub use merges::{MergedCells, overlap_indices, overlapping};
 pub use new::NewWorksheet;
 pub use panes::FrozenPanes;
 pub use password::PasswordHash;

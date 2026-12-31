@@ -40,6 +40,15 @@ fn table_part(number: usize, range: &str, attributes: &str) -> String {
 /// pivot cache definitions `caches` (the relationships of the workbook part
 /// target them).
 pub(super) fn workbook(body: &str, tables: &[(&str, &str)], caches: &[&str]) -> Vec<u8> {
+    let parts: Vec<String> = (1..)
+        .zip(tables)
+        .map(|(number, (range, attributes))| table_part(number, range, attributes))
+        .collect();
+    workbook_of_tables(body, &parts, caches)
+}
+
+/// As [`workbook`], with the texts `tables` as the table parts of `Ledger`.
+pub(super) fn workbook_of_tables(body: &str, tables: &[String], caches: &[&str]) -> Vec<u8> {
     let kind = |name: &str| format!("{R}/{name}");
     let ledger = part(body);
     let notes = part(r#"<sheetData><row r="1"><c r="A1"><v>9</v></c></row></sheetData>"#);
@@ -51,14 +60,11 @@ pub(super) fn workbook(body: &str, tables: &[(&str, &str)], caches: &[&str]) -> 
     book_rels += &rel_of("rIdS", &kind("styles"), "styles.xml");
     let mut sheet_rels = String::new();
     let mut tables_xml = Vec::new();
-    for (index, (range, attributes)) in tables.iter().enumerate() {
+    for (index, text) in tables.iter().enumerate() {
         let number = index + 1;
         let target = format!("../tables/table{number}.xml");
         sheet_rels += &rel_of(&format!("rIdT{number}"), &kind("table"), &target);
-        tables_xml.push((
-            format!("xl/tables/table{number}.xml"),
-            table_part(number, range, attributes),
-        ));
+        tables_xml.push((format!("xl/tables/table{number}.xml"), text.clone()));
     }
     let mut cache_parts = Vec::new();
     for (index, text) in caches.iter().enumerate() {

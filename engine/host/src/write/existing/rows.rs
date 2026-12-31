@@ -35,7 +35,9 @@
 //!   written is the first with a cell or a height; a `cell`, a `rowHeight`, an
 //!   `addTable` or a `merge` with `clearValues` that writes to a row not above
 //!   `firstRow` is `row_in_appended_rows` (with `row` and `firstRow`), and such
-//!   an op on a row above `firstRow` is applied.
+//!   an op on a row above `firstRow` is applied. The range of a table right
+//!   above the rows ends at the last of them when the session saves
+//!   (`tables/follow.rs`).
 //! - `replaceRows` writes its rows in place of the rows of the sheet: the first
 //!   row of the first `replaceRows` op is row 1 when it leaves out its `row`,
 //!   and the rows of a later `replaceRows` op follow the last row of the
@@ -62,6 +64,7 @@ use crate::write::op_run::Run;
 use crate::write::report::RowsOp;
 use crate::write::row_stream::{Maker, Stream, batch};
 use crate::write::stop::{Extra, Stop};
+use crate::write::tables::RowCells;
 use crate::write::totals::Totals;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::SpooledRows;
@@ -77,11 +80,12 @@ pub(super) struct SheetRows<'s> {
 }
 
 /// The rows the `appendRows` or `replaceRows` ops wrote to a sheet, when the
-/// session saves: the op that named the sheet, and the first and last row
-/// written (`None` for no row).
+/// session saves: the op that named the sheet, the first and last row written
+/// (`None` for no row), and where their cells are (`None` for no cell).
 pub(in super::super) struct RowsWritten {
     pub(in super::super) op: RowsOp,
     pub(in super::super) rows: Option<(u32, u32)>,
+    pub(super) cells: Option<RowCells>,
 }
 
 impl SheetRows<'_> {
@@ -164,12 +168,13 @@ impl SheetRows<'_> {
             (_, given) => given,
         };
         let rows = spooled.as_ref().and_then(SpooledRows::rows);
+        let cells = spooled.as_ref().and_then(RowCells::of);
         match (op, spooled) {
             (RowsOp::AppendRows, Some(spooled)) => engine(edit.append_rows(spooled))?,
             (RowsOp::ReplaceRows, Some(spooled)) => engine(edit.replace_rows(spooled))?,
             (_, None) => {}
         }
-        Ok(Some(RowsWritten { op, rows }))
+        Ok(Some(RowsWritten { op, rows, cells }))
     }
 }
 

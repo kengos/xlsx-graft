@@ -3,22 +3,27 @@
 
 use super::rows::RowsWritten;
 use super::{ExistingSheet, ValueOps};
+use crate::write::report::RowsOp;
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use crate::write::tables::{PlacedTable, TableRange, Taken, apart, off_filters, off_merges};
+use crate::write::tables::{PlacedTable, RowCells, TableRange, Taken};
+use crate::write::tables::{apart, follow, off_filters, off_merges};
 use std::collections::HashMap;
 use std::io::{Read, Seek};
 use xlsx_graft_package::PartName;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
+use xlsx_graft_write::table::TableChange;
 
 impl ExistingSheet<'_> {
     /// The edit with the cell formats resolved, the rows of `appendRows` and
     /// `replaceRows` given to it, the ranges held merged and the auto filter
     /// set, when the session saves: the part, the last op that wrote a value
     /// to each cell, the ranges the `merge` ops with `clearValues` cleared, the
-    /// rows written and the tables to add come with it. The rows are given
-    /// first, because a table without a `lastRow` ends at the last of them.
+    /// rows written, the tables to add and the changes to the tables the
+    /// worksheet has come with it. The rows are given first, because a table
+    /// without a `lastRow` ends at the last of them, and the tables that follow
+    /// the rows are looked for last, among all the ranges the sheet then holds.
     ///
     /// # Errors
     ///
@@ -54,6 +59,13 @@ impl ExistingSheet<'_> {
         let filters = edit.auto_filter_ranges().iter();
         let filters = filters.map(|&range| Taken { range, line });
         off_filters(filters, &given)?;
+        let changes = appended(rows.as_ref()).map(|cells| {
+            follow(edit.tables(), cells, || {
+                let added = given.iter().map(|table| table.range);
+                let filters = edit.auto_filter_ranges().iter().copied();
+                added.chain(edit.merged_ranges()).chain(filters).collect()
+            })
+        });
         Ok(Finished {
             edit,
             part: self.part,
@@ -61,6 +73,7 @@ impl ExistingSheet<'_> {
             clears: self.clears,
             rows,
             tables,
+            changes: changes.unwrap_or_default(),
         })
     }
 }
@@ -80,4 +93,12 @@ pub(in super::super) struct Finished {
     pub(in super::super) rows: Option<RowsWritten>,
     /// The tables to add.
     pub(in super::super) tables: Vec<PlacedTable>,
+    /// The parts of the tables of the worksheet that the rows written change.
+    pub(in super::super) changes: Vec<(PartName, TableChange)>,
+}
+
+/// Where the cells `appendRows` wrote are; `None` when it wrote none.
+fn appended(rows: Option<&RowsWritten>) -> Option<&RowCells> {
+    let appended = rows.filter(|rows| rows.op == RowsOp::AppendRows);
+    appended.and_then(|rows| rows.cells.as_ref())
 }

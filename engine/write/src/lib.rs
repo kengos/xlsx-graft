@@ -219,7 +219,7 @@ pub use edit::{Link, LinkSource, PackageEdit};
 pub use error::{FormulaRange, WriteError};
 pub use limits::WriteLimits;
 pub use part::{PartRewriter, PartWriter};
-pub use rows::{Row, RowCell, RowsWriter, SpooledRows};
+pub use rows::{ColumnSet, Row, RowCell, RowsWriter, SpooledRows};
 pub use zip::ZipWriter;
 
 #[cfg(test)]

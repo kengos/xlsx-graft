@@ -2,12 +2,14 @@
 //! §18.3.1.55 and §18.3.1.54).
 
 mod columns_tree;
+mod overlapping;
 mod sweep;
 
 use super::{CellRange, SheetError, write_attributes};
 use std::io::{self, Write};
 
 pub(crate) use columns_tree::ColumnsTree;
+pub use overlapping::overlapping;
 pub(crate) use sweep::first_overlap;
 pub use sweep::overlap_indices;
 

@@ -1,10 +1,11 @@
 //! `first_overlap`: the ranges that overlap found with trees of the columns
 //! taken by top row, and its agreement with comparing every pair that
-//! involves a range given.
+//! involves a range given; and `overlapping`, the ranges given that overlap a
+//! held one, the same way.
 
 use super::range;
 use crate::sheet::CellRange;
-use crate::sheet::merges::{first_overlap, overlap_indices};
+use crate::sheet::merges::{first_overlap, overlap_indices, overlapping};
 use proptest::prelude::*;
 use xlsx_graft_cell::CellRef;
 
@@ -117,7 +118,36 @@ fn any_range() -> impl Strategy<Value = CellRange> {
     })
 }
 
+#[test]
+fn each_range_given_is_told_apart_from_the_others_and_not_compared_with_them() {
+    let held = [range("C3:D4"), range("A9:B9")];
+    let given = [
+        range("A1:C3"),
+        range("A1:C2"),
+        range("A1:B8"),
+        range("D4:E9"),
+        range("B9:C9"),
+        range("E3:E4"),
+        range("A10:D10"),
+    ];
+    let expected = [true, false, false, true, true, false, false];
+    assert_eq!(overlapping(&held, &given), expected);
+    assert_eq!(overlapping(&[], &given), [false; 7]);
+    assert_eq!(overlapping(&held, &[]), Vec::<bool>::new());
+}
+
 proptest! {
+    #[test]
+    fn the_ranges_that_overlap_a_held_one_agree_with_comparing_every_pair(
+        held in prop::collection::vec(any_range(), 0..8),
+        given in prop::collection::vec(any_range(), 0..8),
+    ) {
+        let brute: Vec<bool> = (given.iter())
+            .map(|range| held.iter().any(|other| other.overlaps(*range)))
+            .collect();
+        prop_assert_eq!(overlapping(&held, &given), brute);
+    }
+
     #[test]
     fn the_search_agrees_with_comparing_every_pair_that_has_a_given_range(
         held in prop::collection::vec(any_range(), 0..6),

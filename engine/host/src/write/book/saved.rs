@@ -19,19 +19,24 @@ use xlsx_graft_write::metadata::DynamicArray;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
+use xlsx_graft_write::table::TableChange;
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
 /// when no sheet op ran), then the parts of the tables added, then the edits of
 /// the worksheets the workbook had, in the order of their parts, then the
-/// removal of the cached values of the worksheets in `cached`, then the pivot
-/// cache definitions whose data is on the worksheets in `refreshed`, then the
-/// metadata of the dynamic arrays.
+/// changes to the parts of the tables they have, then the removal of the cached
+/// values of the worksheets in `cached`, then the pivot cache definitions whose
+/// data is on the worksheets in `refreshed`, then the metadata of the dynamic
+/// arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
     /// The tables added, in the order of their ops.
     pub(in super::super) tables: Vec<TableToAdd>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
+    /// The parts of the tables the workbook had that the rows written to their
+    /// worksheets change.
+    pub(in super::super) table_changes: Vec<(PartName, TableChange)>,
     /// The worksheets the workbook had that no sheet op deleted, whose formula
     /// cells, and the cells inside the ranges of their array formulas, have
     /// their cached values removed: those of a session that wrote a formula, or
@@ -96,6 +101,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
+        let mut table_changes = Vec::new();
         let mut cell_lines = CellLines::new();
         let mut written_rows = BTreeMap::new();
         let mut refreshed = Vec::new();
@@ -128,6 +134,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                     .map(|written| (index, (written.op, written.rows))),
             );
             sheet_edits.push(finished.edit);
+            table_changes.extend(finished.changes);
         }
         tables.sort_by_key(|table| table.placed.line);
         let names: Vec<String> = match &self.structure {
@@ -152,6 +159,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 structure: self.structure,
                 tables,
                 sheet_edits,
+                table_changes,
                 cached,
                 refreshed,
                 arrays: self.arrays.finish(),

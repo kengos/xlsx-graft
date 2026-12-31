@@ -2,7 +2,8 @@
 //! those of one sheet, whose ranges are known when the session saves
 //! ([`PlacedTable`]), and [`TableToAdd`], a table with the sheet its part is
 //! added for. The ranges are kept off the other ranges of the sheet by
-//! `overlap.rs`.
+//! `overlap.rs`. The tables the workbook had that follow the rows appended to
+//! their sheet are in `follow.rs`.
 //!
 //! - An `addTable` op writes the names of its `columns` to the header cells
 //!   from `at` to the right, because Excel repairs a table whose header cell
@@ -27,6 +28,7 @@
 //!   columns until it saves; those of a sheet that is deleted are no longer
 //!   counted, and its tables and their names are gone with it.
 
+mod follow;
 mod overlap;
 
 use super::added::Shared;
@@ -36,6 +38,7 @@ use xlsx_graft_package::PartName;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::table::NewTable;
 
+pub(super) use follow::{RowCells, follow};
 pub(super) use overlap::{TableRange, Taken, apart, off_filters, off_merges};
 
 /// The tables added to one sheet, each with the line of its op, in the order

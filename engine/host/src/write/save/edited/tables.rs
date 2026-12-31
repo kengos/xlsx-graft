@@ -1,13 +1,15 @@
-//! [`add_tables`]: the parts of the tables added, given to the package edit
-//! before the worksheets that name them are written.
+//! The parts of tables given to the package edit: [`add_tables`] those of the
+//! tables added, before the worksheets that name them are written, and
+//! [`change_tables`] those of the tables the workbook had that change.
 
 use crate::write::stop::Stop;
 use crate::write::tables::{Home, TableToAdd};
 use std::io::{Read, Seek};
-use xlsx_graft_write::PackageEdit;
+use xlsx_graft_package::PartName;
 use xlsx_graft_write::sheet::SheetEdit;
 use xlsx_graft_write::structure::StructureReport;
-use xlsx_graft_write::table::TableParts;
+use xlsx_graft_write::table::{TableChange, TableEdit, TableParts};
+use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 
 /// Adds the part of each of `tables`, in their order, to `edit`, numbered by
 /// `parts`, and gives the `Id` of its relationship to the worksheet of its
@@ -47,4 +49,21 @@ pub(super) fn add_tables<R: Read + Seek>(
         }
     }
     Ok(())
+}
+
+/// Has `edit` write each part of `changes` again with its change, after the
+/// sheet ops.
+///
+/// # Errors
+///
+/// The error of `PackageEdit::replace`, for a part the package does not have.
+pub(super) fn change_tables<R: Read + Seek>(
+    changes: Vec<(PartName, TableChange)>,
+    edit: &mut PackageEdit<'static, R>,
+    limits: &WriteLimits,
+) -> Result<(), WriteError> {
+    let mut changes = changes.into_iter();
+    changes.try_for_each(|(part, change)| {
+        edit.replace(&part, Box::new(TableEdit::new(change, *limits)))
+    })
 }
