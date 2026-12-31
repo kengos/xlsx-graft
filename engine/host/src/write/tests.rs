@@ -26,6 +26,7 @@ mod formulas;
 mod layout;
 mod number_properties;
 mod numbers;
+mod overlap_order;
 mod replacing;
 mod replacing_refused;
 mod rows;
