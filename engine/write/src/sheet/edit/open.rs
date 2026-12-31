@@ -2,13 +2,13 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, how many `tablePart`s it has, the children of the worksheet that an `mc:AlternateContent`
-//! holds, and the greatest row number of the `sheetData`'s rows.
+//! `autoFilter`, how many `tablePart`s it has, the kinds of child that an `mc:AlternateContent`
+//! veils, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
-use super::name::is_main;
+use super::name::{child_kind, is_main};
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
 use super::table_parts::TablePartsEdit;
@@ -18,7 +18,7 @@ use super::wrapped::WrappedChildren;
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
-use crate::sheet::{CellRange, RowHeight};
+use crate::sheet::{CellRange, RowHeight, WorksheetChild};
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, PartName, Presence};
@@ -55,9 +55,9 @@ struct Scan {
     /// Whether the root has an `autoFilter` child, and the `ref` of the first.
     has_filter: bool,
     filter_range: Option<CellRange>,
-    /// The children of the worksheet that the `mc:AlternateContent` children
-    /// of the root hold, which `apply` does not edit.
-    wrapped: WrappedChildren,
+    /// The kinds of child of which the facts above and below, read at the root,
+    /// are not all the part holds.
+    wrapped: WrappedChildren<WorksheetChild>,
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
@@ -81,8 +81,12 @@ impl Scan {
         let name = reader.resolve_element(start.name());
         let is = |local| is_main(&name, local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
-        self.wrapped
-            .enter(&name, self.depth, opened, reader.offset());
+        self.wrapped.enter(
+            &name,
+            child_kind(&name),
+            (self.depth, opened),
+            reader.offset(),
+        );
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -132,7 +136,6 @@ impl Scan {
 
     /// An end tag closes an element.
     fn leave(&mut self) {
-        self.wrapped.leave(self.depth);
         match self.depth {
             1 => self.section = None,
             2 => self.in_view = false,

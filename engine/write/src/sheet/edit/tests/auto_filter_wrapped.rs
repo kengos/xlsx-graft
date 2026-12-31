@@ -1,11 +1,11 @@
 //! The filter calls on a part that holds an `autoFilter` or a `sortState` in
 //! an `mc:AlternateContent` child of the root: the first one that is a child
 //! of an `mc:Choice` or `mc:Fallback` refuses the part wherever it is there,
-//! and one that is deeper is not the filter of the sheet.
+//! and one that is in an element of another kind is not the filter of the sheet.
+//! `veil.rs` has every form, for every kind.
 
 use super::wrapped::MC;
-use super::{SHEET, at, failure, refusal, run, sheet, text};
-use crate::WriteError;
+use super::{SHEET, at, refusal, run, sheet, text};
 use crate::sheet::{AutoFilter, SheetEdit};
 use xlsx_graft_cell::{CellValue, DateSystem};
 
@@ -56,6 +56,9 @@ fn places(element: &str) -> Vec<String> {
             "<mc:AlternateContent>{}</mc:AlternateContent>{element}",
             choice("<sheetCalcPr/>")
         )),
+        // Not well made: no `mc:Choice`, and one in another.
+        element.to_owned(),
+        choice(&choice(element)),
     ]
 }
 
@@ -105,32 +108,30 @@ fn the_first_element_that_counts_is_the_one_named() {
 }
 
 #[test]
-fn the_part_is_refused_at_the_wrapper_and_not_before_it() {
+fn the_part_is_refused_for_the_wrapper_before_anything_is_written() {
     // The value for the cell of the array formula, which comes first in the
-    // part, is what is refused.
+    // part, would be refused too.
     let xml = sheet(&format!(
         r#"<sheetData><row r="1"><c r="A1"><f t="array" ref="A1:B1">C1:D1</f></c><c r="B1"/></row></sheetData>{}"#,
         wrapper(&choice(FILTER))
     ));
-    let error = failure(&xml, |edit| {
+    let got = refusal(&xml, |edit| {
         set(edit);
         let value = CellValue::Integer(1);
         let _ = (edit.set_cell(at("B1"), &value, None, DateSystem::Compatibility1900)).unwrap();
     });
-    assert!(matches!(error, WriteError::CellInFormula { .. }), "{error}");
+    let offset = xml.find("<mc:AlternateContent").unwrap();
+    assert_eq!(got, refused(offset, "autoFilter"));
 }
 
 #[test]
 fn a_filter_deeper_in_a_wrapper_is_not_the_one_of_the_sheet() {
     for content in [
         choice(VIEW),
-        // A child of the wrapper itself, and wrappers that are not a child of
-        // the root or of an `mc:Choice` that is.
-        FILTER.to_owned(),
+        // Wrappers that are in an element of another kind.
         choice(&format!("<a>{}</a>", wrapper(&choice(FILTER)))),
         format!("<a>{FILTER}</a>"),
         format!("<a>{}</a>", choice(FILTER)),
-        choice(&choice(FILTER)),
         r#"<mc:Choice Requires="x"><q:autoFilter xmlns:q="urn:q"/></mc:Choice>"#.to_owned(),
     ] {
         // The sort at the root is then the sort of a range, which stays.

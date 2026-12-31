@@ -78,19 +78,20 @@ impl SheetEdit {
             .collect()
     }
 
-    /// Refuses the part at the `mc:AlternateContent` number `wrapper` of the
-    /// root when it is the first that holds a child of a kind the calls depend
-    /// on: the filter and its sort for a filter that changes, the kinds of
-    /// [`BESIDE_TABLE`] for a table added.
-    fn refuse_wrapped(&self, wrapper: usize) -> Result<(), WriteError> {
+    /// Refuses the part when a kind the calls depend on is veiled
+    /// ([`veiled`](Self::veiled)), at the first one in the order of the part:
+    /// the kinds of [`FILTER`] for a filter that changes, those of
+    /// [`BESIDE_TABLE`] for a table added. The rewriter asks before it writes.
+    fn refuse_veiled(&self) -> Result<(), WriteError> {
         let asked = [
             (self.filter.changed(), &FILTER[..]),
             (self.table_parts.changed(), &BESIDE_TABLE[..]),
         ];
-        let first = (asked.into_iter().filter(|(asks, _)| *asks))
-            .filter_map(|(_, kinds)| self.wrapped.first_of(kinds))
-            .find(|child| child.wrapper == wrapper);
-        first.map_or(Ok(()), |child| Err(refuse(child.offset, child.kind)))
+        let kinds: Vec<WorksheetChild> = (asked.into_iter().filter(|(asks, _)| *asks))
+            .flat_map(|(_, kinds)| kinds.iter().copied())
+            .collect();
+        let veiled = self.veiled(&kinds);
+        veiled.map_or(Ok(()), |found| Err(refuse(found.offset, found.kind)))
     }
 
     /// Hands `edit` a rewriter that makes the changes the calls recorded, or
@@ -164,21 +165,25 @@ impl SheetEdit {
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
     /// is written, the appended rows have a cell or the rows are replaced) is
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
-    /// `mc:AlternateContent` (an `autoFilter`, a `sortState` or a `tableParts` that is a child
-    /// of any `mc:Choice` or `mc:Fallback` there; of the other kinds, only the
-    /// first element of the first `mc:Choice` is looked at; a `mergeCells` or an
-    /// `autoFilter` anywhere there also refuses a part that a table is added
-    /// to), or is a second element of a kind that does not
+    /// `mc:AlternateContent` (only the first element of the first `mc:Choice`
+    /// is looked at), or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
     /// `tableParts`, `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
-    /// offset of the element or of the wrapper in the part it reads, or, for a
-    /// wrapped `autoFilter` or `sortState`, and for one of the kinds a table added
-    /// is refused for, in the part that was opened), so
+    /// offset of the element or of the wrapper in the part it reads), so
     /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
     /// zip and returns `Ok(None)`. An element of a kind no call changed passes
     /// through wherever it is.
+    ///
+    /// Before anything is written, the part is refused in the same way when an
+    /// `mc:AlternateContent` is around or inside an element of a kind the
+    /// calls depend on, in any place ([`veiled`](Self::veiled)): the
+    /// `autoFilter` and the `sortState` when the filter is set, or removed from
+    /// a sheet that has one; the `tableParts`, the `autoFilter`, the
+    /// `mergeCells` and the `sheetData` when a table is added. The offset is
+    /// that of the outermost `mc:AlternateContent` in the part that was
+    /// opened. The calls that write the other kinds do not ask this.
     ///
     /// # Call `StructureEdit::apply` first
     ///

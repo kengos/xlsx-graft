@@ -14,7 +14,8 @@
 //! (exact XML), `order` the order of the root's children, the prefix of the
 //! root and what is written as it was, `refuse` a part whose edited element is
 //! out of order or wrapped, `wrapped` the look-ahead into an
-//! `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
+//! `mc:AlternateContent`, `veil` which parts are refused for one around or
+//! inside an element (with `veil_properties` for one in any place), and `chain` the use after `StructureEdit`.
 
 mod append;
 mod append_heights;
@@ -42,6 +43,8 @@ mod replace;
 mod rows;
 mod table_parts;
 mod table_parts_properties;
+mod veil;
+mod veil_properties;
 mod views;
 mod wrapped;
 
@@ -290,10 +293,15 @@ pub(super) fn text(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
     run(xml, act).sheet()
 }
 
-/// Opens the sheet `xml`, lets `act` call the edit, applies it and writes
-/// the package, which must refuse the part: no zip, and one diagnostic,
-/// given as `code message part`.
+/// What [`outcome`] says of a sheet `xml` that must be refused after `act`.
 pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
+    outcome(xml, act).unwrap_err()
+}
+
+/// Opens the sheet `xml`, lets `act` call the edit, applies it and writes
+/// the package: the text of the sheet, or, when the part is refused, the one
+/// diagnostic, given as `code message part`, and no zip.
+pub(super) fn outcome(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> Result<String, String> {
     let mut package = package(zip(&[xml], &[]));
     let limits = WriteLimits::default();
     let mut diagnostics = Diagnostics::new();
@@ -311,8 +319,11 @@ pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
             &mut diagnostics,
         )
         .unwrap();
-    assert!(written.is_none());
     let records = diagnostics.records();
+    if let Some(sink) = written {
+        assert!(records.is_empty());
+        return Ok(Output { bytes: sink.bytes }.sheet());
+    }
     assert_eq!(records.len(), 1, "{} diagnostics", records.len());
     let at = records[0]
         .location
@@ -320,12 +331,12 @@ pub(super) fn refusal(xml: &str, act: impl FnOnce(&mut SheetEdit)) -> String {
         .as_ref()
         .map(|echo| echo.as_str().to_owned());
     let diagnostic = &records[0].diagnostic;
-    format!(
+    Err(format!(
         "{} {} {}",
         diagnostic.code(),
         diagnostic.message(),
         at.unwrap_or_default()
-    )
+    ))
 }
 
 /// Opens the sheet `xml`, lets `act` call the edit, applies it and writes

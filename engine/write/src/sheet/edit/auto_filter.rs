@@ -10,8 +10,8 @@ use std::io::{self, Write};
 /// The `set_auto_filter` or `remove_auto_filter` call and what the part had.
 #[derive(Debug)]
 pub(super) struct FilterEdit {
-    /// Whether the part has an `autoFilter`, a child of the root or in an
-    /// `mc:AlternateContent`.
+    /// Whether the part has an `autoFilter`, a child of the root or one that is
+    /// veiled.
     has: bool,
     /// The `ref` of the `autoFilter` that is a child of the root; `None` when
     /// there is none and when its `ref` is left out or is not a range.
@@ -26,7 +26,7 @@ impl FilterEdit {
     /// `ref`.
     pub(super) fn new(
         (at_root, range): (bool, Option<CellRange>),
-        wrapped: &WrappedChildren,
+        wrapped: &WrappedChildren<WorksheetChild>,
     ) -> Self {
         let filter = wrapped.first_of(&[WorksheetChild::AutoFilter]);
         Self {
@@ -79,9 +79,10 @@ impl SheetEdit {
     /// gave it, or, when no call set or removed the filter, the `ref` of the
     /// `autoFilter` of the part. `None` for a sheet with no filter, for an
     /// `autoFilter` whose `ref` is left out or is not a range, and for one that
-    /// the part has only in an `mc:AlternateContent`: a caller that adds a table
-    /// need not look for that one, since
-    /// [`add_table_part`](Self::add_table_part) refuses such a part.
+    /// the part has only in an `mc:AlternateContent`, which
+    /// [`veiled`](Self::veiled) says. A caller that adds a table need not ask
+    /// for it: [`add_table_part`](Self::add_table_part) refuses such a part.
+    /// Of two `autoFilter` children of the root, the first is read.
     #[must_use]
     pub fn filter_range(&self) -> Option<CellRange> {
         match self.filter.request {

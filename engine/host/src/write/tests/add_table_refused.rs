@@ -7,9 +7,10 @@ use super::auto_filter::{DATA, OPEN, R, SAVE, found, sheet, workbook, written};
 use super::existing_cells::{BOLD, STYLES, workbook_with};
 use super::existing_rows::{LEDGER, book, op, part, plain, refused};
 use super::{CREATE, ops};
-use crate::support::{played, rel_of, rels};
+use crate::support::{played, rel_of, rels, zip_entry};
 use serde_json::{Value, json};
 
+const MC: &str = r#"xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006""#;
 const REPORT: &str = r#"{"op":"addSheet","name":"Report"}"#;
 
 /// The keys of a table at `at` named `name` with the columns `a` and `b`.
@@ -258,27 +259,93 @@ fn a_sheet_that_keeps_its_tables_filter_or_merged_ranges_in_an_alternate_content
             format!(r#"<mc:Choice Requires="x"/><mc:Fallback>{element}</mc:Fallback>"#),
         ] {
             let body = sheet(&format!(
-                r#"<sheetData/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:x">{content}</mc:AlternateContent>"#
+                r#"<sheetData/><mc:AlternateContent {MC} xmlns:x="urn:x">{content}</mc:AlternateContent>"#
             ));
             let input = workbook(&body, "");
             // The range is not compared: a table beside it is refused too.
             for at in ["H1", "A20"] {
                 assert_eq!(
                     found(&[OPEN, &on_data("Sales", at), SAVE], Some(&input)),
-                    json!({
-                        "code": "xml_schema_invalid",
-                        "args": {
-                            "offset": body.find("<mc:AlternateContent").unwrap(),
-                            "reason": "unexpected_element",
-                            "name": kind,
-                        },
-                        "location": {"part": format!("/{DATA}")},
-                    }),
+                    veiled(&body, kind),
                     "{at} {content}"
                 );
             }
         }
     }
+}
+
+/// The diagnostic of the sheet `Data` whose element `name` is in or around the
+/// first `mc:AlternateContent` of `body`.
+fn veiled(body: &str, name: &str) -> Value {
+    json!({
+        "code": "xml_schema_invalid",
+        "args": {
+            "offset": body.find("<mc:AlternateContent").unwrap(),
+            "reason": "unexpected_element",
+            "name": name,
+        },
+        "location": {"part": format!("/{DATA}")},
+    })
+}
+
+/// An `mc:AlternateContent` with `choice` and `fallback`.
+fn alternate(choice: &str, fallback: &str) -> String {
+    format!(
+        r#"<mc:AlternateContent {MC} xmlns:x="urn:x"><mc:Choice Requires="x">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+    )
+}
+
+#[test]
+fn a_sheet_with_an_alternate_content_inside_its_merged_ranges_takes_no_table() {
+    let merge = r#"<mergeCell ref="H1:I5"/>"#;
+    let body = sheet(&format!(
+        r#"<sheetData/><mergeCells count="1">{}</mergeCells>"#,
+        alternate(merge, merge)
+    ));
+    let lines = [OPEN, &on_data("Sales", "H1"), SAVE];
+    assert_eq!(
+        found(&lines, Some(&workbook(&body, ""))),
+        veiled(&body, "mergeCells")
+    );
+}
+
+#[test]
+fn a_sheet_that_keeps_its_rows_in_an_alternate_content_takes_no_table() {
+    let rows = r#"<sheetData><row r="8"><c r="H8"><v>1</v></c></row></sheetData>"#;
+    let body = sheet(&alternate("", rows));
+    // With a `lastRow` too: the header cells are written among the rows.
+    let with_last = on_data("Sales", "H1").replace("}", r#","lastRow":9}"#);
+    for op in [on_data("Sales", "H1"), with_last] {
+        assert_eq!(
+            found(&[OPEN, &op, SAVE], Some(&workbook(&body, ""))),
+            veiled(&body, "sheetData"),
+            "{op}"
+        );
+    }
+}
+
+#[test]
+fn a_sheet_that_keeps_other_elements_in_an_alternate_content_takes_a_table() {
+    // The form in which Excel writes the form controls of a sheet.
+    let controls = format!(
+        r#"<mc:AlternateContent {MC}><mc:Choice Requires="x14" xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><controls><mc:AlternateContent><mc:Choice Requires="x14"><control shapeId="1025" name="Button 1"/></mc:Choice></mc:AlternateContent></controls></mc:Choice></mc:AlternateContent>"#
+    );
+    let body = |rows: &str, parts: &str| {
+        sheet(&format!(
+            r#"<sheetData>{rows}</sheetData><mergeCells count="1"><mergeCell ref="A20:B21"/></mergeCells>{controls}{parts}"#
+        ))
+    };
+    let input = workbook(&body("", ""), "");
+    let (_, bytes) = written(&[OPEN, &on_data("Sales", "H1"), SAVE], Some(&input));
+    assert_eq!(
+        zip_entry(&bytes, DATA).unwrap(),
+        body(
+            r#"<row r="1"><c r="H1" t="inlineStr"><is><t>a</t></is></c><c r="I1" t="inlineStr"><is><t>b</t></is></c></row>"#,
+            &format!(
+                r#"<tableParts count="1"><tablePart xmlns:r="{R}" r:id="rId3"/></tableParts>"#
+            ),
+        )
+    );
 }
 
 #[test]

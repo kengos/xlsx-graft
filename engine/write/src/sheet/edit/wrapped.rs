@@ -1,17 +1,36 @@
 //! What a child of the root is to the placer: a child of the table, an
 //! `mc:AlternateContent` that wraps one (looked ahead to the first element
 //! of its first `mc:Choice`), or another element. The look-ahead is a hint for
-//! the placement; what a wrapper holds in any place is in `wrapped/children.rs`.
+//! the placement. Which kinds a wrapper hides, in any place, is in
+//! `wrapped/children.rs`, and [`SheetEdit::veiled`] says it.
 
 mod children;
 
+use super::SheetEdit;
 use super::apply::Rw;
 use super::name::{Resolved, child_kind, is_markup};
 use crate::error::WriteError;
-use crate::sheet::RootChild;
+use crate::sheet::{RootChild, WorksheetChild};
 use xlsx_graft_xml::events::{BytesStart, Event};
 
-pub(super) use children::{BESIDE_TABLE, FILTER, WrappedChildren};
+pub use children::Veiled;
+pub(super) use children::WrappedChildren;
+
+/// The kinds that a call for the filter of the sheet depends on: it changes
+/// both.
+pub(super) const FILTER: [WorksheetChild; 2] =
+    [WorksheetChild::AutoFilter, WorksheetChild::SortState];
+
+/// The kinds that adding a table depends on: it has a `tablePart` in the
+/// `tableParts`, its range shares no cell with the filter or a merged range of
+/// the sheet, and its header cells, and its last row when the caller gives
+/// none, are among the rows.
+pub(super) const BESIDE_TABLE: [WorksheetChild; 4] = [
+    WorksheetChild::TableParts,
+    WorksheetChild::AutoFilter,
+    WorksheetChild::MergeCells,
+    WorksheetChild::SheetData,
+];
 
 /// The most events looked ahead inside an `mc:AlternateContent`: past them
 /// the wrapper is an [`RootChild::Other`]. The events are held until the
@@ -27,9 +46,8 @@ pub(super) struct Held {
 }
 
 /// Whether the element `name` is an `mc:AlternateContent` that can hold
-/// elements: one with an end tag, which `opened` says. The wrappers counted
-/// when the part is opened and when it is written are the same ones.
-pub(super) fn is_wrapper(name: &Resolved<'_, '_>, opened: bool) -> bool {
+/// elements: one with an end tag, which `opened` says.
+fn is_wrapper(name: &Resolved<'_, '_>, opened: bool) -> bool {
     opened && is_markup(name, "AlternateContent")
 }
 
@@ -96,5 +114,22 @@ fn verdict(rw: &Rw<'_>, depth: usize, start: &BytesStart<'_>, opened: bool) -> O
         1 if opened && is_markup(&resolved, "Choice") => None,
         2 => Some(child_kind(&resolved).map_or(RootChild::Other, RootChild::Wrapped)),
         _ => Some(RootChild::Other),
+    }
+}
+
+impl SheetEdit {
+    /// The first of `kinds`, in the order of the part, that the part keeps in
+    /// an `mc:AlternateContent`, or has one inside of: an element of the kind
+    /// is in an `mc:Choice` or `mc:Fallback` that is not in an element of
+    /// another kind, or an element of the kind that is a child of the root has
+    /// an `mc:AlternateContent` with an end tag inside it, at any depth.
+    ///
+    /// What the calls of a `SheetEdit` say of a kind
+    /// ([`filter_range`](Self::filter_range),
+    /// [`merged_ranges`](Self::merged_ranges), [`last_row`](Self::last_row)) is
+    /// all the part holds of it only when this is `None` for the kind.
+    #[must_use]
+    pub fn veiled(&self, kinds: &[WorksheetChild]) -> Option<Veiled<WorksheetChild>> {
+        self.wrapped.first_of(kinds)
     }
 }

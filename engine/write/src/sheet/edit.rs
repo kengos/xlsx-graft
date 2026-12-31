@@ -13,7 +13,8 @@
 //! `table_parts`, and
 //! `dimension`, widened to hold the cells written), and every other byte as
 //! it was. An `mc:AlternateContent` is looked ahead to know
-//! the kind it wraps (`edit/wrapped.rs`). Call `StructureEdit::apply` before
+//! the kind it wraps, and the kinds that one hides are kept
+//! (`edit/wrapped.rs`). Call `StructureEdit::apply` before
 //! `SheetEdit::apply` ([`SheetEdit::apply`] says why).
 //!
 //! The calls are in the files of their concerns: `merge` and `unmerge` in
@@ -57,6 +58,7 @@ mod wrapped;
 use crate::SpooledRows;
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
+use crate::sheet::WorksheetChild;
 use append::Appended;
 use auto_filter::FilterEdit;
 use cells::CellOps;
@@ -69,6 +71,7 @@ use rows::RowOps;
 use std::io::{Read, Seek};
 use table_parts::TablePartsEdit;
 pub use tables::TableHeader;
+pub use wrapped::Veiled;
 use wrapped::WrappedChildren;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
@@ -88,8 +91,8 @@ use xlsx_graft_package::{Package, PartName};
 /// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
 /// writes nothing ([`apply`](Self::apply) says more). A part a table is added to
-/// is refused too when it keeps an `autoFilter` or a `mergeCells` in an
-/// `mc:AlternateContent`.
+/// is refused too when an `mc:AlternateContent` is around or inside its
+/// `autoFilter`, `mergeCells` or `sheetData` ([`veiled`](Self::veiled)).
 ///
 /// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
 /// `clear_merged_values` clears and the rows `append_rows` appends are applied
@@ -125,9 +128,8 @@ pub struct SheetEdit {
     filter: FilterEdit,
     protection: ProtectionEdit,
     table_parts: TablePartsEdit,
-    /// The children of the worksheet that the part has in an
-    /// `mc:AlternateContent`.
-    wrapped: WrappedChildren,
+    /// The kinds of child that an `mc:AlternateContent` of the part veils.
+    wrapped: WrappedChildren<WorksheetChild>,
     appended: Option<Appended>,
     /// The rows that replace the rows of the part's `sheetData`
     /// (`replace_rows`).

@@ -8,9 +8,11 @@
   sheet the session added or one the workbook had, and removes them with
   `"range": null`. The range is also written as the hidden defined name
   `_xlnm._FilterDatabase` of the sheet. A range that overlaps a table of the
-  sheet is refused as `auto_filter_table`. The reference page is
-  `write-ops-tables`. The SDKs have no method for it yet: send it with the raw
-  op.
+  sheet is refused as `auto_filter_table`. A worksheet with an
+  `mc:AlternateContent` around or inside its filter fails the save with
+  `xml_schema_invalid`, which is reported before a problem of its cells
+  (`cell_in_formula`). The reference page is `write-ops-tables`. The SDKs have
+  no method for it yet: send it with the raw op.
 - The write op `addTable` adds a table to a sheet the session added or one the
   workbook had: it writes the header cells, the table part and its
   relationship. Without `lastRow` the table ends at the last row the sheet has
@@ -19,8 +21,10 @@
   and `filterButtons` leaves the filter buttons off. New reasons:
   `column_name_taken`, `table_name_invalid`, `table_name_taken`,
   `table_overlap`, `table_merge`, `tables_too_many` and
-  `table_columns_too_many`. The reference page is `write-ops-tables`. The SDKs
-  have no method for it yet: send it with the raw op.
+  `table_columns_too_many`. A worksheet with an `mc:AlternateContent` around or
+  inside its tables, filter, merged ranges or rows takes no table: the save
+  fails with `xml_schema_invalid`. The reference page is `write-ops-tables`. The
+  SDKs have no method for it yet: send it with the raw op.
 
 ### Changed
 

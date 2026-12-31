@@ -1,110 +1,117 @@
-//! The children of a worksheet that `SheetEdit::open` finds inside the
-//! `mc:AlternateContent` children of the root: the first of each kind, and
-//! when an edit refuses the part for one ([`WrappedChildren`]).
+//! Which kinds of child of a part's root the markup compatibility elements
+//! hide from a reader of the root's children: [`WrappedChildren`], filled as
+//! `SheetEdit::open` reads the part, and [`Veiled`], what it found.
 
-use super::super::name::{Resolved, child_kind, is_markup};
-use super::is_wrapper;
-use crate::sheet::WorksheetChild;
+use super::super::name::{Resolved, in_markup};
 
-/// The kinds that a call for the filter of the sheet changes.
-pub(in crate::sheet::edit) const FILTER: [WorksheetChild; 2] =
-    [WorksheetChild::AutoFilter, WorksheetChild::SortState];
-
-/// The kinds that the range of a table is compared with or listed in: a table
-/// shares no cell with the filter or a merged range of the sheet, and has a
-/// `tablePart` in the `tableParts`. An edit that gives a table a range refuses
-/// a part that keeps one of them in a wrapper.
-pub(in crate::sheet::edit) const BESIDE_TABLE: [WorksheetChild; 3] = [
-    WorksheetChild::TableParts,
-    WorksheetChild::AutoFilter,
-    WorksheetChild::MergeCells,
-];
-
-/// A child of the worksheet's schema that a wrapper of the root holds.
+/// A kind of child that is veiled: the children of the root do not say all
+/// that the part holds of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::sheet::edit) struct WrappedChild {
-    pub(in crate::sheet::edit) kind: WorksheetChild,
-    /// Which `mc:AlternateContent` child of the root holds it, from 1; one
-    /// with no end tag is not counted.
-    pub(in crate::sheet::edit) wrapper: usize,
-    /// Where that wrapper starts in the part that was opened.
-    pub(in crate::sheet::edit) offset: u64,
+pub struct Veiled<K> {
+    /// The kind of child.
+    pub kind: K,
+    /// Where the element that veils it starts in the part that was opened: the
+    /// outermost markup compatibility element around or inside the child.
+    pub offset: u64,
 }
 
-/// The first element of each kind that is a child of an `mc:Choice` or an
-/// `mc:Fallback` of a wrapper, in the order of the part. A wrapper is an
-/// `mc:AlternateContent` that is a child of the root, or of the `mc:Choice` or
-/// `mc:Fallback` of another wrapper. An element that is deeper (the
-/// `autoFilter` of a `customSheetView`) is not a child of the worksheet.
+/// The kinds of child that are veiled, each with the first place that veils
+/// it, in the order of the part.
 ///
-/// An edit whose result depends on a kind of child, because it changes that
-/// kind or compares a range with it, refuses the part when a child of the kind
-/// is here ([`first_of`](Self::first_of)). The child is neither read nor
-/// changed: which `mc:Choice` an application takes is not known, so neither is
-/// what the sheet holds. A call that changes another kind (the merged
-/// ranges, the protection) does not ask here: only the wrappers that the
-/// look-ahead of the placer finds refuse the part.
-#[derive(Debug, Default)]
-pub(in crate::sheet::edit) struct WrappedChildren {
-    found: Vec<WrappedChild>,
-    /// How many wrappers of the root started, and where the last one did.
-    wrappers: usize,
+/// An element of the markup compatibility namespace is transparent: which
+/// `mc:Choice` an application takes is not known, so neither is what the part
+/// holds there. A kind K is **veiled** when
+///
+/// - an element K has only transparent elements, one or more, between it and
+///   the root; or
+/// - an element K that is a child of the root has a transparent element with
+///   an end tag inside it, at any depth.
+///
+/// What is read of the children of the root is all there is of K only when K
+/// is not veiled. So an edit whose result depends on a kind, because it changes
+/// that kind or compares a range with it, asks here for the kind
+/// ([`first_of`](Self::first_of)) and refuses the part when it is veiled; what
+/// is in the transparent element is neither read nor changed. The rule is the
+/// same for every kind and at every depth:
+///
+/// | The part has | Example | K |
+/// | --- | --- | --- |
+/// | K in an `mc:Choice` or `mc:Fallback` of a root wrapper, in any place | `mc:Fallback` > `autoFilter` | veiled |
+/// | the same in nested wrappers | `mc:Choice` > `mc:AlternateContent` > `mc:Choice` > `autoFilter` | veiled |
+/// | K in markup that is not well made | `mc:AlternateContent` > `autoFilter` | veiled |
+/// | a wrapper as a child of a K of the root | `mergeCells` > wrapper > `mergeCell` | veiled |
+/// | a wrapper deeper in a K of the root | `row` > wrapper > `c` | veiled |
+/// | K in an element of another kind in a wrapper | `customSheetView` > `autoFilter` | not veiled |
+/// | an `mc:AlternateContent` with no end tag, which holds nothing | | not veiled |
+/// | a wrapper around or inside another kind | wrapper > `controls` | not veiled |
+///
+/// Not covered: an element that `mc:ProcessContent` names is not transparent.
+#[derive(Debug)]
+pub(in crate::sheet::edit) struct WrappedChildren<K> {
+    found: Vec<Veiled<K>>,
+    /// How many transparent elements are open one in another, from a child of
+    /// the root inwards. The end tags are not read: an element that starts
+    /// says by its depth how many of them are still open.
+    transparent: usize,
+    /// Where the outermost of them starts.
     offset: u64,
-    /// How many of the elements open, from the child of the root inwards, are
-    /// a wrapper and its `mc:Choice` or `mc:Fallback` in turn.
-    chain: usize,
+    /// The kind of the last child of the root, `None` for one of no kind and
+    /// for a transparent one.
+    child: Option<K>,
 }
 
-impl WrappedChildren {
+impl<K> Default for WrappedChildren<K> {
+    fn default() -> Self {
+        Self {
+            found: Vec::new(),
+            transparent: 0,
+            offset: 0,
+            child: None,
+        }
+    }
+}
+
+impl<K: Copy + PartialEq> WrappedChildren<K> {
     /// The element `name` starts at `offset`, `depth` elements (the root
-    /// included) inside; `opened` is whether it has an end tag.
+    /// included) inside; `kind` is the kind of child of the root it would be,
+    /// and `opened` is whether it has an end tag.
     pub(in crate::sheet::edit) fn enter(
         &mut self,
         name: &Resolved<'_, '_>,
-        depth: usize,
-        opened: bool,
+        kind: Option<K>,
+        (depth, opened): (usize, bool),
         offset: u64,
     ) {
-        if depth != self.chain + 1 {
+        // The elements around it but for the root, 0 for a child of the root.
+        let Some(around) = depth.checked_sub(1) else {
             return;
-        }
-        let in_wrapper = self.chain % 2 == 1;
-        let links = if in_wrapper {
-            opened && (is_markup(name, "Choice") || is_markup(name, "Fallback"))
-        } else {
-            is_wrapper(name, opened)
         };
-        if links {
-            if self.chain == 0 {
-                self.wrappers += 1;
-                self.offset = offset;
+        self.transparent = self.transparent.min(around);
+        let seen_through = self.transparent == around;
+        if around == 0 {
+            self.child = kind;
+            self.offset = offset;
+        }
+        if !in_markup(name) {
+            if around > 0 && seen_through {
+                self.veil(kind, self.offset);
             }
-            self.chain += 1;
-        } else if self.chain > 0 && !in_wrapper {
-            self.note(name);
+        } else if opened && seen_through {
+            self.transparent += 1;
+        } else if opened {
+            self.veil(self.child, offset);
         }
     }
 
-    /// An element ends and leaves `depth` open, the root included.
-    pub(in crate::sheet::edit) fn leave(&mut self, depth: usize) {
-        self.chain = self.chain.min(depth.saturating_sub(1));
+    /// Records that `kind` is veiled by the element at `offset`, when nothing
+    /// before it veils that kind.
+    fn veil(&mut self, kind: Option<K>, offset: u64) {
+        let kind = kind.filter(|&kind| self.first_of(&[kind]).is_none());
+        self.found.extend(kind.map(|kind| Veiled { kind, offset }));
     }
 
-    /// Records the element `name`, when it is the first of its kind.
-    fn note(&mut self, name: &Resolved<'_, '_>) {
-        let kind = child_kind(name).filter(|&kind| self.first_of(&[kind]).is_none());
-        self.found.extend(kind.map(|kind| WrappedChild {
-            kind,
-            wrapper: self.wrappers,
-            offset: self.offset,
-        }));
-    }
-
-    /// The first element, in the order of the part, that is of one of `kinds`.
-    pub(in crate::sheet::edit) fn first_of(
-        &self,
-        kinds: &[WorksheetChild],
-    ) -> Option<WrappedChild> {
-        (self.found.iter().copied()).find(|child| kinds.contains(&child.kind))
+    /// The first of `kinds` that is veiled, in the order of the part.
+    pub(in crate::sheet::edit) fn first_of(&self, kinds: &[K]) -> Option<Veiled<K>> {
+        (self.found.iter().copied()).find(|veiled| kinds.contains(&veiled.kind))
     }
 }

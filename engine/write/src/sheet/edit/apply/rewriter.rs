@@ -11,7 +11,7 @@ use super::super::refuse::refuse;
 use super::super::replace;
 use super::super::table_parts::id_prefix;
 use super::super::tag::{name_of, write_end};
-use super::super::wrapped::{classify, is_wrapper};
+use super::super::wrapped::classify;
 use super::Rw;
 use crate::WriteLimits;
 use crate::error::WriteError;
@@ -33,8 +33,6 @@ pub(super) struct SheetRewriter {
     id_prefix: IdPrefix,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
-    /// How many `mc:AlternateContent` with an end tag came so far.
-    wrappers: usize,
     /// How many `cols` came so far.
     col_elements: usize,
     /// The last column a `col` read covers (0 before the first).
@@ -49,7 +47,6 @@ impl SheetRewriter {
             prefix: String::new(),
             id_prefix: IdPrefix::declared(),
             seen: BTreeSet::new(),
-            wrappers: 0,
             col_elements: 0,
             covered: 0,
         }
@@ -111,10 +108,6 @@ impl SheetRewriter {
         opened: bool,
     ) -> Result<(), WriteError> {
         let offset = rw.offset();
-        if is_wrapper(&rw.resolve_element(start.name()), opened) {
-            self.wrappers += 1;
-            self.edit.refuse_wrapped(self.wrappers)?;
-        }
         let (child, held) = classify(rw, &start, opened)?;
         let placement = self.placer.start(child);
         for due in placement.due {
@@ -182,6 +175,7 @@ impl PartRewriter for SheetRewriter {
         original: &mut dyn BufRead,
         out: &mut dyn Write,
     ) -> Result<(), WriteError> {
+        self.edit.refuse_veiled()?;
         let mut rw: Rw<'_> = XmlRewriter::new(original, out, &self.limits().xml);
         let mut buf = Vec::new();
         // 0 outside the root, 1 inside it.

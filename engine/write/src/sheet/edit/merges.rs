@@ -164,8 +164,9 @@ impl Merges {
 impl SheetEdit {
     /// The ranges the sheet merges now: those of the part that were not
     /// unmerged, then those the calls added, each in its order. A `mergeCell`
-    /// whose `ref` is not a range is not in the list, nor is one that the part
-    /// has in an `mc:AlternateContent`
+    /// whose `ref` is not a range is not in the list, nor is one that is in an
+    /// `mc:AlternateContent`, around or inside a `mergeCells`, which
+    /// [`veiled`](Self::veiled) says
     /// ([`add_table_part`](Self::add_table_part) refuses such a part).
     #[must_use]
     pub fn merged_ranges(&self) -> Vec<CellRange> {
