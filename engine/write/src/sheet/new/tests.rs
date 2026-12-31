@@ -64,6 +64,7 @@ fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
     sheet.merges = Some(MergedCells::new(vec![range("D1:E2")]).unwrap());
     sheet.protection = Some(SheetProtection::default());
     sheet.auto_filter = Some(range("A1:D10"));
+    sheet.table_parts = vec!["rId1".to_owned(), "rId2".to_owned()];
     sheet
 }
 
@@ -94,6 +95,8 @@ fn every_field_is_written_in_the_order_of_the_schema() {
         written(|out| sheet.protection.as_ref().unwrap().write(out, "")),
         r#"<autoFilter ref="A1:D10"/>"#.to_owned(),
         written(|out| sheet.merges.as_ref().unwrap().write(out, "")),
+        r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#
+            .to_owned(),
         "</worksheet>".to_owned(),
     ]
     .concat();

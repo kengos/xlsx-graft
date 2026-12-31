@@ -4,9 +4,12 @@
 //! ([`REPLACED`]).
 
 use super::SheetEdit;
+use super::tag::attribute;
+use super::wrapped::WrappedChild;
 use crate::sheet::auto_filter::write_auto_filter;
 use crate::sheet::{CellRange, SheetError, WorksheetChild};
 use std::io::{self, Write};
+use xlsx_graft_xml::events::BytesStart;
 
 /// The kinds of child of the root that a change of the filter leaves out of
 /// the part: the filter, and its sort. `apply` leaves out the children of
@@ -28,16 +31,6 @@ pub(super) struct PartFilter {
     pub(super) wrapped: Option<WrappedChild>,
 }
 
-/// An element inside an `mc:AlternateContent` that is a child of the root.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct WrappedChild {
-    /// The number of the `mc:AlternateContent` among the children of the root
-    /// that are one, from 1.
-    pub(super) wrapper: usize,
-    /// The kind of the element.
-    pub(super) kind: WorksheetChild,
-}
-
 /// The last `set_auto_filter` call and what the part had.
 #[derive(Debug)]
 pub(super) struct AutoFilterEdit {
@@ -45,6 +38,28 @@ pub(super) struct AutoFilterEdit {
     /// The range of the last call: `Some(None)` for a call that removes the
     /// filter, `None` when there was no call.
     request: Option<Option<CellRange>>,
+}
+
+impl PartFilter {
+    /// Notes the element `start`, of the kind `kind`, a child of the root or,
+    /// with `wrapped`, in place of one.
+    pub(super) fn note(
+        &mut self,
+        kind: WorksheetChild,
+        wrapped: Option<WrappedChild>,
+        start: &BytesStart<'_>,
+    ) {
+        if !REPLACED.contains(&kind) {
+            return;
+        }
+        if kind == WorksheetChild::AutoFilter {
+            self.has_filter = true;
+            let range = attribute(start, "ref");
+            let range = range.and_then(|text| CellRange::parse(text.trim()).ok());
+            self.ranges.extend(range);
+        }
+        self.wrapped = self.wrapped.or(wrapped);
+    }
 }
 
 impl AutoFilterEdit {

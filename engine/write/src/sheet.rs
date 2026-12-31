@@ -1,8 +1,8 @@
 //! The parts of a worksheet that a new sheet and an edit of an existing one
 //! write the same way: the order of the root's children, where the kinds a
 //! caller writes go among them, and the values written in `cols`, `row`,
-//! `sheetFormatPr`, `sheetViews`, `mergeCells`, `sheetProtection` and
-//! `autoFilter`.
+//! `sheetFormatPr`, `sheetViews`, `mergeCells`, `sheetProtection`,
+//! `autoFilter` and `tableParts`.
 //!
 //! - **The order** (`child.rs`, `placer.rs`): [`WorksheetChild`] lists the 39
 //!   children of CT_Worksheet in the order of ECMA-376-1:2016 §18.3.1.99.
@@ -24,12 +24,14 @@
 //!   a cell's value is ([`xlsx_graft_cell::number_text`]), cell references as
 //!   [`CellRef`](xlsx_graft_cell::CellRef) writes them. An element with nothing
 //!   in it (no merged cells, no column widths) is not written. An `autoFilter`
-//!   is its range alone (`auto_filter.rs`). Tests that read the written XML
+//!   is its range alone (`auto_filter.rs`), and a `tableParts` the `Id`s of the
+//!   relationships to the table parts (`table_parts.rs`). Tests that read the written XML
 //!   back (verify, read) belong to the pull requests that call these writers.
 //!
 //! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads a
 //!   worksheet part once, checks each call (merge and unmerge cells, set column
-//!   widths and row heights, freeze panes, protect, set the auto filter)
+//!   widths and row heights, freeze panes, protect, set the auto filter, add
+//!   tables)
 //!   against what it read and the calls before, and writes the changes as one
 //!   [`PartRewriter`](crate::PartRewriter) given to
 //!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the
@@ -44,8 +46,8 @@
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a `dimension`
 //!   made from the extent of their cells, and the values of `SheetFormat`,
-//!   `Columns`, `FrozenPanes`, `MergedCells`, `SheetProtection` and the range
-//!   of the auto filter, each at the place [`ChildPlacer`] gives it.
+//!   `Columns`, `FrozenPanes`, `MergedCells`, `SheetProtection`, the range
+//!   of the auto filter and the `tableParts`, each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!
@@ -109,6 +111,7 @@ mod placer;
 mod protection;
 mod range;
 mod rows;
+mod table_parts;
 
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
@@ -130,7 +133,10 @@ pub use rows::RowHeight;
 
 /// Writes the attributes, each as ` name="value"` with the value written as
 /// an XML attribute.
-fn write_attributes(out: &mut dyn Write, attributes: &[(&str, String)]) -> io::Result<()> {
+pub(crate) fn write_attributes(
+    out: &mut dyn Write,
+    attributes: &[(&str, String)],
+) -> io::Result<()> {
     for (name, value) in attributes {
         write!(out, " {name}=\"")?;
         xml_attribute(value, |piece| out.write_all(piece.as_bytes()))?;

@@ -53,6 +53,12 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
         StructureError::DefinedNameTable { table, .. } => {
             Refusal::new(R::DefinedNameTable, "/name", &table)
         }
+        StructureError::TableNameInvalid { reason, .. } => {
+            Refusal::new(R::TableNameInvalid, "/name", defined_fault(reason))
+        }
+        StructureError::TableNameTaken { other, .. } => {
+            Refusal::new(R::TableNameTaken, "/name", &other)
+        }
         StructureError::SheetMissing { .. } => {
             let pointer = if matches!(op, SheetOp::SetName { .. } | SheetOp::RemoveName { .. }) {
                 "/scope"

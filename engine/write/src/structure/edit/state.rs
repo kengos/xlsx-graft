@@ -10,6 +10,7 @@
 //! they are made; `apply` only writes it out.
 
 use super::change::{Change, SheetIds};
+use super::tables::AddedTable;
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Table, Workbook};
 use std::collections::{BTreeMap, BTreeSet};
@@ -156,6 +157,9 @@ pub(super) struct State<'r> {
     /// display names, their `_xHHHH_` escapes undone, by the name in lower
     /// case (the first table that has it), which no defined name may have.
     pub(super) tables: BTreeMap<String, String>,
+    /// The tables this edit added to the sheets it has now, by name in lower
+    /// case.
+    pub(super) added_tables: BTreeMap<String, AddedTable>,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
     /// Whether `recalculate_on_load` was called.
@@ -233,6 +237,7 @@ impl State<'_> {
             removed_names: BTreeSet::new(),
             views,
             tables,
+            added_tables: BTreeMap::new(),
             ref_written: false,
             recalculate: false,
             application: false,

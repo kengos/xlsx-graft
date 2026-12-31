@@ -59,12 +59,12 @@
 //! way: the order of the root's children ([`sheet::WorksheetChild`]) and
 //! where the kinds a caller writes go among them ([`sheet::ChildPlacer`]),
 //! and the values of `cols`, `row`, `sheetFormatPr`, `sheetViews`,
-//! `mergeCells` and `sheetProtection`, each refused when made if Excel
-//! cannot hold it.
+//! `mergeCells`, `sheetProtection`, `autoFilter` and `tableParts`: a value
+//! Excel cannot hold is refused when it is made.
 //! [`sheet::SheetEdit`] edits a worksheet that is already in a package:
 //! it merges and unmerges cells, sets column widths and row heights, freezes
-//! panes and protects the sheet, and [`PackageEdit`] writes the part with
-//! only those elements changed.
+//! panes, protects the sheet, sets its auto filter and adds tables, and
+//! [`PackageEdit`] writes the part with only those elements changed.
 //!
 //! # Writing rows
 //!
@@ -94,6 +94,15 @@
 //! - **What is not written**: the worksheet part itself, from `<worksheet>`
 //!   to `</sheetData>` and after, is written by the caller:
 //!   `write_sheet_data` writes the rows only.
+//!
+//! # Adding a table
+//!
+//! [`table::TableParts`] adds the part of a table (`xl/tables/table1.xml`) to
+//! a [`PackageEdit`], with a number and an `id` no other table has. The caller
+//! writes the names of the columns in the header cells, gives the worksheet
+//! the relationship to the part, and takes the name of the table from the
+//! [`structure::StructureEdit`], which no other table and no defined name may
+//! have.
 //!
 //! # Preparing a formula
 //!
@@ -198,6 +207,7 @@ pub mod pivot;
 mod rows;
 pub mod sheet;
 pub mod structure;
+pub mod table;
 mod xstring;
 mod zip;
 

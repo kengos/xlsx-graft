@@ -1,26 +1,28 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
-//! any depth, whether there is a `sheetProtection`, whether there is an
-//! `autoFilter` and whether it or a `sortState` is in an `mc:AlternateContent`
-//! (`open/filter.rs`), and the greatest row number of the `sheetData`'s rows.
+//! any depth, whether there is a `sheetProtection`, the `autoFilter`s, the
+//! number of `tablePart`s, whether one of those or a `sortState` is in an
+//! `mc:AlternateContent` (`open/wrap.rs`), and the greatest row number of the
+//! `sheetData`'s rows.
 
-mod filter;
+mod wrap;
 
-use super::auto_filter::AutoFilterEdit;
+use super::auto_filter::{AutoFilterEdit, PartFilter};
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
 use super::name::is_main;
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
+use super::table_parts::TablePartsEdit;
 use super::tables;
 use super::tag::attribute;
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
-use crate::sheet::{CellRange, RowHeight};
-use filter::FilterScan;
+use crate::sheet::{CellRange, RowHeight, WorksheetChild};
 use std::io::{BufReader, Read, Seek};
+use wrap::WrapScan;
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, PartName, Presence};
 use xlsx_graft_xml::events::{BytesStart, Event};
@@ -32,6 +34,7 @@ enum Section {
     MergeCells,
     SheetData,
     SheetViews,
+    TableParts,
 }
 
 /// What the scan reads of the part.
@@ -52,7 +55,9 @@ struct Scan {
     /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
     has_views: bool,
     has_protection: bool,
-    auto_filter: FilterScan,
+    wraps: WrapScan,
+    auto_filter: PartFilter,
+    table_parts: TablePartsEdit,
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
@@ -74,7 +79,12 @@ impl Scan {
         let is = |local| is_main(&reader.resolve_element(start.name()), local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
         let name = reader.resolve_element(start.name());
-        self.auto_filter.enter((&name, start), self.depth, opened);
+        if let Some(found) = self.wraps.enter(&name, self.depth, opened) {
+            self.auto_filter.note(found.kind, found.wrapped, start);
+            if found.kind == WorksheetChild::TableParts {
+                self.table_parts.wrapped = self.table_parts.wrapped.or(found.wrapped);
+            }
+        }
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -82,12 +92,16 @@ impl Scan {
             }
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
+            1 if is("tableParts") => self.section = opened.then_some(Section::TableParts),
             1 if is("sheetProtection") => self.has_protection = true,
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 let range =
                     attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok());
                 self.merges.push(Entry::new(range));
+            }
+            2 if self.section == Some(Section::TableParts) && is("tablePart") => {
+                self.table_parts.count = self.table_parts.count.saturating_add(1);
             }
             2 if self.section == Some(Section::SheetData) && is("row") => self.row(start),
             2 if self.section == Some(Section::SheetViews) && is("sheetView") => {
@@ -118,7 +132,7 @@ impl Scan {
 
     /// An end tag closes an element.
     fn leave(&mut self) {
-        self.auto_filter.leave(self.depth);
+        self.wraps.leave(self.depth);
         match self.depth {
             1 => self.section = None,
             2 => self.in_view = false,
@@ -213,7 +227,8 @@ impl SheetEdit {
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             protection: ProtectionEdit::new(scan.has_protection),
-            auto_filter: AutoFilterEdit::new(scan.auto_filter.finish()),
+            auto_filter: AutoFilterEdit::new(scan.auto_filter),
+            table_parts: scan.table_parts,
             appended: None,
             replaced: None,
             tables,

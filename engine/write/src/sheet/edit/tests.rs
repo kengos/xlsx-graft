@@ -2,7 +2,8 @@
 //! `SheetEdit::open`, changed through its calls and written by a `PackageEdit`:
 //! `open` covers what is read of the part and refused, `merges`, `merge_all`,
 //! `columns`, `rows`, `panes`, `protection`, `auto_filter` (with
-//! `auto_filter_properties` for parts made at random), `cells` (with
+//! `auto_filter_properties` for parts made at random), `table_parts` (with
+//! `table_parts_properties`), `cells` (with
 //! `cells_rows` for the rows they are in, `cells_formula` for the cells a
 //! formula owns), `append` (the rows added at the end and `last_row`),
 //! `append_heights` (the rows appended that have a height), `replace` (the rows
@@ -37,6 +38,8 @@ mod protection;
 mod refuse;
 mod replace;
 mod rows;
+mod table_parts;
+mod table_parts_properties;
 mod views;
 mod wrapped;
 

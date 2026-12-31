@@ -1,6 +1,6 @@
 //! [`StructureEdit`]: adds, renames, deletes and moves the sheets of a
 //! workbook, hides and shows them, makes one the active sheet, and sets and
-//! removes its defined names, rewriting the defined names' formulas and the
+//! removes its defined names, takes the names of the tables added, rewriting the defined names' formulas and the
 //! views' sheet positions to match.
 //!
 //! [`StructureEdit::open`] reads the workbook through
@@ -20,6 +20,8 @@
 //! - **`sheets.rs`**: add, rename, delete and move a sheet.
 //! - **`names.rs`**: set and remove a defined name, and the one of a sheet's
 //!   auto filter.
+//! - **`tables.rs`**: the names of the tables added, and what numbers their
+//!   parts.
 //! - **`change.rs`**: a rename or a delete of a sheet, as it is applied to a
 //!   formula.
 //! - **`formula.rs`**: the sheets a defined name's formula names, rewritten
@@ -50,6 +52,7 @@ pub(crate) mod rewrite;
 mod sheets;
 mod snapshot;
 mod state;
+mod tables;
 mod tabs;
 mod views;
 mod visibility;
@@ -203,7 +206,7 @@ impl<'r> StructureEdit<'r> {
     /// replaced where it is, its other attributes kept: the last one when the
     /// scope has several, which is the one Excel keeps. A name is refused when
     /// it equals the name of a table of the opened workbook, a deleted sheet's
-    /// included. `_xlnm._FilterDatabase` is written with `hidden="1"`, as Excel
+    /// included, or of one [`add_table_name`](Self::add_table_name) took. `_xlnm._FilterDatabase` is written with `hidden="1"`, as Excel
     /// writes it. A name whose `localSheetId` names no sheet of the opened
     /// workbook is not replaced by the same name set for a sheet, even when the
     /// sheet is at that position now: the name is added beside it.

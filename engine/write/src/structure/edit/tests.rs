@@ -1,7 +1,8 @@
 //! Tests for `StructureEdit`'s calls, on workbooks built in memory and
 //! opened with `StructureEdit::open`, reading the state the calls leave:
 //! `sheets` covers add, rename, delete and move and the errors of each,
-//! `names` set and remove of a defined name, `formula` how a rename and a
+//! `names` set and remove of a defined name, `tables` the names of the tables
+//! added and the numbers of their parts, `formula` how a rename and a
 //! delete rewrite the formulas of the defined names, `views` where the
 //! views point after a delete, `apply` what `apply` does to the parts of the
 //! package, `date_system` the date system of the workbook opened,
@@ -29,6 +30,7 @@ mod rewrite;
 mod sharing;
 mod sheet_part;
 mod sheets;
+mod tables;
 mod tabs;
 mod views;
 mod visibility;

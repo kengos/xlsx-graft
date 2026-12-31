@@ -5,8 +5,18 @@
 use super::apply::Rw;
 use super::name::{child_kind, is_markup};
 use crate::error::WriteError;
-use crate::sheet::RootChild;
+use crate::sheet::{RootChild, WorksheetChild};
 use xlsx_graft_xml::events::{BytesStart, Event};
+
+/// An element inside an `mc:AlternateContent` that is a child of the root.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct WrappedChild {
+    /// The number of the `mc:AlternateContent` among the children of the root
+    /// that are one, from 1.
+    pub(super) wrapper: usize,
+    /// The kind of the element.
+    pub(super) kind: WorksheetChild,
+}
 
 /// The most events looked ahead inside an `mc:AlternateContent`: past them
 /// the wrapper is an [`RootChild::Other`]. The events are held until the

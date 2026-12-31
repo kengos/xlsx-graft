@@ -58,6 +58,20 @@ fn each_error_of_the_engine_is_a_reason_with_its_place_and_hint() {
             refusal(R::DefinedNameTable, "/name", "Sales", None),
         ),
         (
+            StructureError::TableNameInvalid {
+                name: name.clone(),
+                reason: DefinedNameFault::Boolean,
+            },
+            refusal(R::TableNameInvalid, "/name", "boolean", None),
+        ),
+        (
+            StructureError::TableNameTaken {
+                name: name.clone(),
+                other: text("Sales"),
+            },
+            refusal(R::TableNameTaken, "/name", "Sales", None),
+        ),
+        (
             StructureError::SheetMissing { name: name.clone() },
             refusal(R::SheetMissing, "/sheet", "", None),
         ),

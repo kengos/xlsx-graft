@@ -47,6 +47,24 @@ pub enum StructureError {
         /// The table's name, its `_xHHHH_` escapes undone.
         table: String,
     },
+    /// A table name a formula cannot name, or that Excel does not take: the
+    /// rules are those of a defined name scoped to the workbook.
+    #[error("the table name {name:?} cannot be written: {reason:?}")]
+    TableNameInvalid {
+        /// The name as the caller gave it.
+        name: String,
+        /// The first rule it breaks.
+        reason: DefinedNameFault,
+    },
+    /// A table name another table or a defined name has, letter case aside.
+    #[error("the table name {name:?} is the name of {other:?}, letter case aside")]
+    TableNameTaken {
+        /// The name as the caller gave it.
+        name: String,
+        /// The name of the other table or the defined name, its `_xHHHH_`
+        /// escapes undone.
+        other: String,
+    },
     /// No sheet has the name, letter case aside.
     #[error("the workbook has no sheet {name:?}")]
     SheetMissing {
@@ -138,7 +156,7 @@ pub enum SheetNameFault {
     Reserved,
 }
 
-/// The rule a defined name breaks, the first of these in order.
+/// The rule a defined name or the name of a table breaks, the first of these in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefinedNameFault {
     /// It is not a name ECMA-376-1:2016 §18.17.2.5 and MS-OI29500 allow, or

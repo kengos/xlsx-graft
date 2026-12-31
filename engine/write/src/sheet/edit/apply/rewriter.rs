@@ -10,6 +10,7 @@ use super::super::name::is_markup;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
+use super::super::table_parts::IdPrefixes;
 use super::super::tag::{name_of, write_end};
 use super::super::wrapped::classify;
 use super::Rw;
@@ -28,6 +29,8 @@ pub(super) struct SheetRewriter {
     placer: ChildPlacer,
     /// The root's prefix and `:`, or `""`, for the elements written new.
     prefix: String,
+    /// The prefixes the root declares for the namespace of relationships.
+    id_prefixes: IdPrefixes,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
     /// How many `mc:AlternateContent` children of the root came so far.
@@ -44,6 +47,7 @@ impl SheetRewriter {
             placer: ChildPlacer::new(edit.wanted()),
             edit,
             prefix: String::new(),
+            id_prefixes: IdPrefixes::default(),
             seen: BTreeSet::new(),
             wrappers: 0,
             col_elements: 0,
@@ -56,8 +60,9 @@ impl SheetRewriter {
         self.edit.limits
     }
 
-    /// Notes the root's prefix.
-    fn root(&mut self, root: &BytesStart<'_>) {
+    /// Notes the root's prefix and the prefixes it declares.
+    fn root(&mut self, rw: &Rw<'_>, root: &BytesStart<'_>) {
+        self.id_prefixes = IdPrefixes::of(&rw.resolve_element(root.name()).0, root);
         let name = name_of(root);
         self.prefix =
             (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));
@@ -89,6 +94,9 @@ impl SheetRewriter {
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
             WorksheetChild::AutoFilter => edit.auto_filter.write_new(out, prefix)?,
+            WorksheetChild::TableParts if !due.found => {
+                (edit.table_parts).write_new(out, prefix, &self.id_prefixes)?;
+            }
             _ => {}
         }
         Ok(())
@@ -105,7 +113,9 @@ impl SheetRewriter {
         let offset = rw.offset();
         if is_markup(&rw.resolve_element(start.name()), "AlternateContent") {
             self.wrappers = self.wrappers.saturating_add(1);
-            if let Some(kind) = self.edit.auto_filter.refused_at(self.wrappers) {
+            let filter = self.edit.auto_filter.refused_at(self.wrappers);
+            let tables = self.edit.table_parts.refused_at(self.wrappers);
+            if let Some(kind) = filter.or(tables) {
                 return Err(refuse(offset, kind));
             }
         }
@@ -160,6 +170,9 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
+            WorksheetChild::TableParts => {
+                (edit.table_parts).stream(rw, &mut self.id_prefixes, (start, opened))
+            }
             // The protection and the auto filter are written at their `Due`,
             // and a `sortState` that is wanted is left out.
             _ => through(rw, usize::from(opened), false),
@@ -180,12 +193,12 @@ impl PartRewriter for SheetRewriter {
         while let Some(event) = rw.next(&mut buf)? {
             match (depth, event) {
                 (0, Event::Start(root)) => {
-                    self.root(&root);
+                    self.root(&rw, &root);
                     rw.write(Event::Start(root))?;
                     depth = 1;
                 }
                 (0, Event::Empty(root)) => {
-                    self.root(&root);
+                    self.root(&rw, &root);
                     let name = name_of(&root);
                     rw.write(Event::Start(root))?;
                     self.finish(&mut rw)?;

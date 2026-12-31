@@ -4,6 +4,7 @@
 
 use super::auto_filter::write_auto_filter;
 use super::dimension::write_dimension;
+use super::table_parts::{IdAttribute, write_table_parts};
 use super::{
     CellRange, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
     SheetProtection, WorksheetChild,
@@ -19,7 +20,8 @@ use std::io::Write;
 /// nothing ([`FrozenPanes::write_sheet_views`] says why it is always
 /// written).
 ///
-/// [`NewWorksheet::new`] gives a worksheet with every field `None`; set the
+/// [`NewWorksheet::new`] gives a worksheet with every field `None` or empty;
+/// set the
 /// fields to write. `write` writes the root with the Transitional or Strict
 /// namespaces, as `strict` says, a `dimension` that is the extent of the cells of
 /// `rows` (`A1` when there are none), and each element at the place
@@ -80,11 +82,17 @@ pub struct NewWorksheet {
     /// [`StructureEdit::set_auto_filter`](crate::structure::StructureEdit::set_auto_filter)
     /// writes.
     pub auto_filter: Option<CellRange>,
+    /// The `Id`s of the relationships from the worksheet part to the parts of
+    /// its tables, for the `tableParts`; none is written when it is empty.
+    /// [`TableParts::add`](crate::table::TableParts::add) adds a table part to
+    /// the package and gives its `Id`. The names of the columns are the
+    /// caller's to write in the header cells of `rows`.
+    pub table_parts: Vec<String>,
 }
 
 impl NewWorksheet {
     /// A worksheet in the Strict namespaces when `strict`, with every other
-    /// field `None`.
+    /// field `None` or empty.
     #[must_use]
     pub fn new(strict: bool) -> Self {
         Self {
@@ -96,6 +104,7 @@ impl NewWorksheet {
             merges: None,
             protection: None,
             auto_filter: None,
+            table_parts: Vec::new(),
         }
     }
 
@@ -114,6 +123,7 @@ impl NewWorksheet {
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
             self.auto_filter.map(|_| WorksheetChild::AutoFilter),
+            (!self.table_parts.is_empty()).then_some(WorksheetChild::TableParts),
         ]
         .into_iter()
         .flatten()
@@ -140,6 +150,9 @@ impl NewWorksheet {
             }
             WorksheetChild::AutoFilter => (self.auto_filter.iter())
                 .try_for_each(|&range| write_auto_filter(out, range, ""))?,
+            WorksheetChild::TableParts => {
+                write_table_parts(out, "", &IdAttribute::declared(), &self.table_parts)?;
+            }
             _ => {}
         }
         Ok(())

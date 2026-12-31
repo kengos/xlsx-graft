@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use xlsx_graft_package::{ContentType, PartName};
 
 /// Gives the free names `<folder>/<stem><N>.xml`, `N` from 1 up.
+#[derive(Debug)]
 pub(crate) struct NumberedNames {
     folder: String,
     stem: &'static str,

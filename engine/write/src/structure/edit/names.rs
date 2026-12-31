@@ -40,7 +40,7 @@ impl State<'_> {
         check_defined_name(
             name,
             scope.is_some(),
-            self.tables.get(&name.to_lowercase()).map(String::as_str),
+            self.table_named(&name.to_lowercase()),
         )?;
         let scope = self.scope_for(scope)?;
         let spelled = builtin_spelling(name).unwrap_or_else(|| name.to_owned());
