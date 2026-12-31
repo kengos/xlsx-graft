@@ -1,20 +1,18 @@
 //! The `ref` of each table of a sheet, and the header rows of each table that
-//! has them: the root `table` of each table part the sheet's Relationships
-//! part targets (ECMA-376-1:2016 §18.5.1.2). `merge` refuses a range that
+//! has them, from each table part the sheet's Relationships part targets, which
+//! `table/existing.rs` reads. `merge` refuses a range that
 //! overlaps a `ref`, `SheetEdit::table_ranges` gives the `ref`s to the caller
 //! that sets a filter, and [`TableHeader`] gives the caller the header cells,
 //! to which the caller refuses to write a value.
 
-use super::name::is_main;
-use super::tag::attribute;
 use crate::error::WriteError;
 use crate::sheet::CellRange;
+use crate::table::ExistingTable;
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
-use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
+use xlsx_graft_diagnostics::{Diagnostics, Location};
 use xlsx_graft_package::{Package, Target};
-use xlsx_graft_xml::events::Event;
-use xlsx_graft_xml::{XmlLimits, XmlReader};
+use xlsx_graft_xml::XmlLimits;
 
 /// The relationship types of a table part, Transitional and Strict.
 const TABLE_TYPES: [&str; 2] = [
@@ -79,12 +77,14 @@ pub(super) fn read<R: Read + Seek>(
         let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
-        match table_ref(&bytes, limits) {
-            Ok(Some((table, rows))) => {
-                tables.refs.push(table);
-                tables
-                    .headers
-                    .extend(header_of(table, rows).map(|header| TableHeader { table, header }));
+        match ExistingTable::read(&bytes, limits) {
+            Ok(Some(ExistingTable { range, header_rows })) => {
+                tables.refs.push(range);
+                let header = header_of(range, header_rows);
+                (tables.headers).extend(header.map(|header| TableHeader {
+                    table: range,
+                    header,
+                }));
             }
             Ok(None) => {}
             Err(diagnostic) => {
@@ -105,31 +105,4 @@ fn header_of(table: CellRange, rows: u32) -> Option<CellRange> {
     let last_row = (first.row().saturating_add(rows.checked_sub(1)?)).min(table.last().row());
     let end = CellRef::new(table.last().column(), last_row);
     end.map(|end| CellRange::new(first, end))
-}
-
-/// The `ref` of the root of the table part `bytes`, read to its end, and its
-/// `headerRowCount`: 1 when it is left out or is not a number of rows (a
-/// value that is not a non-negative integer that fits 32 bits); 1 makes the
-/// caller refuse a value written to the first row of the `ref`.
-fn table_ref(bytes: &[u8], limits: &XmlLimits) -> Result<Option<(CellRange, u32)>, Diagnostic> {
-    let mut reader = XmlReader::open(bytes, limits)?;
-    let mut buf = Vec::new();
-    let mut root = None;
-    let mut first = true;
-    loop {
-        match reader.read_event_into(&mut buf)? {
-            Event::Start(start) | Event::Empty(start) => {
-                if first && is_main(&reader.resolve_element(start.name()), "table") {
-                    let rows = attribute(&start, "headerRowCount")
-                        .and_then(|text| text.trim().parse::<u32>().ok());
-                    root = attribute(&start, "ref")
-                        .and_then(|text| CellRange::parse(text.trim()).ok())
-                        .map(|table| (table, rows.unwrap_or(1)));
-                }
-                first = false;
-            }
-            Event::Eof => return Ok(root),
-            _ => {}
-        }
-    }
 }

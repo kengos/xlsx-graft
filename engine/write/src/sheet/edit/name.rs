@@ -1,4 +1,5 @@
-//! Which elements of a worksheet `SheetEdit` takes for the ones it knows: by
+//! Which elements of a worksheet `SheetEdit`, and of a table part
+//! `table::TableEdit`, takes for the ones it knows: by
 //! namespace (the main one, Transitional or Strict, or markup
 //! compatibility) and local name.
 
@@ -17,10 +18,10 @@ const MAIN: [&str; 2] = [
 const MARKUP: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
 /// An element name resolved as the reader resolves one.
-pub(in crate::sheet) type Resolved<'a, 'n> = (ResolveResult<'a>, LocalName<'n>);
+pub(crate) type Resolved<'a, 'n> = (ResolveResult<'a>, LocalName<'n>);
 
 /// Whether the name is `local` in the main namespace.
-pub(in crate::sheet) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> bool {
+pub(crate) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> bool {
     in_main(&resolved.0) && resolved.1.as_ref() == local
 }
 

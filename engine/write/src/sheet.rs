@@ -123,6 +123,7 @@ pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, TableHeader, Veiled};
+pub(crate) use edit::{attribute, is_main};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
 pub use merges::{MergedCells, overlap_indices};

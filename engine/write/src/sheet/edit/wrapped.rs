@@ -14,7 +14,7 @@ use crate::sheet::{RootChild, WorksheetChild};
 use xlsx_graft_xml::events::{BytesStart, Event};
 
 pub use children::Veiled;
-pub(super) use children::{Reach, WrappedChildren};
+pub(crate) use children::{Reach, WrappedChildren};
 
 /// The kinds that a call for the filter of the sheet depends on: it changes
 /// both.

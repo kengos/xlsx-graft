@@ -1,6 +1,6 @@
 //! Which kinds of child of a part's root the markup compatibility elements
 //! hide from a reader of the root's children: [`WrappedChildren`], filled as
-//! `SheetEdit::open` reads the part, and [`Veiled`], what it found.
+//! `SheetEdit::open` reads a worksheet part or a table part, and [`Veiled`], what it found.
 
 use super::super::name::{Resolved, in_markup};
 
@@ -18,7 +18,7 @@ pub struct Veiled<K> {
 /// How far an element of a kind is read or rewritten. What is copied or dropped
 /// whole is not read: a markup compatibility element in it hides nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::sheet::edit) enum Reach {
+pub(crate) enum Reach {
     /// Its start tag alone.
     StartTag,
     /// The elements in it too, at any depth.
@@ -60,7 +60,7 @@ pub(in crate::sheet::edit) enum Reach {
 ///
 /// Not covered: an element that `mc:ProcessContent` names is not transparent.
 #[derive(Debug)]
-pub(in crate::sheet::edit) struct WrappedChildren<K> {
+pub(crate) struct WrappedChildren<K> {
     found: Vec<Veiled<K>>,
     /// How many transparent elements are open one in another, from a child of
     /// the root inwards. The end tags are not read: an element that starts
@@ -88,7 +88,7 @@ impl<K: Copy + PartialEq> WrappedChildren<K> {
     /// The element `name` starts at `offset`, `depth` elements (the root
     /// included) inside; `kind` is the kind of child of the root it would be,
     /// with how far that is read, and `opened` is whether it has an end tag.
-    pub(in crate::sheet::edit) fn enter(
+    pub(crate) fn enter(
         &mut self,
         name: &Resolved<'_, '_>,
         kind: Option<(K, Reach)>,
@@ -128,7 +128,7 @@ impl<K: Copy + PartialEq> WrappedChildren<K> {
     }
 
     /// The first of `kinds` that is veiled, in the order of the part.
-    pub(in crate::sheet::edit) fn first_of(&self, kinds: &[K]) -> Option<Veiled<K>> {
+    pub(crate) fn first_of(&self, kinds: &[K]) -> Option<Veiled<K>> {
         (self.found.iter().copied()).find(|veiled| kinds.contains(&veiled.kind))
     }
 }

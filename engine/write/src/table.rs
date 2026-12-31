@@ -12,16 +12,19 @@
 //! the columns, which the caller writes too: Excel repairs a workbook in
 //! which one holds another value.
 //!
-//! - **`table/part.rs`**: the XML of a table part.
+//! - **`table/existing.rs`**: what a table part the workbook had says.
+//! - **`table/part.rs`**: the XML of a table part added.
 //! - **`table/parts.rs`**: the name of each part, the `id` of its table, and
 //!   its relationship.
 
+mod existing;
 mod part;
 mod parts;
 #[cfg(test)]
 mod tests;
 
 use crate::sheet::CellRange;
+pub(crate) use existing::ExistingTable;
 pub use parts::TableParts;
 
 /// A table to add to a worksheet.
