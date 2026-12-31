@@ -92,9 +92,15 @@ if (result.Error is { } error)
 }
 ```
 
-`Detail` is as long as what you passed, and always valid Unicode. What a message
-quotes from the workbook stays cut, with no `Detail`; the diagnostics of
-`result.Diagnostics` have none (`detail` in `Args` of some codes is another
+Log `Message`: it is one line. `Detail` keeps line feeds and control
+characters, and the diagnostic's `ToString()` holds it too, so escape them
+before you write them to a log or a terminal.
+
+`Detail` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes. It is always valid Unicode. What a
+message quotes from the workbook stays cut, with no `Detail`, and so does the
+reason a result could not be read (`diagnostics_unreadable`). The diagnostics
+of `result.Diagnostics` have none (`detail` in `Args` of some codes is another
 thing, the workbook's words).
 
 ## Verifying a workbook

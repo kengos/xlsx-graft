@@ -113,8 +113,9 @@ public sealed class DiagnosticDetailTests
         var many = SheetErrors(name);
 
         Assert.All(few, e => Assert.Null(e.Detail));
-        Assert.Equal(few.Select(e => e.Message.Replace("Nope", new string('n', 200) + "…", StringComparison.Ordinal)), many.Select(e => e.Message));
-        Assert.Equal(few.Select(e => e.Message.Replace("Nope", name, StringComparison.Ordinal)), many.Select(e => e.Detail));
+        Assert.All(few, e => Assert.Equal("no sheet is named \"Nope\"", e.Message));
+        Assert.All(many, e => Assert.Equal("no sheet is named \"" + new string('n', 200) + "…\"", e.Message));
+        Assert.All(many, e => Assert.Equal($"no sheet is named \"{name}\"", e.Detail));
     }
 
     [Theory]
@@ -124,14 +125,15 @@ public sealed class DiagnosticDetailTests
     {
         var name = new string('x', length);
 
-        var error = PathInput.Call(
-            $"/nowhere/\uD800{name}", _ => null!, _ => null!, diagnostic => diagnostic);
+        var error = new Verifier(library: Repo.EngineLibrary).Verify($"/nowhere/\uD800{name}").Error;
 
-        const string Said = "the file could not be read: Could not find a part of the path '/nowhere/";
-        var quoted = Quoted.Of($"Could not find a part of the path '/nowhere/\uD800{name}'.");
-        Assert.Equal($"the file could not be read: {quoted}", error.Message);
-        Assert.Equal($"{Said}\uFFFD{name}'.", error.Detail);
-        Assert.Equal("io", error.Code);
+        var shown = length == 20 ? new string('x', 20) + "'." : new string('x', 155) + "...";
+        Assert.Equal(
+            StatusDiagnostic.Of("io", "the file could not be read: Could not find a part of the path '/nowhere/ " + shown) with
+            {
+                Detail = $"the file could not be read: Could not find a part of the path '/nowhere/\uFFFD{name}'.",
+            },
+            error);
     }
 
     [Theory]
@@ -182,6 +184,8 @@ public sealed class DiagnosticDetailTests
             var made = StatusDiagnostic.Quoting("io", text, Say);
 
             Assert.DoesNotContain('\n', made.Message);
+            Assert.DoesNotContain('\r', made.Message);
+            Assert.DoesNotContain('\u2028', made.Message);
             Assert.Equal(whole, made.Detail ?? made.Message);
             Assert.NotEqual(made.Message, made.Detail);
             Assert.NotNull(Capi.Utf8(made.Detail ?? made.Message));
@@ -215,8 +219,8 @@ public sealed class DiagnosticDetailTests
         return line.Length > 200 ? line[..200] + "…" : line;
     }
 
-    // The io errors of an open: the C ABI's, and a result's of verify, tree and
-    // a write session.
+    // The io errors of an open: the C ABI's, and a result's of verify, tree,
+    // describe-sheet and a write session.
     private static List<Diagnostic> OpenErrors(string path)
     {
         var book = XlsxReader.Open(path, Repo.EngineLibrary);
@@ -226,12 +230,13 @@ public sealed class DiagnosticDetailTests
             book.Result.Error!,
             new Verifier(library: Repo.EngineLibrary).Verify(path).Error!,
             new Viewer(Repo.EngineLibrary).Tree(path).Error!,
+            new Viewer(Repo.EngineLibrary).DescribeSheet(path).Error!,
             new Writer(library: Repo.EngineLibrary).Open(path, "/nowhere/out.xlsx", _ => { }).Error!,
         ];
     }
 
     private static string[] OpenSentences(string path) =>
-        [$"{path}: {Reason}", .. Enumerable.Repeat($"{path} could not be opened: {Reason}", 3)];
+        [$"{path}: {Reason}", .. Enumerable.Repeat($"{path} could not be opened: {Reason}", 4)];
 
     // The error of reading, and of viewing, the sheet named `name`.
     private static List<Diagnostic> SheetErrors(string name)

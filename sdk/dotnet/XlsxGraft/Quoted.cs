@@ -1,6 +1,8 @@
-// How a message of an exception quotes text this package did not write, such
-// as the message of an exception of the framework, which can hold a key of the
-// caller's: on one line, without control characters, and cut.
+// How a message of an exception or of a diagnostic quotes text this package did
+// not write, such as the message of an exception of the framework, which can
+// hold a key of the caller's: on one line, without control characters, and cut
+// (Of). Whole gives all of such a text as valid Unicode, for a diagnostic's
+// Detail.
 
 using System.Buffers;
 using System.Globalization;

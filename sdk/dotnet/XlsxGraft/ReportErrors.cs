@@ -1,5 +1,5 @@
-// The errors that the reports (VerifyReport, ViewReport, WriteReport) and
-// Writer make from what the engine returned.
+// The errors that the reports (VerifyReport, ViewReport, WriteReport), Writer
+// and Book make from what the engine returned.
 
 using System.Text.Json;
 

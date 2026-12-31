@@ -12,9 +12,9 @@ namespace XlsxGraft;
 /// ones compared by their content.
 /// <para>
 /// <see cref="Message"/> is one short line when it quotes a path, a sheet name
-/// you gave or the operating system's words. <see cref="Detail"/> is then the
-/// same message with that text whole, so <c>Detail ?? Message</c> is all there
-/// is to show.
+/// you gave or the operating system's words. When that cuts the text or takes a
+/// character from it, <see cref="Detail"/> is the same message with the text
+/// whole, so <c>Detail ?? Message</c> is all there is to show.
 /// </para>
 /// </remarks>
 /// <param name="Code">The stable, machine-readable part.</param>

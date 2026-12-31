@@ -6,6 +6,9 @@
 // in its end line's `error.code`; the book's diagnostics say them in full,
 // naming the sheet. The others name the status codes of
 // engine/capi/include/xlsx_graft.h.
+//
+// It also makes the package's own diagnostics that come from no status (Of,
+// Quoting).
 
 namespace XlsxGraft;
 
