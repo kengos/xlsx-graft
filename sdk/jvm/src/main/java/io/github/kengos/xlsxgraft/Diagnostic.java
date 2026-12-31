@@ -15,6 +15,14 @@ import java.util.Objects;
  * List<Object>}, a {@link String}, a {@link Long} (a whole number a {@code long} holds), a {@link
  * Double} (any other number), a {@link Boolean} or null; none can be changed. Two diagnostics are
  * equal when every field is.
+ *
+ * <p>{@link #message()} is one short line when it quotes a path, a name, an argument or the
+ * operating system's words. {@link #detail()} is then the same message with that text whole, line
+ * feeds and control characters included, and null when the message is whole, or when what it cuts
+ * is the workbook's or the engine's. It is the engine's {@code error.detail}, or made by the
+ * package for a diagnostic of its own, and holds no unpaired surrogate. A diagnostic of {@link
+ * Result#diagnostics()} has none ({@code args} {@code "detail"} of some codes is another thing: the
+ * workbook's words).
  */
 public final class Diagnostic {
 
@@ -25,9 +33,15 @@ public final class Diagnostic {
   private final Map<String, Object> location;
   private final Map<String, Object> decidedBy;
   private final Object fix;
+  private final String detail;
 
   /** One the package makes: no args, location, rule or fix. */
   Diagnostic(String code, String severity, String message) {
+    this(code, severity, message, (String) null);
+  }
+
+  /** As {@link #Diagnostic(String, String, String)}, with the whole of a message that is cut. */
+  Diagnostic(String code, String severity, String message, String detail) {
     this(
         code,
         severity,
@@ -35,7 +49,8 @@ public final class Diagnostic {
         Collections.<String, Object>emptyMap(),
         Collections.<String, Object>emptyMap(),
         null,
-        null);
+        null,
+        detail);
   }
 
   Diagnostic(
@@ -46,6 +61,18 @@ public final class Diagnostic {
       Map<String, Object> location,
       Map<String, Object> decidedBy,
       Object fix) {
+    this(code, severity, message, args, location, decidedBy, fix, null);
+  }
+
+  private Diagnostic(
+      String code,
+      String severity,
+      String message,
+      Map<String, Object> args,
+      Map<String, Object> location,
+      Map<String, Object> decidedBy,
+      Object fix,
+      String detail) {
     this.code = code;
     this.severity = severity;
     this.message = message;
@@ -53,6 +80,7 @@ public final class Diagnostic {
     this.location = location;
     this.decidedBy = decidedBy;
     this.fix = fix;
+    this.detail = detail;
   }
 
   /**
@@ -80,6 +108,15 @@ public final class Diagnostic {
    */
   public String message() {
     return message;
+  }
+
+  /**
+   * The whole of {@link #message()}, when it is cut.
+   *
+   * @return the message with its text whole, or null
+   */
+  public String detail() {
+    return detail;
   }
 
   /**
@@ -130,12 +167,13 @@ public final class Diagnostic {
         && args.equals(that.args)
         && location.equals(that.location)
         && Objects.equals(decidedBy, that.decidedBy)
-        && Objects.equals(fix, that.fix);
+        && Objects.equals(fix, that.fix)
+        && Objects.equals(detail, that.detail);
   }
 
   @Override
   public int hashCode() {
-    return Objects.hash(code, severity, message, args, location, decidedBy, fix);
+    return Objects.hash(code, severity, message, args, location, decidedBy, fix, detail);
   }
 
   @Override

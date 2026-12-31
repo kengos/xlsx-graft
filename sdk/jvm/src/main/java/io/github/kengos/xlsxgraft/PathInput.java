@@ -32,7 +32,8 @@ final class PathInput {
     } catch (IOException unreadable) {
       return Result.failure(
           Collections.<Diagnostic>emptyList(),
-          StatusDiagnostic.error("io", "the file could not be read: " + reason(unreadable)));
+          StatusDiagnostic.quoting(
+              "io", reason(unreadable), why -> "the file could not be read: " + why));
     }
     return byBytes.apply(data);
   }

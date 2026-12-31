@@ -36,6 +36,17 @@ final class Quoted {
     return line.toString();
   }
 
+  /** All of {@code text}, a surrogate on its own replaced by U+FFFD. */
+  static String whole(String text) {
+    StringBuilder whole = new StringBuilder(text.length());
+    text.codePoints()
+        .forEach(
+            point ->
+                whole.appendCodePoint(
+                    Character.getType(point) == Character.SURROGATE ? 0xFFFD : point));
+    return whole.toString();
+  }
+
   private static boolean hidden(int point) {
     switch (Character.getType(point)) {
       case Character.CONTROL:

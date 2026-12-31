@@ -22,15 +22,15 @@ final class WriteReport {
   private WriteReport() {}
 
   /**
-   * The result of a session whose handle was not made: {@code io} with the engine's {@code
-   * message}, or as {@link #call} for another status. It has no value.
+   * The result of a session whose handle was not made: {@code io} with the engine's {@code message}
+   * and {@code detail}, or as {@link #call} for another status. It has no value.
    *
    * @throws XlsxGraftException as {@link #call}
    */
-  static Result<WriteOutput> notStarted(int status, String message) {
+  static Result<WriteOutput> notStarted(int status, String message, String detail) {
     if (status == StatusDiagnostic.IO) {
       return Result.failure(
-          Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(status, message));
+          Collections.<Diagnostic>emptyList(), StatusDiagnostic.of(status, message, detail));
     }
     return call(
         new WriteHandle.Finished(

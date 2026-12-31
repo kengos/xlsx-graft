@@ -67,7 +67,8 @@ final class EngineDiagnostics {
       return null;
     }
     Map<String, Object> failure = object(error, "error");
-    return StatusDiagnostic.error(text(failure, "code"), text(failure, "message"));
+    return StatusDiagnostic.error(
+        text(failure, "code"), text(failure, "message"), nullableText(failure, "detail"));
   }
 
   // A member that is there, null or not.

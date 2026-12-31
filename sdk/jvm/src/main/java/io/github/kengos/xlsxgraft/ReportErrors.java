@@ -18,9 +18,13 @@ final class ReportErrors {
             + "): a bug of the package");
   }
 
-  /** The diagnostic for a result whose JSON could not be read. */
+  /**
+   * The diagnostic for a result whose JSON could not be read. The reason may quote the result, and
+   * so the workbook: it is quoted short, with no detail.
+   */
   static Diagnostic unreadable(Json.UnreadableException error) {
     return StatusDiagnostic.error(
-        "diagnostics_unreadable", "the engine's result could not be read: " + error.getMessage());
+        "diagnostics_unreadable",
+        "the engine's result could not be read: " + Quoted.of(error.getMessage()));
   }
 }

@@ -68,6 +68,18 @@ class DiagnosticTest {
   }
 
   @Test
+  void isEqualByItsDetailToo() {
+    Diagnostic whole = new Diagnostic("panic", "error", "it panicked", "all of it");
+
+    assertNotEquals(whole, panic);
+    assertNotEquals(whole.hashCode(), panic.hashCode());
+    assertEquals(new Diagnostic("panic", "error", "it panicked", "all of it"), whole);
+    assertNull(panic.detail());
+    assertNull(with(NONE, NONE, null, null).detail());
+    assertEquals("panic: it panicked", whole.toString());
+  }
+
+  @Test
   void printsAsCodeThenMessage() {
     assertEquals("panic: it panicked", panic.toString());
   }
