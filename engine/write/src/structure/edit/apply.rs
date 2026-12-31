@@ -25,7 +25,7 @@ use super::parts;
 use super::rewrite::{Plan, WorkbookRewriter};
 use super::state::Origin;
 use super::tabs::tab_changes;
-use crate::part_names::{NumberedNames, media};
+use crate::part_names::{NumberedNames, folder_of, media};
 use crate::structure::{AddedSheet, StructureReport};
 use crate::{Link, LinkSource, PackageEdit, PartWriter, WriteError};
 use std::collections::BTreeMap;
@@ -118,7 +118,7 @@ impl<'r> StructureEdit<'r> {
             return Err(WriteError::GraphIncomplete);
         }
         let strict = snapshot.workbook.strict();
-        let folder = (snapshot.workbook_name.as_str().rsplit_once('/')).map_or("", |(dir, _)| dir);
+        let folder = folder_of(&snapshot.workbook_name);
         let rel_type = format!(
             "{}/worksheet",
             RELATIONSHIPS.get(flavor(strict)).unwrap_or(&"")

@@ -7,6 +7,7 @@ use super::blank::Blank;
 use super::insert::Insert;
 use super::scan::{Found, Plan, scan};
 use super::{KINDS, MEDIA, NEW_PART, built};
+use crate::part_names::folder_of;
 use crate::structure::model::Workbook;
 use crate::{Link, LinkSource, PackageEdit, WriteError, WriteLimits};
 use std::io::{BufReader, Read, Seek};
@@ -215,8 +216,7 @@ fn put<R: Read + Seek>(
     book: &PartName,
     strict: bool,
 ) -> Result<(), WriteError> {
-    let folder = (book.as_str().rsplit_once('/')).map_or("", |(folder, _)| folder);
-    let path = format!("{folder}/{NEW_PART}");
+    let path = format!("{}/{NEW_PART}", folder_of(book));
     let name = built(PartName::parse(&path), &path)?;
     let media = built(ContentType::parse(MEDIA).ok_or(()), MEDIA)?;
     let [transitional, strict_kind] = KINDS;

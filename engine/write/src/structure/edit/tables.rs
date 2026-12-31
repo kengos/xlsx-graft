@@ -3,6 +3,7 @@
 
 use super::StructureEdit;
 use super::state::State;
+use crate::part_names::folder_of;
 use crate::structure::StructureError;
 use crate::structure::names::defined_name_fault;
 use crate::table::TableParts;
@@ -79,14 +80,13 @@ impl StructureEdit<'_> {
     #[must_use]
     pub fn table_parts(&self) -> TableParts {
         let snapshot = &self.snapshot;
-        let folder = (snapshot.workbook_name.as_str().rsplit_once('/')).map_or("", |(dir, _)| dir);
         let ids = snapshot
             .workbook
             .tables()
             .iter()
             .filter_map(|table| table.id());
         TableParts::new(
-            folder,
+            folder_of(&snapshot.workbook_name),
             snapshot.taken.clone(),
             ids.collect(),
             snapshot.workbook.strict(),

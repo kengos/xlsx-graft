@@ -1,7 +1,7 @@
-//! The names of the parts an edit adds: the least free number, and a media
-//! type and a path that are refused.
+//! The names of the parts an edit adds: the least free number, the folder of a
+//! part, and a media type and a path that are refused.
 
-use super::{NumberedNames, media, part_name};
+use super::{NumberedNames, folder_of, media, part_name};
 use crate::WriteError;
 
 /// The first three names of `/xl/tables/table<N>.xml` when `taken` are the
@@ -25,6 +25,14 @@ fn each_name_has_the_least_number_that_no_part_relationships_part_or_folder_take
     assert_eq!(names(&["/xl/tables/_rels/table1.xml.rels"]), all([2, 3, 4]));
     assert_eq!(names(&["/xl/tables/table1.xml/a.xml"]), all([2, 3, 4]));
     assert_eq!(names(&["/xl/tables/table1.xmlx"]), all([1, 2, 3]));
+}
+
+#[test]
+fn the_folder_of_a_part_has_no_slash_at_its_end() {
+    let folder = |path: &str| folder_of(&part_name(path).unwrap()).to_owned();
+    assert_eq!(folder("/xl/workbook.xml"), "/xl");
+    assert_eq!(folder("/a/b/workbook.xml"), "/a/b");
+    assert_eq!(folder("/workbook.xml"), "");
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! [`NumberedNames`]: the names of the parts an edit adds that end in a
 //! number (`/xl/worksheets/sheet3.xml`), each the least number that is free,
-//! and the media types and part names made from text.
+//! the folder of a part, and the media types and part names made from text.
 
 use crate::WriteError;
 use std::collections::BTreeSet;
@@ -65,6 +65,12 @@ impl NumberedNames {
         let rels = name.relationships_part();
         !(folder || self.taken.contains(name.key()) || self.taken.contains(rels.key()))
     }
+}
+
+/// The folder of the part `name`, with no `/` at its end: `/xl` for
+/// `/xl/workbook.xml`, and empty for a part at the root of the package.
+pub(crate) fn folder_of(name: &PartName) -> &str {
+    (name.as_str().rsplit_once('/')).map_or("", |(folder, _)| folder)
 }
 
 /// `value` as a media type.
