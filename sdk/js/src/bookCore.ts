@@ -14,6 +14,7 @@ import * as cellValues from './cellValues.js';
 import type { Diagnostic } from './diagnostic.js';
 import * as engineDiagnostics from './engineDiagnostics.js';
 import { ClosedError } from './errors.js';
+import * as quoted from './quoted.js';
 import { Result } from './result.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 import { Row, SheetInfo, sheetKind, sheetState } from './values.js';
@@ -75,12 +76,14 @@ export class BookCore {
   nextRow(rows: AddonRows): Row | null {
     this.check();
     const next = rows.nextRow();
-    if (!this.#ok(next.status, next.message) || next.row === undefined) {
+    if (!this.#ok(next.status, next.message, next.detail) || next.row === undefined) {
       return null;
     }
     const values = cellValues.call(next.row.cells, this.#zone);
     if (values instanceof cellValues.Refused) {
-      this.#failWith(statusDiagnostic.of(values.code, `row ${next.row.number}: ${values.message}`));
+      const { code, message, detail } = values.diagnostic;
+      const row = `row ${next.row.number}: `;
+      this.#failWith(statusDiagnostic.of(code, row + message, detail && row + detail));
       return null;
     }
     return new Row(next.row.number, values);
@@ -133,11 +136,11 @@ export class BookCore {
    * Whether `status` is OK. One that is not is kept as the failure, unless
    * one already is.
    */
-  #ok(status: number, message?: string | null): boolean {
+  #ok(status: number, message?: string | null, detail?: string | null): boolean {
     if (status === statusDiagnostic.OK) {
       return true;
     }
-    this.#failWith(statusDiagnostic.call(status, message));
+    this.#failWith(statusDiagnostic.call(status, message, detail));
     return false;
   }
 
@@ -148,8 +151,8 @@ export class BookCore {
 
   /** The book's diagnostics, null when they cannot be read. */
   #readReport(): engineDiagnostics.Report | null {
-    const { status, value, message } = this.#book.diagnostics();
-    if (!this.#ok(status, message)) {
+    const { status, value, message, detail } = this.#book.diagnostics();
+    if (!this.#ok(status, message, detail)) {
       return null;
     }
     try {
@@ -158,7 +161,7 @@ export class BookCore {
       this.#failWith(
         statusDiagnostic.of(
           'diagnostics_unreadable',
-          `the engine's diagnostics could not be read: ${(error as Error).message}`,
+          `the engine's diagnostics could not be read: ${quoted.of((error as Error).message)}`,
         ),
       );
       return null;

@@ -172,7 +172,7 @@ describe('writeReport.call', () => {
   it('holds a value and the error of the engine for a result that is not ok', () => {
     const fields = {
       ok: false,
-      error: { code: 'io', message: 'the disk is full' },
+      error: { code: 'io', message: 'the disk is full', detail: null },
       carriedDiagnostics: [record('d', 'warn', {})],
     };
     const value = new WriteOutput(null, [], null, [diagnostic('d', 'warn', {})], null);

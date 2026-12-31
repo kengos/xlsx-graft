@@ -48,7 +48,11 @@ const DIAGNOSTIC = {
   fix: null,
 };
 
-const HEAD = { ok: false, error: { code: 'io', message: 'e' }, diagnostics: [DIAGNOSTIC] };
+const HEAD = {
+  ok: false,
+  error: { code: 'io', message: 'e', detail: null },
+  diagnostics: [DIAGNOSTIC],
+};
 
 const RELATIONSHIP = { id: 'rId1', type: 'urn:t', target: { part: '/a' } };
 
@@ -93,7 +97,7 @@ const OUTPUT = {
 
 const BOOK = {
   has_errors: true,
-  error: { code: 'io', message: 'e' },
+  error: { code: 'io', message: 'e', detail: null },
   diagnostics: [DIAGNOSTIC],
 };
 
@@ -322,8 +326,11 @@ describe('a value of the engine JSON', () => {
       const fine = { ...WHOLE[entry], diagnostics: [], ok: true, has_errors: false };
       const of = (error: unknown) => read(entry, { ...fine, error });
       expect(of(null)).toMatchObject({ success: true, error: null });
-      const failed = of({ code: 'io', message: 'm' });
-      expect(failed).toMatchObject({ success: false, error: { code: 'io', message: 'm' } });
+      const failed = of({ code: 'io', message: 'm', detail: 'd' });
+      expect(failed).toMatchObject({
+        success: false,
+        error: { code: 'io', message: 'm', detail: 'd' },
+      });
       // Only a view and a write session give a value when they fail.
       expect(failed.value).toEqual(entry === 'XlsxReader.openBytes' ? null : of(null).value);
       for (const error of ['io', '', 5, 0, true, false, []]) {
@@ -332,6 +339,8 @@ describe('a value of the engine JSON', () => {
       unreadable(of(undefined), 'no `error`');
       unreadable(of({}), 'no `code`');
       unreadable(of({ code: 'io' }), 'no `message`');
+      unreadable(of({ code: 'io', message: 'm' }), 'no `detail`');
+      unreadable(of({ code: 'io', message: 'm', detail: 5 }), '`detail` is not a string');
       unreadable(of({ code: 5, message: 'm' }), '`code` is not a string');
     },
   );

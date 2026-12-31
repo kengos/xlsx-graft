@@ -35,16 +35,21 @@ const ROWS_POINTER = /^\/rows\/([0-9]+)(?:\/.*)?$/s;
 
 /**
  * The failed result of a status other than `XLSX_GRAFT_OK`, of a session that
- * was not made or not finished. `message` is why the host failed.
+ * was not made or not finished. `message` is why the host failed, and `detail`
+ * the whole of it when `message` says less.
  *
  * Throws an {@link XlsxGraftError} for `XLSX_GRAFT_ERR_INVALID_ARG`, which only
  * a call this package built wrongly gets.
  */
-export function notStarted(status: number, message?: string | null): Result<WriteOutput> {
+export function notStarted(
+  status: number,
+  message?: string | null,
+  detail?: string | null,
+): Result<WriteOutput> {
   if (status === statusDiagnostic.INVALID_ARG) {
     throw reportErrors.bug(status);
   }
-  return Result.failure([], statusDiagnostic.call(status, message));
+  return Result.failure([], statusDiagnostic.call(status, message, detail));
 }
 
 /**
@@ -59,9 +64,9 @@ export function notStarted(status: number, message?: string | null): Result<Writ
  * Throws as {@link notStarted} does.
  */
 export function call(finished: Finished): Result<WriteOutput> {
-  const { status, message, result, workbook } = finished;
+  const { status, message, detail, result, workbook } = finished;
   if (status !== statusDiagnostic.OK) {
-    return notStarted(status, message);
+    return notStarted(status, message, detail);
   }
   // The addon sets `result` whenever the status is OK.
   return viewReport.call(

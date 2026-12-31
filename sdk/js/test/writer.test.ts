@@ -171,7 +171,7 @@ describe('Writer#create', () => {
   });
 
   it('calls no build and fails with the io error of an engine that made no session', () => {
-    spy.refused = { status: 3, message: 'the thread could not be started' };
+    spy.refused = { status: 3, message: 'the thread could not be started', detail: 'all of it' };
     const build = vi.fn();
     expect(writer.create(output(), build)).toStrictEqual(
       new Result(
@@ -182,6 +182,7 @@ describe('Writer#create', () => {
           code: 'io',
           severity: 'error',
           message: 'the thread could not be started',
+          detail: 'all of it',
         }),
       ),
     );

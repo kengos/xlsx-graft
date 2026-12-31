@@ -74,7 +74,7 @@ describe('a status other than OK', () => {
   });
 
   it("is said in the engine's words when the engine kept the same", () => {
-    const words = { code: 'sheet_not_found', message: 'no sheet is named "X"' };
+    const words = { code: 'sheet_not_found', message: 'no sheet is named "X"', detail: null };
     const { book } = fake({
       rows: () => ({ status: 6, nextRow: () => ({ status: 0 }), close: () => {} }),
       diagnostics: () => ({
@@ -129,6 +129,7 @@ describe('the diagnostics', () => {
       code: 'c',
       severity: 'warning',
       message: 'm',
+      detail: null,
       args: { n: { m: 1 } },
       location: { part: 'p' },
       decidedBy: { rule: 'r' },
