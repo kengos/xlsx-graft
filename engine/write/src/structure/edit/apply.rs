@@ -25,7 +25,7 @@ use super::parts;
 use super::rewrite::{Plan, WorkbookRewriter};
 use super::state::Origin;
 use super::tabs::tab_changes;
-use crate::structure::StructureReport;
+use crate::structure::{AddedSheet, StructureReport};
 use crate::{Link, LinkSource, PackageEdit, PartWriter, WriteError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
@@ -49,7 +49,9 @@ impl<'r> StructureEdit<'r> {
     /// alone: formulas are not looked at and nothing is reported of them; a
     /// part that cannot be read is reported as `Unreadable`. A part with
     /// nothing changed is not rewritten. What it does not
-    /// rewrite is kept as it is and is in the report that is returned.
+    /// rewrite is kept as it is and is in the report that is returned, which
+    /// also names each sheet added and its part
+    /// ([`StructureReport::added_sheets`]).
     ///
     /// When the active sheet of a workbook view changed (`set_active_sheet`,
     /// or a hide or a delete that points the view at another sheet), the
@@ -124,6 +126,7 @@ impl<'r> StructureEdit<'r> {
         let media = media(WORKSHEET_MEDIA)?;
         let mut taken = snapshot.taken.clone();
         let mut rids = BTreeMap::new();
+        let mut sheets_added = Vec::new();
         for entry in &state.sheets {
             let Origin::Added { index } = entry.origin else {
                 continue;
@@ -135,8 +138,9 @@ impl<'r> StructureEdit<'r> {
                 source: LinkSource::Part(snapshot.workbook_name.clone()),
                 rel_type: rel_type.clone(),
             };
-            let id = edit.add(name, media.clone(), writer, Some(link))?;
+            let id = edit.add(name.clone(), media.clone(), writer, Some(link))?;
             rids.insert(index, id.unwrap_or_default());
+            sheets_added.push(AddedSheet::new(entry.name.clone(), name));
         }
         let removed = removals(&snapshot.graph, &roots, snapshot.calc_chain, drop_chain);
         for name in &removed {
@@ -165,7 +169,11 @@ impl<'r> StructureEdit<'r> {
             let rewriter = WorkbookRewriter { plan, limits };
             edit.replace(&snapshot.workbook_name, Box::new(rewriter))?;
         }
-        Ok(StructureReport::new(found.kept, found.omitted))
+        Ok(StructureReport::new(
+            found.kept,
+            found.omitted,
+            sheets_added,
+        ))
     }
 }
 

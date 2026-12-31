@@ -11,6 +11,7 @@
 //! `application` what `set_application` writes to the app part, and `rewrite`
 //! the workbook part it writes.
 
+mod added;
 mod application;
 mod apply;
 mod change;

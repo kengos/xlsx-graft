@@ -1,5 +1,6 @@
 //! [`StructureReport`]: what [`StructureEdit::apply`](super::StructureEdit::apply)
-//! read and left as it was, for the caller to handle.
+//! read and left as it was, for the caller to handle, and the sheets it added
+//! with the part names it chose for them ([`AddedSheet`]).
 //!
 //! A rename or a delete of a sheet rewrites the formulas of the places
 //! `xlsx_graft_formula::places` marks `Rewrite`, in the parts of the kinds
@@ -19,16 +20,20 @@
 //! sheet changed and of a table removed, and the element or attribute of
 //! `xlsx_graft_formula::places` it is at),
 //! so the input's size does not decide how much memory the report takes.
+//! The sheets added are one for each call of `add_sheet` that no later
+//! `delete_sheet` undid.
 
 use std::sync::Arc;
+use xlsx_graft_package::PartName;
 
 /// The references a [`StructureEdit`](super::StructureEdit) left as they
 /// were, in the order of the parts of the package, then the workbook part's
-/// defined names.
+/// defined names, and the sheets it added.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StructureReport {
     kept: Vec<KeptReference>,
     omitted: u64,
+    added: Vec<AddedSheet>,
 }
 
 /// The limit on the references a report holds: at most this many; the ones
@@ -39,9 +44,21 @@ pub(super) const MAX_KEPT: usize = 16_384;
 pub(super) const MAX_AT_BYTES: usize = 1_024;
 
 impl StructureReport {
-    /// A report of `kept`, and `omitted` references past [`MAX_KEPT`].
-    pub(super) fn new(kept: Vec<KeptReference>, omitted: u64) -> Self {
-        Self { kept, omitted }
+    /// A report of `kept`, `omitted` references past [`MAX_KEPT`] and the
+    /// sheets `added`.
+    pub(super) fn new(kept: Vec<KeptReference>, omitted: u64, added: Vec<AddedSheet>) -> Self {
+        Self {
+            kept,
+            omitted,
+            added,
+        }
+    }
+
+    /// The sheets the edit added, in the order of the sheets of the workbook
+    /// written. A sheet added and then deleted is not among them.
+    #[must_use]
+    pub fn added_sheets(&self) -> &[AddedSheet] {
+        &self.added
     }
 
     /// How many references were left as they were and are not in
@@ -55,6 +72,36 @@ impl StructureReport {
     #[must_use]
     pub fn kept(&self) -> &[KeptReference] {
         &self.kept
+    }
+}
+
+/// A sheet [`StructureEdit::apply`](super::StructureEdit::apply) added.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AddedSheet {
+    name: String,
+    part: PartName,
+}
+
+impl AddedSheet {
+    /// The sheet `name` written to the part `part`.
+    pub(super) fn new(name: String, part: PartName) -> Self {
+        Self { name, part }
+    }
+
+    /// The name of the sheet in the workbook written: the name a later
+    /// rename gave it, when there was one.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The name of the sheet's part (`/xl/worksheets/sheet3.xml`). A further
+    /// part can be linked from it with
+    /// [`PackageEdit::add`](crate::PackageEdit::add) on the edit `apply` was
+    /// given.
+    #[must_use]
+    pub fn part(&self) -> &PartName {
+        &self.part
     }
 }
 
