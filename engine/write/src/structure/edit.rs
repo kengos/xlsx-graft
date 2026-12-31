@@ -18,7 +18,8 @@
 //!   without its sheet lists), **`rewrite.rs`** (the workbook part) and
 //!   **`ns.rs`** (the namespaces and types they use).
 //! - **`sheets.rs`**: add, rename, delete and move a sheet.
-//! - **`names.rs`**: set and remove a defined name.
+//! - **`names.rs`**: set and remove a defined name, and the one of a sheet's
+//!   auto filter.
 //! - **`change.rs`**: a rename or a delete of a sheet, as it is applied to a
 //!   formula.
 //! - **`formula.rs`**: the sheets a defined name's formula names, rewritten
@@ -202,7 +203,8 @@ impl<'r> StructureEdit<'r> {
     /// is replaced where it is, its other attributes kept: the last one when
     /// the scope has several, which is the one Excel keeps. A name is
     /// refused when it equals the name of a table of the opened workbook, a
-    /// deleted sheet's included. A name whose `localSheetId` names no sheet of the opened
+    /// deleted sheet's included. `_xlnm._FilterDatabase` is written with
+    /// `hidden="1"`, as Excel writes it. A name whose `localSheetId` names no sheet of the opened
     /// workbook is not replaced by the same name set for a sheet, even when
     /// the sheet is at that position now: the name is added beside it.
     ///

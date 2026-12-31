@@ -1,4 +1,5 @@
-//! The calls that set and remove a defined name.
+//! The calls that set and remove a defined name, and the one of a sheet's
+//! auto filter.
 //!
 //! A defined name is found by its name with the `_xHHHH_` escapes undone,
 //! letter case aside, among the names of the same scope: a workbook may
@@ -8,12 +9,19 @@
 //! last were removed, Excel would use the definition before it. Like the
 //! sheet calls, each checks everything before it changes the state.
 
+use super::StructureEdit;
 use super::state::{NameEntry, Scope, State, Text};
 use crate::formula::{is_blank, starts_with_equals};
+use crate::sheet::CellRange;
 use crate::structure::model::MAX_DEFINED_NAMES;
-use crate::structure::{StructureError, builtin_spelling, check_defined_name};
+use crate::structure::{StructureError, builtin_spelling, check_defined_name, sheet_prefix};
 use crate::xstring::escaped;
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_formula::analyze;
+
+/// The built-in name of the range of a sheet's auto filter
+/// (ECMA-376-1:2016 §18.2.5), which Excel writes with `hidden="1"`.
+const FILTER_DATABASE: &str = "_xlnm._FilterDatabase";
 
 impl State<'_> {
     /// Sets the defined name `name`, scoped to the sheet `scope` (the
@@ -32,7 +40,9 @@ impl State<'_> {
             self.tables.iter().map(String::as_str),
         )?;
         let scope = self.scope_for(scope)?;
-        let written = escaped(&builtin_spelling(name).unwrap_or_else(|| name.to_owned()));
+        let spelled = builtin_spelling(name).unwrap_or_else(|| name.to_owned());
+        let hidden = spelled == FILTER_DATABASE;
+        let written = escaped(&spelled);
         self.check_formula(formula)?;
         let folded = name.to_lowercase();
         let existing =
@@ -41,6 +51,7 @@ impl State<'_> {
             Some(entry) => {
                 entry.name_changed |= entry.written != written;
                 entry.written = written;
+                entry.hidden = hidden;
                 entry.text = Text::Changed(formula.to_owned());
                 entry.unresolved = None;
             }
@@ -56,7 +67,7 @@ impl State<'_> {
                     text: Text::Changed(formula.to_owned()),
                     origin: None,
                     name_changed: false,
-                    hidden: false,
+                    hidden,
                     unresolved: None,
                 });
             }
@@ -87,6 +98,30 @@ impl State<'_> {
             });
         }
         Ok(())
+    }
+
+    /// Sets the defined name of the auto filter of the sheet `sheet` to
+    /// `range`, or removes it for `None`; a name that is not there is not an
+    /// error.
+    pub(super) fn set_auto_filter(
+        &mut self,
+        sheet: &str,
+        range: Option<CellRange>,
+    ) -> Result<(), StructureError> {
+        let Some(range) = range else {
+            return match self.remove_defined_name(FILTER_DATABASE, Some(sheet)) {
+                Err(StructureError::DefinedNameMissing { .. }) => Ok(()),
+                removed => removed,
+            };
+        };
+        let (_, found) = self.find_sheet(sheet)?;
+        let formula = format!(
+            "{}!{}:{}",
+            sheet_prefix(&found.name, None),
+            absolute(range.first()),
+            absolute(range.last())
+        );
+        self.set_defined_name(FILTER_DATABASE, Some(sheet), &formula)
     }
 
     /// The scope of the sheet `sheet`, the workbook's for `None`.
@@ -125,4 +160,34 @@ impl State<'_> {
         }
         Ok(())
     }
+}
+
+impl StructureEdit<'_> {
+    /// Sets the defined name that holds the range of the auto filter of the
+    /// sheet `sheet` (letter case aside) to `range`, or removes it for `None`:
+    /// `_xlnm._FilterDatabase`, scoped to the sheet and hidden, as Excel writes
+    /// it. Removing a name that the sheet does not have changes nothing. The
+    /// `autoFilter` of the worksheet is written by
+    /// [`NewWorksheet::auto_filter`](crate::sheet::NewWorksheet::auto_filter)
+    /// or [`SheetEdit::set_auto_filter`](crate::sheet::SheetEdit::set_auto_filter).
+    ///
+    /// # Errors
+    ///
+    /// [`StructureError::SheetMissing`], and
+    /// [`StructureError::DefinedNamesTooMany`] when the sheet has no such
+    /// name and the workbook holds the most names.
+    pub fn set_auto_filter(
+        &mut self,
+        sheet: &str,
+        range: Option<CellRange>,
+    ) -> Result<(), StructureError> {
+        self.state.set_auto_filter(sheet, range)
+    }
+}
+
+/// The absolute A1 reference of `cell`, such as `$A$1`.
+fn absolute(cell: CellRef) -> String {
+    let text = cell.to_string();
+    let column = text.trim_end_matches(|c: char| c.is_ascii_digit());
+    format!("${column}${}", cell.row())
 }

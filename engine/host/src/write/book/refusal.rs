@@ -96,6 +96,19 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
     }
 }
 
+/// The `Stop` for the error `error` of setting the defined name of the auto
+/// filter the op `op` of line `line` gives. No key of the op names the defined
+/// name, so the refusal has no pointer. The op was checked for the other
+/// errors, so one of them is a failure of the engine.
+pub(super) fn of_filter(error: &StructureError, line: u64, op: &str) -> Stop {
+    match error {
+        StructureError::DefinedNamesTooMany => {
+            Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, op)
+        }
+        other => Stop::io(other.to_string()),
+    }
+}
+
 /// The rule of a sheet name, as the `hint` says it.
 fn sheet_fault(fault: SheetNameFault) -> &'static str {
     match fault {

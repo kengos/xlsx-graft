@@ -1,7 +1,7 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
-//! `unprotectSheet`. Each names its `sheet`.
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
+//! `protectSheet` and `unprotectSheet`. Each names its `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
 //! whole: the keys the op does not take are reported first, the first in byte
@@ -52,6 +52,9 @@ pub(in crate::write) const ROW_HEIGHT_KEYS: &[&str] = &["op", "sheet", "row", "h
 
 /// The keys a `freezePanes` op takes.
 pub(in crate::write) const FREEZE_PANES_KEYS: &[&str] = &["op", "sheet", "rows", "columns"];
+
+/// The keys an `autoFilter` op takes.
+pub(in crate::write) const AUTO_FILTER_KEYS: &[&str] = &["op", "sheet", "range"];
 
 /// The keys an `unprotectSheet` op takes.
 pub(in crate::write) const UNPROTECT_SHEET_KEYS: &[&str] = &["op", "sheet"];
@@ -112,6 +115,9 @@ pub(super) enum ContentOp {
     RowHeight { row: u32, height: Option<f64> },
     /// `freezePanes`.
     Freeze(FrozenPanes),
+    /// `autoFilter`: the range of the filter, or no filter (`None`, written
+    /// `null`).
+    AutoFilter(Option<CellRange>),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -135,6 +141,7 @@ pub(super) fn read(
         "columnWidth" => keyed(&raw.value, COLUMN_WIDTH_KEYS, layout::width)?,
         "rowHeight" => keyed(&raw.value, ROW_HEIGHT_KEYS, layout::row_height)?,
         "freezePanes" => keyed(&raw.value, FREEZE_PANES_KEYS, layout::freeze)?,
+        "autoFilter" => keyed(&raw.value, AUTO_FILTER_KEYS, layout::auto_filter)?,
         "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)

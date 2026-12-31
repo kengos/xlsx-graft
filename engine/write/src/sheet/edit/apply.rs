@@ -1,7 +1,8 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `protection`, `dimension`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `protection`,
+//! `auto_filter`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
@@ -29,6 +30,7 @@ impl SheetEdit {
             || self.replaced.is_some()
             || self.panes.changed()
             || self.protection.changed()
+            || self.auto_filter.changed()
     }
 
     /// Whether `apply` adds a `sheetViews` because a height is set and the
@@ -65,6 +67,9 @@ impl SheetEdit {
                 WorksheetChild::SheetViews,
             ),
             (self.protection.changed(), WorksheetChild::SheetProtection),
+            (self.auto_filter.changed(), WorksheetChild::AutoFilter),
+            // Left out: it is the sort of the filter that is replaced.
+            (self.auto_filter.changed(), WorksheetChild::SortState),
         ];
         (kinds.into_iter())
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
@@ -73,8 +78,9 @@ impl SheetEdit {
 
     /// Hands `edit` a rewriter that makes the changes the calls recorded, or
     /// nothing when no call changes the part: when no call was made, or the
-    /// only calls were `unprotect` on a sheet with no `sheetProtection` and
-    /// `freeze_panes(0, 0)` on a sheet with no `pane`. A `merge` or an
+    /// only calls were `unprotect` on a sheet with no `sheetProtection`,
+    /// `freeze_panes(0, 0)` on a sheet with no `pane` and
+    /// `set_auto_filter(None)` on a sheet with no `autoFilter`. A `merge` or an
     /// `unmerge` that returned `Ok` always changes the part, and so does a
     /// `set_column_width` or a `set_row_height` (even to the value the part
     /// has: the `col` and `row` elements of the part are not held, so a
@@ -136,13 +142,13 @@ impl SheetEdit {
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
-    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
-    /// `dimension`, only the ones this edit changes: `dimension` when a cell
+    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
+    /// `autoFilter`, `sortState` (with `autoFilter`) or `dimension`, only the ones this edit changes: `dimension` when a cell
     /// is written, the appended rows have a cell or the rows are replaced) is
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `dimension`; see
+    /// `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads), so

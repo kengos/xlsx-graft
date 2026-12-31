@@ -4,6 +4,7 @@
 
 use super::{NS, TABLE, defined, fingerprint, names_of, open, package};
 use crate::WriteLimits;
+use crate::sheet::CellRange;
 use crate::structure::edit::StructureEdit;
 use crate::structure::edit::state::{NameEntry, Scope, Text};
 use crate::structure::{DefinedNameFault, StructureError};
@@ -380,4 +381,62 @@ fn a_formula_with_a_leading_equals_sign_is_refused_before_it_is_read() {
     // An `=` that is not the first character is an operator.
     edit.set_defined_name("N", None, "A!$A$1=1").unwrap();
     assert_eq!(names_of(&edit).len(), 1);
+}
+
+/// The names of the edit, each with whether it is written hidden.
+fn hidden(edit: &StructureEdit<'_>) -> Vec<(String, Scope, String, bool)> {
+    (names_of(edit).into_iter().zip(&edit.state.names))
+        .map(|((name, scope, text), entry)| (name, scope, text, entry.hidden))
+        .collect()
+}
+
+#[test]
+fn the_name_of_an_auto_filter_is_the_sheets_hidden_filter_database() {
+    let range = |text| Some(CellRange::parse(text).unwrap());
+    let names = defined(&[
+        ("_XLNM._filterdatabase", "0", "A!$A$1:$B$2"),
+        ("Total", "", "1"),
+    ]);
+    let mut edit = open(&["A", "It's"], &names);
+    edit.set_auto_filter("a", range("A1:D10")).unwrap();
+    edit.set_auto_filter("IT'S", range("AA3:XFD1048576"))
+        .unwrap();
+    let name = || "_xlnm._FilterDatabase".to_owned();
+    assert_eq!(
+        hidden(&edit),
+        [
+            (name(), Scope::Sheet(0), "'A'!$A$1:$D$10".into(), true),
+            ("Total".into(), Scope::Book, "1".into(), false),
+            (
+                name(),
+                Scope::Sheet(1),
+                "'It''s'!$AA$3:$XFD$1048576".into(),
+                true
+            ),
+        ]
+    );
+    edit.set_auto_filter("A", None).unwrap();
+    let left = hidden(&edit);
+    assert_eq!(left.len(), 2);
+    // The sheet has no such name now, so removing it again changes nothing.
+    edit.set_auto_filter("A", None).unwrap();
+    assert_eq!(hidden(&edit), left);
+    let missing = Err(StructureError::SheetMissing {
+        name: "Nope".into(),
+    });
+    assert_eq!(edit.set_auto_filter("Nope", None), missing);
+    assert_eq!(edit.set_auto_filter("Nope", range("A1:B2")), missing);
+    assert_eq!(hidden(&edit), left);
+}
+
+#[test]
+fn a_filter_database_set_by_its_name_is_hidden_and_no_other_name_is() {
+    let mut edit = open(&["A"], "");
+    edit.set_defined_name("_xlnm._filterdatabase", Some("A"), "A!$A$1:$B$2")
+        .unwrap();
+    edit.set_defined_name("_xlnm.Print_Area", Some("A"), "A!$A$1")
+        .unwrap();
+    edit.set_defined_name("FilterDatabase", None, "1").unwrap();
+    let flags: Vec<bool> = edit.state.names.iter().map(|entry| entry.hidden).collect();
+    assert_eq!(flags, [true, false, false]);
 }

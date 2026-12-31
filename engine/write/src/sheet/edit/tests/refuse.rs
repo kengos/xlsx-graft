@@ -31,6 +31,10 @@ fn protect(edit: &mut SheetEdit) {
     edit.protect(SheetProtection::default());
 }
 
+fn filter(edit: &mut SheetEdit) {
+    edit.set_auto_filter(Some(r("A1:B2"))).unwrap();
+}
+
 fn width(edit: &mut SheetEdit) {
     edit.set_column_width(1, 1, Some(2.0)).unwrap();
 }
@@ -45,7 +49,7 @@ fn freeze(edit: &mut SheetEdit) {
 
 #[test]
 fn an_edited_element_after_its_place_is_refused() {
-    let cases: [Late; 5] = [
+    let cases: [Late; 7] = [
         (
             r#"<sheetData/><pageMargins/><mergeCells count="1"><mergeCell ref="D1:E2"/></mergeCells>"#,
             "<mergeCells",
@@ -57,6 +61,18 @@ fn an_edited_element_after_its_place_is_refused() {
             "<sheetProtection",
             "sheetProtection",
             protect,
+        ),
+        (
+            r#"<sheetData/><sortState ref="A2:B2"/><autoFilter ref="A1:B2"/>"#,
+            "<autoFilter",
+            "autoFilter",
+            filter,
+        ),
+        (
+            r#"<sheetData/><pageMargins/><sortState ref="A2:B2"/>"#,
+            "<sortState",
+            "sortState",
+            filter,
         ),
         (
             r#"<sheetData/><cols><col min="1" max="1" width="2"/></cols>"#,
@@ -85,7 +101,7 @@ fn an_edited_element_after_its_place_is_refused() {
 
 #[test]
 fn an_edited_element_wrapped_in_alternate_content_is_refused() {
-    let cases: [Wrapped; 3] = [
+    let cases: [Wrapped; 5] = [
         (
             "mergeCells",
             r#"<mergeCells count="1"><mergeCell ref="D1:E2"/></mergeCells>"#,
@@ -96,6 +112,8 @@ fn an_edited_element_wrapped_in_alternate_content_is_refused() {
             r#"<sheetProtection sheet="1"/>"#,
             protect,
         ),
+        ("autoFilter", r#"<autoFilter ref="A1:B2"/>"#, filter),
+        ("sortState", r#"<sortState ref="A2:B2"/>"#, filter),
         (
             "cols",
             r#"<cols><col min="1" max="1" width="2"/></cols>"#,
@@ -145,7 +163,7 @@ fn finish_writes_no_zip_and_reports_the_diagnostic_at_the_sheet_part() {
 fn a_second_element_of_an_edited_kind_that_does_not_repeat_is_refused() {
     let views = r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#;
     let merges = r#"<mergeCells count="1"><mergeCell ref="D1:E2"/></mergeCells>"#;
-    let cases: [Repeated; 4] = [
+    let cases: [Repeated; 6] = [
         (
             format!("{views}{views}<sheetData/>"),
             "<sheetViews",
@@ -169,6 +187,18 @@ fn a_second_element_of_an_edited_kind_that_does_not_repeat_is_refused() {
             "<sheetProtection",
             "sheetProtection",
             protect,
+        ),
+        (
+            r#"<sheetData/><autoFilter ref="A1:B2"/><autoFilter ref="A1:B2"/>"#.to_owned(),
+            "<autoFilter",
+            "autoFilter",
+            filter,
+        ),
+        (
+            r#"<sheetData/><sortState ref="A2:B2"/><sortState ref="A2:B2"/>"#.to_owned(),
+            "<sortState",
+            "sortState",
+            filter,
         ),
     ];
     for (body, at, name, call) in cases {

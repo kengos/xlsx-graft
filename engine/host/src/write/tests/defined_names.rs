@@ -8,7 +8,7 @@ use crate::support::{main_rels, played, rel_of, rels, zip, zip_entry};
 
 /// A workbook of the sheets `A` and `B` with the `definedName` elements
 /// `names`.
-fn book(names: &str) -> Vec<u8> {
+pub(super) fn book(names: &str) -> Vec<u8> {
     let kind = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet";
     let sheets = [
         rel_of("rId1", kind, "worksheets/sheet1.xml"),

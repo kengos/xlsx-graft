@@ -73,7 +73,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 7 * sources.len() + 2);
+    assert_eq!(lines[5], to.join("ops-filter.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 6 + 7 * sources.len() + 2);
     assert_eq!(
         lines[lines.len() - 2],
         to.join("chart-replace.xlsx").to_str().unwrap()
@@ -120,6 +121,36 @@ fn the_sheets_workbook_has_the_sheets_the_ops_arrange_and_the_dates_they_give() 
     assert!(!workbook.contains("Local"), "{workbook}");
     let core = entry(&path, "docProps/core.xml").unwrap();
     assert!(core.contains("2026-01-01T00:00:00Z"), "{core}");
+}
+
+#[test]
+fn the_filter_workbook_has_two_filters_and_their_defined_names_after_the_rename_and_the_move() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-filter.xlsx");
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    let names = concat!(
+        r#"<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Report!$A$1:$C$4</definedName>"#,
+        r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'It''s sales'!$A$3:$B$5</definedName></definedNames>"#,
+    );
+    assert!(workbook.contains(names), "{workbook}");
+    // The parts of the added sheets are numbered from 2 in the order of the
+    // saved sheets: `It's sales`, `Report`, `Plain`.
+    let filters: Vec<Option<String>> = (2..=4)
+        .map(|n| {
+            let sheet = entry(&path, &format!("xl/worksheets/sheet{n}.xml")).unwrap();
+            let (_, filter) = sheet.split_once("<autoFilter")?;
+            Some(filter.split_once("/>")?.0.to_owned())
+        })
+        .collect();
+    assert_eq!(
+        filters,
+        [
+            Some(r#" ref="A3:B5""#.to_owned()),
+            Some(r#" ref="A1:C4""#.to_owned()),
+            None
+        ]
+    );
 }
 
 #[test]

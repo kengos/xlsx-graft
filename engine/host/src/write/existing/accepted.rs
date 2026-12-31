@@ -31,6 +31,8 @@ pub(in super::super) enum ExistingOp {
     RowHeight { row: u32, height: Option<f64> },
     /// `freezePanes`.
     Freeze(FrozenPanes),
+    /// `autoFilter`: the range, `None` for no filter.
+    AutoFilter(Option<CellRange>),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -62,6 +64,7 @@ pub(in super::super) fn accepted(
         }
         ContentOp::RowHeight { row, height } => Ok(ExistingOp::RowHeight { row, height }),
         ContentOp::Freeze(panes) => Ok(ExistingOp::Freeze(panes)),
+        ContentOp::AutoFilter(range) => Ok(ExistingOp::AutoFilter(range)),
         ContentOp::Protect(protection) => Ok(ExistingOp::Protect(protection)),
         ContentOp::Unprotect => Ok(ExistingOp::Unprotect),
     }

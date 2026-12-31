@@ -2,10 +2,11 @@
 //! [`PartWriter`] to give to
 //! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 
+use super::auto_filter::write_auto_filter;
 use super::dimension::write_dimension;
 use super::{
-    ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat, SheetProtection,
-    WorksheetChild,
+    CellRange, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
+    SheetProtection, WorksheetChild,
 };
 use crate::structure::{MAIN, RELATIONSHIPS, flavor};
 use crate::{PartWriter, SpooledRows, WriteError};
@@ -74,6 +75,11 @@ pub struct NewWorksheet {
     pub merges: Option<MergedCells>,
     /// The `sheetProtection`.
     pub protection: Option<SheetProtection>,
+    /// The range of the `autoFilter`, from its header row to its last row.
+    /// Excel keeps it in a hidden defined name of the sheet too, which
+    /// [`StructureEdit::set_auto_filter`](crate::structure::StructureEdit::set_auto_filter)
+    /// writes.
+    pub auto_filter: Option<CellRange>,
 }
 
 impl NewWorksheet {
@@ -89,6 +95,7 @@ impl NewWorksheet {
             panes: None,
             merges: None,
             protection: None,
+            auto_filter: None,
         }
     }
 
@@ -106,6 +113,7 @@ impl NewWorksheet {
             self.protection
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
+            self.auto_filter.map(|_| WorksheetChild::AutoFilter),
         ]
         .into_iter()
         .flatten()
@@ -130,6 +138,8 @@ impl NewWorksheet {
             WorksheetChild::SheetProtection => {
                 self.protection.iter().try_for_each(|v| v.write(out, ""))?;
             }
+            WorksheetChild::AutoFilter => (self.auto_filter.iter())
+                .try_for_each(|&range| write_auto_filter(out, range, ""))?,
             _ => {}
         }
         Ok(())

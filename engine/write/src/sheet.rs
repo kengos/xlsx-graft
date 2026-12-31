@@ -1,7 +1,8 @@
 //! The parts of a worksheet that a new sheet and an edit of an existing one
 //! write the same way: the order of the root's children, where the kinds a
 //! caller writes go among them, and the values written in `cols`, `row`,
-//! `sheetFormatPr`, `sheetViews`, `mergeCells` and `sheetProtection`.
+//! `sheetFormatPr`, `sheetViews`, `mergeCells`, `sheetProtection` and
+//! `autoFilter`.
 //!
 //! - **The order** (`child.rs`, `placer.rs`): [`WorksheetChild`] lists the 39
 //!   children of CT_Worksheet in the order of ECMA-376-1:2016 §18.3.1.99.
@@ -23,12 +24,14 @@
 //!   written as a cell's value is ([`xlsx_graft_cell::number_text`]), cell
 //!   references as [`CellRef`](xlsx_graft_cell::CellRef) writes them. An
 //!   element with nothing in it (no merged cells, no column widths) is not
-//!   written. Tests that read the written XML back (verify, read) belong to
+//!   written. An `autoFilter` is its range alone (`auto_filter.rs`). Tests
+//!   that read the written XML back (verify, read) belong to
 //!   the pull requests that call these writers.
 //!
 //! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads
 //!   a worksheet part once, checks each call (merge and unmerge cells, set
-//!   column widths and row heights, freeze panes, protect) against what it
+//!   column widths and row heights, freeze panes, protect, set the auto
+//!   filter) against what it
 //!   read and the calls before, and writes the changes as one
 //!   [`PartRewriter`](crate::PartRewriter) given to
 //!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the
@@ -43,8 +46,8 @@
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
-//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells` and
-//!   `SheetProtection`, each at the place [`ChildPlacer`] gives it.
+//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`,
+//!   `SheetProtection` and the range of the auto filter, each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!
@@ -91,6 +94,7 @@
 //! # }
 //! ```
 
+mod auto_filter;
 mod base64;
 mod cached;
 mod child;

@@ -1,5 +1,5 @@
 //! The layout ops read from their JSON: `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes` and `unprotectSheet` (`protectSheet` is in
+//! `rowHeight`, `freezePanes`, `autoFilter` and `unprotectSheet` (`protectSheet` is in
 //! `protect.rs`).
 
 use super::{ContentOp, text};
@@ -15,10 +15,14 @@ const MAX_FROZEN_COLUMNS: &str = "0 to 16383";
 
 /// The `range` of `merge` and `unmerge`: a range of more than one cell.
 fn range(root: &Object<'_>) -> Result<CellRange, OpFault> {
+    cells(root, text(root, "range")?)
+}
+
+/// The range of more than one cell that `text`, the value of `range`, names.
+fn cells(root: &Object<'_>, text: &str) -> Result<CellRange, OpFault> {
     let pointer = root.child("range");
-    let range = text(root, "range")?;
     let range =
-        CellRange::parse(range).map_err(|_| OpFault::at(OpReason::NotRange, &pointer, ""))?;
+        CellRange::parse(text).map_err(|_| OpFault::at(OpReason::NotRange, &pointer, ""))?;
     if range.is_single_cell() {
         return Err(OpFault::at(OpReason::SingleCellRange, &pointer, ""));
     }
@@ -38,6 +42,20 @@ pub(super) fn merge(root: &Object<'_>) -> Result<ContentOp, OpFault> {
 /// `unmerge`.
 pub(super) fn unmerge(root: &Object<'_>) -> Result<ContentOp, OpFault> {
     range(root).map(ContentOp::Unmerge)
+}
+
+/// `autoFilter`: a range of more than one cell, or `null`.
+pub(super) fn auto_filter(root: &Object<'_>) -> Result<ContentOp, OpFault> {
+    let range = match root.need("range", root.get("range"))? {
+        Value::Null => None,
+        Value::String(text) => Some(cells(root, text)?),
+        _ => {
+            let pointer = root.child("range");
+            let hint = "a string or null";
+            return Err(OpFault::at(OpReason::WrongType, &pointer, hint));
+        }
+    };
+    Ok(ContentOp::AutoFilter(range))
 }
 
 /// `unprotectSheet`.

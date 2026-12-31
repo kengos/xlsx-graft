@@ -96,6 +96,15 @@ pub enum SheetError {
         /// The `ref` of the table it overlaps.
         table: CellRange,
     },
+    /// A range of an auto filter that shares a cell with a table of the
+    /// sheet: a table has a filter of its own.
+    #[error("the range {range} of the auto filter overlaps the table {table}")]
+    AutoFilterTable {
+        /// The range the caller gave.
+        range: CellRange,
+        /// The `ref` of the table it overlaps.
+        table: CellRange,
+    },
     /// A sheet protection password with no character.
     #[error("the sheet protection password is empty")]
     PasswordEmpty,

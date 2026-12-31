@@ -110,8 +110,9 @@
 //! Gothic 11 and the row height 20), `ops-sheets.xlsx` (`create`, the sheet
 //! ops and a `style` declaration), `ops-rows.xlsx` (`create`, two sheets added,
 //! three `style` declarations, a `rows` op, three `cell` ops, a `merge`, two
-//! `columnWidth` ops, a `freezePanes` and a `protectSheet` with a password)
-//! and, for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open`
+//! `columnWidth` ops, a `freezePanes` and a `protectSheet` with a password),
+//! `ops-filter.xlsx` (`create`, three sheets with rows, `autoFilter` ops and
+//! a rename and a move of a sheet that has a filter) and, for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open`
 //! and `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
 //! added first, a defined name set and the sheet made active, and `save`) and
 //! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two

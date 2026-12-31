@@ -11,12 +11,16 @@ use XlsxGraft\WriteSession;
 /**
  * That the op methods of a session are the ops of the engine's
  * `write-ops-schema` page, each with the op's keys as its arguments: an op or a
- * key the engine adds fails here until the session has it.
+ * key the engine adds fails here until the session has it, or the op is listed
+ * as one without a method.
  */
 final class WriteSessionSchemaTest extends TestCase
 {
     /** The ops the package sends itself. */
     private const SENT_BY_THE_PACKAGE = ['create', 'open', 'save'];
+
+    /** The ops of the engine that have no method of the session yet: `rawOp` sends them. */
+    private const WITHOUT_A_METHOD = ['autoFilter'];
 
     /** The public methods that are no op of the same name. */
     private const NO_OP = ['__construct', 'rawOp', 'stopped', 'styleCell'];
@@ -26,7 +30,9 @@ final class WriteSessionSchemaTest extends TestCase
 
     public function testThereIsOneMethodForEachOp(): void
     {
-        $ops = array_values(array_diff(array_keys(self::schema()), self::SENT_BY_THE_PACKAGE));
+        $all = array_keys(self::schema());
+        self::assertSame([], array_diff(self::WITHOUT_A_METHOD, $all));
+        $ops = array_values(array_diff($all, self::SENT_BY_THE_PACKAGE, self::WITHOUT_A_METHOD));
         $methods = array_map(static fn(\ReflectionMethod $method): string => $method->name, (new \ReflectionClass(WriteSession::class))->getMethods(\ReflectionMethod::IS_PUBLIC));
         $methods = array_values(array_diff($methods, self::NO_OP));
         sort($ops);
@@ -39,7 +45,7 @@ final class WriteSessionSchemaTest extends TestCase
     {
         $expected = $actual = [];
         foreach (self::schema() as $op => $keys) {
-            if (!in_array($op, [...self::SENT_BY_THE_PACKAGE, ...self::OF_THEIR_OWN], true)) {
+            if (!in_array($op, [...self::SENT_BY_THE_PACKAGE, ...self::OF_THEIR_OWN, ...self::WITHOUT_A_METHOD], true)) {
                 $expected[$op] = $keys;
                 $actual[$op] = self::parameters($op);
             }

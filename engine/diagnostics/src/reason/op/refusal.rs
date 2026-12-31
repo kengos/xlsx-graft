@@ -119,8 +119,7 @@ reasons! {
         /// the item (`cell_formats`, `fonts`, `fills`, `borders` or
         /// `number_formats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
-        /// A `merge` range of a sheet the workbook has overlaps a table of the
-        /// sheet; `hint` is the table's `ref`. Found when the workbook is
+        /// A `merge` range overlaps a table of the sheet; `hint` is the table's `ref`. Found when the workbook is
         /// saved, or, for a `merge` with `clearValues`, when its op is
         /// applied.
         MergeTable => "merge_table",
@@ -178,5 +177,10 @@ reasons! {
         /// header row, which replaces the header cells too; `hint` is the
         /// `ref` of the table.
         TableHeader => "table_header",
+        /// The `range` of an `autoFilter` op shares a cell with a table of the
+        /// sheet, which has a filter of its own; `hint` is the table's `ref`.
+        /// Found when the workbook is saved, for the last `autoFilter` op of
+        /// the sheet.
+        AutoFilterTable => "auto_filter_table",
     }
 }

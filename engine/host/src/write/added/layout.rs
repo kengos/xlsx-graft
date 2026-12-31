@@ -1,5 +1,5 @@
 //! [`Layout`]: what the ops of a sheet the session added say of its merged
-//! cells, column widths, frozen panes and protection, held until the sheet is
+//! cells, column widths, frozen panes, auto filter and protection, held until the sheet is
 //! finished and written into its [`NewWorksheet`].
 //!
 //! - `merge` merges the `range` (`A1:B2`; one cell is `single_cell_range`).
@@ -20,6 +20,10 @@
 //! - `freezePanes` freezes the first `rows` rows and `columns` columns (each
 //!   0 when left out; 0 and 0 freeze nothing); the panes of a later op replace
 //!   those of an earlier one.
+//! - `autoFilter` sets the `range` of the auto filter, from its header row to
+//!   its last row, or removes the filter for `null`; the range of a later op
+//!   replaces that of an earlier one. The defined name of the filter is set by
+//!   the workbook (`book/content.rs`).
 //! - `protectSheet` protects the sheet, with the `password` (hashed with the
 //!   `salt`, 16 bytes in base64 or, when left out, those of
 //!   [`WriteRequest::salt`](crate::write::WriteRequest::salt), and the
@@ -35,7 +39,7 @@ use xlsx_graft_write::sheet::{
     SheetProtection,
 };
 
-/// The merged ranges, widths, panes and protection of a sheet added.
+/// The merged ranges, widths, panes, auto filter and protection of a sheet added.
 #[derive(Default)]
 pub(super) struct Layout {
     /// The ranges to merge, each with the line of the op that gave it.
@@ -44,6 +48,7 @@ pub(super) struct Layout {
     /// earlier one's.
     widths: ColumnRuns<f64>,
     panes: Option<FrozenPanes>,
+    auto_filter: Option<CellRange>,
     protection: Option<SheetProtection>,
 }
 
@@ -74,6 +79,12 @@ impl Layout {
         self.panes = Some(panes);
     }
 
+    /// Sets the range of the auto filter, or no filter for `None`, in place of
+    /// an earlier op's.
+    pub(super) fn auto_filter(&mut self, range: Option<CellRange>) {
+        self.auto_filter = range;
+    }
+
     /// Protects the sheet as `protection` says, in place of an earlier op's.
     pub(super) fn protect(&mut self, protection: SheetProtection) {
         self.protection = Some(protection);
@@ -90,6 +101,7 @@ impl Layout {
     pub(super) fn apply(self, sheet: &mut NewWorksheet) -> Result<(), Stop> {
         sheet.columns = columns(self.runs())?;
         sheet.panes = self.panes;
+        sheet.auto_filter = self.auto_filter;
         sheet.protection = self.protection;
         sheet.merges = merges(&self.merges)?;
         Ok(())

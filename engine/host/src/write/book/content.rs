@@ -2,15 +2,17 @@
 //! the sheet is looked up by its name, and the op is applied to the sheet the
 //! session added (once the ops such a sheet does not take are refused, and
 //! with the style names of the op resolved) or to the sheet the workbook had.
-//! The cells whose strings were cut are then reported.
+//! The cells whose strings were cut are then reported. The defined name of an
+//! `autoFilter` op is set when the op is applied, so that the sheet ops after
+//! it change the name as they change every other.
 
 use super::super::added::accepted;
-use super::super::content_op::Content;
+use super::super::content_op::{Content, ContentOp};
 use super::super::op_run::Run;
 use super::super::stop::Stop;
 use super::super::styles::{Styles, styled};
 use super::super::styles_part::Open;
-use super::Book;
+use super::{Book, refusal};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_write::WriteLimits;
@@ -34,6 +36,10 @@ impl<R: Read + Seek> Book<'_, R> {
         self.require_sheet(line, name)?;
         let strict = self.edit(limits, diagnostics)?.strict();
         let Content { sheet, op } = content;
+        let filter = match &op {
+            ContentOp::AutoFilter(range) => Some(*range),
+            _ => None,
+        };
         let mut run = Run {
             line,
             op: name,
@@ -68,6 +74,11 @@ impl<R: Read + Seek> Book<'_, R> {
                 self.existing_content(&mut run, target, styles, strict, limits, diagnostics);
             (sheet, outcome)
         };
+        let outcome = outcome.and_then(|()| {
+            let edit = filter.zip(self.structure.as_mut());
+            edit.map_or(Ok(()), |(range, edit)| edit.set_auto_filter(&sheet, range))
+                .map_err(|error| refusal::of_filter(&error, line, name))
+        });
         let formulas = run.formulas;
         run.truncations(&sheet, outcome.is_ok(), diagnostics);
         if formulas && outcome.is_ok() {

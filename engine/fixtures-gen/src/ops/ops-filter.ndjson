@@ -1,0 +1,15 @@
+{"op":"create"}
+{"op":"addSheet","name":"Report"}
+{"op":"addSheet","name":"Sales"}
+{"op":"addSheet","name":"Plain"}
+{"op":"rows","sheet":"Report","columns":[{"type":"string"},{"type":"number"},{"type":"date"}],"rows":[{"cells":["Item",{"string":"Total"},{"string":"Day"}]},{"cells":["a",1,"2026-01-01"]},{"cells":["b",2,"2026-01-02"]},{"cells":["a",3,"2026-01-03"]}]}
+{"op":"rows","sheet":"Sales","columns":[{"type":"string"},{"type":"number"}],"rows":[{"row":3,"cells":["Region",{"string":"Amount"}]},{"cells":["East",120]},{"cells":["West",95]}]}
+{"op":"rows","sheet":"Plain","rows":[{"cells":["No","filter"]},{"cells":[1,2]}]}
+{"op":"autoFilter","sheet":"Report","range":"A1:B2"}
+{"op":"autoFilter","sheet":"Report","range":"A1:C4"}
+{"op":"autoFilter","sheet":"Sales","range":"A3:B5"}
+{"op":"autoFilter","sheet":"Plain","range":"A1:B2"}
+{"op":"autoFilter","sheet":"Plain","range":null}
+{"op":"renameSheet","sheet":"Sales","name":"It's sales"}
+{"op":"moveSheet","sheet":"It's sales","position":1}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

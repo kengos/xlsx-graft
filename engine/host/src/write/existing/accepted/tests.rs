@@ -134,4 +134,8 @@ fn the_ops_that_change_the_layout_are_accepted_as_the_matching_existing_op() {
         accepted(ContentOp::Unprotect, true),
         Ok(ExistingOp::Unprotect)
     ));
+    assert!(matches!(
+        accepted(ContentOp::AutoFilter(Some(range("A1:D10"))), true),
+        Ok(ExistingOp::AutoFilter(Some(filter))) if filter == range("A1:D10")
+    ));
 }

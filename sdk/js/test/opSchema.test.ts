@@ -272,12 +272,15 @@ describe('the keys of the types', () => {
   });
 });
 
+/** The ops of the engine that have no method of a session yet: `rawOp` sends them. */
+const WITHOUT_A_METHOD = ['autoFilter'];
+
 describe('the methods of a write session', () => {
-  it('include one named after each op the writer does not send itself', () => {
+  it('include one for each op but those the writer sends and those listed without one', () => {
     const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
     const without = ops.filter((op) => !(op in Session.prototype));
-    expect(ops).toHaveLength(20);
-    expect(without).toEqual([]);
+    expect(ops).toHaveLength(21);
+    expect(without).toEqual(WITHOUT_A_METHOD);
   });
 });
 
@@ -349,8 +352,9 @@ describe('the line a method sends', () => {
     expect([sent.op, sorted(keys)]).toEqual([op, keysOf(`${name}Op`)]);
   });
 
-  it('is checked for every op the writer does not send itself', () => {
-    const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
+  it('is checked for every op that has a method', () => {
+    const others = ['create', 'open', 'save', ...WITHOUT_A_METHOD];
+    const ops = schema.properties.op.enum.filter((op) => !others.includes(op));
     expect(sorted(calls.map(([op]) => op))).toEqual(sorted(ops));
   });
 });

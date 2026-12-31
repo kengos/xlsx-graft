@@ -9,14 +9,15 @@ use serde_json::{Value, json};
 
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-const OPEN: &str = r#"{"op":"open"}"#;
-const MODIFIED: &str = r#"{"op":"save","properties":{"modified":"2027-03-04T05:06:07Z"}}"#;
-const SAVE: &str = r#"{"op":"save"}"#;
+pub(super) const OPEN: &str = r#"{"op":"open"}"#;
+pub(super) const MODIFIED: &str =
+    r#"{"op":"save","properties":{"modified":"2027-03-04T05:06:07Z"}}"#;
+pub(super) const SAVE: &str = r#"{"op":"save"}"#;
 
 /// The sheet `Data` as the workbook has it: a column width, a row with a
 /// height, a protection and two merged ranges (`A1:B1` and `D1:E2`), and a
 /// table `J10:K12` (in its Relationships part).
-const DATA: &str = concat!(
+pub(super) const DATA: &str = concat!(
     r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
     r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#,
     r#"<cols><col min="2" max="2" width="9" customWidth="1"/></cols>"#,
@@ -26,19 +27,19 @@ const DATA: &str = concat!(
     r#"<mergeCells count="2"><mergeCell ref="A1:B1"/><mergeCell ref="D1:E2"/></mergeCells>"#,
     r#"</worksheet>"#,
 );
-const PLAIN: &str = concat!(
+pub(super) const PLAIN: &str = concat!(
     r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
     r#"<sheetViews><sheetView tabSelected="1" workbookViewId="0"/></sheetViews>"#,
     r#"<sheetData/></worksheet>"#,
 );
-const CHART: &str = concat!(
+pub(super) const CHART: &str = concat!(
     r#"<chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">"#,
     r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#,
 );
 
 /// The workbook of the sheets `Data`, `Chart` (a chartsheet) and `Plain`,
 /// the last the active sheet, with `plain` as the part of `Plain`.
-fn workbook_with(plain: &str) -> Vec<u8> {
+pub(super) fn workbook_with(plain: &str) -> Vec<u8> {
     let book = format!(
         r#"<workbook xmlns="{NS}" xmlns:r="{R}"><bookViews><workbookView activeTab="2"/></bookViews><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="Plain" sheetId="3" r:id="rId3"/></sheets></workbook>"#
     );
@@ -79,16 +80,16 @@ fn workbook_with(plain: &str) -> Vec<u8> {
     ])
 }
 
-fn workbook() -> Vec<u8> {
+pub(super) fn workbook() -> Vec<u8> {
     workbook_with(PLAIN)
 }
 
-fn run(lines: &[&str], input: Option<&[u8]>) -> (Value, Option<Vec<u8>>) {
+pub(super) fn run(lines: &[&str], input: Option<&[u8]>) -> (Value, Option<Vec<u8>>) {
     played(&(lines.join("\n") + "\n"), input)
 }
 
 /// The result and the workbook of a session that is `ok`.
-fn written(lines: &[&str]) -> (Value, Vec<u8>) {
+pub(super) fn written(lines: &[&str]) -> (Value, Vec<u8>) {
     let (report, bytes) = run(lines, Some(&workbook()));
     assert_eq!(report["ok"], true, "{report}");
     (report, bytes.unwrap())
@@ -96,11 +97,11 @@ fn written(lines: &[&str]) -> (Value, Vec<u8>) {
 
 /// The first diagnostic of a session that is not `ok`, whole but for its
 /// severity: its code, its args and the line and the pointer of its location.
-fn found(lines: &[&str]) -> Value {
+pub(super) fn found(lines: &[&str]) -> Value {
     found_in(lines, Some(&workbook()))
 }
 
-fn found_in(lines: &[&str], input: Option<&[u8]>) -> Value {
+pub(super) fn found_in(lines: &[&str], input: Option<&[u8]>) -> Value {
     let (report, bytes) = run(lines, input);
     assert_eq!(report["ok"], false, "{report}");
     assert_eq!(bytes, None);
@@ -109,7 +110,7 @@ fn found_in(lines: &[&str], input: Option<&[u8]>) -> Value {
 }
 
 /// The diagnostic of an op that is refused.
-fn refused(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Value {
+pub(super) fn refused(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Value {
     json!({
         "code": "op_refused",
         "args": {"reason": reason, "op": op, "hint": hint},
@@ -127,7 +128,7 @@ fn refused_max(reason: &str, op: &str, line: u64, pointer: &str, max: u64) -> Va
 }
 
 /// The diagnostic of an op that is not valid.
-fn invalid(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Value {
+pub(super) fn invalid(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Value {
     json!({
         "code": "op_invalid",
         "args": {"reason": reason, "op": op, "hint": hint},
@@ -136,7 +137,7 @@ fn invalid(reason: &str, op: &str, hint: &str, line: u64, pointer: &str) -> Valu
 }
 
 /// The result of a session that wrote a workbook of the three sheets.
-fn result(sheets: &[&str]) -> Value {
+pub(super) fn result(sheets: &[&str]) -> Value {
     let sheet = |name: &&str| json!({"name": name, "added": false, "firstRow": null, "lastRow": null, "rowsOp": null});
     json!({
         "ok": true,
@@ -152,11 +153,11 @@ fn result(sheets: &[&str]) -> Value {
 }
 
 /// The worksheet `Data` of the workbook `bytes`.
-fn data(bytes: &[u8]) -> String {
+pub(super) fn data(bytes: &[u8]) -> String {
     zip_entry(bytes, "xl/worksheets/sheet1.xml").unwrap()
 }
 
-fn on_data(op: &str, keys: &str) -> String {
+pub(super) fn on_data(op: &str, keys: &str) -> String {
     format!(r#"{{"op":"{op}","sheet":"Data"{keys}}}"#)
 }
 

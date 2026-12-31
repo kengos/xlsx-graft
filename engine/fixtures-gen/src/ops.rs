@@ -34,6 +34,12 @@
 //!   `F4:F6` and a `cell` op of a formula that spills (`SEQUENCE`), which
 //!   gives the workbook a metadata part, and `save` with the dates: the
 //!   workbook asks Excel to calculate it when it is opened.
+//! - `ops-filter.xlsx` (`ops-filter.ndjson`): `create`, `addSheet` of three
+//!   sheets with a `rows` op each, `autoFilter` ops (two on `Report`, the
+//!   second in place of the first; one on `Sales`; one on `Plain` that a
+//!   `null` removes), a `renameSheet` of `Sales` to `It's sales` and a
+//!   `moveSheet` of it to position 1, and `save` with the dates: the sheets
+//!   `It's sales` and `Report` have filter buttons, and `Plain` has none.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -120,7 +126,7 @@ use xlsx_graft_package::{Limits, Package};
 use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 5] = [
+const CREATED: [(&str, &str); 6] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -129,6 +135,7 @@ const CREATED: [(&str, &str); 5] = [
     ("ops-sheets.xlsx", include_str!("ops/ops-sheets.ndjson")),
     ("ops-rows.xlsx", include_str!("ops/ops-rows.ndjson")),
     ("ops-formulas.xlsx", include_str!("ops/ops-formulas.ndjson")),
+    ("ops-filter.xlsx", include_str!("ops/ops-filter.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes

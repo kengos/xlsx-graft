@@ -1,5 +1,6 @@
 //! [`AddedSheet`]: a sheet the session added, which the `rows`, `cell`,
-//! `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops write to.
+//! `merge`, `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`
+//! ops write to.
 //!
 //! The rows are pushed to a [`RowsWriter`](xlsx_graft_write::RowsWriter) as
 //! the ops give them, by `row_stream`, and the rest of the layout is held in
@@ -7,11 +8,11 @@
 //! into the [`NewWorksheet`](xlsx_graft_write::sheet::NewWorksheet) that was given to the workbook when the sheet
 //! was added, which the session shares with the sheet through [`Shared`].
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-//! write to the sheet they name as `sheet` (letter case aside) when the
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter` and
+//! `protectSheet` write to the sheet they name as `sheet` (letter case aside) when the
 //! session added it with `addSheet` and has not deleted it; a `renameSheet`
 //! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
-//! before the session is refused as `rows_on_existing_sheet`; the other five
+//! before the session is refused as `rows_on_existing_sheet`; the other six
 //! write to such a sheet too, as
 //! [`ExistingSheet`](super::existing::ExistingSheet) says. A name that is no
 //! sheet of the workbook is `sheet_missing`. A sheet the session added holds
@@ -133,6 +134,10 @@ impl<'s> AddedSheet<'s> {
             }
             AddedOp::Freeze(panes) => {
                 self.layout.freeze(panes);
+                Ok(())
+            }
+            AddedOp::AutoFilter(range) => {
+                self.layout.auto_filter(range);
                 Ok(())
             }
             AddedOp::Protect(protection) => {

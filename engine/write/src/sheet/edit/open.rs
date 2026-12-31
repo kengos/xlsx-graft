@@ -1,9 +1,10 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
-//! any depth, whether there is a `sheetProtection`, and the greatest row
-//! number of the `sheetData`'s rows.
+//! any depth, whether there is a `sheetProtection` and an `autoFilter`, and
+//! the greatest row number of the `sheetData`'s rows.
 
+use super::auto_filter::AutoFilterEdit;
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
 use super::name::is_main;
@@ -47,6 +48,7 @@ struct Scan {
     /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
     has_views: bool,
     has_protection: bool,
+    has_auto_filter: bool,
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
@@ -75,6 +77,7 @@ impl Scan {
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("sheetProtection") => self.has_protection = true,
+            1 if is("autoFilter") => self.has_auto_filter = true,
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 let range =
@@ -201,6 +204,7 @@ impl SheetEdit {
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             protection: ProtectionEdit::new(scan.has_protection),
+            auto_filter: AutoFilterEdit::new(scan.has_auto_filter),
             appended: None,
             replaced: None,
             headers: tables.headers,

@@ -1,7 +1,7 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet` ops
-//! change.
+//! `rowHeight`, `freezePanes`, `autoFilter`, `protectSheet` and
+//! `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
 //! and each op other than `appendRows`, `replaceRows` and a `merge` without
@@ -21,7 +21,9 @@
 //! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
 //! its range and clears the values of the range's cells other than its top-left
 //! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
-//! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]).
+//! ops write rows (`rows.rs`). The range of the last `autoFilter` op is given to
+//! the edit when the session saves (`auto_filter.rs`). A `rows` op is refused
+//! (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
@@ -31,6 +33,7 @@
 //! sheets the session writes rows to.
 
 mod accepted;
+mod auto_filter;
 mod cells;
 mod formats;
 mod headers;
@@ -38,6 +41,7 @@ mod layout;
 mod merges;
 mod rows;
 
+use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
 use self::rows::{RowsWritten, SheetRows};
@@ -76,6 +80,8 @@ pub(super) struct ExistingSheet<'s> {
     lines: BTreeMap<CellRef, u64>,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
+    /// The auto filter to set or remove when the session saves.
+    filter: HeldFilter,
     /// The columns an op gave a width, or no width, as runs: held to count
     /// them.
     widths: ColumnRuns<Option<f64>>,
@@ -114,6 +120,7 @@ impl<'s> ExistingSheet<'s> {
             formats: PendingFormats::default(),
             lines: BTreeMap::new(),
             merges: HeldMerges::default(),
+            filter: HeldFilter::default(),
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
             maker,
@@ -175,6 +182,10 @@ impl<'s> ExistingSheet<'s> {
             }
             ExistingOp::RowHeight { row, height } => self.row_height(run, row, height, totals),
             ExistingOp::Freeze(panes) => self.freeze(panes),
+            ExistingOp::AutoFilter(range) => {
+                self.filter.hold(range, run.line);
+                Ok(())
+            }
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -231,16 +242,16 @@ impl<'s> ExistingSheet<'s> {
         }
     }
 
-    /// The edit with the cell formats resolved, the ranges held merged and the
-    /// rows of `appendRows` and `replaceRows` given to it, when the session
-    /// saves: the part, the line of the last op that wrote a value to each
-    /// cell, the ranges the `merge` ops with `clearValues` cleared and the
-    /// rows written come with it.
+    /// The edit with the cell formats resolved, the ranges held merged, the
+    /// auto filter set and the rows of `appendRows` and `replaceRows` given to
+    /// it, when the session saves: the part, the line of the last op that
+    /// wrote a value to each cell, the ranges the `merge` ops with
+    /// `clearValues` cleared and the rows written come with it.
     ///
     /// # Errors
     ///
-    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`] and
-    /// [`SheetRows::finish`].
+    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`],
+    /// [`HeldFilter::set_in`] and [`SheetRows::finish`].
     pub(super) fn finish<R: Read + Seek>(
         self,
         styles: &mut Styles,
@@ -249,6 +260,7 @@ impl<'s> ExistingSheet<'s> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
         let mut edit = self.merges.merge_into(edit)?;
+        self.filter.set_in(&mut edit)?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         Ok(Finished {
             edit,

@@ -541,3 +541,32 @@ fn unprotect_sheet_takes_only_its_sheet() {
         is(OpReason::Required, "", "sheet")
     );
 }
+
+#[test]
+fn auto_filter_takes_a_range_in_either_order_or_null() {
+    let range = |text: &str| {
+        let ContentOp::AutoFilter(range) = content(text).op else {
+            panic!("not autoFilter");
+        };
+        range.map(|range| range.to_string())
+    };
+    let op = |range: &str| format!(r#"{{"op":"autoFilter","sheet":"S","range":{range}}}"#);
+    assert_eq!(range(&op("null")), None);
+    assert_eq!(range(&op(r#""d10:A1""#)), Some("A1:D10".to_owned()));
+    assert_eq!(
+        fault(r#"{"op":"autoFilter","sheet":"S"}"#),
+        is(OpReason::Required, "", "range")
+    );
+    assert_eq!(
+        fault(&op("false")),
+        is(OpReason::WrongType, "/range", "a string or null")
+    );
+    assert_eq!(
+        fault(&op(r#""A1:B0""#)),
+        is(OpReason::NotRange, "/range", "")
+    );
+    assert_eq!(
+        fault(&op(r#""A1""#)),
+        is(OpReason::SingleCellRange, "/range", "")
+    );
+}

@@ -1,8 +1,9 @@
 //! The refusal each error of the engine's structure edit is: its reason, its
 //! place in the op, its hint and its largest position.
 
-use super::{Refusal, defined_fault, of, sheet_fault};
+use super::{Refusal, defined_fault, of, of_filter, sheet_fault};
 use crate::write::sheet_op::SheetOp;
+use crate::write::stop::Stop;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
 
@@ -190,4 +191,22 @@ fn every_rule_of_a_name_has_its_snake_case_hint() {
     for (fault, hint) in defined {
         assert_eq!(defined_fault(fault), hint);
     }
+}
+
+#[test]
+fn the_defined_name_of_a_filter_is_refused_with_no_pointer_and_another_error_is_a_failure() {
+    let stop = of_filter(&StructureError::DefinedNamesTooMany, 4, "autoFilter");
+    let Stop::Refused(refused) = stop else {
+        panic!("not refused");
+    };
+    assert_eq!(
+        (refused.line, &*refused.op, &*refused.pointer),
+        (4, "autoFilter", "")
+    );
+    assert_eq!(
+        (refused.reason, &*refused.hint),
+        (OpRefusal::DefinedNamesTooMany, "")
+    );
+    let other = of_filter(&StructureError::SheetIdExhausted, 4, "autoFilter");
+    assert!(matches!(other, Stop::Failed(_)));
 }
