@@ -40,10 +40,9 @@ fn table(range: &str, padding: usize) -> String {
     )
 }
 
-/// The part and the `ref` of each table of a sheet whose relationships target
-/// the parts of the numbers `targets`, in this order, of the parts `tables`,
-/// numbered from 1; and the bytes of the zip read to open the sheet.
-fn opened(targets: &[usize], tables: &[String]) -> (Vec<(String, String)>, usize) {
+/// The zip of a sheet whose relationships target the parts of the numbers
+/// `targets`, in this order, of the parts `tables`, numbered from 1.
+fn book(targets: &[usize], tables: &[String]) -> Cursor<Vec<u8>> {
     let relationships: String = (targets.iter().enumerate())
         .map(|(id, number)| {
             format!(
@@ -59,23 +58,17 @@ fn opened(targets: &[usize], tables: &[String]) -> (Vec<(String, String)>, usize
     extra.extend(
         (names.iter().zip(tables)).map(|(name, table)| (name.as_str(), TABLE, table.as_str())),
     );
-    let read = Rc::new(Cell::new(0));
-    let zip = Counted {
-        zip: Cursor::new(zip(&[&sheet("<sheetData/>")], &extra)),
-        read: Rc::clone(&read),
-    };
-    let mut diagnostics = Diagnostics::new();
-    let package = Package::open(zip, &Limits::default(), &mut diagnostics);
-    let mut package = package.unwrap().unwrap();
-    read.set(0);
-    let limits = WriteLimits::default();
-    let edit = SheetEdit::open(&mut package, &part(SHEET), &limits, &mut diagnostics);
+    Cursor::new(zip(&[&sheet("<sheetData/>")], &extra))
+}
+
+/// The part and the `ref` of each table of the sheet of `package`.
+fn tables_of<Z: Read + Seek>(package: &mut Package<Z>) -> Vec<(String, String)> {
+    let (limits, mut diagnostics) = (WriteLimits::default(), Diagnostics::new());
+    let edit = SheetEdit::open(package, &part(SHEET), &limits, &mut diagnostics);
     assert!(diagnostics.records().is_empty());
-    let edit = edit.unwrap().unwrap();
-    let found = (edit.tables().iter())
+    (edit.unwrap().unwrap().tables().iter())
         .map(|found| (found.part.to_string(), found.table.to_string()))
-        .collect();
-    (found, read.get())
+        .collect()
 }
 
 #[test]
@@ -85,39 +78,40 @@ fn each_relationship_gives_the_table_of_its_part_in_order() {
         table("C1:C3", 0),
         table("not a range", 0),
     ];
-    let (found, _) = opened(&[2, 1, 3, 2, 3, 2], &tables);
+    let mut book = package(book(&[2, 1, 3, 2, 3, 2], &tables).into_inner());
     let one = ("/xl/tables/table1.xml".to_owned(), "A1:A3".to_owned());
     let two = ("/xl/tables/table2.xml".to_owned(), "C1:C3".to_owned());
-    assert_eq!(found, [two.clone(), one, two.clone(), two]);
+    assert_eq!(tables_of(&mut book), [two.clone(), one, two.clone(), two]);
+}
+
+/// The number of the tables of the sheet of `zip`, and the bytes of the zip
+/// read to open the sheet.
+fn read_to_open(zip: Cursor<Vec<u8>>) -> (usize, usize) {
+    let read = Rc::new(Cell::new(0));
+    let counted = Counted {
+        zip,
+        read: Rc::clone(&read),
+    };
+    let package = Package::open(counted, &Limits::default(), &mut Diagnostics::new());
+    let mut package = package.unwrap().unwrap();
+    read.set(0);
+    (tables_of(&mut package).len(), read.get())
 }
 
 #[test]
 fn a_part_that_many_relationships_target_is_read_once() {
     let tables = [table("A1:A3", 100_000), table("C1:C3", 100_000)];
-    let (_, once) = opened(&[1, 2], &tables);
-    let (found, many) = opened(&[1, 2, 1, 2, 1, 2, 2, 1], &tables);
-    assert_eq!(found.len(), 8);
+    let (_, once) = read_to_open(book(&[1, 2], &tables));
+    let (found, many) = read_to_open(book(&[1, 2, 1, 2, 1, 2, 2, 1], &tables));
+    assert_eq!(found, 8);
     assert!(once > 200_000 && many < once + 100_000, "{once} {many}");
-}
-
-/// The package of a sheet with the table part `table`.
-fn of_table(table: &str) -> Package<Cursor<Vec<u8>>> {
-    let rels = format!(
-        r#"<Relationships xmlns="{REL}"><Relationship Id="rId1" Type="{R}/table" Target="../tables/table1.xml"/></Relationships>"#
-    );
-    package(zip(
-        &[&sheet("<sheetData/>")],
-        &[
-            ("xl/worksheets/_rels/sheet1.xml.rels", "", &rels),
-            ("xl/tables/table1.xml", TABLE, table),
-        ],
-    ))
 }
 
 #[test]
 fn the_names_of_the_columns_are_read_from_the_part_of_the_table() {
     let columns = r#"<tableColumn name="b_x000a_"/><tableColumn name="a"/>"#;
     let xml = table("A1:B3", 0).replace(r#"<tableColumn name="a"/>"#, columns);
+    let of_table = |xml: &str| package(book(&[1], &[xml.to_owned()]).into_inner());
     let mut book = of_table(&xml);
     let (limits, mut diagnostics) = (WriteLimits::default(), Diagnostics::new());
     let edit = SheetEdit::open(&mut book, &part(SHEET), &limits, &mut diagnostics);

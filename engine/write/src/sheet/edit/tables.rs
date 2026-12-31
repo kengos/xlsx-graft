@@ -167,11 +167,9 @@ fn parsed<R: Read + Seek, T>(
     diagnostics: &mut Diagnostics,
     parse: impl FnOnce(&[u8], &XmlLimits) -> Result<T, Diagnostic>,
 ) -> Result<Option<T>, WriteError> {
-    let Some(bytes) = package.read_xml_part(index, limits.max_bytes, diagnostics)? else {
-        return Ok(None);
-    };
-    match parse(&bytes, limits) {
-        Ok(found) => Ok(Some(found)),
+    let bytes = package.read_xml_part(index, limits.max_bytes, diagnostics)?;
+    match bytes.map(|bytes| parse(&bytes, limits)).transpose() {
+        Ok(found) => Ok(found),
         Err(diagnostic) => {
             let part = package.parts().get(index);
             let location = part.map(|part| Location::default().with_part(part.name().as_str()));
