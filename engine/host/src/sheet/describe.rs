@@ -135,25 +135,7 @@ fn read_rows<R: Read + Seek>(
 
 /// The view of a run that `refusal` stopped, with `grid` as far as it got.
 fn stopped(grid: Grid, diagnostics: Diagnostics, refusal: Refusal) -> View<Grid> {
-    View::finished(grid, diagnostics, Some(refused(refusal)))
-}
-
-/// The failure a [`Refusal`] is. Its names are the workbook's or the
-/// caller's, and the message goes back to the caller (the MCP server returns
-/// it), so each is written as an [`Echo`] writes it first.
-fn refused(refusal: Refusal) -> Failure {
-    let echoed = |name: String| Echo::new(&name).as_str().to_owned();
-    let refusal = match refusal {
-        Refusal::NoSuchName(name) => Refusal::NoSuchName(echoed(name)),
-        Refusal::Duplicate(name) => Refusal::Duplicate(echoed(name)),
-        Refusal::NotWorksheet { name, kind } => Refusal::NotWorksheet {
-            name: echoed(name),
-            kind,
-        },
-        Refusal::SheetUnreadable(name) => Refusal::SheetUnreadable(echoed(name)),
-        other => other,
-    };
-    Failure::new(refusal.code(), refusal.to_string())
+    View::finished(grid, diagnostics, Some(refusal.into()))
 }
 
 /// The `io` failure of the host that `error` is.
