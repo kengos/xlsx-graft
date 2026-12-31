@@ -665,7 +665,10 @@ not (Go). It is never a result.
   | exit 0, stdout not JSON, not an object, or without what the call reads | failed, diagnostic `invalid_output`: the start of stdout, if any |
 
   A diagnostic's message quotes the output as
-  [Text a message quotes](#text-a-message-quotes) says. The codes are
+  [Text a message quotes](#text-a-message-quotes) says. The `detail` of an
+  `exit_status` has all of stderr when the message says less, and an
+  `invalid_output` has none
+  ([The `detail` of an error](#the-detail-of-an-error)). The codes are
   provisional, as the status codes are: the engine's own diagnostics replace
   them once the CLI reports some.
 - **What raises.** A run that never started:
@@ -1427,9 +1430,10 @@ later SDK takes the same shape in its own language's idiom.
   (`workbook_unreadable`, `sheet_not_found`, `sheet_ambiguous`,
   `sheet_not_worksheet`, `sheet_unreadable`, in `read`'s words, naming
   the sheet asked for) and `io`. The SDK adds what the engine keeps none
-  of: an open that failed (`io`, with `xlsx_graft_error_message`'s
-  reason), `invalid_arg` (a path or a sheet name that is not UTF-8),
-  `panic`,
+  of: an open that failed (`io`, with the message of
+  `xlsx_graft_error_message` and the detail of `xlsx_graft_error_detail`, or
+  those the addon returns), `invalid_arg` (a path or a sheet name that is not
+  UTF-8), `panic`,
   `null_arg`, `unknown_status`, `unknown_value` (a value of a kind newer
   than the SDK), `datetime_unrepresentable` (a date-time the caller's
   timezone cannot place, as one its daylight saving skips or has twice),
@@ -1482,7 +1486,8 @@ later SDK takes the same shape in its own language's idiom.
   keeps the list. It keeps the runs open, to stop them when the book
   closes, and no diagnostics of a run it stopped, the CLI printing none.
   The path is the CLI's to open, so a file that cannot be opened still
-  runs the block, its first run failing with `exit_status` (quoting why),
+  runs the block, its first run failing with `exit_status` (quoting why; the
+  reason comes after the path, so with a long path it is in `detail` alone),
   as a book that holds the result does; a path that is empty or holds a NUL is
   `invalid_arg` and does not run it. Bytes are
   written to a file of the book's own, removed when the book closes (a
@@ -1585,8 +1590,14 @@ Every SDK does this:
 Spaces at either end of a text are kept, as they may be the mistake; only the
 quote of the CLI's output is trimmed of them, before the cut. With this rule a
 text with format characters, such as emoji joined by U+200D, shows its parts
-apart in the quote, while the value itself is unchanged. An error the message
-wraps keeps its whole text.
+apart in the quote, while the value itself is unchanged. An error that the
+message of an exception wraps keeps its whole text.
+
+The message of a `Diagnostic` an SDK makes itself follows the rule too: it is
+one line, and short, whether it quotes a path, an error of the operating system
+or the CLI's output. When the quote says less than a text of the caller's or of
+the operating system's, the diagnostic has the whole message in its
+[`detail`](#the-detail-of-an-error).
 
 The rule does not cover:
 
@@ -1594,11 +1605,10 @@ The rule does not cover:
   CLI in the message that says it cannot be loaded or run: whoever reads it
   needs all of it, and its line breaks stay;
 - the name of a type;
-- the message of a result's `Diagnostic`. The engine keeps the names, keys,
-  values, paths and sentences of the operating system it quotes short, and has
-  the whole of a cut message in [`detail`](#the-detail-of-an-error).
-  One an SDK makes holds its text, such as a path, as it is, but for the CLI's
-  output, which is quoted as above;
+- the message of a `Diagnostic` that comes from the engine, which the SDK gives
+  as it is. The engine keeps the names, keys, values, paths and sentences of the
+  operating system it quotes short by itself, with its `Echo` (below), and has
+  the whole of a cut message in [`detail`](#the-detail-of-an-error);
 - a message of the engine's that refuses a value, such as a `range` of
   `describe-sheet` or a key of a policy: the engine keeps each value short, and
   a second cut would take off the reason after it. The message about a policy
@@ -1656,6 +1666,38 @@ line feeds too. An element of `diagnostics` has no
 `detail` of this kind: `args.detail` of some codes quotes the workbook, and is
 an `Echo`.
 
+An SDK's `Diagnostic` has it as `detail` (.NET and Go `Detail`, Java
+`detail()`), a string or the language's null (Go: `""`), and two diagnostics
+that differ in it alone are not equal where the type compares by value. The SDK
+gives the engine's as it is, so an `error` whose JSON has no `detail` key is
+JSON the SDK cannot read (`diagnostics_unreadable`; in PHP and Go
+`invalid_output` or `exit_status`). A diagnostic the SDK makes itself keeps the
+same promise: `message` quotes a text as
+[Text a message quotes](#text-a-message-quotes) says, and `detail` is the same
+sentence with that text whole when it is another sentence.
+
+| `code` | SDKs | What `message` quotes | `detail` when `message` says less |
+| --- | --- | --- | --- |
+| `io`: a path the engine does not take (not UTF-8), whose file the SDK reads and cannot | Ruby, Python, .NET, Java, JavaScript | the language's error | the whole sentence |
+| `io`: a temporary file that cannot be written (in Go, or read back) | PHP, Go | the language's error | the whole sentence |
+| `exit_status` | PHP, Go | stderr | the whole sentence, with all of stderr but the ASCII white space at its ends |
+| `datetime_unrepresentable` | Ruby, JavaScript, PHP, Go | the name of the time zone (Ruby: the object's `inspect` and its error) | the whole sentence |
+| `unknown_value`, `invalid_output`, `diagnostics_unreadable` | those that have the code | what the engine or the CLI returned | none: it may be the workbook's |
+
+- **It is always valid Unicode**: in the whole text a byte that is not UTF-8, or
+  a lone surrogate, is U+FFFD. Line feeds and control characters stay, so
+  whoever writes a `detail` to a log or a terminal escapes it; `message` is the
+  line to log.
+- **It has no limit of its own**: it is as long as what the caller passed, what
+  the operating system says or, for `exit_status`, what the CLI wrote to stderr.
+- **The reason can be in `detail` alone.** The SDK quotes stderr and the error
+  of the language as one text, and the reason comes after the path in it. So the
+  message of `sheets` or `read` for a file that cannot be opened (`exit_status`)
+  loses the reason to a long path, where the engine's `io` keeps it.
+- **`row N: ` goes before both** in a stop of the SDK's own that names the row.
+- **An element of `diagnostics` can have one when the SDK made it**: the version
+  call lists its failure there, an `exit_status` in PHP and Go.
+
 ## Writing in an SDK
 
 How an SDK offers a write session, whichever way it reaches the engine
@@ -1701,7 +1743,8 @@ are sent in chunks.
      returns its value, a `throw` reaches its `catch`).
   4. The session's handle could not be made (the library cannot start the
      session's thread): the block is not called and the result fails with an
-     `io` `error`, and its value is nil.
+     `io` `error`, whose `message` and `detail` are the engine's, and its value
+     is nil.
 
   Python takes a function `build(session)` in place of a block, and its four
   cases are: (1) `build` returns, also with a `return` from the middle of
