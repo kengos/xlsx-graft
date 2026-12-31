@@ -52,7 +52,7 @@ Adds a table to a sheet: the header row, which the op writes, and the rows below
 - Refusals when the op is applied: `sheet_missing`, `not_worksheet`, `relationships_unknown` (the relationships of the worksheet are not all known), `rows_replaced`, `row_in_appended_rows`, `cell_behind_rows`, `sheets_with_rows_too_many`, `tables_too_many`, `table_columns_too_many`, `table_name_invalid` (the hint is the rule, as for `defined_name_invalid`), `table_name_taken` (the hint is the name of the table or the defined name that has it).
 - Refusals when the workbook is saved, at the line of an op: `cell_in_formula` (a formula of the sheet owns a header cell), and, for each sheet the first of `table_overlap` (another table, at the later `addTable` op), `merge_table` (the range of a `merge` op, at that op), `table_merge` (a range the workbook had merged, at the `addTable` op) and `auto_filter_table` (the filter of an `autoFilter` op, at that op; the filter the sheet had, at the `addTable` op).
 
-## Tables the workbook had
+### Tables the workbook had
 
 No op names a table the workbook had, but the ops that write the rows of its sheet change its range. The other ops leave it as it is.
 
