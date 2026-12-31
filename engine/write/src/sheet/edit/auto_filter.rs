@@ -1,21 +1,39 @@
 //! The `autoFilter` a `SheetEdit` sets or removes, and whether the part has
 //! one. The `autoFilter` of the part is replaced (written at its `Due`),
-//! never edited, and the `sortState` of the part is left out with it.
+//! never edited, and the `sortState` of the part is left out with it
+//! ([`REPLACED`]).
 
 use super::SheetEdit;
 use crate::sheet::auto_filter::write_auto_filter;
-use crate::sheet::{CellRange, SheetError};
+use crate::sheet::{CellRange, SheetError, WorksheetChild};
 use std::io::{self, Write};
 
-/// Where the part has an `autoFilter` of the sheet.
+/// The kinds of child of the root that a change of the filter leaves out of
+/// the part: the filter, and its sort. `apply` leaves out the children of
+/// these kinds, and a part that has one inside an `mc:AlternateContent`, where
+/// it cannot be left out, is refused.
+pub(super) const REPLACED: [WorksheetChild; 2] =
+    [WorksheetChild::AutoFilter, WorksheetChild::SortState];
+
+/// What the part has of the filter of the sheet and its sort.
 #[derive(Debug, Default)]
 pub(super) struct PartFilter {
-    /// Whether it is a child of the root.
-    pub(super) child: bool,
-    /// The first `mc:AlternateContent` among the children of the root that has
-    /// one in place of a child of the root, in any of its branches: its number
-    /// among the children that are an `mc:AlternateContent`, from 1.
-    pub(super) wrapper: Option<usize>,
+    /// Whether it has an `autoFilter`, as a child of the root or in place of
+    /// one, in any branch of an `mc:AlternateContent`.
+    pub(super) has_filter: bool,
+    /// The first element of a kind of [`REPLACED`] that is in place of a child
+    /// of the root in a branch of an `mc:AlternateContent`.
+    pub(super) wrapped: Option<WrappedChild>,
+}
+
+/// An element inside an `mc:AlternateContent` that is a child of the root.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct WrappedChild {
+    /// The number of the `mc:AlternateContent` among the children of the root
+    /// that are one, from 1.
+    pub(super) wrapper: usize,
+    /// The kind of the element.
+    pub(super) kind: WorksheetChild,
 }
 
 /// The last `set_auto_filter` call and what the part had.
@@ -37,16 +55,19 @@ impl AutoFilterEdit {
 
     /// Whether the call changes the part: a range does, and so does a removal
     /// when the part has an `autoFilter`. One inside an `mc:AlternateContent`
-    /// counts, so that the part is refused and not left with its filter.
+    /// counts, so that the part is refused and not left with its filter. A
+    /// `sortState` alone does not count: it is not the sort of a filter.
     pub(super) fn changed(&self) -> bool {
-        let has = self.part.child || self.part.wrapper.is_some();
-        self.request.is_some_and(|range| range.is_some() || has)
+        (self.request).is_some_and(|range| range.is_some() || self.part.has_filter)
     }
 
-    /// Whether the call changes the filter and the `mc:AlternateContent` that
-    /// is the `number`th among the children of the root has an `autoFilter`.
-    pub(super) fn refuses(&self, number: usize) -> bool {
-        self.changed() && self.part.wrapper == Some(number)
+    /// The kind the part is refused for at the `mc:AlternateContent` that is
+    /// the `number`th among the children of the root: the call changes the
+    /// filter, and the first element of [`REPLACED`] in a wrapper is in this
+    /// one.
+    pub(super) fn refused_at(&self, number: usize) -> Option<WorksheetChild> {
+        let wrapped = self.part.wrapped.filter(|_| self.changed())?;
+        (wrapped.wrapper == number).then_some(wrapped.kind)
     }
 
     /// Writes the `autoFilter` of the range set, nothing for a removal.
@@ -66,10 +87,12 @@ impl SheetEdit {
     /// custom view and of a table is not touched. Removing the auto filter of
     /// a sheet that has none changes nothing.
     ///
-    /// A part whose `autoFilter` is inside an `mc:AlternateContent` that is a
-    /// child of the root, in any of its branches, is refused when the edit is
-    /// written, for a range and for `None`: see "A part that is refused" of
-    /// [`apply`](Self::apply).
+    /// A part whose `autoFilter` or `sortState` is inside an
+    /// `mc:AlternateContent` that is a child of the root, in any of its
+    /// branches, is refused when the edit is written, for a range and for
+    /// `None`: see "A part that is refused" of [`apply`](Self::apply). With
+    /// `None`, a `sortState` of a sheet that has no `autoFilter` stays, inside
+    /// an `mc:AlternateContent` or not, and does not refuse the part.
     ///
     /// Excel keeps the range in a hidden defined name of the sheet too:
     /// [`StructureEdit::set_auto_filter`](crate::structure::StructureEdit::set_auto_filter)

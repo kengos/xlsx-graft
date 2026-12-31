@@ -2,8 +2,8 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection`, whether there is an
-//! `autoFilter` (`open/filter.rs`), and the greatest row number of the
-//! `sheetData`'s rows.
+//! `autoFilter` and whether it or a `sortState` is in an `mc:AlternateContent`
+//! (`open/filter.rs`), and the greatest row number of the `sheetData`'s rows.
 
 mod filter;
 

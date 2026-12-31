@@ -1,8 +1,10 @@
 //! [`FilterScan`]: whether the root of the worksheet has an `autoFilter`, as
-//! a child or in place of one, inside an `mc:AlternateContent`.
+//! a child or in place of one inside an `mc:AlternateContent`, and which
+//! element that a change of the filter leaves out is first inside one.
 
-use super::super::auto_filter::PartFilter;
-use super::super::name::{Resolved, is_main, is_markup};
+use super::super::auto_filter::{PartFilter, REPLACED, WrappedChild};
+use super::super::name::{Resolved, child_kind, is_markup};
+use crate::sheet::WorksheetChild;
 
 /// The elements of markup compatibility that hold a branch or are one
 /// (ECMA-376-3:2015 §10.2).
@@ -32,10 +34,11 @@ impl FilterScan {
             self.wrappers = usize::from(opened);
         } else if depth > 1 && opened && WRAPPERS.iter().any(|local| is_markup(name, local)) {
             self.wrappers = depth;
-        } else if is_main(name, "autoFilter") {
-            match depth {
-                1 => self.found.child = true,
-                _ => self.found.wrapper = self.found.wrapper.or(Some(self.children)),
+        } else if let Some(kind) = child_kind(name).filter(|kind| REPLACED.contains(kind)) {
+            self.found.has_filter |= kind == WorksheetChild::AutoFilter;
+            if depth > 1 {
+                let wrapper = self.children;
+                (self.found.wrapped).get_or_insert(WrappedChild { wrapper, kind });
             }
         }
     }

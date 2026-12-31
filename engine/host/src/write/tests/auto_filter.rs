@@ -316,25 +316,33 @@ fn a_range_is_refused_when_a_table_has_the_defined_name_of_the_filter() {
 }
 
 #[test]
-fn a_filter_inside_an_alternate_content_is_refused_for_a_range_and_for_null() {
-    let wrapper = concat!(
+fn a_filter_or_its_sort_inside_an_alternate_content_is_refused_for_a_range_and_for_null() {
+    let filter_wrapped = concat!(
         r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
         r#"<mc:Choice Requires="x"><autoFilter ref="A1:B2"/></mc:Choice></mc:AlternateContent>"#,
     );
-    let plain = PLAIN.replace("<sheetData/>", &format!("<sheetData/>{wrapper}"));
-    let input = workbook_with(&plain);
-    let offset = plain.find("<mc:AlternateContent").unwrap();
-    for range in [r#""A1:C3""#, "null"] {
-        let op = filter("Plain", range);
-        assert_eq!(
-            found_in(&[OPEN, &op, SAVE], Some(&input)),
-            json!({
-                "code": "xml_schema_invalid",
-                "args": {"offset": offset, "reason": "unexpected_element", "name": "autoFilter"},
-                "location": {"part": "/xl/worksheets/sheet3.xml"},
-            }),
-            "{range}"
-        );
+    let sort_wrapped = concat!(
+        r#"<autoFilter ref="A1:B2"/>"#,
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+        r#"<mc:Choice Requires="x"><controls/></mc:Choice>"#,
+        r#"<mc:Fallback><sortState ref="A1:B2"/></mc:Fallback></mc:AlternateContent>"#,
+    );
+    for (body, name) in [(filter_wrapped, "autoFilter"), (sort_wrapped, "sortState")] {
+        let plain = PLAIN.replace("<sheetData/>", &format!("<sheetData/>{body}"));
+        let input = workbook_with(&plain);
+        let offset = plain.find("<mc:AlternateContent").unwrap();
+        for range in [r#""A1:C3""#, "null"] {
+            let op = filter("Plain", range);
+            assert_eq!(
+                found_in(&[OPEN, &op, SAVE], Some(&input)),
+                json!({
+                    "code": "xml_schema_invalid",
+                    "args": {"offset": offset, "reason": "unexpected_element", "name": name},
+                    "location": {"part": "/xl/worksheets/sheet3.xml"},
+                }),
+                "{name} {range}"
+            );
+        }
     }
 }
 

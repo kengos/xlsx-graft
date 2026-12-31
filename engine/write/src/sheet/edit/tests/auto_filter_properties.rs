@@ -40,9 +40,10 @@ const OTHERS: &[&str] = &[
     ),
 ];
 
-/// Children that are refused, or that break the XML. Each is a tag or a whole
-/// element, or has a quote that is never closed: a child that stopped inside a
-/// tag would take the text of the child after it into that tag.
+/// Children that are refused (the wrapper of a `sortState` only when the filter
+/// changes), or that break the XML. Each is a tag or a whole element, or has a
+/// quote that is never closed: a child that stopped inside a tag would take the
+/// text of the child after it into that tag.
 const BROKEN: &[&str] = &[
     concat!(
         r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
@@ -51,6 +52,10 @@ const BROKEN: &[&str] = &[
     concat!(
         r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
         r#"<mc:Choice Requires="x"/><mc:Fallback><PautoFilter ref="A1:B2"/></mc:Fallback></mc:AlternateContent>"#,
+    ),
+    concat!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+        r#"<mc:Choice Requires="x"/><mc:Fallback><PsortState ref="A2:B2"/></mc:Fallback></mc:AlternateContent>"#,
     ),
     r#"<PautoFilter ref="A1:B2">"#,
     "</PsortState>",
@@ -136,12 +141,15 @@ proptest! {
             Err(diagnostics) => prop_assert!(diagnostics > 0),
             Ok(got) => {
                 // A part whose root is cut off is not written, and neither is
-                // one with an `autoFilter` in a wrapper.
+                // one with an `autoFilter` in a wrapper, or with a `sortState`
+                // in one when the filter changes.
                 prop_assert_eq!(cut, None);
-                let wrapped = (children.iter())
-                    .any(|(text, _)| text.starts_with("<mc:") && text.contains("<PautoFilter"));
-                prop_assert!(!wrapped);
+                let wrapped = |element: &str| {
+                    (children.iter()).any(|(text, _)| text.starts_with("<mc:") && text.contains(element))
+                };
                 let has = children.iter().any(|(text, _)| text.starts_with("<PautoFilter"));
+                prop_assert!(!wrapped("<PautoFilter"));
+                prop_assert!(!(wrapped("<PsortState") && (range.is_some() || has)));
                 let element = format!(r#"<{prefix}autoFilter ref="C3:XFD1048576"/>"#);
                 let written = usize::from(range.is_some());
                 prop_assert_eq!(got.matches(&element).count(), written);

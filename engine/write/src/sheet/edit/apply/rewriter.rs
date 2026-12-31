@@ -105,8 +105,8 @@ impl SheetRewriter {
         let offset = rw.offset();
         if is_markup(&rw.resolve_element(start.name()), "AlternateContent") {
             self.wrappers = self.wrappers.saturating_add(1);
-            if self.edit.auto_filter.refuses(self.wrappers) {
-                return Err(refuse(offset, WorksheetChild::AutoFilter));
+            if let Some(kind) = self.edit.auto_filter.refused_at(self.wrappers) {
+                return Err(refuse(offset, kind));
             }
         }
         let (child, held) = classify(rw, &start, opened)?;

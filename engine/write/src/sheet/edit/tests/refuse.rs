@@ -168,6 +168,88 @@ fn an_autofilter_anywhere_in_a_wrapper_of_the_root_is_refused_for_a_range_and_fo
 }
 
 #[test]
+fn a_sortstate_anywhere_in_a_wrapper_of_the_root_is_refused_when_the_filter_changes() {
+    let filtered = r#"<autoFilter ref="A1:B2"/>"#;
+    let sort = r#"<sortState ref="A2:B2"/>"#;
+    let other = r#"<mc:Choice Requires="x"><controls/></mc:Choice>"#;
+    let contents = [
+        format!(r#"<mc:Choice Requires="x">{sort}</mc:Choice>"#),
+        // Not the first element of the first `mc:Choice`.
+        format!(r#"<mc:Choice Requires="x"><controls/>{sort}</mc:Choice>"#),
+        format!(r#"{other}<mc:Choice Requires="y">{sort}</mc:Choice>"#),
+        format!(r#"{other}<mc:Fallback>{sort}</mc:Fallback>"#),
+        // A wrapper inside the wrapper.
+        format!(
+            r#"{other}<mc:Fallback><mc:AlternateContent>{other}<mc:Fallback><sortState ref="A2:B2"></sortState></mc:Fallback></mc:AlternateContent></mc:Fallback>"#
+        ),
+    ];
+    for content in contents {
+        let wrapper = format!("<mc:AlternateContent {MC}>{content}</mc:AlternateContent>");
+        let with_filter = sheet(&format!("<sheetData/>{filtered}{wrapper}"));
+        let with_none = sheet(&format!("<sheetData/>{wrapper}"));
+        for (xml, call) in [
+            (&with_filter, filter as fn(&mut SheetEdit)),
+            (&with_filter, no_filter),
+            (&with_none, filter),
+        ] {
+            let expected = expected(xml, "<mc:AlternateContent", "sortState");
+            assert_eq!(refusal(xml, call), expected, "{xml}");
+        }
+        // The sort of a sheet with no filter does not make `None` a change.
+        assert!(run(&with_none, no_filter).holds(&with_none), "{content}");
+    }
+}
+
+#[test]
+fn the_first_autofilter_or_sortstate_in_a_wrapper_is_the_one_a_refusal_names() {
+    let wrap = |content: &str| {
+        format!(
+            r#"<mc:AlternateContent {MC}><mc:Choice Requires="x"><controls/>{content}</mc:Choice></mc:AlternateContent>"#
+        )
+    };
+    let (element, sort) = (
+        r#"<autoFilter ref="A1:B2"/>"#,
+        r#"<sortState ref="A2:B2"/>"#,
+    );
+    let cases = [
+        (wrap(&format!("{element}{sort}")), "autoFilter"),
+        (wrap(&format!("{sort}{element}")), "sortState"),
+        // In two wrappers: the first is refused.
+        (format!("{}{}", wrap(element), wrap(sort)), "autoFilter"),
+        (format!("{}{}", wrap(sort), wrap(element)), "sortState"),
+    ];
+    for (body, name) in cases {
+        let xml = sheet(&format!("<sheetData/>{body}"));
+        let expected = expected(&xml, "<mc:AlternateContent", name);
+        for call in [filter, no_filter] {
+            assert_eq!(refusal(&xml, call), expected, "{body}");
+        }
+    }
+}
+
+#[test]
+fn a_sortstate_inside_another_element_of_a_wrapper_is_not_the_sheets() {
+    let sort = r#"<sortState ref="A2:B2"/>"#;
+    let wrap = |content: &str| {
+        format!(
+            r#"<mc:AlternateContent {MC}><mc:Choice Requires="x"><controls/>{content}</mc:Choice></mc:AlternateContent>"#
+        )
+    };
+    let view = format!(
+        r#"<customSheetViews><customSheetView><autoFilter ref="A1:B2">{sort}</autoFilter></customSheetView></customSheetViews>"#
+    );
+    for body in [
+        wrap(&view),
+        wrap(&format!("<extLst><ext>{sort}</ext></extLst>")),
+    ] {
+        let xml = sheet(&format!("<sheetData/>{body}"));
+        assert!(run(&xml, no_filter).holds(&xml), "{body}");
+        let expected = sheet(&format!(r#"<sheetData/><autoFilter ref="A1:B2"/>{body}"#));
+        assert_eq!(text(&xml, filter), expected, "{body}");
+    }
+}
+
+#[test]
 fn an_autofilter_that_is_not_in_place_of_a_child_of_the_root_is_not_the_sheets() {
     let element = r#"<autoFilter ref="A1:B2"/>"#;
     let bodies = [

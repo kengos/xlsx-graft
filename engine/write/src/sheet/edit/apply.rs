@@ -8,6 +8,7 @@
 mod rewriter;
 
 use super::SheetEdit;
+use super::auto_filter::REPLACED;
 use crate::error::WriteError;
 use crate::sheet::WorksheetChild;
 use crate::{PackageEdit, SpooledRows};
@@ -67,11 +68,9 @@ impl SheetEdit {
                 WorksheetChild::SheetViews,
             ),
             (self.protection.changed(), WorksheetChild::SheetProtection),
-            (self.auto_filter.changed(), WorksheetChild::AutoFilter),
-            // Left out: it is the sort of the filter that is replaced.
-            (self.auto_filter.changed(), WorksheetChild::SortState),
         ];
-        (kinds.into_iter())
+        let filter = REPLACED.map(|kind| (self.auto_filter.changed(), kind));
+        (kinds.into_iter().chain(filter))
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
             .collect()
     }
@@ -157,10 +156,11 @@ impl SheetEdit {
     /// element of a kind no call changed passes through wherever it is.
     ///
     /// Of an `mc:AlternateContent`, the first element of its first
-    /// `mc:Choice` says what it wraps. An `autoFilter` is found in every
-    /// branch, also of an `mc:AlternateContent` inside a branch, so that
-    /// `set_auto_filter` never leaves a filter the part had; the `autoFilter`
-    /// of a custom view (`customSheetViews`) is not the sheet's.
+    /// `mc:Choice` says what it wraps. An `autoFilter` and a `sortState` are
+    /// found in every branch, also of an `mc:AlternateContent` inside a
+    /// branch, so that a change of the filter never leaves a filter or a sort
+    /// the part had, and the first of them is the kind named; the
+    /// `autoFilter` of a custom view (`customSheetViews`) is not the sheet's.
     ///
     /// # Call `StructureEdit::apply` first
     ///
