@@ -62,6 +62,62 @@ fn a_sheet_not_chosen_ends_in_its_error_alone_and_exits_1() {
     }
 }
 
+/// The error that `read path` with `choice` ends in, in JSON and as the last
+/// line of its text.
+fn error_of(path: &std::path::Path, choice: &[&str]) -> (Value, String) {
+    let mut args = vec!["read", path.to_str().unwrap()];
+    args.extend(choice);
+    let text = run(&args);
+    args.extend(["--format", "json"]);
+    let (end, _) = end(&run(&args));
+    let last = stderr(&text).lines().last().unwrap().to_owned();
+    (end["error"].clone(), last)
+}
+
+#[test]
+fn the_name_asked_for_is_quoted_short_and_on_one_line() {
+    let (_dir, path) = write(&xlsx(&[worksheet("Data", "")]));
+    let (fits, long) = ("L".repeat(200), "L".repeat(201));
+    let cut = format!("{fits}…");
+    let cases = [
+        (fits.as_str(), fits.as_str()),
+        (&long, &cut),
+        ("a\nb", "ab"),
+    ];
+    for (asked, quoted) in cases {
+        let (error, text) = error_of(&path, &["--sheet", asked]);
+        let message = format!("no sheet is named \"{quoted}\"");
+        assert_eq!(text, format!("xlsx-graft: {message}"));
+        assert_eq!(
+            error,
+            json!({ "code": "sheet_not_found", "message": message })
+        );
+    }
+}
+
+#[test]
+fn a_name_of_the_workbook_is_quoted_short_and_on_one_line() {
+    let (fits, long) = ("L".repeat(200), "L".repeat(201));
+    let cut = format!("{fits}…");
+    let cases = [
+        (fits.as_str(), fits.as_str()),
+        (&long, &cut),
+        ("a&#10;b", "ab"),
+    ];
+    for (name, quoted) in cases {
+        let mut chart = worksheet(name, "");
+        chart.rel_type = Some(CHARTSHEET);
+        let (_dir, path) = write(&xlsx(&[chart]));
+        let (error, text) = error_of(&path, &[]);
+        let message = format!("sheet \"{quoted}\" is a chartsheet, which holds no cells");
+        assert_eq!(text, format!("xlsx-graft: {message}"));
+        assert_eq!(
+            error,
+            json!({ "code": "sheet_not_worksheet", "message": message })
+        );
+    }
+}
+
 #[test]
 fn a_sheet_that_is_no_worksheet_is_not_read() {
     let chart = Sheet {

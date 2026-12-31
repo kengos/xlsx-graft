@@ -11,6 +11,7 @@ use crate::status::XLSX_GRAFT_ERR_CLOSED;
 use crate::value::XlsxGraftValue;
 use std::cell::RefCell;
 use std::rc::Rc;
+use xlsx_graft_host::Failure;
 use xlsx_graft_read::{Row, SheetRows};
 
 /// The rows of one sheet, opened through the C ABI.
@@ -67,8 +68,10 @@ impl XlsxGraftRows {
         let more = rows.next_row(&mut self.row, &mut diagnostics);
         drop(diagnostics);
         let more = more.map_err(|error| {
-            self.shared.fail("io", error.to_string());
-            failed(error)
+            let failure = Failure::io(error.to_string());
+            let status = failed(&failure.message);
+            self.shared.fail(failure);
+            status
         })?;
         if !more {
             return Ok(None);

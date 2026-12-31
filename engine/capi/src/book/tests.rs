@@ -131,6 +131,51 @@ fn the_first_sheet_refused_is_the_books_error_as_read_says_it() {
     assert_eq!(diagnostics(&mut book)["error"], expected);
 }
 
+/// The error a book of `sheets` keeps when `choice` is refused.
+fn refused(sheets: &[Sheet<'_>], choice: SheetChoice<'_>) -> Value {
+    let mut book = open(sheets);
+    status(&book, choice);
+    diagnostics(&mut book)["error"].take()
+}
+
+#[test]
+fn the_name_asked_for_is_quoted_short_and_on_one_line() {
+    let (fits, long) = ("L".repeat(200), "L".repeat(201));
+    let cut = format!("{fits}…");
+    let cases = [
+        (fits.as_str(), fits.as_str()),
+        (&long, &cut),
+        ("a\nb", "ab"),
+    ];
+    for (asked, quoted) in cases {
+        let error = refused(&[worksheet("Data", "")], SheetChoice::Name(asked));
+        let expected = serde_json::json!({
+            "code": "sheet_not_found",
+            "message": format!("no sheet is named \"{quoted}\""),
+        });
+        assert_eq!(error, expected);
+    }
+}
+
+#[test]
+fn a_name_of_the_workbook_is_quoted_short_and_on_one_line() {
+    let (fits, long) = ("L".repeat(200), "L".repeat(201));
+    let cut = format!("{fits}…");
+    let cases = [
+        (fits.as_str(), fits.as_str()),
+        (&long, &cut),
+        ("a&#10;b", "ab"),
+    ];
+    for (name, quoted) in cases {
+        let error = refused(&[chartsheet(name)], SheetChoice::Index(0));
+        let expected = serde_json::json!({
+            "code": "sheet_not_worksheet",
+            "message": format!("sheet \"{quoted}\" is a chartsheet, which holds no cells"),
+        });
+        assert_eq!(error, expected);
+    }
+}
+
 #[test]
 fn a_workbook_that_cannot_be_read_still_opens_and_says_why() {
     let mut book = XlsxGraftBook::open(Box::new(Cursor::new(b"not a zip".to_vec()))).unwrap();

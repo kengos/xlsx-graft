@@ -6,12 +6,13 @@ use serde::Serialize;
 use xlsx_graft_diagnostics::Echo;
 use xlsx_graft_read::Refusal;
 
-/// The engine failed to open or read the package, apart from anything the
-/// workbook holds.
+/// Why there is no result, or only a part of one: the engine failed to open,
+/// read or write a file, or the workbook or the sheet asked for cannot be read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[non_exhaustive]
 pub struct Failure {
-    /// The stable code: `io`.
+    /// The stable code: `io`, or the code of a [`Refusal`] (`sheet_not_found`
+    /// and the like).
     pub code: &'static str,
     /// What failed, in English.
     pub message: String,
@@ -50,3 +51,6 @@ impl From<Refusal> for Failure {
         Self::new(refusal.code(), refusal.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests;
