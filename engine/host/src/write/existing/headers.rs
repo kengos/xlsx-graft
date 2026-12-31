@@ -81,7 +81,9 @@ pub(super) fn cleared_header(
         let right = last.column().min(range.last().column());
         let bottom = last.row().min(range.last().row());
         let shared = left <= right && top <= bottom;
-        shared && ((left, top) != kept || (right, bottom) != kept)
+        // The cell kept is the top-left one of the range, so when it is also
+        // the bottom-right one of the cells shared, it is the only one shared.
+        shared && (right, bottom) != kept
     });
     refusal_for(cleared, run, "/range")
 }

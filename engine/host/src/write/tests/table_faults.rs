@@ -522,11 +522,13 @@ fn a_value_for_a_header_cell_of_a_table_added_is_refused() {
             "{at}"
         );
     }
-    for range in ["G2:G3", "E2:F2", "H1:H2", "E1:I3", "G1:G2"] {
+    for range in [
+        "G2:G3", "F2:F3", "F2:G2", "F2:H2", "G2:H2", "E2:F2", "H1:H2", "E1:I3", "G1:G2",
+    ] {
         let lines = [OPEN, &table, &clear(range), SAVE];
         let expected = match range {
             // The cell the merge keeps is the only one of the header.
-            "G2:G3" => refused("merge_table", "merge", "F2:H9", 3, "/range"),
+            "G2:G3" | "F2:F3" => refused("merge_table", "merge", "F2:H9", 3, "/range"),
             _ => header("merge", "/range"),
         };
         assert_eq!(found_in(&lines, Some(&input)), expected, "{range}");
