@@ -1,12 +1,12 @@
 //! The report of `apply` names each sheet added and the part it was written
 //! to, which a caller can link further parts from.
 
-use super::{open_zip, zip};
+use super::{applied_edit, package};
 use crate::structure::{StructureEdit, StructureReport};
 use crate::{Link, LinkSource, PackageEdit, PartWriter, WriteError, WriteLimits};
 use std::io::{Cursor, Write};
 use xlsx_graft_diagnostics::Diagnostics;
-use xlsx_graft_package::{ContentType, Package, PartName};
+use xlsx_graft_package::{ContentType, PartName};
 use xlsx_graft_spool::MemorySpools;
 
 /// The edit of the package of worksheets `Alpha` and `Beta` after `act`,
@@ -14,15 +14,7 @@ use xlsx_graft_spool::MemorySpools;
 fn applied(
     act: impl FnOnce(&mut StructureEdit<'static>),
 ) -> (PackageEdit<'static, Cursor<Vec<u8>>>, StructureReport) {
-    let mut package: Package<_> = open_zip(zip("", &[("Alpha", ""), ("Beta", "")], "", &[]));
-    let limits = WriteLimits::default();
-    let mut diagnostics = Diagnostics::new();
-    let opened = StructureEdit::open(&mut package, &limits, &mut diagnostics);
-    let mut edit = opened.unwrap().unwrap();
-    act(&mut edit);
-    let mut package_edit = PackageEdit::new(package);
-    let report = edit.apply(&mut package_edit).unwrap();
-    (package_edit, report)
+    applied_edit(package("", &[("Alpha", ""), ("Beta", "")], "", &[]), act)
 }
 
 /// Each sheet added of `report`: its name and the name of its part.

@@ -7,7 +7,8 @@
 //! package, `date_system` the date system of the workbook opened,
 //! `sheet_part` the part and kind of a sheet,
 //! `parts` the formulas of the other parts it rewrites and the
-//! report it returns, `recalc` what `recalculate_on_load` writes and removes,
+//! report it returns, `added` the sheets added that the report names and a
+//! part linked from one of them, `recalc` what `recalculate_on_load` writes and removes,
 //! `application` what `set_application` writes to the app part, and `rewrite`
 //! the workbook part it writes.
 
@@ -372,19 +373,31 @@ pub(super) fn applied(
     applied_with_report(package, act).0
 }
 
-/// As [`applied`], with the report `apply` returned.
-pub(super) fn applied_with_report(
+/// Opens `package` as an edit without a diagnostic, lets `act` call it and
+/// applies it to a `PackageEdit` of `package`: that edit, not yet written,
+/// and the report `apply` returned.
+pub(super) fn applied_edit(
     mut package: Package<Cursor<Vec<u8>>>,
     act: impl FnOnce(&mut StructureEdit<'static>),
-) -> (Output, StructureReport) {
+) -> (PackageEdit<'static, Cursor<Vec<u8>>>, StructureReport) {
     let mut diagnostics = Diagnostics::new();
-    let limits = WriteLimits::default();
-    let mut edit = StructureEdit::open(&mut package, &limits, &mut diagnostics)
-        .unwrap()
-        .unwrap();
+    let edit = StructureEdit::open(&mut package, &WriteLimits::default(), &mut diagnostics);
+    assert!(diagnostics.records().is_empty());
+    let mut edit = edit.unwrap().unwrap();
     act(&mut edit);
     let mut package_edit = PackageEdit::new(package);
     let report = edit.apply(&mut package_edit).unwrap();
+    (package_edit, report)
+}
+
+/// As [`applied`], with the report `apply` returned.
+pub(super) fn applied_with_report(
+    package: Package<Cursor<Vec<u8>>>,
+    act: impl FnOnce(&mut StructureEdit<'static>),
+) -> (Output, StructureReport) {
+    let (package_edit, report) = applied_edit(package, act);
+    let mut diagnostics = Diagnostics::new();
+    let limits = WriteLimits::default();
     let bytes = package_edit
         .finish(Vec::new(), &mut MemorySpools, &limits, &mut diagnostics)
         .unwrap()

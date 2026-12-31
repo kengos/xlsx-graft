@@ -60,8 +60,10 @@ pub enum WriteError {
         /// The length of the name in bytes.
         length: usize,
     },
-    /// A part the call names is not in the package: the part to replace or
-    /// remove, or the source of a link. The caller made a mistake.
+    /// A part the call names is not there: the part to replace or remove is
+    /// not in the package or was removed, or the source of a link is neither
+    /// in the package nor added by an earlier call, or was removed. The
+    /// caller made a mistake.
     #[error("the package has no part {name}")]
     PartMissing {
         /// The part name as the caller gave it.
