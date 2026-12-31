@@ -25,7 +25,7 @@ use super::parts;
 use super::rewrite::{Plan, WorkbookRewriter};
 use super::state::Origin;
 use super::tabs::tab_changes;
-use crate::structure::StructureReport;
+use crate::structure::{AddedSheet, StructureReport};
 use crate::{Link, LinkSource, PackageEdit, PartWriter, WriteError};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
@@ -124,6 +124,7 @@ impl<'r> StructureEdit<'r> {
         let media = media(WORKSHEET_MEDIA)?;
         let mut taken = snapshot.taken.clone();
         let mut rids = BTreeMap::new();
+        let mut added_sheets = Vec::new();
         for entry in &state.sheets {
             let Origin::Added { index } = entry.origin else {
                 continue;
@@ -131,6 +132,7 @@ impl<'r> StructureEdit<'r> {
             let content = state.added.get_mut(index).and_then(Option::take);
             let writer: Box<dyn PartWriter + 'r> = content.unwrap_or(Box::new(NewSheet { strict }));
             let name = sheet_part(folder, &mut taken)?;
+            added_sheets.push(AddedSheet::new(entry.name.clone(), name.clone()));
             let link = Link {
                 source: LinkSource::Part(snapshot.workbook_name.clone()),
                 rel_type: rel_type.clone(),
@@ -165,7 +167,7 @@ impl<'r> StructureEdit<'r> {
             let rewriter = WorkbookRewriter { plan, limits };
             edit.replace(&snapshot.workbook_name, Box::new(rewriter))?;
         }
-        Ok(StructureReport::new(found.kept, found.omitted))
+        Ok(StructureReport::new(found.kept, found.omitted, added_sheets))
     }
 }
 

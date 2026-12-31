@@ -8,9 +8,11 @@
 //! `sheet_part` the part and kind of a sheet,
 //! `parts` the formulas of the other parts it rewrites and the
 //! report it returns, `recalc` what `recalculate_on_load` writes and removes,
-//! `application` what `set_application` writes to the app part, and `rewrite`
+//! `application` what `set_application` writes to the app part, `added_sheets`
+//! the sheets added that the report names, and `rewrite`
 //! the workbook part it writes.
 
+mod added_sheets;
 mod application;
 mod apply;
 mod change;
