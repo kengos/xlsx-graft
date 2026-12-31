@@ -26,7 +26,7 @@ Gives the sheet the filter buttons of a range, or removes the filter it has. A s
 | --- | --- | --- |
 | `op` | string, required | `autoFilter` |
 | `sheet` | string, required | The sheet |
-| `range` | string or null, required | The range of the filter, from the row of the headers to the last row, such as `A1:D10`; `null` removes the filter, and does nothing on a sheet that has none |
+| `range` | string or null, required | The range of the filter, from the row of the headers to the last row, such as `A1:D10`; `null` removes the filter and its defined name, and does nothing on a sheet that has neither |
 
 - The op writes the `autoFilter` of the worksheet and the hidden defined name `_xlnm._FilterDatabase` of the sheet, in which Excel keeps the range too; `null` removes both. A later `renameSheet`, `moveSheet` or `deleteSheet` changes the name with the sheet. When a `setDefinedName` or `removeDefinedName` op changes the same name, the later op decides what the name is, and the filter of the worksheet stays as the `autoFilter` op wrote it.
 - The conditions and the sort of the filter the sheet had are not kept. The rows a condition had hidden stay hidden, and the `filterMode` of the sheet's `sheetPr` stays as it is.

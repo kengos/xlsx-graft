@@ -41,8 +41,8 @@
 //!   and the rows of a later `replaceRows` op follow the last row of the
 //!   `replaceRows` op before it. After it, a `cell`, a `rowHeight`, an
 //!   `appendRows` and a `merge` with `clearValues` are `rows_replaced`;
-//!   `merge`, `unmerge`, `columnWidth`, `freezePanes`, `protectSheet` and
-//!   `unprotectSheet` are accepted. It is `rows_edited` after a `cell`, a
+//!   `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`,
+//!   `protectSheet` and `unprotectSheet` are accepted. It is `rows_edited` after a `cell`, a
 //!   `rowHeight`, an `appendRows` or a `merge` with `clearValues` for the sheet
 //!   before the `replaceRows` op, and then `table_header` for a sheet that has
 //!   a table with a header row (the rows replace the header cells too; hint:

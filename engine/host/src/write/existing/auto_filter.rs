@@ -10,7 +10,7 @@ use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{AutoFilter, CellRange};
 
 /// The range of the last `autoFilter` op, with the line of the op; `None` when
-/// no op named the sheet and when the last one removed the filter.
+/// no `autoFilter` op named the sheet and when the last one removed the filter.
 pub(super) type HeldFilter = Option<(CellRange, u64)>;
 
 impl ExistingSheet<'_> {

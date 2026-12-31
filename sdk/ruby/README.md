@@ -205,22 +205,23 @@ and keeps the cell's value, in this example the formula in B4.
   the exception is raised again, or the `break` value is returned, as without
   a session. The book has no `save` or `close`, and a book used after its
   block ended raises `XlsxGraft::ClosedError`.
-- There is one method on the book for each op except `create`, `open` and
-  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
-  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+- There is one method on the book for each op except `create`, `open`, `save`
+  and `autoFilter` (reference page `write-ops-tables`), which has none yet and
+  is written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
-  `protect_sheet` and `unprotect_sheet`. A value the op needs is a
-  positional argument, in the order of the op's table in the reference
-  pages `write-ops-workbook` and `write-ops-content`
-  (`xlsx-graft reference <page>`); a key it may leave out is a keyword.
-  A keyword left out or nil is not sent, and a positional nil is sent as
-  `null` (`column_width("Data", "B", nil)` removes the width). The keys of
-  a Hash such as `font:` or `allow:` may be snake_case or camelCase. A
-  method returns nil. The gem does not check the content of a value (only
-  an `XlsxGraft::TimeOfDay` checks its parts, when it is made); the engine
-  does, and stops the session for one it does not take. An op that has no method is written with
-  `raw_op(hash)`, with the engine's names as they are.
+  `protect_sheet` and `unprotect_sheet`. A value the op needs is a positional
+  argument, in the order of the op's table in the reference pages
+  `write-ops-workbook` and `write-ops-content` (`xlsx-graft reference <page>`);
+  a key it may leave out is a keyword. A keyword left out or nil is not sent,
+  and a positional nil is sent as `null` (`column_width("Data", "B", nil)`
+  removes the width). The keys of a Hash such as `font:` or `allow:` may be
+  snake_case or camelCase. A method returns nil. The gem does not check the
+  content of a value (only an `XlsxGraft::TimeOfDay` checks its parts, when it
+  is made); the engine does, and stops the session for one it does not take. An
+  op that has no method, such as `autoFilter`, is written with `raw_op(hash)`,
+  with the engine's names as they are.
 - `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
   read one at a time, each row an Array of cells, or a Hash
   `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of

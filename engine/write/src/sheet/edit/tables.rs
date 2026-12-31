@@ -1,8 +1,9 @@
 //! The `ref` of each table of a sheet, and the header rows of each table that
 //! has them: the root `table` of each table part the sheet's Relationships
 //! part targets (ECMA-376-1:2016 §18.5.1.2). `merge` refuses a range that
-//! overlaps a `ref`, and [`TableHeader`] gives the caller the header cells, to
-//! which the caller refuses to write a value.
+//! overlaps a `ref`, `SheetEdit::table_ranges` gives the `ref`s to the caller
+//! that sets a filter, and [`TableHeader`] gives the caller the header cells,
+//! to which the caller refuses to write a value.
 
 use super::name::is_main;
 use super::tag::attribute;
