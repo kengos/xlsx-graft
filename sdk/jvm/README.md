@@ -437,8 +437,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
   [write-ops-content](../../engine/reference/pages/write-ops-content.md)
   describe each op. `styleCell` is a `cell` op without a value. An op that has
-  no method is written with `rawOp(Map<String, ?>)`, with the engine's names as
-  they are.
+  no method, such as `autoFilter`
+  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)),
+  is written with `rawOp(Map<String, ?>)`, with the engine's names as they are.
 - `null` for an argument in brackets, and for `rows` or `columns` of
   `freezePanes`, is as if it were left out. `null` for another argument is sent
   as `null`: `columnWidth("Data", "B", null)` removes the width of a column of a

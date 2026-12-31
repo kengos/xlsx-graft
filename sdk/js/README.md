@@ -410,8 +410,10 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   when it opens the workbook. `columns` of `columnWidth` is `'B'` or `'B:D'` and
   its `width` is in characters; a `height` is in points. `styleCell` is a `cell`
   op without a value. A `replaceFormat` of `true` gives the cell the format of
-  the style alone, not laid over its own. An op that has no method is written
-  with `rawOp`, an object with the engine's names as they are.
+  the style alone, not laid over its own. An op that has no method, such as
+  `autoFilter`
+  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
+  written with `rawOp`, an object with the engine's names as they are.
 - A key in braces above, or of the options of `style` and `protectSheet`, that
   is `null` or `undefined` is as if it were left out, and a key the method does
   not have throws a `TypeError`. A key inside a value (of `font`, of a column,
