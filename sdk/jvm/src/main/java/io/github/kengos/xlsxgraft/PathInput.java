@@ -3,6 +3,7 @@
 package io.github.kengos.xlsxgraft;
 
 import java.io.IOException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Collections;
@@ -38,8 +39,14 @@ final class PathInput {
     return byBytes.apply(data);
   }
 
-  // The message of `failure`, or its class name when it has none.
+  // What `failure` says went wrong: its message, or, when that gives no reason, its class name,
+  // with the path after it for a FileSystemException with none (NoSuchFileException and
+  // AccessDeniedException, whose message is the path alone).
   static String reason(IOException failure) {
-    return failure.getMessage() == null ? failure.getClass().getName() : failure.getMessage();
+    boolean noReason =
+        failure.getMessage() == null
+            || failure instanceof FileSystemException
+                && ((FileSystemException) failure).getReason() == null;
+    return noReason ? failure.toString() : failure.getMessage();
   }
 }

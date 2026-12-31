@@ -131,13 +131,17 @@ class DiagnosticDetailTest {
   @Test
   void aFileThePackageReadsItselfHasTheWholeErrorInTheDetail() {
     String sentence = "the file could not be read: ";
-    for (String path : Arrays.asList(missing(200), missing(201), "/nowhere/a\nb")) {
+    // The exception's message is the path alone, so its name is quoted with it.
+    String missingFile = "java.nio.file.NoSuchFileException: ";
+    int room = 200 - missingFile.length();
+    for (String path : Arrays.asList(missing(room), missing(room + 1), "/nowhere/a\nb")) {
       Diagnostic error = new Verifier().verify(NonUnicodePath.standingFor(Paths.get(path))).error();
 
-      boolean whole = path.equals(missing(200));
-      String shown = path.equals(missing(201)) ? missing(200) + "..." : path.replace("\n", " ");
-      assertEquals(sentence + shown, error.message());
-      assertEquals(whole ? null : sentence + path, error.detail());
+      boolean whole = path.equals(missing(room));
+      String shown =
+          path.equals(missing(room + 1)) ? missing(room) + "..." : path.replace("\n", " ");
+      assertEquals(sentence + missingFile + shown, error.message());
+      assertEquals(whole ? null : sentence + missingFile + path, error.detail());
     }
   }
 
