@@ -210,3 +210,25 @@ fn the_filter_is_written_with_the_range_it_is_given() {
     assert_eq!(out, br#"<x:autoFilter ref="A1:B2"/>"#);
     assert_eq!(filter.range(), r("A1:B2"));
 }
+
+#[test]
+fn the_range_of_the_filter_is_the_one_of_the_part_until_a_call_changes_it() {
+    for (filter, expected) in [
+        (OLD, Some(r("A1:C9"))),
+        (r#"<autoFilter ref=" C3 "/>"#, Some(r("C3"))),
+        (
+            r#"<autoFilter ref="A1:B2"/><autoFilter ref="D1:E2"/>"#,
+            Some(r("A1:B2")),
+        ),
+        (r#"<autoFilter/><autoFilter ref="D1:E2"/>"#, None),
+        (r#"<autoFilter ref="x"/>"#, None),
+        ("", None),
+    ] {
+        let mut edit = open(&sheet(&format!("<sheetData/>{filter}")));
+        assert_eq!(edit.filter_range(), expected, "{filter}");
+        set(&mut edit);
+        assert_eq!(edit.filter_range(), Some(r("B2:D10")), "{filter}");
+        edit.remove_auto_filter();
+        assert_eq!(edit.filter_range(), None, "{filter}");
+    }
+}

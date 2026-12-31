@@ -162,6 +162,14 @@ impl Merges {
 }
 
 impl SheetEdit {
+    /// The ranges the sheet merges now: those of the part that were not
+    /// unmerged, then those the calls added, each in its order. A `mergeCell`
+    /// whose `ref` is not a range is not in the list.
+    #[must_use]
+    pub fn merged_ranges(&self) -> Vec<CellRange> {
+        self.merges.current().collect()
+    }
+
     /// Merges the cells of `range`.
     ///
     /// The check is O(n) in the ranges the sheet holds, so a caller that

@@ -257,3 +257,20 @@ fn a_range_merged_and_unmerged_is_not_written_and_one_merged_again_is_written_on
     });
     assert_eq!(got, sheet("<sheetData/>"));
 }
+
+#[test]
+fn the_merged_ranges_are_the_ones_of_the_part_and_of_the_calls_that_are_not_unmerged() {
+    let mut edit = open(&sheet(&format!(
+        "<sheetData/>{}",
+        ONE.replace(
+            "</mergeCells>",
+            r#"<mergeCell ref="x"/><mergeCell/></mergeCells>"#
+        )
+    )));
+    assert_eq!(edit.merged_ranges(), [r("A1:B2"), r("D1:E2")]);
+    edit.merge(r("G1:H2")).unwrap();
+    edit.merge(r("J1:K2")).unwrap();
+    edit.unmerge(r("A1:B2")).unwrap();
+    edit.unmerge(r("G1:H2")).unwrap();
+    assert_eq!(edit.merged_ranges(), [r("D1:E2"), r("J1:K2")]);
+}

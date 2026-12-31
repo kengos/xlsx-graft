@@ -16,6 +16,9 @@ pub(super) struct FilterEdit {
     /// Whether the part has an `autoFilter`, a child of the root or in an
     /// `mc:AlternateContent`.
     has: bool,
+    /// The `ref` of the `autoFilter` that is a child of the root; `None` when
+    /// there is none and when its `ref` is left out or is not a range.
+    range: Option<CellRange>,
     /// The first `autoFilter` or `sortState` in an `mc:AlternateContent`.
     wrapped: Option<WrappedChild>,
     /// The last call: `Some(Some(_))` for `set_auto_filter`, `Some(None)` for
@@ -24,11 +27,16 @@ pub(super) struct FilterEdit {
 }
 
 impl FilterEdit {
-    /// `at_root` is whether the root has an `autoFilter` child.
-    pub(super) fn new(at_root: bool, wrapped: &WrappedChildren) -> Self {
+    /// `at_root` is whether the root has an `autoFilter` child, and `range` its
+    /// `ref`.
+    pub(super) fn new(
+        (at_root, range): (bool, Option<CellRange>),
+        wrapped: &WrappedChildren,
+    ) -> Self {
         let filter = wrapped.first_of(&[WorksheetChild::AutoFilter]);
         Self {
             has: at_root || filter.is_some(),
+            range,
             wrapped: wrapped.first_of(&[WorksheetChild::AutoFilter, WorksheetChild::SortState]),
             request: None,
         }
@@ -81,6 +89,19 @@ impl SheetEdit {
     /// sheet with no filter is left as it is, a `sortState` it has included.
     pub fn remove_auto_filter(&mut self) {
         self.filter.request = Some(None);
+    }
+
+    /// The range of the filter the sheet has now: the one `set_auto_filter`
+    /// gave it, or, when no call set or removed the filter, the `ref` of the
+    /// `autoFilter` of the part. `None` for a sheet with no filter, for an
+    /// `autoFilter` whose `ref` is left out or is not a range, and for one that
+    /// the part has only in an `mc:AlternateContent`.
+    #[must_use]
+    pub fn filter_range(&self) -> Option<CellRange> {
+        match self.filter.request {
+            Some(request) => request.map(AutoFilter::range),
+            None => self.filter.range,
+        }
     }
 
     /// The `ref` of each table of the sheet, in the order of the sheet's

@@ -50,8 +50,9 @@ struct Scan {
     /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
     has_views: bool,
     has_protection: bool,
-    /// Whether the root has an `autoFilter` child.
+    /// Whether the root has an `autoFilter` child, and the `ref` of the first.
     has_filter: bool,
+    filter_range: Option<CellRange>,
     /// The children of the worksheet that the `mc:AlternateContent` children
     /// of the root hold, which `apply` does not edit.
     wrapped: WrappedChildren,
@@ -86,12 +87,13 @@ impl Scan {
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("sheetProtection") => self.has_protection = true,
-            1 if is("autoFilter") => self.has_filter = true,
+            1 if is("autoFilter") && !self.has_filter => {
+                self.has_filter = true;
+                self.filter_range = range_of(start);
+            }
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
-                let range =
-                    attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok());
-                self.merges.push(Entry::new(range));
+                self.merges.push(Entry::new(range_of(start)));
             }
             2 if self.section == Some(Section::SheetData) && is("row") => self.row(start),
             2 if self.section == Some(Section::SheetViews) && is("sheetView") => {
@@ -129,6 +131,11 @@ impl Scan {
             _ => {}
         }
     }
+}
+
+/// The `ref` of `start`, `None` when it is left out or is not a range.
+fn range_of(start: &BytesStart<'_>) -> Option<CellRange> {
+    attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok())
 }
 
 /// `xml_schema_invalid` for a root that is not a `worksheet` of the main
@@ -213,7 +220,7 @@ impl SheetEdit {
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
-            filter: FilterEdit::new(scan.has_filter, &scan.wrapped),
+            filter: FilterEdit::new((scan.has_filter, scan.filter_range), &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
             replaced: None,
