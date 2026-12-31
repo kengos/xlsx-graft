@@ -20,7 +20,7 @@ pub(super) fn merged(hint: &Echo) -> String {
 pub(super) fn header(op: &Echo, hint: &Echo) -> String {
     if replaces_rows(op) {
         return format!(
-            "the rows do not keep the header of the table `{hint}`: `replaceRows` takes rows only for the one table of a sheet, with one header row and no totals row, and the row of its header must hold the name of each of its columns once"
+            "`replaceRows` cannot keep the table `{hint}`: it takes rows only for the one table of a sheet, with one header row, no totals row and the cells of the sheet as its data, and the row of its header must hold the name of each of its columns once; the reference page `write-ops-tables` gives every condition"
         );
     }
     format!(

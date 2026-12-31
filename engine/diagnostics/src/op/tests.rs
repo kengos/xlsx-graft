@@ -460,7 +460,7 @@ fn the_refusals_of_replacerows_about_a_table_say_what_the_rows_do_to_it() {
         (
             TableHeader,
             "A1:C5",
-            "the rows do not keep the header of the table `A1:C5`: `replaceRows` takes rows only for the one table of a sheet, with one header row and no totals row, and the row of its header must hold the name of each of its columns once",
+            "`replaceRows` cannot keep the table `A1:C5`: it takes rows only for the one table of a sheet, with one header row, no totals row and the cells of the sheet as its data, and the row of its header must hold the name of each of its columns once; the reference page `write-ops-tables` gives every condition",
         ),
         (
             AutoFilterTable,
