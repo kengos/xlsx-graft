@@ -71,7 +71,9 @@
 //! [`table::TableParts`] adds the part of a table to a [`PackageEdit`], with
 //! the relationship of its worksheet, and returns the `Id` that the worksheet
 //! names: [`sheet::SheetEdit::add_table_part`] for a worksheet of the package,
-//! [`sheet::NewWorksheet::table_parts`] for a new one.
+//! [`sheet::NewWorksheet::table_parts`] for a new one. [`table::TableEdit`]
+//! changes the part of a table the workbook had, so that its range follows the
+//! rows written to its worksheet.
 //!
 //! # Writing rows
 //!
@@ -216,7 +218,7 @@ pub use edit::{Link, LinkSource, PackageEdit};
 pub use error::{FormulaRange, WriteError};
 pub use limits::WriteLimits;
 pub use part::{PartRewriter, PartWriter};
-pub use rows::{Row, RowCell, RowsWriter, SpooledRows};
+pub use rows::{ColumnSet, Row, RowCell, RowsWriter, SpooledRows};
 pub use zip::ZipWriter;
 
 #[cfg(test)]

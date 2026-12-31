@@ -11,7 +11,7 @@ use crate::table::ExistingTable;
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::{Diagnostics, Location};
-use xlsx_graft_package::{Package, Target};
+use xlsx_graft_package::{Package, PartName, Target};
 use xlsx_graft_xml::XmlLimits;
 
 /// The relationship types of a table part, Transitional and Strict.
@@ -37,19 +37,12 @@ pub struct TableHeader {
     pub header: CellRange,
 }
 
-/// What the tables of a sheet give: the `ref` of each, and the header rows of
-/// each that has them.
-pub(super) struct Tables {
-    pub(super) refs: Vec<CellRange>,
-    pub(super) headers: Vec<TableHeader>,
-}
-
-/// The `ref`s of the tables of the part at `index` of the package's parts,
-/// in the order of its relationships, and the header rows of those that have
-/// them; a table whose `ref` is not a range (or is left out) is left out of
-/// both. `None` when a table part cannot be read: it is too large or its
-/// zip entry is damaged (the package pushed the diagnostic) or its XML is not
-/// well formed (pushed by `read`, located at the table part).
+/// The tables of the part at `index` of the package's parts, in the order of its
+/// relationships; a table whose `ref` is not a range (or is left out) is left
+/// out. The names of the columns are kept for the one table of a sheet. `None`
+/// when a table part cannot be read: it is too large or its zip entry is damaged
+/// (the package pushed the diagnostic) or its XML is not well formed (pushed by
+/// `read`, located at the table part).
 ///
 /// # Errors
 ///
@@ -59,43 +52,46 @@ pub(super) fn read<R: Read + Seek>(
     index: usize,
     limits: &XmlLimits,
     diagnostics: &mut Diagnostics,
-) -> Result<Option<Tables>, WriteError> {
+) -> Result<Option<Vec<ExistingTable>>, WriteError> {
     let relationships =
         (package.parts().get(index).into_iter()).flat_map(|part| part.relationships());
-    let targets: Vec<usize> = relationships
+    let targets: Vec<(usize, PartName)> = relationships
         .filter(|relationship| TABLE_TYPES.contains(&relationship.rel_type()))
         .filter_map(|relationship| match relationship.target() {
-            Target::Internal(target) => Some(*target),
+            Target::Internal(target) => {
+                let part = package.parts().get(*target)?;
+                Some((*target, part.name().clone()))
+            }
             Target::External(_) => None,
         })
         .collect();
-    let mut tables = Tables {
-        refs: Vec::new(),
-        headers: Vec::new(),
-    };
-    for target in targets {
+    // The columns are put in order only for the one table of a sheet, so the
+    // names held do not grow with the tables.
+    let named = targets.len() == 1;
+    let mut tables = Vec::new();
+    for (target, part) in targets {
         let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
-        match ExistingTable::read(&bytes, limits) {
-            Ok(Some(ExistingTable { range, header_rows })) => {
-                tables.refs.push(range);
-                let header = header_of(range, header_rows);
-                (tables.headers).extend(header.map(|header| TableHeader {
-                    table: range,
-                    header,
-                }));
-            }
-            Ok(None) => {}
+        match ExistingTable::read(&part, &bytes, named, limits) {
+            Ok(table) => tables.extend(table),
             Err(diagnostic) => {
-                let name = (package.parts().get(target)).map(|part| part.name().as_str());
-                let location = Location::default().with_part(name.unwrap_or_default());
-                diagnostics.push(diagnostic, location);
+                diagnostics.push(diagnostic, Location::default().with_part(part.as_str()));
                 return Ok(None);
             }
         }
     }
     Ok(Some(tables))
+}
+
+/// The header rows of each of `tables` that has them.
+pub(super) fn headers(tables: &[ExistingTable]) -> Vec<TableHeader> {
+    let header = |table: &ExistingTable| {
+        let header = header_of(table.range, table.header_rows)?;
+        let table = table.range;
+        Some(TableHeader { table, header })
+    };
+    tables.iter().filter_map(header).collect()
 }
 
 /// The first `rows` rows of `table`, over its columns, as the header rows;

@@ -3,7 +3,8 @@
 //! `table` of each table part: the `headerRowCount` (absent or not a number:
 //! 1; 0: no header row; clipped to the rows of the `ref`), the order of the
 //! sheet's relationships, and that `merge` still refuses a range that
-//! overlaps the `ref` of a table without a header row.
+//! overlaps the `ref` of a table without a header row. Also `SheetEdit::tables`
+//! and the range `SheetEdit::set_table_range` gives one of them.
 
 use super::{NS, R, SHEET, TABLE, package, part, r, sheet, zip};
 use crate::WriteLimits;
@@ -161,4 +162,50 @@ fn a_table_with_no_header_row_still_refuses_a_merge_that_overlaps_its_ref() {
             table: r("J10:K12"),
         })
     );
+}
+
+#[test]
+fn the_tables_of_the_sheet_have_their_parts_and_the_only_one_the_names_of_its_columns() {
+    let table = |range: &str| {
+        let columns = r#"<tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns>"#;
+        format!(r#"<table xmlns="{NS}" ref="{range}">{columns}</table>"#)
+    };
+    let tables = |tables: &[String]| {
+        let edit = with_tables(tables);
+        (edit.tables().iter())
+            .map(|table| {
+                let part = table.part.as_str().to_owned();
+                (part, table.range.to_string(), table.columns.clone())
+            })
+            .collect::<Vec<_>>()
+    };
+    let named = |n: usize, range: &str, columns| {
+        (
+            format!("/xl/tables/table{n}.xml"),
+            range.to_owned(),
+            columns,
+        )
+    };
+    let one = Some(vec!["a".to_owned()]);
+    assert_eq!(tables(&[table("B2:B5")]), [named(1, "B2:B5", one)]);
+    // The second is no table, but its part is there.
+    let three = [table("B2:B5"), table(""), table("A7:A8")];
+    let expected = [named(1, "B2:B5", None), named(3, "A7:A8", None)];
+    assert_eq!(tables(&three), expected);
+}
+
+#[test]
+fn a_merge_is_compared_with_the_range_a_table_is_given() {
+    let mut edit = with_tables(&[table(r#"ref="A1:B5""#), table(r#"ref="D1:E5""#)]);
+    edit.set_table_range(1, r("D1:E9"));
+    edit.set_table_range(2, r("A1:Z9"));
+    assert_eq!(edit.table_ranges(), [r("A1:B5"), r("D1:E9")]);
+    assert_eq!(edit.tables()[1].range, r("D1:E5"));
+    edit.merge(r("A6:B6")).unwrap();
+    let error = edit.merge(r("E9:F9")).unwrap_err();
+    let expected = SheetError::MergeTable {
+        range: r("E9:F9"),
+        table: r("D1:E9"),
+    };
+    assert_eq!(error, expected);
 }

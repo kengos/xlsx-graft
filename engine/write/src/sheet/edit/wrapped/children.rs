@@ -21,8 +21,23 @@ pub struct Veiled<K> {
 pub(crate) enum Reach {
     /// Its start tag alone.
     StartTag,
+    /// The start tags of the elements that are its children too, and nothing in
+    /// them.
+    Children,
     /// The elements in it too, at any depth.
     Content,
+}
+
+impl Reach {
+    /// Whether what is below `depth` open elements of the child is read, the child
+    /// itself counted.
+    fn reads(self, depth: usize) -> bool {
+        match self {
+            Self::StartTag => false,
+            Self::Children => depth == 1,
+            Self::Content => true,
+        }
+    }
 }
 
 /// The kinds of child that are veiled, each with the first place that veils
@@ -36,7 +51,10 @@ pub(crate) enum Reach {
 ///   the root; or
 /// - an element K that is a child of the root, and whose content is read
 ///   ([`Reach::Content`]), has a transparent element with an end tag inside it,
-///   at any depth.
+///   at any depth; or
+/// - an element K that is a child of the root, and whose children are read
+///   ([`Reach::Children`]), has a transparent element with an end tag as a
+///   child.
 ///
 /// What is read of the children of the root is all there is of K only when K
 /// is not veiled. So an edit whose result depends on a kind, because it changes
@@ -54,6 +72,8 @@ pub(crate) enum Reach {
 /// | a wrapper as a child of a K of the root whose content is read | `mergeCells` > wrapper > `mergeCell` | veiled |
 /// | a wrapper deeper in such a K | `row` > wrapper > `c` | veiled |
 /// | a wrapper in a K of the root whose start tag alone is read | `autoFilter` > `filterColumn` > wrapper > `x14:iconFilter` | not veiled |
+/// | a wrapper as a child of a K of the root whose children are read | `tableColumns` > wrapper > `tableColumn` | veiled |
+/// | a wrapper deeper in such a K | `tableColumn` > wrapper > `calculatedColumnFormula` | not veiled |
 /// | K in an element of another kind in a wrapper | `customSheetView` > `autoFilter` | not veiled |
 /// | an `mc:AlternateContent` with no end tag, which holds nothing | | not veiled |
 /// | a wrapper around or inside another kind | wrapper > `controls` | not veiled |
@@ -112,10 +132,8 @@ impl<K: Copy + PartialEq> WrappedChildren<K> {
         } else if opened && seen_through {
             self.transparent += 1;
         } else if opened {
-            let read = self.child.and_then(|(kind, reach)| match reach {
-                Reach::StartTag => None,
-                Reach::Content => Some(kind),
-            });
+            let child = self.child.filter(|(_, reach)| reach.reads(around));
+            let read = child.map(|(kind, _)| kind);
             self.veil(read, offset);
         }
     }

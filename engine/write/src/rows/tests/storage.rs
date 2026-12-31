@@ -3,6 +3,7 @@
 //! stream that is not valid deflate.
 
 use super::{num, render};
+use crate::rows::columns::WrittenColumns;
 use crate::tests::{Sink, Unreadables};
 use crate::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
 use std::cell::Cell;
@@ -157,6 +158,7 @@ fn stored(bytes: &[u8]) -> SpooledRows {
     let mut buffer = SpillBuffer::new();
     buffer.append(bytes).unwrap();
     SpooledRows {
+        columns: WrittenColumns::default(),
         buffer,
         written: None,
         extent: None,

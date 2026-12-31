@@ -3,6 +3,7 @@
 
 mod buffer;
 mod cells;
+mod columns;
 mod extent;
 mod row;
 mod spooled;
@@ -13,11 +14,13 @@ use crate::deflate::DeflateWriter;
 use crate::error::WriteError;
 use crate::sheet::RowHeight;
 use cells::OpenRow;
+use columns::WrittenColumns;
 use extent::Extent;
 use std::io::Write;
 use xlsx_graft_cell::{CellRef, DateSystem, Written, number_text, write_cell};
 use xlsx_graft_spool::SpoolFactory;
 
+pub use columns::ColumnSet;
 pub use row::{Row, RowCell};
 pub use spooled::SpooledRows;
 
@@ -76,6 +79,7 @@ pub struct RowsWriter<'a> {
     /// `None` before the first row written.
     written: Option<(u32, u32)>,
     extent: Option<Extent>,
+    columns: WrittenColumns,
     truncated: u64,
     /// The columns of the strings cut in the row of the last push, in
     /// ascending order; emptied at the start of each push.
@@ -116,6 +120,7 @@ impl<'a> RowsWriter<'a> {
             open: None,
             written: None,
             extent: None,
+            columns: WrittenColumns::default(),
             truncated: 0,
             cut: Vec::new(),
             heights: false,
@@ -183,6 +188,7 @@ impl<'a> RowsWriter<'a> {
         if let Some((first, last)) = built.columns {
             self.extent = Some(Extent::with_row(self.extent, row.number, first, last));
         }
+        row.cells.iter().for_each(|cell| self.columns.add(cell));
         self.truncated = self.truncated.saturating_add(built.truncated);
         self.heights |= row.height.is_some();
         Ok(())
@@ -203,6 +209,7 @@ impl<'a> RowsWriter<'a> {
             buffer: deflated.buffer,
             written: self.written,
             extent: self.extent,
+            columns: self.columns,
             truncated: self.truncated,
             heights: self.heights,
         })

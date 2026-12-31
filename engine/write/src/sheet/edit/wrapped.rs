@@ -32,6 +32,15 @@ pub(super) const BESIDE_TABLE: [WorksheetChild; 4] = [
     WorksheetChild::SheetData,
 ];
 
+/// The kinds that a table which follows the rows written depends on: its new
+/// range shares no cell with the filter or a merged range of the sheet, and
+/// where the rows start is read of the rows the sheet has.
+const BESIDE_ROWS: [WorksheetChild; 3] = [
+    WorksheetChild::AutoFilter,
+    WorksheetChild::MergeCells,
+    WorksheetChild::SheetData,
+];
+
 /// How far a child of the root of the kind `kind` is read or rewritten. The
 /// `ref` of an `autoFilter` is read and the element, as the `sortState` beside
 /// it, is replaced or dropped whole. Excel keeps an `mc:AlternateContent` inside
@@ -144,5 +153,14 @@ impl SheetEdit {
     #[must_use]
     pub fn veiled(&self, kinds: &[WorksheetChild]) -> Option<Veiled<WorksheetChild>> {
         self.wrapped.first_of(kinds)
+    }
+
+    /// Whether what a table that is given another range is compared with is all
+    /// known: `false` for a part that has an `mc:AlternateContent` around its
+    /// `autoFilter`, or around or inside its `mergeCells` or `sheetData`
+    /// ([`veiled`](Self::veiled)).
+    #[must_use]
+    pub fn table_neighbors_known(&self) -> bool {
+        self.veiled(&BESIDE_ROWS).is_none()
     }
 }

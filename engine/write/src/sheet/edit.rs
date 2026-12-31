@@ -59,22 +59,24 @@ use crate::SpooledRows;
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
 use crate::sheet::WorksheetChild;
+use crate::table::ExistingTable;
 use append::Appended;
 use auto_filter::FilterEdit;
 use cells::CellOps;
 use columns::ColumnOps;
 pub use merges::MergeAllError;
 use merges::Merges;
-pub(crate) use name::is_main;
+pub(crate) use name::{Resolved, is_main};
 use panes::PaneEdit;
+pub(crate) use pass::through;
 use protection::ProtectionEdit;
 use rows::RowOps;
 use std::io::{Read, Seek};
 use table_parts::TablePartsEdit;
 pub use tables::TableHeader;
-pub(crate) use tag::attribute;
+pub(crate) use tag::{attribute, retag};
 pub use wrapped::Veiled;
-use wrapped::WrappedChildren;
+pub(crate) use wrapped::{Reach, WrappedChildren};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 
@@ -138,7 +140,9 @@ pub struct SheetEdit {
     /// The rows that replace the rows of the part's `sheetData`
     /// (`replace_rows`).
     replaced: Option<SpooledRows>,
-    /// The tables of the sheet that have a header row.
+    /// The tables of the sheet.
+    tables: Vec<ExistingTable>,
+    /// Those that have a header row.
     headers: Vec<TableHeader>,
     /// The greatest `r` of the part's rows, 0 for none.
     part_last_row: u32,
@@ -170,13 +174,25 @@ impl SheetEdit {
         Self::read(package, part, limits, diagnostics)
     }
 
+    /// The tables of the sheet, in the order of the sheet's relationships, as
+    /// their parts said when the sheet was opened; one whose `ref` is left out or
+    /// is not a range is not in the list. The rows a call appends or replaces
+    /// change no table: the caller gives a table that follows them its new range
+    /// with a [`TableEdit`](crate::table::TableEdit), when
+    /// [`table_neighbors_known`](Self::table_neighbors_known).
+    #[must_use]
+    pub fn tables(&self) -> &[ExistingTable] {
+        &self.tables
+    }
+
     /// The tables of the sheet that have a header row, in the order of the
     /// sheet's relationships, read when the sheet was opened. A table with
     /// `headerRowCount="0"`, and one whose `ref` is left out or is not a
     /// range, is not in the list.
     ///
     /// The caller that writes a value to a cell of a header, or replaces the
-    /// rows of a sheet that has a table with a header row, refuses it: Excel
+    /// rows of a sheet that has a table with a header row by rows that do not
+    /// hold the names of its columns there, refuses it: Excel
     /// repairs a workbook in which the header cell of a table holds a value
     /// other than its column's name, and `set_cell`, `clear_merged_values` and
     /// `replace_rows` do not refuse such a write.

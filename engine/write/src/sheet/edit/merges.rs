@@ -82,6 +82,13 @@ impl Merges {
         self.changed
     }
 
+    /// Gives the table at `position`, among the tables of the sheet, the range
+    /// `range`.
+    pub(super) fn set_table(&mut self, position: usize, range: CellRange) {
+        let table = self.tables.get_mut(position);
+        table.into_iter().for_each(|table| *table = range);
+    }
+
     /// The `ref` of each table of the sheet.
     pub(super) fn tables(&self) -> &[CellRange] {
         &self.tables

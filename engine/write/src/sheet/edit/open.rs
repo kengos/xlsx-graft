@@ -226,7 +226,10 @@ impl SheetEdit {
         Ok(Some(Self {
             part: part.clone(),
             limits: *limits,
-            merges: Merges::new(scan.merges, tables.refs),
+            merges: Merges::new(
+                scan.merges,
+                tables.iter().map(|table| table.range).collect(),
+            ),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
@@ -237,7 +240,8 @@ impl SheetEdit {
             wrapped: scan.wrapped,
             appended: None,
             replaced: None,
-            headers: tables.headers,
+            headers: tables::headers(&tables),
+            tables,
             part_last_row: scan.last_row,
         }))
     }

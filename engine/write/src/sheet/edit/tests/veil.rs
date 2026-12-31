@@ -257,6 +257,25 @@ fn a_kind_that_is_not_veiled_refuses_no_call() {
 }
 
 #[test]
+fn what_a_table_grows_beside_is_known_unless_one_of_three_kinds_is_veiled() {
+    let known = |case: &Kind, body: &str| super::open(&case.sheet(body)).table_neighbors_known();
+    let depends = [
+        WorksheetChild::AutoFilter,
+        WorksheetChild::MergeCells,
+        WorksheetChild::SheetData,
+    ];
+    for case in KINDS {
+        for body in case.veiled() {
+            let expected = !depends.contains(&case.kind);
+            assert_eq!(known(&case, &body), expected, "{body}");
+        }
+        for body in case.plain() {
+            assert!(known(&case, &body), "{body}");
+        }
+    }
+}
+
+#[test]
 fn a_veiled_sort_refuses_the_removal_of_a_filter() {
     let sort = &KINDS[2];
     for body in sort.veiled() {

@@ -47,9 +47,10 @@ impl SheetEdit {
     ///   it opens the workbook.
     /// - A table of the sheet whose header cell is not the text of its
     ///   `tableColumn`'s `name` is repaired by Excel: the caller reads
-    ///   [`table_headers`](Self::table_headers) and refuses the call
-    ///   when the sheet has a table with a header row, since the rows
-    ///   replace the header cells too.
+    ///   [`table_headers`](Self::table_headers) and refuses the rows
+    ///   when one of them is not in the rows, which replace the header cells
+    ///   too. The range of a table is not changed either: the caller gives it the
+    ///   one of the rows with a [`TableEdit`](crate::table::TableEdit).
     /// - `sharedStrings` is neither read nor written: the strings the part's
     ///   cells used stay in the table as unused `si` and the `count` of the
     ///   `sst` is as it was.

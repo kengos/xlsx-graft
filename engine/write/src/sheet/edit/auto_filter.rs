@@ -91,11 +91,19 @@ impl SheetEdit {
         }
     }
 
-    /// The `ref` of each table of the sheet, in the order of the sheet's
-    /// relationships, read when the sheet was opened; a table whose `ref` is
-    /// left out or is not a range is not in the list.
+    /// The range of each table of [`tables`](Self::tables), in the same order:
+    /// its `ref`, or the range [`set_table_range`](Self::set_table_range) gave
+    /// it.
     #[must_use]
     pub fn table_ranges(&self) -> &[CellRange] {
         self.merges.tables()
+    }
+
+    /// Gives the table at `position` of [`tables`](Self::tables) the range
+    /// `range`, which the merges made after it are compared with. The part of
+    /// the table is not changed: that is a
+    /// [`TableEdit`](crate::table::TableEdit).
+    pub fn set_table_range(&mut self, position: usize, range: CellRange) {
+        self.merges.set_table(position, range);
     }
 }

@@ -42,6 +42,7 @@
 //!
 //! - **Ranges that share a cell** ([`overlap_indices`]): two lists of ranges
 //!   compared in one pass down the sheet, for a caller that places many.
+//!   [`grown_overlaps`] says which tables cannot end at a later row.
 //!
 //! - **A new worksheet** (`new.rs`, `dimension.rs`): a [`NewWorksheet`] is the
 //!   [`PartWriter`](crate::PartWriter) of a sheet added with
@@ -123,10 +124,10 @@ pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, TableHeader, Veiled};
-pub(crate) use edit::{attribute, is_main};
+pub(crate) use edit::{Reach, Resolved, WrappedChildren, attribute, is_main, retag, through};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
-pub use merges::{MergedCells, overlap_indices};
+pub use merges::{MergedCells, grown_overlaps, overlap_indices};
 pub use new::NewWorksheet;
 pub use panes::FrozenPanes;
 pub use password::PasswordHash;
