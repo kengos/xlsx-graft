@@ -41,9 +41,9 @@ final class CliDiagnostic
         };
 
         // The white space at the ends of stderr is no part of it, such as the line feed it ends with.
-        $whole = trim($stderr, " \t\n\v\f\r");
+        $whole = Quoted::whole(trim($stderr, " \t\n\v\f\r"));
 
-        return self::told('exit_status', self::quoting($reason, $stderr), $whole === '' ? $reason : "{$reason}: ".Quoted::whole($whole));
+        return self::told('exit_status', self::quoting($reason, $stderr), self::followed($reason, $whole));
     }
 
     /**
@@ -113,8 +113,12 @@ final class CliDiagnostic
      */
     private static function quoting(string $reason, string $output): string
     {
-        $text = trim(Quoted::oneLine($output));
+        return self::followed($reason, Quoted::cut(trim(Quoted::oneLine($output))));
+    }
 
-        return $text === '' ? $reason : "{$reason}: ".Quoted::cut($text);
+    /** `$reason`, followed by `$text` when that is not empty. */
+    private static function followed(string $reason, string $text): string
+    {
+        return $text === '' ? $reason : "{$reason}: {$text}";
     }
 }
