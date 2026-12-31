@@ -10,14 +10,13 @@
 // copy or pin it).
 //
 // For XLSX_GRAFT_ERR_REQUEST_INVALID the method reads xlsx_graft_error_message right after the
-// call, as FailureReason does for IO: between the call and the read of the message there is nothing
-// that
-// could block. The message belongs to the operating system thread, and a virtual thread that
-// blocks may come back on another OS thread (on a java.util.concurrent lock since Java 21, on a
-// monitor since Java 24). So the function is resolved beforehand and called as a Function, and
-// the memory it writes to (messageOut) is allocated before the call (an allocation registers with
-// JNA's Cleaner, which locks). The memory is made for each call, not kept in a field as Capi keeps
-// its FailureReason, because a Viewer is shared by threads.
+// call, as FailureReason does for IO: between the call and the read of the message there is
+// nothing that could block. The message belongs to the operating system thread, and a virtual
+// thread that blocks may come back on another OS thread (on a java.util.concurrent lock since
+// Java 21, on a monitor since Java 24). So the function is resolved beforehand and called as a
+// Function, and the memory it writes to (messageOut) is allocated before the call (an
+// allocation registers with JNA's Cleaner, which locks). The memory is made for each call, not
+// kept in a field as Capi keeps its FailureReason, because a Viewer is shared by threads.
 //
 // A ViewCall holds nothing that changes, so any thread may use one at once. A test gives it a
 // java.lang.reflect.Proxy of XlsxGraftLibrary that returns a status no workbook makes the engine

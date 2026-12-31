@@ -95,8 +95,9 @@ all there is to show:
 ```java
 Diagnostic error = result.error();
 if (error != null) {
-  System.err.println(
-      error.code() + ": " + (error.detail() != null ? error.detail() : error.message()));
+  String whole = error.detail() != null ? error.detail() : error.message();
+  // A line feed and what a terminal would act on are written as "?".
+  System.err.println(error.code() + ": " + whole.replaceAll("\\p{C}", "?"));
 }
 ```
 
