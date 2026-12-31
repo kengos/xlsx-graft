@@ -63,6 +63,7 @@ final class DetailTest extends TestCase
         yield 'two lines' => ["a\nb\n", ': a b', ": a\nb"];
         yield 'an escape of a terminal at the end' => ["\n{$x}y\x1b\n", ": {$x}...", ": {$x}y\x1b"];
         yield 'a NUL' => ["a\0b", ': a b', ": a\0b"];
+        yield 'a NUL at the end is no white space' => ["a\0", ': a', ": a\0"];
         yield 'what HTML writes otherwise' => ["<a> & \"b\" 'c' &amp; &lt;\nd", ": <a> & \"b\" 'c' &amp; &lt; d", ": <a> & \"b\" 'c' &amp; &lt;\nd"];
         yield 'bytes that are not UTF-8' => ["a\xff\xfeb", ': a b', ": a\u{FFFD}\u{FFFD}b"];
         yield 'one such byte alone' => ["\xff", '', ": \u{FFFD}"];

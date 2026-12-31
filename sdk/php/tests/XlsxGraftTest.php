@@ -7,6 +7,7 @@ namespace XlsxGraft\Tests;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\Cli;
 use XlsxGraft\CliNotFoundException;
+use XlsxGraft\Diagnostic;
 use XlsxGraft\Result;
 use XlsxGraft\Tests\Support\Engine;
 use XlsxGraft\XlsxGraft;
@@ -53,6 +54,14 @@ final class XlsxGraftTest extends TestCase
         self::assertNull($result->value);
         self::assertSame('exit_status', $result->diagnostics[0]->code);
         self::assertSame('the CLI exited with status 4: xlsx-graft: broken', $result->diagnostics[0]->message);
+    }
+
+    public function testTheDetailOfAFailedRunIsInTheDiagnostics(): void
+    {
+        putenv(Cli::ENV_VAR.'=');
+        $result = XlsxGraft::version(Engine::fakeCli($this->dir, 'printf "a\nb\n" >&2; exit 4'));
+
+        self::assertEquals(Result::failure([new Diagnostic('exit_status', 'the CLI exited with status 4: a b', detail: "the CLI exited with status 4: a\nb")]), $result);
     }
 
     public function testAVersionPrintedWithExit1IsAFailedResult(): void

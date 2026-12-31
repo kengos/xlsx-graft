@@ -93,16 +93,17 @@ final class UnreadEndTest extends TestCase
         self::assertSame([10, true], $results);
     }
 
-    /** @return iterable<string, array{string, string}> */
+    /** @return iterable<string, array{0: string, 1: string, 2?: string}> what the CLI runs, the message and the detail */
     public static function withoutAResult(): iterable
     {
         yield 'nothing' => ['exit 0', self::UNREAD];
         yield 'nothing but a reason on stderr' => ['echo "xlsx-graft: broken" >&2; exit 1', self::UNREAD.': xlsx-graft: broken'];
+        yield 'a reason on two lines' => ['printf "a\nb\n" >&2; exit 1', self::UNREAD.': a b', self::UNREAD.": a\nb"];
         yield 'an object cut short' => ['printf \'{"version":"0.0.0","ok":true,"error":nu\'', self::UNREAD];
     }
 
     #[DataProvider('withoutAResult')]
-    public function testACliThatPrintedNoWholeResultIsExitStatusThatSaysTheStatusCouldNotBeRead(string $body, string $message): void
+    public function testACliThatPrintedNoWholeResultIsExitStatusThatSaysTheStatusCouldNotBeRead(string $body, string $message, ?string $detail = null): void
     {
         $results = $this->results(self::IGNORES_SIGCHLD.<<<'PHP'
             putenv("XLSX_GRAFT_CLI={$argv[1]}");
@@ -115,7 +116,7 @@ final class UnreadEndTest extends TestCase
             ]);
             PHP, [Engine::fakeCli($this->dir, $body)]);
 
-        $expected = self::exitStatus($message);
+        $expected = self::exitStatus($message, $detail);
         self::assertSame([[$expected], $expected, $expected, $expected, $expected], $results);
     }
 
@@ -152,8 +153,8 @@ final class UnreadEndTest extends TestCase
     }
 
     /** @return array<string, mixed> an `exit_status` diagnostic as JSON */
-    private static function exitStatus(string $message): array
+    private static function exitStatus(string $message, ?string $detail): array
     {
-        return ['code' => 'exit_status', 'message' => $message, 'severity' => 'error', 'args' => [], 'location' => [], 'decidedBy' => null, 'fix' => null, 'detail' => null];
+        return ['code' => 'exit_status', 'message' => $message, 'severity' => 'error', 'args' => [], 'location' => [], 'decidedBy' => null, 'fix' => null, 'detail' => $detail];
     }
 }
