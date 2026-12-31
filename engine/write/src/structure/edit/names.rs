@@ -8,6 +8,7 @@
 //! last were removed, Excel would use the definition before it. Like the
 //! sheet calls, each checks everything before it changes the state.
 
+use super::filter_name::FILTER_NAME;
 use super::state::{NameEntry, Scope, State, Text};
 use crate::formula::{is_blank, starts_with_equals};
 use crate::structure::model::MAX_DEFINED_NAMES;
@@ -34,13 +35,28 @@ impl State<'_> {
         let scope = self.scope_for(scope)?;
         let written = escaped(&builtin_spelling(name).unwrap_or_else(|| name.to_owned()));
         self.check_formula(formula)?;
+        self.put_name(&written, name, scope, formula)
+    }
+
+    /// Gives the name `name` of the scope `scope`, written as `written`, the
+    /// formula `formula`, both checked by the caller. The name of a filter is
+    /// written hidden, as Excel writes it.
+    pub(super) fn put_name(
+        &mut self,
+        written: &str,
+        name: &str,
+        scope: Scope,
+        formula: &str,
+    ) -> Result<(), StructureError> {
         let folded = name.to_lowercase();
+        let hidden = written == FILTER_NAME;
         let existing =
             (self.names.iter_mut()).rfind(|entry| entry.scope == scope && entry.folded == folded);
         match existing {
             Some(entry) => {
                 entry.name_changed |= entry.written != written;
-                entry.written = written;
+                entry.written = written.to_owned();
+                entry.hidden = hidden;
                 entry.text = Text::Changed(formula.to_owned());
                 entry.unresolved = None;
             }
@@ -50,13 +66,13 @@ impl State<'_> {
                     return Err(StructureError::DefinedNamesTooMany);
                 }
                 self.names.push(NameEntry {
-                    written,
+                    written: written.to_owned(),
                     folded,
                     scope,
                     text: Text::Changed(formula.to_owned()),
                     origin: None,
                     name_changed: false,
-                    hidden: false,
+                    hidden,
                     unresolved: None,
                 });
             }
@@ -72,6 +88,18 @@ impl State<'_> {
         scope: Option<&str>,
     ) -> Result<(), StructureError> {
         let scope = self.scope_for(scope)?;
+        if self.drop_names(name, scope) {
+            Ok(())
+        } else {
+            Err(StructureError::DefinedNameMissing {
+                name: name.to_owned(),
+            })
+        }
+    }
+
+    /// Removes every definition of the name `name`, letter case aside, of the
+    /// scope `scope`, and returns whether there was one.
+    pub(super) fn drop_names(&mut self, name: &str, scope: Scope) -> bool {
         let folded = name.to_lowercase();
         let before = self.names.len();
         self.names.retain(|entry| {
@@ -81,12 +109,7 @@ impl State<'_> {
             }
             !found
         });
-        if self.names.len() == before {
-            return Err(StructureError::DefinedNameMissing {
-                name: name.to_owned(),
-            });
-        }
-        Ok(())
+        self.names.len() != before
     }
 
     /// The scope of the sheet `sheet`, the workbook's for `None`.

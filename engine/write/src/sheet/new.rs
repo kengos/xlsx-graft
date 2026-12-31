@@ -4,8 +4,8 @@
 
 use super::dimension::write_dimension;
 use super::{
-    ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat, SheetProtection,
-    WorksheetChild,
+    AutoFilter, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
+    SheetProtection, WorksheetChild,
 };
 use crate::structure::{MAIN, RELATIONSHIPS, flavor};
 use crate::{PartWriter, SpooledRows, WriteError};
@@ -72,6 +72,8 @@ pub struct NewWorksheet {
     pub panes: Option<FrozenPanes>,
     /// The `mergeCells`.
     pub merges: Option<MergedCells>,
+    /// The `autoFilter`.
+    pub auto_filter: Option<AutoFilter>,
     /// The `sheetProtection`.
     pub protection: Option<SheetProtection>,
 }
@@ -88,6 +90,7 @@ impl NewWorksheet {
             columns: None,
             panes: None,
             merges: None,
+            auto_filter: None,
             protection: None,
         }
     }
@@ -103,6 +106,7 @@ impl NewWorksheet {
             self.columns.as_ref().map(|_| WorksheetChild::Cols),
             Some(WorksheetChild::SheetViews),
             self.merges.as_ref().map(|_| WorksheetChild::MergeCells),
+            self.auto_filter.map(|_| WorksheetChild::AutoFilter),
             self.protection
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
@@ -127,6 +131,9 @@ impl NewWorksheet {
                 (self.panes.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, "")?;
             }
             WorksheetChild::MergeCells => self.merges.iter().try_for_each(|v| v.write(out, ""))?,
+            WorksheetChild::AutoFilter => {
+                self.auto_filter.iter().try_for_each(|v| v.write(out, ""))?;
+            }
             WorksheetChild::SheetProtection => {
                 (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
             }

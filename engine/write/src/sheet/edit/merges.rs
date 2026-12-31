@@ -82,6 +82,11 @@ impl Merges {
         self.changed
     }
 
+    /// The `ref` of each table of the sheet.
+    pub(super) fn tables(&self) -> &[CellRange] {
+        &self.tables
+    }
+
     /// The ranges the sheet holds now: the part's that were not removed,
     /// then those added.
     fn current(&self) -> impl Iterator<Item = CellRange> + '_ {

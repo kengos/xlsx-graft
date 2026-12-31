@@ -5,7 +5,7 @@
 use super::NewWorksheet;
 use crate::sheet::tests::{range, written};
 use crate::sheet::{
-    ColumnWidth, Columns, Due, FrozenPanes, MergedCells, SheetFormat, SheetProtection,
+    AutoFilter, ColumnWidth, Columns, Due, FrozenPanes, MergedCells, SheetFormat, SheetProtection,
     WorksheetChild,
 };
 use crate::tests::{Sink, Unreadables};
@@ -62,6 +62,7 @@ fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
     sheet.columns = Some(Columns::new(vec![ColumnWidth::new(1, 2, 12.5).unwrap()]).unwrap());
     sheet.panes = Some(FrozenPanes::new(1, 0).unwrap());
     sheet.merges = Some(MergedCells::new(vec![range("D1:E2")]).unwrap());
+    sheet.auto_filter = Some(AutoFilter::new(range("A1:B9")));
     sheet.protection = Some(SheetProtection::default());
     sheet
 }
@@ -91,6 +92,7 @@ fn every_field_is_written_in_the_order_of_the_schema() {
         written(|out| sheet.columns.as_ref().unwrap().write(out, "")),
         format!("<sheetData>{body}</sheetData>"),
         written(|out| sheet.protection.as_ref().unwrap().write(out, "")),
+        r#"<autoFilter ref="A1:B9"/>"#.to_owned(),
         written(|out| sheet.merges.as_ref().unwrap().write(out, "")),
         "</worksheet>".to_owned(),
     ]

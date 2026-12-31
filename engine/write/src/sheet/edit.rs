@@ -1,6 +1,6 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
 //! and unmerge cells, set column widths and row heights, freeze panes,
-//! protect the sheet, write the value and the format of cells, clear the
+//! set or remove its filter, protect the sheet, write the value and the format of cells, clear the
 //! values a merged range hides, append rows at the end of the sheet, and
 //! replace the rows of the sheet.
 //!
@@ -9,7 +9,7 @@
 //! and the calls before, and changes nothing when it returns an error; `apply`
 //! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that
 //! streams the part and writes what the calls changed, each kind of element by its
-//! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `protection`, and
+//! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, and
 //! `dimension`, widened to hold the cells written), and every other byte as
 //! it was. An `mc:AlternateContent` is looked ahead to know
 //! the kind it wraps (`edit/wrapped.rs`). Call `StructureEdit::apply` before
@@ -17,7 +17,8 @@
 //!
 //! The calls are in the files of their concerns: `merge` and `unmerge` in
 //! `edit/merges.rs`, `set_column_width` in `edit/columns.rs`, `set_row_height`
-//! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `protect` and
+//! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `set_auto_filter` and
+//! `remove_auto_filter` in `edit/auto_filter.rs`, `protect` and
 //! `unprotect` in `edit/protection.rs`, `set_cell` and `set_cell_style` in
 //! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`,
 //! `append_rows` and `last_row` in `edit/append.rs`, `replace_rows` in
@@ -32,6 +33,7 @@
 
 mod append;
 mod apply;
+mod auto_filter;
 mod cells;
 mod columns;
 mod dimension;
@@ -53,6 +55,7 @@ use crate::SpooledRows;
 use crate::error::WriteError;
 use crate::limits::WriteLimits;
 use append::Appended;
+use auto_filter::FilterEdit;
 use cells::CellOps;
 use columns::ColumnOps;
 pub use merges::MergeAllError;
@@ -75,6 +78,7 @@ use xlsx_graft_package::{Package, PartName};
 /// A part whose edited element (a kind a call changes) is out of the schema's
 /// order, wrapped in `mc:AlternateContent`, or a second element of a kind that
 /// does not repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
+/// `autoFilter` with the `sortState` beside it,
 /// and `dimension` when a cell is written: it is read to be widened) cannot be
 /// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
@@ -111,6 +115,7 @@ pub struct SheetEdit {
     rows: RowOps,
     cells: CellOps,
     panes: PaneEdit,
+    filter: FilterEdit,
     protection: ProtectionEdit,
     appended: Option<Appended>,
     /// The rows that replace the rows of the part's `sheetData`
@@ -124,8 +129,8 @@ pub struct SheetEdit {
 
 impl SheetEdit {
     /// Reads the worksheet `part` of `package` once, as a stream under
-    /// `limits.xml`: the ranges it merges, whether it has frozen panes or a
-    /// protection, and the `ref` of each table its Relationships part
+    /// `limits.xml`: the ranges it merges, whether it has frozen panes, a filter
+    /// or a protection, and the `ref` of each table its Relationships part
     /// targets. Nothing is held of the cells, columns or rows.
     ///
     /// A problem in the part is a diagnostic and `Ok(None)`: the part cannot

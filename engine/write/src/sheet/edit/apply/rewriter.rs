@@ -83,6 +83,7 @@ impl SheetRewriter {
                 }
             },
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
+            WorksheetChild::AutoFilter => edit.filter.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
             _ => {}
         }
@@ -149,7 +150,8 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
-            // The protection is written at its `Due`.
+            // The filter and the protection are written at their `Due`, and a
+            // `sortState` is left out.
             _ => through(rw, usize::from(opened), false),
         }
     }

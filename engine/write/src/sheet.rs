@@ -1,7 +1,8 @@
 //! The parts of a worksheet that a new sheet and an edit of an existing one
 //! write the same way: the order of the root's children, where the kinds a
 //! caller writes go among them, and the values written in `cols`, `row`,
-//! `sheetFormatPr`, `sheetViews`, `mergeCells` and `sheetProtection`.
+//! `sheetFormatPr`, `sheetViews`, `mergeCells`, `autoFilter` and
+//! `sheetProtection`.
 //!
 //! - **The order** (`child.rs`, `placer.rs`): [`WorksheetChild`] lists the 39
 //!   children of CT_Worksheet in the order of ECMA-376-1:2016 §18.3.1.99.
@@ -11,12 +12,13 @@
 //!   a worksheet read from a workbook and a caller that writes a new
 //!   worksheet use the same `ChildPlacer`.
 //! - **The values** (`range.rs`, `columns.rs`, `rows.rs`, `format.rs`,
-//!   `panes.rs`, `merges.rs`, `protection.rs`, `password.rs`): a
+//!   `panes.rs`, `merges.rs`, `auto_filter.rs`, `protection.rs`,
+//!   `password.rs`): a
 //!   [`CellRange`], [`ColumnWidth`], [`Columns`], [`RowHeight`],
 //!   [`SheetFormat`], [`FrozenPanes`], [`MergedCells`], [`SheetProtection`]
 //!   and [`PasswordHash`] are made by `new` (or `sha512`), which refuses what
 //!   Excel cannot hold with a [`SheetError`], so any value `new` returned can
-//!   be written without another check.
+//!   be written without another check. An [`AutoFilter`] takes any range.
 //! - **The elements**: each type that is an element writes it with `write`
 //!   (or `write_sheet_views`) as raw bytes to a `&mut dyn Write`, with the
 //!   root's prefix and `:` (or `""`) before each element name; numbers are
@@ -28,8 +30,8 @@
 //!
 //! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads
 //!   a worksheet part once, checks each call (merge and unmerge cells, set
-//!   column widths and row heights, freeze panes, protect) against what it
-//!   read and the calls before, and writes the changes as one
+//!   column widths and row heights, freeze panes, set a filter, protect)
+//!   against what it read and the calls before, and writes the changes as one
 //!   [`PartRewriter`](crate::PartRewriter) given to
 //!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the
 //!   part, writes the elements a call changed with the writers above, places
@@ -43,7 +45,7 @@
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
-//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells` and
+//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`, `AutoFilter` and
 //!   `SheetProtection`, each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
@@ -91,6 +93,7 @@
 //! # }
 //! ```
 
+mod auto_filter;
 mod base64;
 mod cached;
 mod child;
@@ -111,6 +114,7 @@ mod rows;
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
 
+pub use auto_filter::AutoFilter;
 pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};

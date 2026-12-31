@@ -1,12 +1,13 @@
 //! `SheetEdit::open`: the worksheet part read once as a stream, for the
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
-//! any depth, whether there is a `sheetProtection`, and the greatest row
-//! number of the `sheetData`'s rows.
+//! any depth, whether there is a `sheetProtection`, an `autoFilter` and a
+//! `sortState`, and the greatest row number of the `sheetData`'s rows.
 
+use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
-use super::name::is_main;
+use super::name::{is_main, is_markup};
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
 use super::tables;
@@ -47,6 +48,15 @@ struct Scan {
     /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
     has_views: bool,
     has_protection: bool,
+    /// Whether the last child of the root that started is an
+    /// `mc:AlternateContent`.
+    in_wrapper: bool,
+    /// Whether the root has an `autoFilter` child, or one inside an
+    /// `mc:AlternateContent` child of it: `apply` refuses to edit that one,
+    /// so a filter to remove is not left there in silence.
+    has_filter: bool,
+    /// Whether the root has a `sortState`, found as `has_filter` is.
+    has_sort: bool,
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
@@ -67,6 +77,13 @@ impl Scan {
     ) -> Result<(), XmlStreamError> {
         let is = |local| is_main(&reader.resolve_element(start.name()), local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
+        let child = self.depth == 1 || self.in_wrapper;
+        self.has_filter |= child && is("autoFilter");
+        self.has_sort |= child && is("sortState");
+        if self.depth == 1 {
+            let name = reader.resolve_element(start.name());
+            self.in_wrapper = is_markup(&name, "AlternateContent");
+        }
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -200,6 +217,7 @@ impl SheetEdit {
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
+            filter: FilterEdit::new(scan.has_filter, scan.has_sort),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
             replaced: None,

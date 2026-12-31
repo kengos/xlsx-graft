@@ -19,6 +19,8 @@
 //!   **`ns.rs`** (the namespaces and types they use).
 //! - **`sheets.rs`**: add, rename, delete and move a sheet.
 //! - **`names.rs`**: set and remove a defined name.
+//! - **`filter_name.rs`**: `set_filter_name`, the defined name of the range
+//!   of a sheet's filter.
 //! - **`change.rs`**: a rename or a delete of a sheet, as it is applied to a
 //!   formula.
 //! - **`formula.rs`**: the sheets a defined name's formula names, rewritten
@@ -39,6 +41,7 @@ mod app;
 mod apply;
 mod change;
 mod cleanup;
+mod filter_name;
 mod formula;
 mod names;
 mod new_sheet;
@@ -205,6 +208,8 @@ impl<'r> StructureEdit<'r> {
     /// deleted sheet's included. A name whose `localSheetId` names no sheet of the opened
     /// workbook is not replaced by the same name set for a sheet, even when
     /// the sheet is at that position now: the name is added beside it.
+    /// `_xlnm._FilterDatabase` is written with `hidden="1"`, as Excel writes
+    /// it; no other name's `hidden` changes.
     ///
     /// # Errors
     ///
