@@ -399,8 +399,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `autoFilter`, which has none yet and is written with
-  `rawOp`. An argument in brackets may be left out; give it by name:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets may be left out; give it by name:
 
   ```text
   addSheet($name, [position:])                 cell($sheet, $at, $value, [style:, replaceFormat:])
@@ -429,7 +429,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `true` gives the cell the format of the style alone, not laid over its own.
 - The string keys of an array may be snake_case or camelCase (`wrap_text` or
   `wrapText`); two of one array that are the same in camelCase throw an
-  `InvalidArgumentException`. An op that has no method, such as `autoFilter`
+  `InvalidArgumentException`. An op that has no method, such as `addTable`
   ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
   written with `rawOp`, an array with the engine's names as they are: it renames no key. It refuses
   the op `save` with an `InvalidArgumentException` and sends nothing of it: the

@@ -719,8 +719,8 @@ func splitOrders(ctx context.Context, writer *xlsxgraft.Writer, output string, f
 ([workbook](../../engine/reference/pages/write-ops-workbook.md),
 [content](../../engine/reference/pages/write-ops-content.md),
 [tables and filters](../../engine/reference/pages/write-ops-tables.md)). An op
-that has no method yet, such as `autoFilter`, is written with it. This runs the
-ops of a JSON file:
+that has no method yet (`addTable` and `autoFilter`) is written with it. This
+runs the ops of a JSON file:
 
 ```go
 // runOps writes the ops that input holds, JSON objects one after the other.

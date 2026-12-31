@@ -383,8 +383,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `autoFilter`, which has none yet and is written with
-  `rawOp`. An argument in brackets, and each key in braces, is optional:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets, and each key in braces, is optional:
 
   ```text
   addSheet(name, [{ position }])               cell(sheet, at, value, [{ style, replaceFormat }])
@@ -411,8 +411,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   its `width` is in characters; a `height` is in points. `styleCell` is a `cell`
   op without a value. A `replaceFormat` of `true` gives the cell the format of
   the style alone, not laid over its own. An op that has no method, such as
-  `autoFilter`
-  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
+  `addTable` ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
   written with `rawOp`, an object with the engine's names as they are.
 - A key in braces above, or of the options of `style` and `protectSheet`, that
   is `null` or `undefined` is as if it were left out, and a key the method does

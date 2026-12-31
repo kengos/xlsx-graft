@@ -40,7 +40,7 @@ type Union<T> = Record<Extract<T, string>, true>;
  * The ops of the Schema that have no method yet: a caller sends them with
  * `rawOp`. An op here that is given a method fails a test, so it is taken out.
  */
-const WITHOUT_METHOD = ['autoFilter'];
+const WITHOUT_METHOD = ['addTable', 'autoFilter'];
 
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const def = (name: string): Def => schema.$defs[name] as Def;
@@ -282,7 +282,7 @@ describe('the methods of a write session', () => {
   it('include one named after each op the writer does not send itself, but for those with none yet', () => {
     const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
     const without = ops.filter((op) => !(op in Session.prototype));
-    expect(ops).toHaveLength(21);
+    expect(ops).toHaveLength(22);
     expect(without).toEqual(WITHOUT_METHOD);
   });
 });

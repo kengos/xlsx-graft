@@ -205,9 +205,9 @@ and keeps the cell's value, in this example the formula in B4.
   the exception is raised again, or the `break` value is returned, as without
   a session. The book has no `save` or `close`, and a book used after its
   block ended raises `XlsxGraft::ClosedError`.
-- There is one method on the book for each op except `create`, `open`, `save`
-  and `autoFilter` (reference page `write-ops-tables`), which has none yet and
-  is written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+- There is one method on the book for each op except `create`, `open` and
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
   `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
@@ -220,7 +220,7 @@ and keeps the cell's value, in this example the formula in B4.
   snake_case or camelCase. A method returns nil. The gem does not check the
   content of a value (only an `XlsxGraft::TimeOfDay` checks its parts, when it
   is made); the engine does, and stops the session for one it does not take. An
-  op that has no method, such as `autoFilter`, is written with `raw_op(hash)`,
+  op that has no method, such as `addTable`, is written with `raw_op(hash)`,
   with the engine's names as they are.
 - `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
   read one at a time, each row an Array of cells, or a Hash

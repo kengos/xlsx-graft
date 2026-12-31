@@ -244,9 +244,9 @@ and keeps the cell's value, in this example the formula in B4.
   error too, but `build` is called: the session reads the input itself. The
   book has no `save` or `close`, and a book used after `build` returned raises
   `xlsx_graft.ClosedError`.
-- There is one method on the book for each op except `create`, `open`, `save`
-  and `autoFilter` (reference page `write-ops-tables`), which has none yet and
-  is written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+- There is one method on the book for each op except `create`, `open` and
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
   `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
@@ -259,7 +259,7 @@ and keeps the cell's value, in this example the formula in B4.
   such as `font=` or `allow=` may be snake_case or camelCase. A method returns
   `None`. The package does not check the content of a value; the engine does,
   and stops the session for one it does not take. An op that has no method,
-  such as `autoFilter`, is written with `raw_op(mapping)`, with the engine's
+  such as `addTable`, is written with `raw_op(mapping)`, with the engine's
   names as they are. The package holds the ops and sends them once 64 KiB are
   held, when `stopped` is read, when a row method is called, or when `build`
   ends.
