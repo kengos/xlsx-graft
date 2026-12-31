@@ -25,7 +25,8 @@ JSON (--format json) is one line, a contract:
                refuses it as sheet_unreadable); STATE is visible, hidden
                or veryHidden. Empty when the workbook cannot be read.
   error        null, or why there is no list:
-               {"code": "workbook_unreadable", "message": TEXT}
+               {"code": "workbook_unreadable", "message": TEXT,
+               "detail": null}
   diagnostics  every problem found in opening the workbook, as every host
                prints them; read prints them too
 

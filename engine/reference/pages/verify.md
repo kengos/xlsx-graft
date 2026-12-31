@@ -32,7 +32,7 @@ The values of `targets`, `bestEffort` and `failOn` are not checked by the tool. 
 | `ok` | boolean | `true` when the check found nothing that fails it: no error, no diagnostic that `failOn` makes an error (a warning, with `failOn: warn`), and no `error` below. An error among the dropped diagnostics (see `diagnostics_truncated`) also makes `ok` false. |
 | `failOn` | `error` or `warn` | How strict this result is: the stricter of the policy's `failOn` and the call's. |
 | `counts` | object | `error`, `warn` and `notice`: how many diagnostics of each severity are listed in `diagnostics`. It does not count the ones dropped. |
-| `error` | object or `null` | `null`, or `{"code": "io", "message": ...}` when the workbook could not be opened or read, or is not a regular file. This is the only failure that is not a diagnostic: everything the workbook shows, and every fault of the policy or the call, is a diagnostic. |
+| `error` | object or `null` | `null`, or `{"code": "io", "message": ..., "detail": ...}` when the workbook could not be opened or read, or is not a regular file. This is the only failure that is not a diagnostic: everything the workbook shows, and every fault of the policy or the call, is a diagnostic. `error.detail` is a string or `null`: the whole message when `message`, which is one short line, cuts the path or what the operating system says or leaves out a control character of it. |
 | `diagnostics` | array | Every problem found, in the order found. Each has `code`, `severity`, `message`, `args`, `location`, `decidedBy` and `fix`. The pages `diagnostics-*` explain each code. |
 
 The keys and their types are a contract: a key may be added and none is renamed or retyped. The result has no version key.

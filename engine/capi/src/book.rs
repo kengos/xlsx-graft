@@ -14,7 +14,7 @@
 
 use crate::message::failed;
 use crate::rows::XlsxGraftRows;
-use crate::shared::{Failure, Shared};
+use crate::shared::Shared;
 use crate::sheet::XlsxGraftSheet;
 use crate::status::{
     XLSX_GRAFT_ERR_SHEET_AMBIGUOUS, XLSX_GRAFT_ERR_SHEET_NOT_FOUND,
@@ -25,6 +25,7 @@ use serde::Serialize;
 use std::io::{Read, Seek};
 use std::rc::Rc;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
+use xlsx_graft_host::Failure;
 use xlsx_graft_package::Limits;
 use xlsx_graft_read::{Book, ReadLimits, Refusal, SheetChoice};
 use xlsx_graft_spool::TempFiles;
@@ -82,7 +83,7 @@ impl XlsxGraftBook {
         // A workbook that cannot be read is the book's error from the
         // start, as `read`'s end line says it.
         if opened.book.is_none() {
-            opened.refuse(&Refusal::WorkbookUnreadable);
+            opened.refuse(Refusal::WorkbookUnreadable);
         }
         Ok(opened)
     }
@@ -105,7 +106,7 @@ impl XlsxGraftBook {
         let rows = book
             .choose(choice)
             .and_then(|(index, _)| book.open_rows(index))
-            .map_err(|refusal| self.refuse(&refusal))?;
+            .map_err(|refusal| self.refuse(refusal))?;
         XlsxGraftRows::new(rows, Rc::clone(&self.shared))
     }
 
@@ -136,19 +137,20 @@ impl XlsxGraftBook {
 
     /// The workbook, or [`XLSX_GRAFT_ERR_WORKBOOK_UNREADABLE`], kept.
     fn readable(&self) -> Result<&Book<Reader>, i32> {
-        (self.book.as_ref()).ok_or_else(|| self.refuse(&Refusal::WorkbookUnreadable))
+        (self.book.as_ref()).ok_or_else(|| self.refuse(Refusal::WorkbookUnreadable))
     }
 
     /// Keeps `refusal` as the book's failure, and returns its status.
-    fn refuse(&self, refusal: &Refusal) -> i32 {
-        self.shared.fail(refusal.code(), refusal.to_string());
-        match refusal {
+    fn refuse(&self, refusal: Refusal) -> i32 {
+        let status = match &refusal {
             Refusal::WorkbookUnreadable => XLSX_GRAFT_ERR_WORKBOOK_UNREADABLE,
             Refusal::NoSuchName(_) | Refusal::NoSuchIndex { .. } => XLSX_GRAFT_ERR_SHEET_NOT_FOUND,
             Refusal::Duplicate(_) => XLSX_GRAFT_ERR_SHEET_AMBIGUOUS,
             Refusal::NotWorksheet { .. } => XLSX_GRAFT_ERR_SHEET_NOT_WORKSHEET,
             Refusal::SheetUnreadable(_) => XLSX_GRAFT_ERR_SHEET_UNREADABLE,
-        }
+        };
+        self.shared.fail(refusal.into());
+        status
     }
 }
 

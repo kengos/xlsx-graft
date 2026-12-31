@@ -1,8 +1,8 @@
 //! Unit tests for what the entry points share: the guard around a body,
 //! the poisoning of a book after a panic, the UTF-8 check, and
-//! `xlsx_graft_error_message`.
+//! `xlsx_graft_error_message` and `xlsx_graft_error_detail`.
 
-use super::{run, run_on, text, xlsx_graft_error_message};
+use super::{run, run_on, text, xlsx_graft_error_detail, xlsx_graft_error_message};
 use crate::message::failed;
 use crate::shared::Shared;
 use crate::status::*;
@@ -51,26 +51,37 @@ fn text_that_is_not_utf8_is_an_invalid_argument() {
     assert_eq!(unsafe { text(bytes.as_ptr(), 1) }, Ok("a"));
 }
 
+/// One of the two entry points of the reason of a failure.
+type Entry = unsafe extern "C" fn(*mut *const u8, *mut usize) -> i32;
+
 #[test]
-fn the_message_of_the_last_failure_is_lent() {
-    failed("no such file");
-    let (mut ptr, mut len) = (ptr::null(), 0);
-    // SAFETY: both arguments are writable slots of the declared types.
-    let status = unsafe { xlsx_graft_error_message(&raw mut ptr, &raw mut len) };
-    assert_eq!(status, XLSX_GRAFT_OK);
-    // SAFETY: on OK the message is `len` bytes, alive until the next failure.
-    let message = unsafe { std::slice::from_raw_parts(ptr, len) };
-    assert_eq!(message, b"no such file");
+fn the_message_and_the_detail_of_the_last_failure_are_lent() {
+    failed("no such\nfile");
+    let entries: [(Entry, &[u8]); 2] = [
+        (xlsx_graft_error_message, b"no suchfile"),
+        (xlsx_graft_error_detail, b"no such\nfile"),
+    ];
+    for (entry, expected) in entries {
+        let (mut ptr, mut len) = (ptr::null(), 0);
+        // SAFETY: both arguments are writable slots of the declared types.
+        let status = unsafe { entry(&raw mut ptr, &raw mut len) };
+        assert_eq!(status, XLSX_GRAFT_OK);
+        // SAFETY: on OK `len` bytes are lent, alive until the next failure.
+        let lent = unsafe { std::slice::from_raw_parts(ptr, len) };
+        assert_eq!(lent, expected);
+    }
 }
 
 #[test]
-fn a_null_out_pointer_is_refused_for_the_message() {
-    let mut len = usize::MAX;
-    // SAFETY: `len` is a writable slot; the null `out_ptr` is what is tested.
-    let status = unsafe { xlsx_graft_error_message(ptr::null_mut(), &raw mut len) };
-    assert_eq!((status, len), (XLSX_GRAFT_ERR_NULL_ARG, usize::MAX));
-    let mut out = ptr::dangling();
-    // SAFETY: `out` is a writable slot; the null `out_len` is what is tested.
-    let status = unsafe { xlsx_graft_error_message(&raw mut out, ptr::null_mut()) };
-    assert_eq!((status, out), (XLSX_GRAFT_ERR_NULL_ARG, ptr::dangling()));
+fn a_null_out_pointer_is_refused_and_the_other_one_is_not_written() {
+    for entry in [xlsx_graft_error_message as Entry, xlsx_graft_error_detail] {
+        let mut len = 7_usize;
+        // SAFETY: a null `out_ptr` is allowed, `out_len` is a writable slot.
+        let status = unsafe { entry(ptr::null_mut(), &raw mut len) };
+        assert_eq!((status, len), (XLSX_GRAFT_ERR_NULL_ARG, 7));
+        let mut out = ptr::dangling();
+        // SAFETY: a null `out_len` is allowed, `out_ptr` is a writable slot.
+        let status = unsafe { entry(&raw mut out, ptr::null_mut()) };
+        assert_eq!((status, out), (XLSX_GRAFT_ERR_NULL_ARG, ptr::dangling()));
+    }
 }

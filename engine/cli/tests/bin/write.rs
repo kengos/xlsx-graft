@@ -256,7 +256,7 @@ fn a_policy_file_that_cannot_be_read_is_an_io_error_with_exit_1() {
             r#"{"ok":false,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
             r#""error":{"code":"io","message":"the policy /no/such/policy.json could not be read: "#,
-            r#"No such file or directory (os error 2)"},"#,
+            r#"No such file or directory (os error 2)","detail":null},"#,
             r#""diagnostics":[],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#,
         ))
     );
@@ -286,7 +286,7 @@ fn an_input_workbook_that_cannot_be_opened_is_an_io_error_with_exit_1() {
             r#"{"ok":false,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
             r#""error":{"code":"io","message":"/no/such/in.xlsx could not be opened: "#,
-            r#"No such file or directory (os error 2)"},"#,
+            r#"No such file or directory (os error 2)","detail":null},"#,
             r#""diagnostics":[],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#,
         ))
     );

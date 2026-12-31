@@ -12,7 +12,7 @@ mod json;
 mod select;
 mod text;
 
-use crate::workbook::{self, Refused};
+use crate::workbook;
 use crate::{CliError, Format, Outcome};
 use clap::Args;
 pub(crate) use help::{AFTER_LONG_HELP, LONG_ABOUT};
@@ -21,6 +21,7 @@ use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::PathBuf;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
+use xlsx_graft_host::Failure;
 use xlsx_graft_read::{Book, Refusal, Row};
 
 /// The arguments of `read`.
@@ -56,7 +57,7 @@ struct End {
     /// How many rows were printed.
     rows: u64,
     /// Why no sheet was read to its end, when none was.
-    error: Option<Refused>,
+    error: Option<Failure>,
     /// Every problem found in the workbook.
     diagnostics: Vec<Record>,
 }
@@ -94,7 +95,7 @@ pub(crate) fn run(
     let mut end = End::default();
     match book {
         Some(book) => read(&book, args, sink, &mut end, &mut diagnostics)?,
-        None => end.error = Some(Refused(Refusal::WorkbookUnreadable)),
+        None => end.error = Some(Refusal::WorkbookUnreadable.into()),
     }
     end.ok = end.error.is_none() && !diagnostics.has_errors();
     end.diagnostics = diagnostics.finish();
@@ -119,7 +120,7 @@ fn read(
     let (index, sheet) = match book.choose(select::choice(args)) {
         Ok(chosen) => chosen,
         Err(refusal) => {
-            end.error = Some(Refused(refusal));
+            end.error = Some(refusal.into());
             return Ok(());
         }
     };
@@ -128,7 +129,7 @@ fn read(
     let mut rows = match book.open_rows(index) {
         Ok(rows) => rows,
         Err(refusal) => {
-            end.error = Some(Refused(refusal));
+            end.error = Some(refusal.into());
             return Ok(());
         }
     };

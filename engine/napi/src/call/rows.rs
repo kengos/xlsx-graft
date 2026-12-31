@@ -7,7 +7,7 @@
 //! decide.
 
 use super::handle::BookHandle;
-use super::{message, owned};
+use super::{Reason, owned, reason};
 use std::rc::Rc;
 use xlsx_graft_capi::{
     XLSX_GRAFT_OK, XLSX_GRAFT_VALUE_BOOLEAN, XLSX_GRAFT_VALUE_DATE, XLSX_GRAFT_VALUE_DATETIME,
@@ -36,6 +36,8 @@ pub struct Next {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
     /// The row, `None` at the end of the sheet or on a status other than
     /// `XLSX_GRAFT_OK`.
     pub row: Option<Row>,
@@ -110,11 +112,12 @@ impl Rows {
         let status = unsafe {
             xlsx_graft_rows_next(self.handle, &raw mut number, &raw mut values, &raw mut len)
         };
-        let message = message(status);
+        let Reason { message, detail } = reason(status);
         if status != XLSX_GRAFT_OK || number == 0 {
             return Next {
                 status,
                 message,
+                detail,
                 row: None,
             };
         }
@@ -133,6 +136,7 @@ impl Rows {
         Next {
             status,
             message,
+            detail,
             row: Some(Row { number, cells }),
         }
     }

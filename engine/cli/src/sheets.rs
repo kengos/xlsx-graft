@@ -8,7 +8,7 @@
 mod help;
 
 use crate::text::problems;
-use crate::workbook::{self, Refused};
+use crate::workbook;
 use crate::{CliError, Format, Outcome};
 use clap::Args;
 pub(crate) use help::{AFTER_LONG_HELP, LONG_ABOUT};
@@ -17,7 +17,7 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
-use xlsx_graft_host::{Escape, write_escaped};
+use xlsx_graft_host::{Escape, Failure, write_escaped};
 use xlsx_graft_read::{Refusal, Sheet, SheetKind, SheetState};
 
 /// The arguments of `sheets`.
@@ -35,7 +35,7 @@ struct Listing {
     /// The sheets, hidden ones and every kind included.
     sheets: Vec<Listed>,
     /// Why there is no list, when there is none.
-    error: Option<Refused>,
+    error: Option<Failure>,
     /// Every problem found in opening the workbook.
     diagnostics: Vec<Record>,
 }
@@ -88,7 +88,7 @@ pub(crate) fn run(
     let book = workbook::open(&args.path, &mut diagnostics)?;
     let error = book
         .is_none()
-        .then_some(Refused(Refusal::WorkbookUnreadable));
+        .then(|| Failure::from(Refusal::WorkbookUnreadable));
     let sheets = book.as_ref().map_or(&[][..], |book| book.sheets());
     let listing = Listing {
         ok: error.is_none() && !diagnostics.has_errors(),

@@ -155,9 +155,11 @@ impl SheetEdit {
             });
         };
         // What the zip reader finds wrong with the part is not reported: the
-        // edit's `open` reported it, and the error says the part is unreadable.
+        // edit's `open` reported it. The error does not name the part: it is an
+        // `Io`, which a host quotes whole, and a workbook decides how long the
+        // names of its parts are.
         let mut diagnostics = Diagnostics::new();
-        let unreadable = || io::Error::other(format!("the part {} cannot be read", self.part));
+        let unreadable = || io::Error::other("a worksheet part cannot be read again");
         let entry = package.open_part(index, &mut diagnostics)?;
         let entry = entry.ok_or_else(unreadable)?;
         let mut reader = XmlStreamReader::new(BufReader::new(entry), &self.limits.xml);

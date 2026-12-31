@@ -3,7 +3,7 @@
 use super::outcome;
 use crate::Outcome;
 use std::io::Cursor;
-use xlsx_graft_host::{FailOn, Input, WriteReport, WriteSetup, write_bytes};
+use xlsx_graft_host::{FailOn, Failure, Input, WriteReport, WriteSetup, write_bytes};
 use xlsx_graft_spool::MemorySpools;
 
 /// The result of a session that creates a workbook, and is ok.
@@ -32,6 +32,6 @@ fn a_result_of_a_policy_that_is_not_valid_is_invalid() {
 
 #[test]
 fn a_file_that_could_not_be_read_is_a_failure() {
-    let report = WriteReport::io_failure(String::from("it failed"), FailOn::Error);
+    let report = WriteReport::io_failure(Failure::io(String::from("it failed")), FailOn::Error);
     assert_eq!(outcome(&report, false), Outcome::Failure);
 }

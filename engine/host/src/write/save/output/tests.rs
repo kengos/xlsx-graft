@@ -3,6 +3,7 @@
 
 use super::outcome;
 use crate::save::SelfVerifyError;
+use crate::support::{assert_said_at_length, long_error};
 use xlsx_graft_package::PackageError;
 use xlsx_graft_verify::VerifyError;
 use xlsx_graft_write::WriteError;
@@ -40,4 +41,17 @@ fn a_workbook_that_was_not_written_is_no_failure_and_no_saved() {
     let (error, saved) = outcome(Ok(None));
     assert!(error.is_none());
     assert!(saved.is_none());
+}
+
+#[test]
+fn what_the_operating_system_says_at_length_is_whole_in_the_detail() {
+    let written = SelfVerifyError::Write(WriteError::Io(long_error()));
+    let (error, _) = outcome(Err(written));
+    assert_said_at_length(&error.unwrap(), "writing the zip failed: ");
+    let cause = VerifyError::Package(PackageError::Io(long_error()));
+    let (error, _) = outcome(Err(SelfVerifyError::Verify(cause)));
+    assert_said_at_length(
+        &error.unwrap(),
+        "the workbook written could not be read back: reading the package failed: ",
+    );
 }

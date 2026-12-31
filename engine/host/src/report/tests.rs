@@ -70,7 +70,8 @@ fn a_report_that_holds_an_error_is_never_ok() {
         report.error,
         Some(Failure {
             code: "io",
-            message: "x".to_owned()
+            message: "x".to_owned(),
+            detail: None,
         })
     );
 }
@@ -111,7 +112,7 @@ fn the_failon_of_two_is_the_stricter_and_error_when_neither_says() {
 }
 
 #[test]
-fn the_json_has_these_keys_in_this_order_and_a_failure_has_two() {
+fn the_json_has_these_keys_in_this_order_and_a_failure_has_three() {
     let clean = Report::finished(Diagnostics::new(), FailOn::Error, None);
     assert_eq!(
         clean.to_json().unwrap(),
@@ -124,7 +125,7 @@ fn the_json_has_these_keys_in_this_order_and_a_failure_has_two() {
     );
     assert_eq!(
         failed.to_json().unwrap(),
-        r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"error":{"code":"io","message":"gone"},"diagnostics":[]}"#
+        r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"error":{"code":"io","message":"gone","detail":null},"diagnostics":[]}"#
     );
     let listed = Report::finished(found(&[error()], 10), FailOn::Error, None);
     let value = json(&listed.to_json().unwrap());
@@ -152,12 +153,12 @@ fn counts_tally_each_severity_and_read_singular_for_one() {
 
 #[test]
 fn an_io_failure_is_not_ok_and_lists_nothing() {
-    let report = Report::io_failure("m".to_owned(), FailOn::Warn);
+    let report = Report::io_failure(Failure::io("m".to_owned()), FailOn::Warn);
     assert_eq!(
         report.to_json().unwrap(),
         concat!(
             r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
-            r#""error":{"code":"io","message":"m"},"diagnostics":[]}"#
+            r#""error":{"code":"io","message":"m","detail":null},"diagnostics":[]}"#
         )
     );
 }

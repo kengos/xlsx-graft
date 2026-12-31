@@ -2,7 +2,7 @@
 //! workbook that is accepted, one that is refused and one that is not
 //! checked, and the server's policy.
 
-use super::call_with;
+use super::{call_with, list};
 use crate::Context;
 use crate::rpc::{INVALID_PARAMS, RpcError};
 use serde_json::{Value, json};
@@ -146,4 +146,47 @@ fn the_server_policy_decides_a_limit_of_the_check() {
     let limit = &result["structuredContent"]["diagnostics"][0]["decidedBy"];
     assert_eq!(limit["name"], "maxEntries");
     assert_eq!(limit["source"], "policy");
+}
+
+#[test]
+fn the_error_of_a_result_has_the_keys_the_output_schema_requires() {
+    let path = format!("/no/such/{}", "d".repeat(200));
+    let calls = [
+        ("verify", json!({ "path": path })),
+        ("tree", json!({ "path": path })),
+        ("describe_sheet", json!({ "path": path })),
+    ];
+    for (name, arguments) in calls {
+        let params = json!({ "name": name, "arguments": arguments });
+        let result = call_with(&params, &Context::default()).unwrap();
+        let error = &result["structuredContent"]["error"];
+        let gone = "could not be opened: No such file or directory (os error 2)";
+        assert_eq!(
+            *error,
+            json!({
+                "code": "io",
+                "message": format!("/no/such/{}… {gone}", "d".repeat(191)),
+                "detail": format!("{path} {gone}"),
+            })
+        );
+        let tools = list();
+        let tool = (tools["tools"].as_array().unwrap().iter())
+            .find(|tool| tool["name"] == name)
+            .unwrap();
+        let schema = &tool["outputSchema"]["properties"]["error"];
+        let keys =
+            |value: &Value| -> Vec<String> { value.as_object().unwrap().keys().cloned().collect() };
+        assert_eq!(keys(&schema["properties"]), keys(error));
+        let mut required: Vec<_> = (schema["required"].as_array().unwrap().iter())
+            .map(|key| key.as_str().unwrap().to_owned())
+            .collect();
+        required.sort();
+        let mut there = keys(error);
+        there.sort();
+        assert_eq!(required, there);
+        // The text a person reads has the message alone.
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains(error["message"].as_str().unwrap()), "{text}");
+        assert!(!text.contains(&path), "{text}");
+    }
 }

@@ -23,6 +23,10 @@
 //! and their types are the contract; a key may be added, never renamed or
 //! retyped.
 //!
+//! - `error` is `null`, or the [`Failure`](crate::Failure) that kept the sheet
+//!   from being read to its end: its `message` quotes the name asked for or the
+//!   path as an [`Echo`], and its `detail` has the whole sentence when that cut
+//!   it.
 //! - `sheet` is the sheet that was read: `index` in the workbook's list,
 //!   its `name` as an [`Echo`], its `kind` (`worksheet`, `chartsheet`,
 //!   `dialogsheet`, `macrosheet`, or `unknown` when its part is not known)
@@ -87,7 +91,8 @@
 //! | the table of the text | [`GridText::MAX_DRAWN_CELLS`], 100,000 cells drawn, else a list of the cells with a value | 0.5 MB |
 //! | `merges` | [`SheetRequest::MAX_MERGES`], 100,000 | 2.4 MB |
 //! | `sheet.name`, `dimension` | an [`Echo`], 200 characters | 800 bytes each |
-//! | `error.message` | a fixed sentence, a name as an [`Echo`], and for `io` the system's message and the path the caller gave, as it was given | a few KB and the path |
+//! | `error.message` | a fixed sentence, and the path, the name or the system's message in it as an [`Echo`], 200 characters | about 1 KB |
+//! | `error.detail` | the same sentence with the path, the name asked for or the system's message whole | the length of that text, and a fixed sentence |
 //! | `diagnostics` | `maxDiagnostics`, 10,000 at most, 10 KiB each at most | 100 MB at most, 10 MB at the default of 1,000 |
 //!
 //! Without the diagnostics, a result is some 15 MB of JSON or 13 MB of text

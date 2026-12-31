@@ -13,6 +13,7 @@ fn the_version_is_the_engine_version() {
         status: XLSX_GRAFT_OK,
         value: Some(env!("CARGO_PKG_VERSION").to_owned()),
         message: None,
+        detail: None,
     };
     assert_eq!(version(), expected);
 }
@@ -37,6 +38,7 @@ fn every_other_status_is_passed_through_without_a_value() {
                 status,
                 value: None,
                 message: None,
+                detail: None,
             }
         );
     }
@@ -51,5 +53,19 @@ fn a_lent_value_on_io_carries_the_c_abis_message_instead() {
     let outcome = unsafe { read(XLSX_GRAFT_ERR_IO, std::ptr::null(), 0) };
     let message = outcome.message.unwrap();
     assert!(message.starts_with("/no/such/book.xlsx: "), "{message}");
+    assert_eq!(outcome.detail, None);
     assert_eq!((outcome.status, outcome.value), (XLSX_GRAFT_ERR_IO, None));
+}
+
+#[test]
+fn a_long_path_of_a_book_that_does_not_open_is_whole_in_the_detail() {
+    let path = format!("/no/such/{}\nb.xlsx", "d".repeat(200));
+    drop(crate::call::Book::open_path(&path));
+    // SAFETY: as above.
+    let outcome = unsafe { read(XLSX_GRAFT_ERR_IO, std::ptr::null(), 0) };
+    let message = outcome.message.unwrap();
+    let detail = outcome.detail.unwrap();
+    let reason = detail.strip_prefix(&path).unwrap();
+    assert!(reason.starts_with(": "), "{detail}");
+    assert_eq!(message, format!("/no/such/{}…{reason}", "d".repeat(191)));
 }

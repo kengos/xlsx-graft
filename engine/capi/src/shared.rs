@@ -5,10 +5,10 @@
 
 use crate::book::Reader;
 use crate::message::failed;
-use serde::Serialize;
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 use xlsx_graft_diagnostics::Diagnostics;
+use xlsx_graft_host::Failure;
 use xlsx_graft_read::SheetRows;
 
 /// A sheet's rows, which the book's close takes away from its handle.
@@ -16,16 +16,6 @@ pub(crate) type Rows = RefCell<Option<SheetRows<Reader>>>;
 
 /// A rows handle's hold on its rows.
 pub(crate) type Live = Rc<Rows>;
-
-/// Why a book or its rows stopped short, as `read`'s end line says it:
-/// `{"code": ..., "message": ...}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub(crate) struct Failure {
-    /// A refusal's code (`sheet_not_found`, ...) or `io`.
-    pub(crate) code: &'static str,
-    /// English for a person.
-    pub(crate) message: String,
-}
 
 /// The state of one book and its rows handles.
 pub(crate) struct Shared {
@@ -49,9 +39,9 @@ impl Shared {
     }
 
     /// Keeps `failure` unless one is kept already.
-    pub(crate) fn fail(&self, code: &'static str, message: String) {
+    pub(crate) fn fail(&self, failure: Failure) {
         let kept = self.failure.take();
-        self.failure.set(kept.or(Some(Failure { code, message })));
+        self.failure.set(kept.or(Some(failure)));
     }
 
     /// The first failure, if any.

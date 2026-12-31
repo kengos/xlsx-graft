@@ -5,7 +5,6 @@
 use super::text::Text;
 use super::{End, Sink};
 use crate::CliError;
-use crate::workbook::Refused;
 use std::io::{self, Write};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
 use xlsx_graft_read::Refusal;
@@ -16,7 +15,7 @@ fn text_flushes_the_rows_before_the_problems_and_passes_a_closed_stderr_over() {
     let missing = Diagnostic::SharedStringMissing { index: 7 };
     diagnostics.push(missing, Location::default());
     let end = End {
-        error: Some(Refused(Refusal::WorkbookUnreadable)),
+        error: Some(Refusal::WorkbookUnreadable.into()),
         diagnostics: diagnostics.finish(),
         ..End::default()
     };

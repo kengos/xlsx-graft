@@ -66,8 +66,8 @@ unsafe fn on(write: *const XlsxGraftWrite, body: impl FnOnce() -> Result<(), i32
 /// [`XLSX_GRAFT_ERR_NULL_ARG`](crate::XLSX_GRAFT_ERR_NULL_ARG) when a pointer
 /// that must not be null is,
 /// [`XLSX_GRAFT_ERR_IO`](crate::XLSX_GRAFT_ERR_IO) when the library's thread
-/// cannot be started (the reason is in `xlsx_graft_error_message`); none of
-/// them writes `*out_write`.
+/// cannot be started (`xlsx_graft_error_message` and
+/// `xlsx_graft_error_detail` say why); none of them writes `*out_write`.
 ///
 /// # Safety
 ///

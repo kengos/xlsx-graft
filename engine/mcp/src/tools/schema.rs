@@ -3,15 +3,16 @@
 
 use serde_json::{Value, json};
 
-/// The schema of a result's `error`: `null`, or `{ code, message }`.
+/// The schema of a result's `error`: `null`, or `{ code, message, detail }`.
 pub(super) fn error() -> Value {
     json!({
         "type": ["object", "null"],
         "properties": {
             "code": { "type": "string" },
             "message": { "type": "string" },
+            "detail": { "type": ["string", "null"] },
         },
-        "required": ["code", "message"],
+        "required": ["code", "message", "detail"],
     })
 }
 

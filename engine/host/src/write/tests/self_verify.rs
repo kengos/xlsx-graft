@@ -225,7 +225,7 @@ fn io_error(message: &str) -> String {
     format!(
         concat!(
             r#"{{"ok":false,"failOn":"error","counts":{{"error":0,"warn":0,"notice":0}},"#,
-            r#""carriedCounts":{{"error":0,"warn":0,"notice":0}},"error":{{"code":"io","message":{message}}},"#,
+            r#""carriedCounts":{{"error":0,"warn":0,"notice":0}},"error":{{"code":"io","message":{message},"detail":null}},"#,
             r#""diagnostics":[],"carriedDiagnostics":[],"stylesPart":null,"sheets":[]}}"#
         ),
         message = serde_json::to_string(message).unwrap()

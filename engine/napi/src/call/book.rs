@@ -12,7 +12,7 @@
 
 use super::handle::BookHandle;
 use super::rows::Rows;
-use super::{Outcome, message, owned, read};
+use super::{Outcome, Reason, owned, read, reason};
 use std::rc::Rc;
 use xlsx_graft_capi::{
     XLSX_GRAFT_OK, XLSX_GRAFT_SHEET_CHARTSHEET, XLSX_GRAFT_SHEET_DIALOGSHEET,
@@ -34,6 +34,8 @@ pub struct Book {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
 }
 
 /// The sheets of a book, or the status refusing them.
@@ -84,10 +86,12 @@ impl Book {
     /// `XLSX_GRAFT_OK`: on any other status the C ABI says to read no
     /// out-parameter, so it is never closed.
     fn opened(status: i32, handle: *mut XlsxGraftBook) -> Self {
+        let Reason { message, detail } = reason(status);
         Self {
             handle: BookHandle::new(owned(status, handle)),
             status,
-            message: message(status),
+            message,
+            detail,
         }
     }
 

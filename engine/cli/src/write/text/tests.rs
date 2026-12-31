@@ -4,7 +4,7 @@
 use super::WriteText;
 use std::io::Cursor;
 use std::path::Path;
-use xlsx_graft_host::{FailOn, Input, SheetEntry, WriteReport, WriteSetup, write_bytes};
+use xlsx_graft_host::{FailOn, Failure, Input, SheetEntry, WriteReport, WriteSetup, write_bytes};
 use xlsx_graft_spool::MemorySpools;
 
 const CREATE: &str = r#"{"op":"create"}"#;
@@ -91,8 +91,10 @@ fn a_fault_of_the_rules_is_listed_with_its_line_and_pointer() {
 
 #[test]
 fn a_file_that_could_not_be_read_is_said_before_the_last_line() {
-    let report =
-        WriteReport::io_failure(String::from("in.xlsx could not be opened"), FailOn::Error);
+    let report = WriteReport::io_failure(
+        Failure::io(String::from("in.xlsx could not be opened")),
+        FailOn::Error,
+    );
     assert_eq!(
         text(&report),
         "could not write: in.xlsx could not be opened\n0 errors, 0 warnings, 0 notices — not ok\n"
@@ -199,7 +201,7 @@ fn what_the_input_had_follows_the_diagnostics_of_the_session_and_comes_before_th
 fn a_sheet_name_is_escaped_to_stay_on_its_line_and_a_sheet_without_a_last_row_has_no_range() {
     // A session never makes a sheet with a first row and no last row, so the
     // result is built by hand.
-    let mut report = WriteReport::io_failure(String::new(), FailOn::Error);
+    let mut report = WriteReport::io_failure(Failure::io(String::new()), FailOn::Error);
     report.error = None;
     report.ok = true;
     let sheet = |name: &str, first_row, last_row| SheetEntry {
