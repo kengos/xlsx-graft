@@ -25,8 +25,7 @@ pub struct ExistingTable {
     /// Whether its data is the cells of the worksheet: its `tableType` is left
     /// out or is `worksheet`, and not a query or an XML map.
     pub of_cells: bool,
-    /// Whether the last row of its `ref` is the empty row Excel shows to type in
-    /// (`insertRow`).
+    /// Whether it says that it shows an empty row to type in (`insertRow`).
     pub insert_row: bool,
     /// Whether the part can be given another range
     /// ([`TableChange::Extend`](super::TableChange::Extend)): not when it has a
@@ -37,7 +36,7 @@ pub struct ExistingTable {
     /// undone, when the columns can be put in another order
     /// ([`TableChange::Replace`](super::TableChange::Replace)). `None` when the
     /// `tableColumn`s are not one for each column of the `ref`, one of them has
-    /// no `name`, the part has a second `autoFilter` or `tableColumns`, keeps its
+    /// no `name` or one that is longer than 255 UTF-16 code units, the part has a second `autoFilter` or `tableColumns`, keeps its
     /// `autoFilter`, its `sortState` or its `tableColumns` in an
     /// `mc:AlternateContent`, or has one as a child of its `autoFilter` or its
     /// `tableColumns`; and when the sheet has more than one table part, so that
@@ -110,6 +109,10 @@ fn of_root(part: &PartName, start: &BytesStart<'_>) -> Option<ExistingTable> {
 /// The most columns a table has: those of a sheet.
 const MOST_COLUMNS: usize = 16_384;
 
+/// The most UTF-16 code units Excel takes in the name of a column. The names are
+/// held until the session saves, so a longer one is not kept.
+const MOST_NAME_UNITS: usize = 255;
+
 /// What the scan reads of the children of the root.
 struct Scan {
     /// The elements open: 0 outside the root.
@@ -123,7 +126,7 @@ struct Scan {
     /// Whether the last child of the root is a `tableColumns`.
     in_list: bool,
     /// The names of the `tableColumn`s; `None` when they are not to be kept, one
-    /// has no `name`, or they are more than a table has.
+    /// has no `name` or too long a one, or they are more than a table has.
     names: Option<Vec<String>>,
 }
 
@@ -162,6 +165,7 @@ impl Scan {
             }
             2 if self.in_list && is_main(name, "tableColumn") => {
                 let name = attribute(start, "name").map(|name| unescaped(&name));
+                let name = name.filter(|name| name.encode_utf16().nth(MOST_NAME_UNITS).is_none());
                 let names = self.names.take().filter(|names| names.len() < MOST_COLUMNS);
                 self.names = names.zip(name).map(|(mut names, name)| {
                     names.push(name);

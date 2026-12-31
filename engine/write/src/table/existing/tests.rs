@@ -155,6 +155,19 @@ fn the_names_are_unescaped_and_one_for_each_column_of_the_range() {
         columns("A1:B2", &format!("<extLst>{COLUMNS}</extLst>")),
         None
     );
+    // Excel gives a column a name of at most 255 UTF-16 code units, counted with
+    // the escapes undone; the last of these is a surrogate pair past them.
+    let named = |name: &str| {
+        let body = list(&format!(
+            r#"<tableColumn name="{name}"/><tableColumn name="b"/>"#
+        ));
+        columns("A1:B2", &body)
+    };
+    let long = format!("{}\n", "a".repeat(254));
+    let written = format!("{}_x000a_", "a".repeat(254));
+    assert_eq!(named(&written), Some(vec![long, "b".to_owned()]));
+    assert_eq!(named(&"a".repeat(256)), None);
+    assert_eq!(named(&format!("{}\u{1f600}", "a".repeat(254))), None);
     // Two tables of a sheet do not keep their names.
     let xml = format!(r#"<table xmlns="{NS}" ref="A1:B3">{COLUMNS}</table>"#);
     let unnamed = ExistingTable {
