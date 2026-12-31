@@ -666,7 +666,7 @@ fn a_worksheet_whose_table_parts_are_a_choice_of_content_takes_no_table() {
 }
 
 #[test]
-fn a_table_name_and_a_sheet_name_the_workbook_escapes_are_hints_as_they_read() {
+fn a_table_name_the_workbook_writes_with_a_character_reference_is_a_hint_as_it_reads() {
     let input = workbook_of("Plain", "It&#101;ms", super::layout::PLAIN);
     let table = add("Plain", "Items", "A1", &["a"], "");
     let expected = refused("table_name_taken", "addTable", "Items", 2, "/name");

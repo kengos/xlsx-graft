@@ -85,6 +85,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             existing.apply(run, op, reading, &mut self.totals)
         })
     }
+
     /// Checks that the relationships of the part `index` were all read, for
     /// the op `run`, which adds one.
     ///
