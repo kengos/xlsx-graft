@@ -37,6 +37,18 @@ use crate::sheet::CellRange;
 pub use edit::{TableChange, TableEdit};
 pub use existing::{ExistingTable, HeaderOrder};
 pub use parts::TableParts;
+use xlsx_graft_package::Relationship;
+
+/// The relationship types of a table part, Transitional and Strict.
+const TABLE_TYPES: [&str; 2] = [
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
+    "http://purl.oclc.org/ooxml/officeDocument/relationships/table",
+];
+
+/// Whether `relationship` is that of a worksheet to a table part.
+pub(crate) fn is_table(relationship: &Relationship) -> bool {
+    TABLE_TYPES.contains(&relationship.rel_type())
+}
 
 /// A table to add to a worksheet.
 #[derive(Debug, Clone, PartialEq, Eq)]

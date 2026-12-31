@@ -7,18 +7,12 @@
 
 use crate::error::WriteError;
 use crate::sheet::CellRange;
-use crate::table::ExistingTable;
+use crate::table::{ExistingTable, is_table};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::{Diagnostics, Location};
 use xlsx_graft_package::{Package, PartName, Target};
 use xlsx_graft_xml::XmlLimits;
-
-/// The relationship types of a table part, Transitional and Strict.
-const TABLE_TYPES: [&str; 2] = [
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/table",
-];
 
 /// A table of a sheet that has a header row: its `ref` and the cells of its
 /// header rows.
@@ -62,7 +56,7 @@ pub(super) fn read<R: Read + Seek>(
     let relationships =
         (package.parts().get(index).into_iter()).flat_map(|part| part.relationships());
     let targets: Vec<(usize, PartName)> = relationships
-        .filter(|relationship| TABLE_TYPES.contains(&relationship.rel_type()))
+        .filter(|relationship| is_table(relationship))
         .filter_map(|relationship| match relationship.target() {
             Target::Internal(target) => {
                 let part = package.parts().get(*target)?;
