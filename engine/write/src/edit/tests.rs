@@ -1,13 +1,15 @@
 //! Tests for `PackageEdit`, driven through its public API on a small
 //! package built in memory and read back with `xlsx_graft_package`.
 //! `replace`, `add` and `remove` cover what each call writes, `links` the
-//! `Id` and `Target` of a relationship added, `failures` the calls refused
+//! `Id` and `Target` of a relationship added, `added_source` the links from
+//! a part the edit adds, `failures` the calls refused
 //! and the problems and failures `finish` ends in, `holes` the names an edit
 //! takes against the names the package holds, and `content_types` the rewrite
 //! of the content types stream on plain text. `relative` tests the relative
 //! reference on plain values.
 
 mod add;
+mod added_source;
 mod chain;
 mod content_types;
 mod failures;

@@ -150,8 +150,9 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     /// the package already, since that part would be its relationships;
     /// `name` of the error is then that Relationships part's name.
     ///
-    /// For `link`: [`WriteError::PartMissing`] when its source part is not
-    /// in the package or was removed, [`WriteError::PartReserved`] when its
+    /// For `link`: [`WriteError::PartMissing`] when its source part was
+    /// removed, or is neither in the package nor added by an earlier call,
+    /// [`WriteError::PartReserved`] when its
     /// source is a Relationships part,
     /// [`WriteError::RelationshipTypeInvalid`] when its `rel_type` has a
     /// character XML does not allow, and
@@ -251,6 +252,13 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     /// holds: not the names, the rewriters, the parts added nor the links.
     pub fn package_mut(&mut self) -> &mut Package<R> {
         &mut self.package
+    }
+
+    /// The name, as its call spelled it, of the part added by an earlier call
+    /// that is equivalent to `name`.
+    fn added_part(&self, name: &PartName) -> Option<&PartName> {
+        let Some(Origin::Added(at)) = self.names.get(name) else { return None };
+        self.added.get(*at).map(|added| &added.name)
     }
 
     /// The part `name` of the package, unless it was removed.

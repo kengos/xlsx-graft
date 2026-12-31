@@ -15,7 +15,8 @@ use xlsx_graft_xml::is_xml_char;
 pub enum LinkSource {
     /// The package itself (`/_rels/.rels`).
     Package,
-    /// The part of this name, which the package must have.
+    /// The part of this name, which the package must have or an earlier
+    /// [`PackageEdit::add`] of the edit must have added.
     Part(PartName),
 }
 
@@ -90,9 +91,10 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
         })
     }
 
-    /// `source` as the package spells it, so one part is one source whatever
-    /// the letter case the caller wrote, and the relationships it has, once it
-    /// is known to be there with all of them known.
+    /// `source` as the package, or the call that added it, spells it, so one
+    /// part is one source whatever the letter case the caller wrote, and the
+    /// relationships it has in the package, once it is known to be there with
+    /// all of them known. A part added by an earlier call has none there.
     fn link_source(
         &self,
         source: LinkSource,
@@ -106,9 +108,13 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             LinkSource::Part(name) => {
                 // A Relationships part has no relationships (§6.5.2.1).
                 reserved(&name)?;
-                let part = self.live_part(&name)?;
-                let source = LinkSource::Part(part.name().clone());
-                (source, part.relationships_known(), part.relationships())
+                if let Some(added) = self.added_part(&name) {
+                    (LinkSource::Part(added.clone()), true, &[][..])
+                } else {
+                    let part = self.live_part(&name)?;
+                    let source = LinkSource::Part(part.name().clone());
+                    (source, part.relationships_known(), part.relationships())
+                }
             }
         };
         if !known {
