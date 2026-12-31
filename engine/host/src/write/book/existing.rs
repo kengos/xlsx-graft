@@ -96,7 +96,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
 ///
 /// # Errors
 ///
-/// `relationships_unknown` at `/sheet`, with the name of the part as the hint.
+/// `relationships_unknown` at `/sheet`, with the name of the Relationships part
+/// of the part as the hint.
 fn relationships_known<R: Read + Seek>(
     package: &Package<R>,
     index: usize,
@@ -107,6 +108,6 @@ fn relationships_known<R: Read + Seek>(
         return Ok(());
     };
     let reason = OpRefusal::RelationshipsUnknown;
-    let hint = unknown.name().to_string();
+    let hint = unknown.name().relationships_part().to_string();
     Err(Stop::refused(run.line, run.op, "/sheet", reason, &hint))
 }

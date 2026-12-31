@@ -15,8 +15,7 @@ reasons! {
         /// The relationships of the package, or of the part an op adds a
         /// relationship to (the workbook part for the styles, the worksheet
         /// for a table), are not all known, so one cannot be added without
-        /// risking a repeated `Id`; `hint` is the worksheet part for a table, and
-        /// the Relationships part otherwise.
+        /// risking a repeated `Id`; `hint` is the Relationships part.
         RelationshipsUnknown => "relationships_unknown",
         /// A position is 0, and positions count from 1.
         PositionFromOne => "position_from_one",

@@ -511,7 +511,7 @@ fn a_worksheet_whose_relationships_are_not_all_known_is_refused() {
         hinted(
             "relationships_unknown",
             "addTable",
-            "/xl/worksheets/sheet1.xml",
+            "/xl/worksheets/_rels/sheet1.xml.rels",
             2,
             "/sheet"
         )
