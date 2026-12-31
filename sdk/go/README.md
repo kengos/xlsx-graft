@@ -34,7 +34,7 @@ if err != nil {
 	log.Fatal(err)
 }
 if result.Error != nil {
-	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
+	fmt.Fprintf(os.Stderr, "%s: %q\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
 }
 for _, d := range result.Diagnostics {
 	fmt.Fprintf(os.Stderr, "%s %s: %s\n", d.Severity, d.Code, d.Message)
@@ -118,7 +118,8 @@ show:
 
 ```go
 if result.Error != nil {
-	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
+	// %q escapes a line feed and what a terminal would act on.
+	fmt.Fprintf(os.Stderr, "%s: %q\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
 }
 ```
 
