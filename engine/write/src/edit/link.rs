@@ -4,8 +4,9 @@
 
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
+use std::collections::BTreeSet;
 use std::io::{Read, Seek};
-use xlsx_graft_package::PartName;
+use xlsx_graft_package::{PartName, Relationship};
 use xlsx_graft_xml::is_xml_char;
 
 /// Where a relationship is declared: in the package's own relationships
@@ -70,8 +71,7 @@ impl LinkSource {
 
 impl<R: Read + Seek> PackageEdit<'_, R> {
     /// The relationship `link` to the part `target`, with the `Id` and
-    /// `Target` it gets, once its source is known to be in the package with
-    /// all its relationships known.
+    /// `Target` it gets.
     pub(super) fn pending(&self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
         let Link { source, rel_type } = link;
         // `XmlRewriter::write` writes the type into XML and does not check its
@@ -79,8 +79,24 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
         if !rel_type.chars().all(is_xml_char) {
             return Err(WriteError::RelationshipTypeInvalid { rel_type });
         }
-        // The source is kept as the package spells the part's name, so one
-        // part is one source whatever the letter case the caller wrote.
+        let (source, existing) = self.link_source(source)?;
+        let id = self.free_id(&source, existing);
+        let target = relative(&source, target);
+        Ok(Pending {
+            source,
+            id,
+            rel_type,
+            target,
+        })
+    }
+
+    /// `source` as the package spells it, so one part is one source whatever
+    /// the letter case the caller wrote, and the relationships it has, once it
+    /// is known to be there with all of them known.
+    fn link_source(
+        &self,
+        source: LinkSource,
+    ) -> Result<(LinkSource, &[Relationship]), WriteError> {
         let (source, known, existing) = match source {
             LinkSource::Package => (
                 LinkSource::Package,
@@ -102,27 +118,23 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             };
             return Err(WriteError::RelationshipsUnknown { name });
         }
-        // The `Id`s taken number at most the relationships of the source plus
-        // the links added so far. The search runs through one number more than
-        // that, so it always finds a number whose `Id` is free.
-        let numbers = (existing.len().saturating_add(self.links.len()) as u64).saturating_add(1);
-        let id = (1..=numbers)
+        Ok((source, existing))
+    }
+
+    /// The `Id` of a new relationship of `source`, which has `existing`:
+    /// `rId` and the least number that none of them has, nor any added by an
+    /// earlier call.
+    fn free_id(&self, source: &LinkSource, existing: &[Relationship]) -> String {
+        let added = self.links.iter().filter(|link| link.source.is(source));
+        let taken: BTreeSet<&str> = (existing.iter())
+            .map(Relationship::id)
+            .chain(added.map(|link| link.id.as_str()))
+            .collect();
+        // Each `Id` taken rules out at most one number, so one of these is free.
+        (1..=taken.len().saturating_add(1))
             .map(|number| format!("rId{number}"))
-            .find(|id| {
-                let earlier = self
-                    .links
-                    .iter()
-                    .any(|l| l.source.is(&source) && l.id == *id);
-                !earlier && !existing.iter().any(|relationship| relationship.id() == id)
-            })
-            .unwrap_or_default();
-        let target = relative(&source, target);
-        Ok(Pending {
-            source,
-            id,
-            rel_type,
-            target,
-        })
+            .find(|id| !taken.contains(id.as_str()))
+            .unwrap_or_default()
     }
 }
 
