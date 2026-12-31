@@ -59,7 +59,7 @@ pub(in super::super) struct Edits<R> {
 /// A table to add to a sheet of the workbook.
 pub(in super::super) struct SheetTable {
     /// The line of its `addTable` op.
-    line: u64,
+    pub(in super::super) line: u64,
     pub(in super::super) place: TablePlace,
     pub(in super::super) table: NewTable,
 }

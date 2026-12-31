@@ -69,13 +69,16 @@ pub(super) fn edited<R: Read + Seek>(
     let mut edit = PackageEdit::new(package);
     let failed = apply_structure(structure, tables, &mut sheet_edits, &mut edit)
         .err()
-        .or_else(|| apply_sheets(sheet_edits, &mut edit).err())
-        .or_else(|| apply_tables(table_edits, &mut edit, limits).err())
-        .or_else(|| apply_cached(&cached, &mut edit, limits).err())
-        .or_else(|| styles.write(&mut edit).err())
-        .or_else(|| apply_pivots(pivots, &mut edit, &refreshed).err())
-        .or_else(|| apply_arrays(arrays, &mut edit).err())
-        .map(Stop::from);
+        .or_else(|| {
+            apply_sheets(sheet_edits, &mut edit)
+                .err()
+                .or_else(|| apply_tables(table_edits, &mut edit, limits).err())
+                .or_else(|| apply_cached(&cached, &mut edit, limits).err())
+                .or_else(|| styles.write(&mut edit).err())
+                .or_else(|| apply_pivots(pivots, &mut edit, &refreshed).err())
+                .or_else(|| apply_arrays(arrays, &mut edit).err())
+                .map(Stop::from)
+        });
     let stop = failed.or_else(|| {
         let refused = set_dates(&mut edit, properties, limits);
         refused.map(|error| refusal(error, line))
@@ -86,16 +89,23 @@ pub(super) fn edited<R: Read + Seek>(
 /// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran, and
 /// then adds the part of each of `tables`, in their order, whose sheet names
 /// it: the worksheet of a sheet the session added, or the edit of
-/// `sheet_edits` for a worksheet the workbook had. An op that adds a table is
-/// applied with the structure edit open, so there is no table without one.
+/// `sheet_edits` for a worksheet the workbook had.
+///
+/// # Errors
+///
+/// `Stop::Failed` for the error of the sheet ops or of a part added, and for a
+/// table with no structure edit: an `addTable` op opens it, so a table without
+/// one is a mistake of the engine, and it is not left out without a word.
 fn apply_structure<R: Read + Seek>(
     structure: Option<StructureEdit<'static>>,
     tables: Vec<SheetTable>,
     sheet_edits: &mut [SheetEdit],
     edit: &mut PackageEdit<'static, R>,
-) -> Result<(), WriteError> {
+) -> Result<(), Stop> {
     let Some(structure) = structure else {
-        return Ok(());
+        let missing = "a table cannot be added: no op opened the structure of the workbook";
+        let table = tables.first().map(|_| Stop::io(missing.to_owned()));
+        return table.map_or(Ok(()), Err);
     };
     let mut parts = structure.table_parts();
     let report = structure.apply(edit)?;
