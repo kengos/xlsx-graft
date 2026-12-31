@@ -59,8 +59,7 @@ pub(super) fn write_parts(
     Ok(())
 }
 
-/// Writes a new `tableParts` of the relationship `Id`s `ids`, nothing for
-/// none.
+/// Writes a new `tableParts` of the relationship `Id`s `ids`, one or more.
 ///
 /// # Errors
 ///
@@ -71,9 +70,6 @@ pub(super) fn write_table_parts(
     id: &IdPrefix,
     ids: &[String],
 ) -> io::Result<()> {
-    if ids.is_empty() {
-        return Ok(());
-    }
     write!(out, "<{prefix}tableParts count=\"{}\">", ids.len())?;
     write_parts(out, prefix, id, ids)?;
     write!(out, "</{prefix}tableParts>")

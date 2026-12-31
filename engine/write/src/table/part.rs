@@ -7,6 +7,8 @@ use crate::xstring::escaped;
 use crate::{PartWriter, WriteError};
 use std::io::Write;
 
+const DECLARATION: &[u8] = b"<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+
 /// A table and what the package gives it.
 pub(super) struct TablePart {
     /// Whether the workbook is Strict.
@@ -21,10 +23,8 @@ impl PartWriter for TablePart {
         let main = MAIN.get(flavor(self.strict)).copied().unwrap_or_default();
         let table = &self.table;
         let name = escaped(&table.name);
-        write!(
-            out,
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<table xmlns=\"{main}\""
-        )?;
+        out.write_all(DECLARATION)?;
+        write!(out, "<table xmlns=\"{main}\"")?;
         let attributes = [
             ("id", self.id.to_string()),
             ("name", name.clone()),
