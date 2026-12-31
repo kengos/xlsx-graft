@@ -7,6 +7,8 @@
 mod rewriter;
 
 use super::SheetEdit;
+use super::refuse::refuse;
+use super::wrapped::{BESIDE_TABLE, FILTER};
 use crate::error::WriteError;
 use crate::sheet::WorksheetChild;
 use crate::{PackageEdit, SpooledRows};
@@ -74,6 +76,21 @@ impl SheetEdit {
         (kinds.into_iter())
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
             .collect()
+    }
+
+    /// Refuses the part at the `mc:AlternateContent` number `wrapper` of the
+    /// root when it is the first that holds a child of a kind the calls depend
+    /// on: the filter and its sort for a filter that changes, the kinds of
+    /// [`BESIDE_TABLE`] for a table added.
+    fn refuse_wrapped(&self, wrapper: usize) -> Result<(), WriteError> {
+        let asked = [
+            (self.filter.changed(), &FILTER[..]),
+            (self.table_parts.changed(), &BESIDE_TABLE[..]),
+        ];
+        let first = (asked.into_iter().filter(|(asks, _)| *asks))
+            .filter_map(|(_, kinds)| self.wrapped.first_of(kinds))
+            .find(|child| child.wrapper == wrapper);
+        first.map_or(Ok(()), |child| Err(refuse(child.offset, child.kind)))
     }
 
     /// Hands `edit` a rewriter that makes the changes the calls recorded, or

@@ -1,15 +1,12 @@
 //! The `tablePart`s a `SheetEdit` adds, one for each table part linked to the
 //! sheet: they are written before the end of the `tableParts` the part has,
-//! whose `count` is corrected, or in a new one. A `tableParts`, an `autoFilter`
-//! or a `mergeCells` in an `mc:AlternateContent` refuses the part.
+//! whose `count` is corrected, or in a new one.
 
 use super::SheetEdit;
 use super::apply::Rw;
 use super::name::is_strict;
 use super::pass::through;
-use super::refuse::refuse;
 use super::tag::{attribute, name_of, retag, write_end};
-use super::wrapped::{BESIDE_TABLE, WrappedChild, WrappedChildren};
 use crate::error::WriteError;
 use crate::sheet::table_parts::{IdPrefix, write_parts, write_table_parts};
 use crate::structure::{RELATIONSHIPS, flavor};
@@ -21,19 +18,15 @@ use xlsx_graft_xml::events::{BytesStart, Event};
 pub(super) struct TablePartsEdit {
     /// How many `tablePart`s the `tableParts` of the part has.
     held: usize,
-    /// The first child of a kind of [`BESIDE_TABLE`] in an
-    /// `mc:AlternateContent`.
-    wrapped: Option<WrappedChild>,
     /// The relationship `Id`s added, in the order of the calls.
     added: Vec<String>,
 }
 
 impl TablePartsEdit {
     /// `held` is how many `tablePart`s the `tableParts` of the root has.
-    pub(super) fn new(held: usize, wrapped: &WrappedChildren) -> Self {
+    pub(super) fn new(held: usize) -> Self {
         Self {
             held,
-            wrapped: wrapped.first_of(&BESIDE_TABLE),
             added: Vec::new(),
         }
     }
@@ -41,18 +34,6 @@ impl TablePartsEdit {
     /// Whether a call added a `tablePart`.
     pub(super) fn changed(&self) -> bool {
         !self.added.is_empty()
-    }
-
-    /// Refuses the part at the `mc:AlternateContent` number `wrapper` of the
-    /// root when a `tablePart` is added and that wrapper is the first that
-    /// holds a child of a kind of [`BESIDE_TABLE`]: the part would have two
-    /// `tableParts`, or a table over a filter or a merged range that the caller
-    /// could not compare it with.
-    pub(super) fn wrapper(&self, wrapper: usize) -> Result<(), WriteError> {
-        match self.wrapped.filter(|child| child.wrapper == wrapper) {
-            Some(child) if self.changed() => Err(refuse(child.offset, child.kind)),
-            _ => Ok(()),
-        }
     }
 
     /// Writes a new `tableParts`, for a part that has none.

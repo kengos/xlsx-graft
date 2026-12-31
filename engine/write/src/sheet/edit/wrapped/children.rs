@@ -6,6 +6,10 @@ use super::super::name::{Resolved, child_kind, is_markup};
 use super::is_wrapper;
 use crate::sheet::WorksheetChild;
 
+/// The kinds that a call for the filter of the sheet changes.
+pub(in crate::sheet::edit) const FILTER: [WorksheetChild; 2] =
+    [WorksheetChild::AutoFilter, WorksheetChild::SortState];
+
 /// The kinds that the range of a table is compared with or listed in: a table
 /// shares no cell with the filter or a merged range of the sheet, and has a
 /// `tablePart` in the `tableParts`. An edit that gives a table a range refuses

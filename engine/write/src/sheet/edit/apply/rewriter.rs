@@ -113,8 +113,7 @@ impl SheetRewriter {
         let offset = rw.offset();
         if is_wrapper(&rw.resolve_element(start.name()), opened) {
             self.wrappers += 1;
-            self.edit.filter.wrapper(self.wrappers)?;
-            self.edit.table_parts.wrapper(self.wrappers)?;
+            self.edit.refuse_wrapped(self.wrappers)?;
         }
         let (child, held) = classify(rw, &start, opened)?;
         let placement = self.placer.start(child);

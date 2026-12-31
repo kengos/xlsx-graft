@@ -69,6 +69,7 @@ use rows::RowOps;
 use std::io::{Read, Seek};
 use table_parts::TablePartsEdit;
 pub use tables::TableHeader;
+use wrapped::WrappedChildren;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 
@@ -124,6 +125,9 @@ pub struct SheetEdit {
     filter: FilterEdit,
     protection: ProtectionEdit,
     table_parts: TablePartsEdit,
+    /// The children of the worksheet that the part has in an
+    /// `mc:AlternateContent`.
+    wrapped: WrappedChildren,
     appended: Option<Appended>,
     /// The rows that replace the rows of the part's `sheetData`
     /// (`replace_rows`).

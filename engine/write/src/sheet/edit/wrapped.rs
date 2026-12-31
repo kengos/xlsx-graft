@@ -11,7 +11,7 @@ use crate::error::WriteError;
 use crate::sheet::RootChild;
 use xlsx_graft_xml::events::{BytesStart, Event};
 
-pub(super) use children::{BESIDE_TABLE, WrappedChild, WrappedChildren};
+pub(super) use children::{BESIDE_TABLE, FILTER, WrappedChildren};
 
 /// The most events looked ahead inside an `mc:AlternateContent`: past them
 /// the wrapper is an [`RootChild::Other`]. The events are held until the

@@ -1,12 +1,9 @@
 //! The filter a `SheetEdit` sets or removes, and whether the part has one. An
 //! `autoFilter` of the part is replaced (written at its `Due`), never edited,
-//! and the `sortState` beside it, the sort made in the filter, goes with it. One
-//! of the two in an `mc:AlternateContent` refuses the part.
+//! and the `sortState` beside it, the sort made in the filter, goes with it.
 
 use super::SheetEdit;
-use super::refuse::refuse;
-use super::wrapped::{WrappedChild, WrappedChildren};
-use crate::error::WriteError;
+use super::wrapped::WrappedChildren;
 use crate::sheet::{AutoFilter, CellRange, WorksheetChild};
 use std::io::{self, Write};
 
@@ -19,8 +16,6 @@ pub(super) struct FilterEdit {
     /// The `ref` of the `autoFilter` that is a child of the root; `None` when
     /// there is none and when its `ref` is left out or is not a range.
     range: Option<CellRange>,
-    /// The first `autoFilter` or `sortState` in an `mc:AlternateContent`.
-    wrapped: Option<WrappedChild>,
     /// The last call: `Some(Some(_))` for `set_auto_filter`, `Some(None)` for
     /// `remove_auto_filter`.
     request: Option<Option<AutoFilter>>,
@@ -37,7 +32,6 @@ impl FilterEdit {
         Self {
             has: at_root || filter.is_some(),
             range,
-            wrapped: wrapped.first_of(&[WorksheetChild::AutoFilter, WorksheetChild::SortState]),
             request: None,
         }
     }
@@ -48,16 +42,6 @@ impl FilterEdit {
         match self.request {
             None => false,
             Some(request) => request.is_some() || self.has,
-        }
-    }
-
-    /// Refuses the part at the `mc:AlternateContent` number `wrapper` of the
-    /// root when the call changes the part and that wrapper is the first that
-    /// holds an `autoFilter` or a `sortState`, which would stay there.
-    pub(super) fn wrapper(&self, wrapper: usize) -> Result<(), WriteError> {
-        match self.wrapped.filter(|child| child.wrapper == wrapper) {
-            Some(child) if self.changed() => Err(refuse(child.offset, child.kind)),
-            _ => Ok(()),
         }
     }
 
