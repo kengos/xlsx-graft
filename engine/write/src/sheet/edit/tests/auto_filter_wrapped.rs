@@ -128,6 +128,7 @@ fn a_filter_deeper_in_a_wrapper_is_not_the_one_of_the_sheet() {
         // the root or of an `mc:Choice` that is.
         FILTER.to_owned(),
         choice(&format!("<a>{}</a>", wrapper(&choice(FILTER)))),
+        format!("<a>{FILTER}</a>"),
         format!("<a>{}</a>", choice(FILTER)),
         choice(&choice(FILTER)),
         r#"<mc:Choice Requires="x"><q:autoFilter xmlns:q="urn:q"/></mc:Choice>"#.to_owned(),
