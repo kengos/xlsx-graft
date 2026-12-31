@@ -169,8 +169,8 @@ pub(crate) fn refused_message(
 }
 
 /// The message of `op_refused` for the reasons about a table that
-/// [`refused_message`] names; the last of them, `TableColumnsTooMany`, is
-/// every other reason here.
+/// [`refused_message`] names. Any other reason, which it does not give this
+/// function, is its code.
 fn table_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
     match reason {
         OpRefusal::TableHeader => format!(
@@ -192,8 +192,12 @@ fn table_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String 
             "the table overlaps the merged range `{hint}`, and cells of a table cannot be merged"
         ),
         OpRefusal::TablesTooMany => format!("the session would add more than {max} tables in all"),
-        _ => {
+        OpRefusal::TableColumnsTooMany => {
             format!("the tables the session adds would have more than {max} columns in all")
         }
+        other => other.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests;
