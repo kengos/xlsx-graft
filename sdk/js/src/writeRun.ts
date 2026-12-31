@@ -85,7 +85,7 @@ function refusedAsyncRows(entry: writeBuild.Entry): string {
 function begin(plan: Plan): WriteHandle | Result<WriteOutput> {
   const write = plan.start();
   if (write.status !== statusDiagnostic.OK) {
-    return writeReport.notStarted(write.status, write.message);
+    return writeReport.notStarted(write.status, write.message, write.detail);
   }
   return new WriteHandle(write, plan.first);
 }

@@ -44,7 +44,7 @@ describe('viewReport.call', () => {
   });
 
   it('fails with the error, the diagnostics and the content when ok is true and error is not null', () => {
-    const error = { code: 'io', message: 'm' };
+    const error = { code: 'io', message: 'm', detail: null };
     const result = viewReport.call(json({ error, diagnostics: [RECORD] }), read);
     expect(result).toEqual(
       Result.failure(
@@ -56,7 +56,7 @@ describe('viewReport.call', () => {
   });
 
   it('fails with the error, the diagnostics and the content when ok is false', () => {
-    const error = { code: 'sheet_not_found', message: 'no such sheet' };
+    const error = { code: 'sheet_not_found', message: 'no such sheet', detail: null };
     const result = viewReport.call(json({ ok: false, error, diagnostics: [RECORD] }), read);
     expect([result.success, result.value]).toEqual([false, 'v']);
     expect(result.error).toMatchObject(error);

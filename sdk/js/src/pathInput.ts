@@ -39,6 +39,10 @@ export function call<T>(
 function failedToRead<T>(error: unknown): Result<T> {
   return Result.failure(
     [],
-    statusDiagnostic.of('io', `the file could not be read: ${(error as Error).message}`),
+    statusDiagnostic.quoting(
+      'io',
+      (error as Error).message,
+      (why) => `the file could not be read: ${why}`,
+    ),
   );
 }

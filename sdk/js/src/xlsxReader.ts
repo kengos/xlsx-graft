@@ -133,7 +133,7 @@ export function reading<T>(book: AddonBook | null, zone: Zone, read: Read<T>): R
     return Result.failure([], statusDiagnostic.call(statusDiagnostic.INVALID_ARG));
   }
   if (book.status !== statusDiagnostic.OK) {
-    return Result.failure([], statusDiagnostic.call(book.status, book.message));
+    return Result.failure([], statusDiagnostic.call(book.status, book.message, book.detail));
   }
   const core = new BookCore(book, zone);
   let value: T;
