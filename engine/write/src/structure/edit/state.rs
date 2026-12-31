@@ -98,6 +98,9 @@ pub(super) struct NameEntry {
     pub(super) origin: Option<usize>,
     /// Whether a replacement changed how the name is spelled.
     pub(super) name_changed: bool,
+    /// Whether the edit writes the name with `hidden="1"`. `false` leaves the
+    /// `hidden` the definedName it came from has.
+    pub(super) hidden: bool,
     /// The sheet of the first delete that left a prefix of its sheet in
     /// the formula as written, because the prefix has no operand
     /// (`KeptReason::UnknownOperand`).
@@ -198,6 +201,7 @@ impl State<'_> {
                 text: Text::Original(name.text().to_owned()),
                 origin: Some(index),
                 name_changed: false,
+                hidden: false,
                 unresolved: None,
             })
             .collect();
