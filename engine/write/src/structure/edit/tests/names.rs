@@ -7,7 +7,7 @@ use crate::WriteLimits;
 use crate::sheet::CellRange;
 use crate::structure::edit::StructureEdit;
 use crate::structure::edit::state::{NameEntry, Scope, Text};
-use crate::structure::{DefinedNameFault, StructureError};
+use crate::structure::{DefinedNameFault, SheetNameFault, StructureError};
 use xlsx_graft_diagnostics::Diagnostics;
 
 #[test]
@@ -439,4 +439,72 @@ fn a_filter_database_set_by_its_name_is_hidden_and_no_other_name_is() {
     edit.set_defined_name("FilterDatabase", None, "1").unwrap();
     let flags: Vec<bool> = edit.state.names.iter().map(|entry| entry.hidden).collect();
     assert_eq!(flags, [true, false, false]);
+}
+
+#[test]
+fn an_auto_filter_on_a_sheet_whose_name_a_formula_cannot_hold_is_refused_and_changes_nothing() {
+    let range = || Some(CellRange::parse("A1:B2").unwrap());
+    let long = format!("{}?", "a".repeat(31));
+    let names = [
+        "A:B", "A[1]", "[1]S", "a/b*?", "[x", "x]", "a*", "a?", "a/", "a\\", &long,
+    ];
+    for name in names {
+        let mut edit = open(&[name], &defined(&[("Total", "", "1")]));
+        let before = fingerprint(&edit);
+        assert_eq!(
+            edit.set_auto_filter(&name.to_lowercase(), range()),
+            Err(StructureError::SheetNameInvalid {
+                name: name.into(),
+                reason: SheetNameFault::Character,
+            })
+        );
+        assert_eq!(edit.set_auto_filter(name, None), Ok(()), "{name}");
+        assert_eq!(fingerprint(&edit), before, "{name}");
+    }
+}
+
+#[test]
+fn an_auto_filter_on_a_sheet_whose_name_breaks_only_another_rule_is_set() {
+    let long = "a".repeat(32);
+    for (name, formula) in [
+        (&*long, format!("{long}!$A$1:$B$2")),
+        ("history", "history!$A$1:$B$2".into()),
+        ("'", "''''!$A$1:$B$2".into()),
+        ("a&#9;b", "'a\tb'!$A$1:$B$2".into()),
+        ("_x0001_", "'\u{1}'!$A$1:$B$2".into()),
+        ("", "''!$A$1:$B$2".into()),
+    ] {
+        let mut edit = open(&[name], "");
+        let sheet = super::sheet_names(&edit).remove(0);
+        let range = CellRange::parse("A1:B2").unwrap();
+        let set = edit.set_auto_filter(&sheet, Some(range));
+        assert_eq!(set, Ok(()), "{name}");
+        let expected = ("_xlnm._FilterDatabase".into(), Scope::Sheet(0), formula);
+        assert_eq!(names_of(&edit), [expected]);
+    }
+}
+
+#[test]
+fn an_auto_filter_is_refused_when_a_table_has_the_name_of_its_defined_name() {
+    let table = format!(r#"<table xmlns="{NS}" name="T" displayName="_XLNM._FilterDatabase"/>"#);
+    let package = &mut package(
+        "",
+        &[("A", "")],
+        "",
+        &[("xl/tables/table1.xml", TABLE, &table)],
+    );
+    let mut diagnostics = Diagnostics::new();
+    let mut edit = StructureEdit::open(package, &WriteLimits::default(), &mut diagnostics)
+        .unwrap()
+        .unwrap();
+    let before = fingerprint(&edit);
+    assert_eq!(
+        edit.set_auto_filter("A", Some(CellRange::parse("A1:B2").unwrap())),
+        Err(StructureError::DefinedNameTable {
+            name: "_xlnm._FilterDatabase".into(),
+            table: "_XLNM._FilterDatabase".into(),
+        })
+    );
+    assert_eq!(edit.set_auto_filter("A", None), Ok(()));
+    assert_eq!(fingerprint(&edit), before);
 }

@@ -3,7 +3,7 @@
 //! `xml_schema_invalid` at the part); a kind no call edits passes through.
 
 use super::wrapped::MC;
-use super::{SHEET, r, refusal, sheet, text};
+use super::{SHEET, r, refusal, run, sheet, text};
 use crate::sheet::{SheetEdit, SheetProtection};
 
 /// What `refusal` says for a refusal at the first `at` of `xml` naming `name`.
@@ -33,6 +33,10 @@ fn protect(edit: &mut SheetEdit) {
 
 fn filter(edit: &mut SheetEdit) {
     edit.set_auto_filter(Some(r("A1:B2"))).unwrap();
+}
+
+fn no_filter(edit: &mut SheetEdit) {
+    edit.set_auto_filter(None).unwrap();
 }
 
 fn width(edit: &mut SheetEdit) {
@@ -130,6 +134,70 @@ fn an_edited_element_wrapped_in_alternate_content_is_refused() {
             expected(&xml, "<mc:AlternateContent", name),
             "{name}"
         );
+    }
+}
+
+#[test]
+fn an_autofilter_anywhere_in_a_wrapper_of_the_root_is_refused_for_a_range_and_for_none() {
+    let element = r#"<autoFilter ref="A1:B2"/>"#;
+    let other = r#"<mc:Choice Requires="x"><controls/></mc:Choice>"#;
+    let contents = [
+        format!(r#"<mc:Choice Requires="x">{element}</mc:Choice>"#),
+        // Not the first element of the first `mc:Choice`.
+        format!(r#"<mc:Choice Requires="x"><controls/>{element}</mc:Choice>"#),
+        format!(r#"{other}<mc:Choice Requires="y">{element}</mc:Choice>"#),
+        format!(r#"{other}<mc:Fallback>{element}</mc:Fallback>"#),
+        // A wrapper inside the wrapper.
+        format!(
+            r#"{other}<mc:Fallback><mc:AlternateContent>{other}<mc:Fallback><autoFilter ref="A1:B2"></autoFilter></mc:Fallback></mc:AlternateContent></mc:Fallback>"#
+        ),
+    ];
+    for content in contents {
+        // The wrapper refused is the second one, not the empty one before it.
+        let xml = sheet(&format!(
+            "<sheetData/><mc:AlternateContent {MC}/><mc:AlternateContent {MC}>{content}</mc:AlternateContent>"
+        ));
+        let at = format!("<mc:AlternateContent {MC}>");
+        for call in [filter, no_filter] {
+            let expected = expected(&xml, &at, "autoFilter");
+            assert_eq!(refusal(&xml, call), expected, "{content}");
+        }
+        // A call that does not change the filter does not refuse the part.
+        assert!(text(&xml, width).contains(&content), "{content}");
+    }
+}
+
+#[test]
+fn an_autofilter_that_is_not_in_place_of_a_child_of_the_root_is_not_the_sheets() {
+    let element = r#"<autoFilter ref="A1:B2"/>"#;
+    let bodies = [
+        // Of a custom view inside a wrapper, and in a wrapper inside the views.
+        format!(
+            r#"<mc:AlternateContent {MC}><mc:Choice Requires="x"><customSheetViews><customSheetView>{element}</customSheetView></customSheetViews></mc:Choice></mc:AlternateContent>"#
+        ),
+        format!(
+            r#"<customSheetViews><mc:AlternateContent {MC}><mc:Choice Requires="x">{element}</mc:Choice></mc:AlternateContent></customSheetViews>"#
+        ),
+        // In an `mc:Choice` that no `mc:AlternateContent` holds, and in an
+        // element of the namespace that is not a branch.
+        format!(r#"<mc:Choice {MC} Requires="x">{element}</mc:Choice>"#),
+        format!(
+            r#"<mc:AlternateContent {MC}><mc:Other>{element}</mc:Other></mc:AlternateContent>"#
+        ),
+        // In another element, after a wrapper is closed.
+        format!(
+            r#"<mc:AlternateContent {MC}><mc:Choice Requires="x"><controls/></mc:Choice></mc:AlternateContent><extLst><ext>{element}</ext></extLst>"#
+        ),
+    ];
+    for body in bodies {
+        let xml = sheet(&format!("<sheetData/>{body}"));
+        assert!(run(&xml, no_filter).holds(&xml), "{body}");
+        let got = text(&xml, filter);
+        // The range is written once, where the schema puts it, and the body
+        // stays.
+        let (before, after) = got.split_once(&body).unwrap();
+        let written = format!("{before}{after}");
+        assert_eq!(written, sheet(&format!("<sheetData/>{element}")), "{body}");
     }
 }
 

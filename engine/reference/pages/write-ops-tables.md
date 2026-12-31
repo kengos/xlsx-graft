@@ -39,4 +39,8 @@ Puts the filter buttons of Excel on the first row of a range, or removes the fil
 - The filter of a table is the table's own, and the op does not change it. A range that shares a cell with a table is `auto_filter_table`. It is found when the workbook is saved, at the line of the last `autoFilter` op of the sheet; the range of an earlier one is not checked.
 - The op is accepted before and after `replaceRows`, and does not ask Excel to calculate the workbook when it is opened.
 - Faults: `required` (hint `range`), `wrong_type` (the hint is `a string or null`), `not_range`, `single_cell_range`, `unknown_key`.
-- Refusals: `sheet_missing`, `not_worksheet`, `auto_filter_table` (the hint is the table's `ref`), `defined_names_too_many` (the pointer is empty).
+- An `autoFilter` that the worksheet has inside an `mc:AlternateContent` (markup that gives a choice of content to applications) cannot be replaced or removed: with a range and with `null`, the workbook is not written, and the diagnostic is `xml_schema_invalid` (`unexpected_element`, `autoFilter`) at the worksheet part. The filter of a custom view is not the sheet's, and stays.
+- Refusals: `sheet_missing`, `not_worksheet`, `auto_filter_table` (the hint is the table's `ref`), and three for the defined name, when `range` is not `null`:
+  - `sheet_name_invalid` (the pointer is `/sheet` and the hint `character`): the workbook gives the sheet a name that holds one of `[ ] : * ? / \`, which Excel does not take and a formula cannot name. `renameSheet` gives the sheet another name.
+  - `defined_name_table` (the pointer is empty and the hint is the table's name): a table of the workbook is named `_xlnm._FilterDatabase`.
+  - `defined_names_too_many` (the pointer is empty).

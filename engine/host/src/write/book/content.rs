@@ -75,9 +75,12 @@ impl<R: Read + Seek> Book<'_, R> {
             (sheet, outcome)
         };
         let outcome = outcome.and_then(|()| {
-            let edit = filter.zip(self.structure.as_mut());
-            edit.map_or(Ok(()), |(range, edit)| edit.set_auto_filter(&sheet, range))
-                .map_err(|error| refusal::of_filter(&error, line, name))
+            if let Some(range) = filter {
+                let edit = self.edit(limits, diagnostics)?;
+                edit.set_auto_filter(&sheet, range)
+                    .map_err(|error| refusal::of_filter(&error, line, name))?;
+            }
+            Ok(())
         });
         let formulas = run.formulas;
         run.truncations(&sheet, outcome.is_ok(), diagnostics);

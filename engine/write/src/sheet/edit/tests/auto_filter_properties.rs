@@ -48,6 +48,10 @@ const BROKEN: &[&str] = &[
         r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
         r#"<mc:Choice Requires="x"><PautoFilter ref="A1:B2"/></mc:Choice></mc:AlternateContent>"#,
     ),
+    concat!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+        r#"<mc:Choice Requires="x"/><mc:Fallback><PautoFilter ref="A1:B2"/></mc:Fallback></mc:AlternateContent>"#,
+    ),
     r#"<PautoFilter ref="A1:B2">"#,
     "</PsortState>",
     r#"<PautoFilter ref="A1:B2" ref="A1:B3"/>"#,
@@ -131,8 +135,12 @@ proptest! {
         match filtered(&xml, range) {
             Err(diagnostics) => prop_assert!(diagnostics > 0),
             Ok(got) => {
-                // A part whose root is cut off is not written.
+                // A part whose root is cut off is not written, and neither is
+                // one with an `autoFilter` in a wrapper.
                 prop_assert_eq!(cut, None);
+                let wrapped = (children.iter())
+                    .any(|(text, _)| text.starts_with("<mc:") && text.contains("<PautoFilter"));
+                prop_assert!(!wrapped);
                 let has = children.iter().any(|(text, _)| text.starts_with("<PautoFilter"));
                 let element = format!(r#"<{prefix}autoFilter ref="C3:XFD1048576"/>"#);
                 let written = usize::from(range.is_some());

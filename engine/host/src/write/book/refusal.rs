@@ -97,16 +97,25 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
 }
 
 /// The `Stop` for the error `error` of setting the defined name of the auto
-/// filter the op `op` of line `line` gives. No key of the op names the defined
-/// name, so the refusal has no pointer. The op was checked for the other
-/// errors, so one of them is a failure of the engine.
+/// filter the op `op` of line `line` gives. The refusals are of what the
+/// workbook had: the name of the sheet, which the op gives as `sheet`, and a
+/// table or the number of the defined names, which no key of the op names, so
+/// that their pointer is empty. Any other error is a failure of the engine: the
+/// sheet was found before, and the engine makes the defined name and its
+/// formula.
 pub(super) fn of_filter(error: &StructureError, line: u64, op: &str) -> Stop {
-    match error {
-        StructureError::DefinedNamesTooMany => {
-            Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, op)
+    use OpRefusal as R;
+    let refusal = match error {
+        StructureError::SheetNameInvalid { reason, .. } => {
+            Refusal::new(R::SheetNameInvalid, "/sheet", sheet_fault(*reason))
         }
-        other => Stop::io(other.to_string()),
-    }
+        StructureError::DefinedNameTable { table, .. } => {
+            Refusal::new(R::DefinedNameTable, "", table)
+        }
+        StructureError::DefinedNamesTooMany => Refusal::new(R::DefinedNamesTooMany, "", ""),
+        other => return Stop::io(other.to_string()),
+    };
+    refusal.stop(line, op)
 }
 
 /// The rule of a sheet name, as the `hint` says it.

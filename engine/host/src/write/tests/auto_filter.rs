@@ -3,9 +3,10 @@
 //! and the whole `definedNames` written, and for each refusal or fault the
 //! whole diagnostic (its code, its args, and its line and pointer).
 
+use super::defined_names::after;
 use super::layout::{
     DATA, MODIFIED, OPEN, PLAIN, SAVE, data, found, found_in, invalid, on_data, refused, result,
-    run, workbook, workbook_with, written,
+    run, workbook, workbook_of, workbook_with, written,
 };
 use crate::support::zip_entry;
 use serde_json::json;
@@ -209,6 +210,132 @@ fn a_range_that_shares_a_cell_with_a_table_is_refused_at_the_save_when_no_later_
     assert_eq!(data(&bytes), DATA.replace("<mergeCells ", element));
     let (_, bytes) = written(&[OPEN, &over, &on("null"), SAVE]);
     assert_eq!(data(&bytes), DATA);
+}
+
+#[test]
+fn a_merge_refused_at_the_save_is_reported_before_a_filter_on_an_earlier_line() {
+    let filter = on_data("autoFilter", r#","range":"J10:K12""#);
+    let merge = on_data("merge", r#","range":"K12:L13""#);
+    assert_eq!(
+        found(&[OPEN, &filter, &merge, SAVE]),
+        refused("merge_table", "merge", "J10:K12", 3, "/range")
+    );
+}
+
+/// The `definedName` elements of a workbook: the filter of the sheet `A` with
+/// the attributes `attributes` after its scope and the formula `formula`, and
+/// around it a name of the workbook and the filter of the sheet `B`.
+fn filter_names(attributes: &str, formula: &str) -> String {
+    format!(
+        concat!(
+            r#"<definedName name="Total">1</definedName>"#,
+            r#"<definedName name="_xlnm._FilterDatabase" localSheetId="0"{}>{}</definedName>"#,
+            r#"<definedName name="_xlnm._FilterDatabase" localSheetId="1">B!$A$1:$B$2</definedName>"#,
+        ),
+        attributes, formula
+    )
+}
+
+#[test]
+fn the_defined_name_the_workbook_had_is_written_hidden_with_its_other_attributes_or_removed() {
+    for (had, written) in [
+        ("", r#" hidden="1""#),
+        (r#" hidden="0" comment="c""#, r#" hidden="1" comment="c""#),
+    ] {
+        let names = filter_names(had, "A!$A$1:$B$2");
+        assert_eq!(
+            after(&names, &filter("A", r#""A1:C3""#)),
+            format!(
+                "<definedNames>{}</definedNames>",
+                filter_names(written, "'A'!$A$1:$C$3")
+            )
+        );
+        assert_eq!(
+            after(&names, &filter("A", "null")),
+            concat!(
+                r#"<definedNames><definedName name="Total">1</definedName>"#,
+                r#"<definedName name="_xlnm._FilterDatabase" localSheetId="1">B!$A$1:$B$2</definedName></definedNames>"#,
+            )
+        );
+    }
+}
+
+#[test]
+fn a_range_on_a_sheet_whose_name_has_a_character_that_no_sheet_name_may_hold_is_refused() {
+    let long = format!("{}:", "a".repeat(31));
+    for name in ["A:B", "A[1]", "[1]S", "a/b*?", "[x", &long] {
+        let input = workbook_of(name, "Items", PLAIN);
+        let expected = refused("sheet_name_invalid", "autoFilter", "character", 2, "/sheet");
+        let op = filter(name, r#""A1:B2""#);
+        assert_eq!(found_in(&[OPEN, &op, SAVE], Some(&input)), expected);
+        // `null` writes no formula, so the name is not checked.
+        let op = filter(name, "null");
+        let (report, bytes) = run(&[OPEN, &op, SAVE], Some(&input));
+        assert_eq!(report["ok"], true, "{name}: {report}");
+        let bytes = bytes.unwrap();
+        let plain = zip_entry(&bytes, "xl/worksheets/sheet3.xml").unwrap();
+        assert_eq!((&*plain, &*after_sheets(&bytes)), (PLAIN, ""));
+    }
+}
+
+#[test]
+fn a_range_on_a_sheet_whose_name_breaks_only_another_rule_is_written() {
+    let long = "a".repeat(40);
+    for (name, prefix) in [
+        (&*long, &*long),
+        ("History", "History"),
+        ("", "''"),
+        ("'x'", "'''x'''"),
+        ("a|b!c", "'a|b!c'"),
+    ] {
+        let input = workbook_of(name, "Items", PLAIN);
+        let op = filter(name, r#""A1:B2""#);
+        let (report, bytes) = run(&[OPEN, &op, SAVE], Some(&input));
+        assert_eq!(report["ok"], true, "{name}: {report}");
+        let bytes = bytes.unwrap();
+        assert_eq!(
+            zip_entry(&bytes, "xl/worksheets/sheet3.xml").unwrap(),
+            PLAIN.replace("<sheetData/>", r#"<sheetData/><autoFilter ref="A1:B2"/>"#)
+        );
+        let formula = format!("{prefix}!$A$1:$B$2");
+        assert_eq!(after_sheets(&bytes), one_name(2, &formula));
+    }
+}
+
+#[test]
+fn a_range_is_refused_when_a_table_has_the_defined_name_of_the_filter() {
+    let input = workbook_of("Plain", "_xlnm._FilterDatabase", PLAIN);
+    let op = filter("Plain", r#""A1:B2""#);
+    let hint = "_xlnm._FilterDatabase";
+    assert_eq!(
+        found_in(&[OPEN, &op, SAVE], Some(&input)),
+        refused("defined_name_table", "autoFilter", hint, 2, "")
+    );
+    let (report, _) = run(&[OPEN, &filter("Plain", "null"), SAVE], Some(&input));
+    assert_eq!(report["ok"], true, "{report}");
+}
+
+#[test]
+fn a_filter_inside_an_alternate_content_is_refused_for_a_range_and_for_null() {
+    let wrapper = concat!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
+        r#"<mc:Choice Requires="x"><autoFilter ref="A1:B2"/></mc:Choice></mc:AlternateContent>"#,
+    );
+    let plain = PLAIN.replace("<sheetData/>", &format!("<sheetData/>{wrapper}"));
+    let input = workbook_with(&plain);
+    let offset = plain.find("<mc:AlternateContent").unwrap();
+    for range in [r#""A1:C3""#, "null"] {
+        let op = filter("Plain", range);
+        assert_eq!(
+            found_in(&[OPEN, &op, SAVE], Some(&input)),
+            json!({
+                "code": "xml_schema_invalid",
+                "args": {"offset": offset, "reason": "unexpected_element", "name": "autoFilter"},
+                "location": {"part": "/xl/worksheets/sheet3.xml"},
+            }),
+            "{range}"
+        );
+    }
 }
 
 #[test]

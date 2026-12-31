@@ -194,19 +194,31 @@ fn every_rule_of_a_name_has_its_snake_case_hint() {
 }
 
 #[test]
-fn the_defined_name_of_a_filter_is_refused_with_no_pointer_and_another_error_is_a_failure() {
-    let stop = of_filter(&StructureError::DefinedNamesTooMany, 4, "autoFilter");
-    let Stop::Refused(refused) = stop else {
-        panic!("not refused");
+fn an_error_of_the_defined_name_of_a_filter_is_a_refusal_with_its_place_or_a_failure() {
+    use OpRefusal as R;
+    let name = text("x");
+    let invalid = StructureError::SheetNameInvalid {
+        name: name.clone(),
+        reason: SheetNameFault::Character,
     };
-    assert_eq!(
-        (refused.line, &*refused.op, &*refused.pointer),
-        (4, "autoFilter", "")
-    );
-    assert_eq!(
-        (refused.reason, &*refused.hint),
-        (OpRefusal::DefinedNamesTooMany, "")
-    );
+    let table = StructureError::DefinedNameTable {
+        name,
+        table: text("Sales"),
+    };
+    let too_many = StructureError::DefinedNamesTooMany;
+    let cases = [
+        (invalid, (R::SheetNameInvalid, "/sheet", "character")),
+        (table, (R::DefinedNameTable, "", "Sales")),
+        (too_many, (R::DefinedNamesTooMany, "", "")),
+    ];
+    for (error, expected) in cases {
+        let Stop::Refused(refused) = of_filter(&error, 4, "autoFilter") else {
+            panic!("not refused: {error:?}");
+        };
+        assert_eq!((refused.line, &*refused.op), (4, "autoFilter"));
+        let found = (refused.reason, &*refused.pointer, &*refused.hint);
+        assert_eq!(found, expected);
+    }
     let other = of_filter(&StructureError::SheetIdExhausted, 4, "autoFilter");
     assert!(matches!(other, Stop::Failed(_)));
 }

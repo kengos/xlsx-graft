@@ -4,13 +4,20 @@
 use thiserror::Error;
 
 /// A name, a position or a formula the caller gave that the workbook cannot
-/// hold: the caller's mistake, never a problem in the workbook.
+/// hold: the caller's mistake, never a problem in the workbook. The one
+/// exception is
+/// [`StructureEdit::set_auto_filter`](super::StructureEdit::set_auto_filter),
+/// which makes the defined name and its formula itself:
+/// [`SheetNameInvalid`](Self::SheetNameInvalid) is then of the name the
+/// workbook gives the sheet, and [`DefinedNameTable`](Self::DefinedNameTable)
+/// of a table of the workbook that has the name Excel gives a filter.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum StructureError {
     /// A sheet name Excel does not take.
     #[error("the sheet name {name:?} cannot be written: {reason:?}")]
     SheetNameInvalid {
-        /// The name as the caller gave it.
+        /// The name as the caller gave it, or, for `set_auto_filter`, as the
+        /// workbook has it.
         name: String,
         /// The first rule it breaks.
         reason: SheetNameFault,
@@ -34,7 +41,8 @@ pub enum StructureError {
     /// A defined name a table has, letter case aside.
     #[error("the defined name {name:?} is the table {table:?}'s, letter case aside")]
     DefinedNameTable {
-        /// The name as the caller gave it.
+        /// The name as the caller gave it, or `_xlnm._FilterDatabase` for
+        /// `set_auto_filter`.
         name: String,
         /// The table's name, its `_xHHHH_` escapes undone.
         table: String,

@@ -156,6 +156,12 @@ impl SheetEdit {
     /// zip and returns `Ok(None)`. An element of a kind no call changed passes
     /// through wherever it is.
     ///
+    /// Of an `mc:AlternateContent`, the first element of its first
+    /// `mc:Choice` says what it wraps. An `autoFilter` is found in every
+    /// branch, also of an `mc:AlternateContent` inside a branch, so that
+    /// `set_auto_filter` never leaves a filter the part had; the `autoFilter`
+    /// of a custom view (`customSheetViews`) is not the sheet's.
+    ///
     /// # Call `StructureEdit::apply` first
     ///
     /// When the same `PackageEdit` also takes a

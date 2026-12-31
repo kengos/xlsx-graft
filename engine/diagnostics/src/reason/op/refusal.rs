@@ -25,7 +25,9 @@ reasons! {
         SheetMissing => "sheet_missing",
         /// A sheet name Excel does not take; `hint` is the first rule it
         /// breaks: `empty`, `too_long`, `character`, `apostrophe`, `control`
-        /// or `reserved`.
+        /// or `reserved`. For an `autoFilter` op, the name the workbook gives
+        /// the sheet holds a character a formula cannot name the sheet with,
+        /// and `hint` is `character`.
         SheetNameInvalid => "sheet_name_invalid",
         /// A sheet name another sheet has (letter case aside); `hint` is
         /// the other sheet's name.
@@ -45,7 +47,8 @@ reasons! {
         /// `builtin_scope`.
         DefinedNameInvalid => "defined_name_invalid",
         /// A defined name a table has (letter case aside); `hint` is the
-        /// table's name.
+        /// table's name. For an `autoFilter` op, the defined name is the one
+        /// Excel keeps the range of a filter in, `_xlnm._FilterDatabase`.
         DefinedNameTable => "defined_name_table",
         /// No defined name of that scope has the name (letter case aside).
         DefinedNameMissing => "defined_name_missing",

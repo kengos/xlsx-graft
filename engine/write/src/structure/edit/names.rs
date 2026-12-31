@@ -14,7 +14,10 @@ use super::state::{NameEntry, Scope, State, Text};
 use crate::formula::{is_blank, starts_with_equals};
 use crate::sheet::CellRange;
 use crate::structure::model::MAX_DEFINED_NAMES;
-use crate::structure::{StructureError, builtin_spelling, check_defined_name, sheet_prefix};
+use crate::structure::names::has_forbidden;
+use crate::structure::{
+    SheetNameFault, StructureError, builtin_spelling, check_defined_name, sheet_prefix,
+};
 use crate::xstring::escaped;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_formula::analyze;
@@ -102,7 +105,9 @@ impl State<'_> {
 
     /// Sets the defined name of the auto filter of the sheet `sheet` to
     /// `range`, or removes it for `None`; a name that is not there is not an
-    /// error.
+    /// error. The sheet's name is checked only for a range, which is written
+    /// with it, and only for the characters a formula cannot hold: a workbook
+    /// may have a sheet whose name breaks another rule.
     pub(super) fn set_auto_filter(
         &mut self,
         sheet: &str,
@@ -115,6 +120,12 @@ impl State<'_> {
             };
         };
         let (_, found) = self.find_sheet(sheet)?;
+        if has_forbidden(&found.name) {
+            return Err(StructureError::SheetNameInvalid {
+                name: found.name.clone(),
+                reason: SheetNameFault::Character,
+            });
+        }
         let formula = format!(
             "{}!{}:{}",
             sheet_prefix(&found.name, None),
@@ -173,9 +184,19 @@ impl StructureEdit<'_> {
     ///
     /// # Errors
     ///
-    /// [`StructureError::SheetMissing`], and
-    /// [`StructureError::DefinedNamesTooMany`] when the sheet has no such
-    /// name and the workbook holds the most names.
+    /// [`StructureError::SheetMissing`], and for a range:
+    ///
+    /// - [`StructureError::SheetNameInvalid`] with
+    ///   [`SheetNameFault::Character`] when the sheet's name holds a character
+    ///   no sheet name may hold (one of `[ ] : * ? / \`), because the formula
+    ///   of the defined name could not name the sheet. A name that breaks
+    ///   another rule, such as one longer than 31 UTF-16 code units, is taken;
+    /// - [`StructureError::DefinedNameTable`] when a table of the workbook has
+    ///   the name `_xlnm._FilterDatabase`, letter case aside;
+    /// - [`StructureError::DefinedNamesTooMany`] when the sheet has no such
+    ///   defined name and the workbook holds the most names.
+    ///
+    /// Nothing changes when an error is returned.
     pub fn set_auto_filter(
         &mut self,
         sheet: &str,

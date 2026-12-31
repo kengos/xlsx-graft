@@ -33,7 +33,7 @@ pub(super) fn book(names: &str) -> Vec<u8> {
 /// after `op` ran on the workbook of `names`. The session may leave a notice:
 /// the workbook of several definitions of one name has one for each before
 /// the last.
-fn after(names: &str, op: &str) -> String {
+pub(super) fn after(names: &str, op: &str) -> String {
     let lines = [r#"{"op":"open"}"#, op, r#"{"op":"save"}"#];
     let (report, bytes) = played(&ops(&lines), Some(&book(names)));
     assert_eq!(report["ok"], true, "{report}");

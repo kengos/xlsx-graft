@@ -40,8 +40,14 @@ pub(super) const CHART: &str = concat!(
 /// The workbook of the sheets `Data`, `Chart` (a chartsheet) and `Plain`,
 /// the last the active sheet, with `plain` as the part of `Plain`.
 pub(super) fn workbook_with(plain: &str) -> Vec<u8> {
+    workbook_of("Plain", "Items", plain)
+}
+
+/// As [`workbook_with`], with the last sheet named `last` and the table named
+/// `table`, both written as they are in an attribute.
+pub(super) fn workbook_of(last: &str, table: &str, plain: &str) -> Vec<u8> {
     let book = format!(
-        r#"<workbook xmlns="{NS}" xmlns:r="{R}"><bookViews><workbookView activeTab="2"/></bookViews><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="Plain" sheetId="3" r:id="rId3"/></sheets></workbook>"#
+        r#"<workbook xmlns="{NS}" xmlns:r="{R}"><bookViews><workbookView activeTab="2"/></bookViews><sheets><sheet name="Data" sheetId="1" r:id="rId1"/><sheet name="Chart" sheetId="2" r:id="rId2"/><sheet name="{last}" sheetId="3" r:id="rId3"/></sheets></workbook>"#
     );
     let kind = |name: &str| format!("{R}/{name}");
     let book_rels = rels(&format!(
@@ -52,7 +58,7 @@ pub(super) fn workbook_with(plain: &str) -> Vec<u8> {
     ));
     let data_rels = rels(&rel_of("rId1", &kind("table"), "../tables/table1.xml"));
     let table = format!(
-        r#"<table xmlns="{NS}" id="1" name="Items" displayName="Items" ref="J10:K12"><tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns></table>"#
+        r#"<table xmlns="{NS}" id="1" name="{table}" displayName="{table}" ref="J10:K12"><tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns></table>"#
     );
     let part = |name: &str, kind: &str| {
         format!(
