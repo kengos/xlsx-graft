@@ -44,12 +44,12 @@
 //! them for each sheet in memory before the host's scratch storage takes them.
 //! So the sheets of a session that were given a row are at most 8, the sheets a
 //! session deleted not counted: a `rows`, `cell` or `addTable` op that gives a
-//! row to a ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
-//! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
-//! not counted. Once the limit is reached, a sheet that holds rows is still
-//! given more rows, and every sheet, with rows or not, is still given `merge`,
-//! `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`, and a sheet
-//! that holds rows `addTable`.
+//! row to a ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the
+//! pointer `/sheet`. A `rows` op with no row writes no row, so the sheet it
+//! names is not counted. Once the limit is reached, a sheet that holds rows is
+//! still given more rows, and every sheet, with rows or not, is still given
+//! `merge`, `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`, and
+//! a sheet that holds rows `addTable`.
 
 use super::AddedSheet;
 use crate::rows::Lookups;

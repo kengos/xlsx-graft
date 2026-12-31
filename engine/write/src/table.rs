@@ -4,8 +4,9 @@
 //!   of its columns, its style and whether its header shows filter buttons.
 //! - **[`TableParts`]**: adds the parts of new tables to a
 //!   [`PackageEdit`](crate::PackageEdit), each with the least part number and
-//!   the least `id` that are free. A [`StructureEdit`](crate::structure::StructureEdit)
-//!   gives it ([`table_parts`](crate::structure::StructureEdit::table_parts)).
+//!   the least `id` that are free. A
+//!   [`StructureEdit`](crate::structure::StructureEdit) gives it
+//!   ([`table_parts`](crate::structure::StructureEdit::table_parts)).
 //!
 //! The rest of a table is in other places of the workbook: the worksheet
 //! names the part in its `tableParts`

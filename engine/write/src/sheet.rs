@@ -25,8 +25,9 @@
 //!   [`CellRef`](xlsx_graft_cell::CellRef) writes them. An element with nothing
 //!   in it (no merged cells, no column widths) is not written. An `autoFilter`
 //!   is its range alone (`auto_filter.rs`), and a `tableParts` the `Id`s of the
-//!   relationships to the table parts (`table_parts.rs`). Tests that read the written XML
-//!   back (verify, read) belong to the pull requests that call these writers.
+//!   relationships to the table parts (`table_parts.rs`). Tests that read the
+//!   written XML back (verify, read) belong to the pull requests that call
+//!   these writers.
 //!
 //! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads a
 //!   worksheet part once, checks each call (merge and unmerge cells, set column
@@ -47,7 +48,8 @@
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a `dimension`
 //!   made from the extent of their cells, and the values of `SheetFormat`,
 //!   `Columns`, `FrozenPanes`, `MergedCells`, `SheetProtection`, the range
-//!   of the auto filter and the `tableParts`, each at the place [`ChildPlacer`] gives it.
+//!   of the auto filter and the `tableParts`, each at the place [`ChildPlacer`]
+//!   gives it.
 //!
 //! # Examples
 //!

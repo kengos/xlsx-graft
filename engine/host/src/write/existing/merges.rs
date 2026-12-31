@@ -9,11 +9,11 @@
 //! a `cell` op before it is cleared; the range is refused at the line of its op
 //! (`merge_overlap` for a range that overlaps a range the sheet holds when the
 //! op is applied, `merge_table` for one that overlaps a table of the part,
-//! `merges_too_many`, `table_header` for one that would clear a header cell of a
-//! table an `addTable` op added). The ranges of earlier `merge` ops without `clearValues`
-//! are merged when the session saves, and a range of them that overlaps the
-//! range of the `merge` with `clearValues` is refused when the session saves,
-//! at the line of the earlier op.
+//! `merges_too_many`, `table_header` for one that would clear a header cell of
+//! a table an `addTable` op added). The ranges of earlier `merge` ops without
+//! `clearValues` are merged when the session saves, and a range of them that
+//! overlaps the range of the `merge` with `clearValues` is refused when the
+//! session saves, at the line of the earlier op.
 
 use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};

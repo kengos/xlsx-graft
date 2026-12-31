@@ -95,8 +95,8 @@ impl AutoFilterEdit {
 
 impl SheetEdit {
     /// The ranges of the auto filter the sheet has now: the one of the last
-    /// [`set_auto_filter`](Self::set_auto_filter) call, or, when there was none,
-    /// the `ref` of each `autoFilter` of the part (one inside an
+    /// [`set_auto_filter`](Self::set_auto_filter) call, or, when there was
+    /// none, the `ref` of each `autoFilter` of the part (one inside an
     /// `mc:AlternateContent` that is a child of the root included, in any of
     /// its branches, so there may be several). A `ref` that cannot be read as
     /// a range is not among them.

@@ -3,8 +3,8 @@
 //!
 //! A part is a table part when its media type is the table's. Its tables are
 //! the elements whose local name is `table`, in any namespace and at any
-//! depth, each with its `id` and its `name` and `displayName` as written, the way
-//! `xlsx-graft-verify` takes the tables it checks names against: a part
+//! depth, each with its `id` and its `name` and `displayName` as written, the
+//! way `xlsx-graft-verify` takes the tables it checks names against: a part
 //! whose root is another element, or whose root holds more than one `table`,
 //! gives a [`Table`] for each. The XML is read to its end, so a part that is
 //! not well formed is refused.

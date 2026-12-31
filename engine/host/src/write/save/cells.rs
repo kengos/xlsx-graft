@@ -1,6 +1,6 @@
 //! [`cell_refusal`]: the refusal of a cell that a formula of the worksheet owns
-//! and that a `cell` or `addTable` op wrote a value to or a `merge` op with `clearValues`
-//! cleared, which the engine finds when it writes the worksheet.
+//! and that a `cell` or `addTable` op wrote a value to or a `merge` op with
+//! `clearValues` cleared, which the engine finds when it writes the worksheet.
 
 use super::super::book::{CellLines, Written};
 use super::super::stop::Stop;
@@ -11,12 +11,12 @@ use xlsx_graft_write::sheet::CellRange;
 
 /// The `cell_in_formula` refusal that `error` says, with the formula's range
 /// as the hint: at the line of the last `cell` or `addTable` op that wrote a
-/// value to the cell (`lines`), at the `/at` of the op, or at the line of the last `merge`
-/// op with `clearValues` that cleared the cell, at its `/range`, whichever op
-/// has the later line. A `merge` with `clearValues` clears the cells of its
-/// range other than the top-left one. `None` when `error` is another error,
-/// or when no op wrote a value to or cleared that cell of that worksheet: the
-/// failure is then the engine's, and is reported as such.
+/// value to the cell (`lines`), at the `/at` of the op, or at the line of the
+/// last `merge` op with `clearValues` that cleared the cell, at its `/range`,
+/// whichever op has the later line. A `merge` with `clearValues` clears the
+/// cells of its range other than the top-left one. `None` when `error` is
+/// another error, or when no op wrote a value to or cleared that cell of that
+/// worksheet: the failure is then the engine's, and is reported as such.
 pub(super) fn cell_refusal(error: &WriteError, lines: &CellLines) -> Option<Stop> {
     let WriteError::CellInFormula {
         part, cell, range, ..

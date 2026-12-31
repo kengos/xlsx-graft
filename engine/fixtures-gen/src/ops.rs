@@ -45,9 +45,10 @@
 //!   `lastRow` (its table ends at the last row of the `rows` op after it; two
 //!   names of columns hold characters that XML or a formula escapes), two
 //!   `addTable` ops side by side on `Costs` with a `lastRow` (one with another
-//!   table style, one with no style and no filter buttons), rows with a formula that names a table
-//!   (`SUM(Rent[Cost])`), a `merge` and an `autoFilter` outside the tables, a
-//!   `renameSheet` of `Costs` to `It's costs`, and `save` with the dates.
+//!   table style, one with no style and no filter buttons), rows with a formula
+//!   that names a table (`SUM(Rent[Cost])`), a `merge` and an `autoFilter`
+//!   outside the tables, a `renameSheet` of `Costs` to `It's costs`, and `save`
+//!   with the dates.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified

@@ -114,18 +114,19 @@
 //! `ops-filter.xlsx` (`create`, three sheets with rows, `autoFilter` ops and a
 //! rename and a move of a sheet that has a filter), `ops-tables.xlsx`
 //! (`create`, two sheets, three `addTable` ops, rows, a `merge`, an
-//! `autoFilter` and a rename of a sheet that has tables) and, for each workbook of
-//! `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and `save` with the modified
-//! date), `<stem>-sheets.<ext>` (`open`, a sheet added first, a defined name
-//! set and the sheet made active, and `save`) and `<stem>-rows.<ext>` (`open`,
-//! a sheet added first with rows that use two styles, and `save`) and
-//! `<stem>-layout.<ext>` (`open`, then on its first worksheet a `merge`, an
-//! `unmerge`, two `columnWidth` ops, three `rowHeight` ops, a `freezePanes` and
-//! a `protectSheet` with a password, and `save`) and `<stem>-cells.<ext>`
-//! (`open`, two `style` declarations, then on its first worksheet `cell` ops: a
-//! style alone on each of `A1:C3`, and in `AA2000` to `AF2000` a value, a value
-//! with a style, two styles on one cell, a replaced format, `null` and a
-//! formula, and `save`), to see whether Excel opens what the sessions write.
+//! `autoFilter` and a rename of a sheet that has tables) and, for each workbook
+//! of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and `save` with the
+//! modified date), `<stem>-sheets.<ext>` (`open`, a sheet added first, a
+//! defined name set and the sheet made active, and `save`) and
+//! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
+//! styles, and `save`) and `<stem>-layout.<ext>` (`open`, then on its first
+//! worksheet a `merge`, an `unmerge`, two `columnWidth` ops, three `rowHeight`
+//! ops, a `freezePanes` and a `protectSheet` with a password, and `save`) and
+//! `<stem>-cells.<ext>` (`open`, two `style` declarations, then on its first
+//! worksheet `cell` ops: a style alone on each of `A1:C3`, and in `AA2000` to
+//! `AF2000` a value, a value with a style, two styles on one cell, a replaced
+//! format, `null` and a formula, and `save`), to see whether Excel opens what
+//! the sessions write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` is the twelfth command
 //! (`make bench:memory` runs it): it writes the NDJSON of a write session

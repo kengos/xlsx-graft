@@ -88,7 +88,8 @@ reasons! {
         /// The `range` of a `merge`, `unmerge` or `autoFilter` op covers one
         /// cell, and the op takes a range of more than one.
         SingleCellRange => "single_cell_range",
-        /// The `at` of a `cell` or `addTable` op is not a cell reference such as `B3`.
+        /// The `at` of a `cell` or `addTable` op is not a cell reference such
+        /// as `B3`.
         NotCellReference => "not_cell_reference",
         /// The `range` of a `merge`, `unmerge` or `autoFilter` op is not a
         /// range of cells such as `A1:B2`.

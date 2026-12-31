@@ -20,35 +20,36 @@
 //!   ops before it wrote and of the ranges of the `merge` ops with
 //!   `clearValues` before it, and the last row of the cells whose format is
 //!   held until the session saves (`formats.rs`). Each `appendRows` op of the
-//!   sheet computes that row again, because a `cell`, an `addTable` or a `rowHeight` between
-//!   two `appendRows` ops may have written to a later row, and a `merge` with
-//!   `clearValues` between them may have a range that ends at a later row; the
-//!   op raises the last row of the stream of the sheet to it. Once a row is
-//!   written, the last row of the sheet is never after the last row of the
-//!   stream (the ops on a row not above the first row written are
-//!   `row_in_appended_rows`), so the computed row no longer raises it. A row
-//!   that leaves out its `row` is the row after the one before it, and a row
-//!   that gives it is `row_out_of_order` (with `row` and `lastRow`) when it is
-//!   not after the last row given: the row before it, or, for the first row of
-//!   the op, the greater of the last row of the sheet and the last row an
+//!   sheet computes that row again, because a `cell`, an `addTable` or a
+//!   `rowHeight` between two `appendRows` ops may have written to a later row,
+//!   and a `merge` with `clearValues` between them may have a range that ends
+//!   at a later row; the op raises the last row of the stream of the sheet to
+//!   it. Once a row is written, the last row of the sheet is never after the
+//!   last row of the stream (the ops on a row not above the first row written
+//!   are `row_in_appended_rows`), so the computed row no longer raises it. A
+//!   row that leaves out its `row` is the row after the one before it, and a
+//!   row that gives it is `row_out_of_order` (with `row` and `lastRow`) when it
+//!   is not after the last row given: the row before it, or, for the first row
+//!   of the op, the greater of the last row of the sheet and the last row an
 //!   earlier `appendRows` op gave (with or without a cell). The first row
 //!   written is the first with a cell or a height; a `cell`, a `rowHeight`, an
-//!   `addTable` or a `merge` with `clearValues` that writes to a row not above `firstRow` is
-//!   `row_in_appended_rows` (with `row` and `firstRow`), and such an op on a
-//!   row above `firstRow` is applied.
+//!   `addTable` or a `merge` with `clearValues` that writes to a row not above
+//!   `firstRow` is `row_in_appended_rows` (with `row` and `firstRow`), and such
+//!   an op on a row above `firstRow` is applied.
 //! - `replaceRows` writes its rows in place of the rows of the sheet: the first
 //!   row of the first `replaceRows` op is row 1 when it leaves out its `row`,
 //!   and the rows of a later `replaceRows` op follow the last row of the
 //!   `replaceRows` op before it. After it, a `cell`, a `rowHeight`, an
-//!   `appendRows`, an `addTable` and a `merge` with `clearValues` are `rows_replaced`;
-//!   `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`,
-//!   `protectSheet` and `unprotectSheet` are accepted. It is `rows_edited`
-//!   after a `cell`, a `rowHeight`, an `appendRows`, an `addTable` or a `merge` with
-//!   `clearValues` for the sheet before the `replaceRows` op, and then
-//!   `table_header` for a sheet that has a table with a header row (the rows
-//!   replace the header cells too; hint: the `ref` of the first such table).
-//!   `appendRows` has no such check: its rows are after the last row of the
-//!   part, and the header of a table is in the rows the part has.
+//!   `appendRows`, an `addTable` and a `merge` with `clearValues` are
+//!   `rows_replaced`; `merge`, `unmerge`, `columnWidth`, `freezePanes`,
+//!   `autoFilter`, `protectSheet` and `unprotectSheet` are accepted. It is
+//!   `rows_edited` after a `cell`, a `rowHeight`, an `appendRows`, an
+//!   `addTable` or a `merge` with `clearValues` for the sheet before the
+//!   `replaceRows` op, and then `table_header` for a sheet that has a table
+//!   with a header row (the rows replace the header cells too; hint: the `ref`
+//!   of the first such table). `appendRows` has no such check: its rows are
+//!   after the last row of the part, and the header of a table is in the rows
+//!   the part has.
 //!
 //! The entry of the sheet in the result's `sheets` gives `rowsOp`, the op that
 //! named the sheet, and `firstRow` and `lastRow`, the first and last row the

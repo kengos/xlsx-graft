@@ -164,18 +164,19 @@ reasons! {
         /// is `rows`.
         RowsOnAddedSheet => "rows_on_added_sheet",
         /// A `cell`, `addTable`, `rowHeight` or `merge` with `clearValues` op
-        /// for a sheet the workbook had writes to a row that is not above the first row an
-        /// `appendRows` op wrote to that sheet: `row` is the row the op writes
-        /// to (for `merge`, the last row of its range) and `firstRow` the first
-        /// row the `appendRows` ops wrote.
+        /// for a sheet the workbook had writes to a row that is not above the
+        /// first row an `appendRows` op wrote to that sheet: `row` is the row
+        /// the op writes to (for `merge`, the last row of its range) and
+        /// `firstRow` the first row the `appendRows` ops wrote.
         RowInAppendedRows => "row_in_appended_rows",
         /// An op that changes the rows of a sheet the workbook had (`cell`,
-        /// `addTable`, `rowHeight`, `appendRows` or `merge` with `clearValues`) names a
-        /// sheet of the workbook whose rows a `replaceRows` op replaced.
+        /// `addTable`, `rowHeight`, `appendRows` or `merge` with `clearValues`)
+        /// names a sheet of the workbook whose rows a `replaceRows` op
+        /// replaced.
         RowsReplaced => "rows_replaced",
         /// A `replaceRows` op names a sheet of the workbook whose rows an
-        /// earlier `cell`, `addTable`, `rowHeight`, `appendRows` or `merge` with
-        /// `clearValues` op changed.
+        /// earlier `cell`, `addTable`, `rowHeight`, `appendRows` or `merge`
+        /// with `clearValues` op changed.
         RowsEdited => "rows_edited",
         /// A `cell` op that writes a value (any tag, `value: null` included)
         /// to a cell of the header rows of a table of a sheet the workbook
@@ -197,14 +198,14 @@ reasons! {
         /// rules, and so `hint`, are those of `defined_name_invalid` for a name
         /// scoped to the workbook.
         TableNameInvalid => "table_name_invalid",
-        /// The `name` of an `addTable` op is the name of a table of the workbook
-        /// or of the session, or of a defined name of any scope (letter case
-        /// aside); `hint` is that name.
+        /// The `name` of an `addTable` op is the name of a table of the
+        /// workbook or of the session, or of a defined name of any scope
+        /// (letter case aside); `hint` is that name.
         TableNameTaken => "table_name_taken",
-        /// The table of an `addTable` op shares a cell with another table of the
-        /// sheet; `hint` is the other table's range. Of two tables the session
-        /// added, it is reported for the later op. Found when the workbook is
-        /// saved.
+        /// The table of an `addTable` op shares a cell with another table of
+        /// the sheet; `hint` is the other table's range. Of two tables the
+        /// session added, it is reported for the later op. Found when the
+        /// workbook is saved.
         TableOverlap => "table_overlap",
         /// The table of an `addTable` op shares a cell with a range the sheet
         /// merged in the workbook; `hint` is the merged range. Found when the

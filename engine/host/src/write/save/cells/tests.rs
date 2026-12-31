@@ -25,8 +25,8 @@ fn error(part: &str, at: &str) -> WriteError {
 }
 
 /// The lines of the part `sheet2.xml`: `E5` was written by the `cell` op on
-/// line 7 and `B3` by the `addTable` op on line 4, and each `(range, line)` of `clears` is a range
-/// a `merge` op with `clearValues` on that line cleared.
+/// line 7 and `B3` by the `addTable` op on line 4, and each `(range, line)` of
+/// `clears` is a range a `merge` op with `clearValues` on that line cleared.
 fn lines_with(clears: &[(&str, u64)]) -> CellLines {
     let mut lines = CellLines::new();
     let part = PartName::parse("/xl/worksheets/sheet2.xml").unwrap();

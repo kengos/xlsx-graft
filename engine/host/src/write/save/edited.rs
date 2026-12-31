@@ -1,18 +1,18 @@
 //! The package edit of a `save`: when the session wrote a value to a worksheet
-//! the workbook had, the workbook is read for the pivot cache definitions (before the
-//! package is given to the edit), the sheet ops are applied, then the parts of
-//! the tables added are added (after the sheet ops, which add the worksheets of
-//! the sheets added, and before the worksheets are written, which name the
-//! parts by the `Id`s of their relationships), then the edits of the worksheets
-//! the workbook had (the sheet ops first, as the engine's `SheetEdit::apply`
-//! asks), the cached values of the formulas of the
+//! the workbook had, the workbook is read for the pivot cache definitions
+//! (before the package is given to the edit), the sheet ops are applied, then
+//! the parts of the tables added are added (after the sheet ops, which add the
+//! worksheets of the sheets added, and before the worksheets are written, which
+//! name the parts by the `Id`s of their relationships), then the edits of the
+//! worksheets the workbook had (the sheet ops first, as the engine's
+//! `SheetEdit::apply` asks), the cached values of the formulas of the
 //! worksheets that are to have them removed are removed (after the worksheet
-//! edits, which hold the same parts), the cell formats the ops used are written into the
-//! styles part, the pivot cache definitions whose data is on a worksheet that
-//! the session wrote a value to are set to be refreshed when the workbook is opened (after
-//! the sheet ops, which rewrite the `sheet` of their `worksheetSource`), the
-//! metadata of the dynamic arrays is added, then the dates of the core
-//! properties are set.
+//! edits, which hold the same parts), the cell formats the ops used are written
+//! into the styles part, the pivot cache definitions whose data is on a
+//! worksheet that the session wrote a value to are set to be refreshed when the
+//! workbook is opened (after the sheet ops, which rewrite the `sheet` of their
+//! `worksheetSource`), the metadata of the dynamic arrays is added, then the
+//! dates of the core properties are set.
 
 mod tables;
 
@@ -40,15 +40,15 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
 /// for its pivot cache definitions, the sheet ops, the parts of the tables, the
-/// worksheet edits, the removal of the cached values, the styles part, the pivot cache definitions
-/// or the metadata part. When more than one step fails, the error returned is
-/// that of the first in this order: the reading of the workbook, the sheet
-/// ops, the parts of the tables, the worksheet edits, the cached values, the styles part, the pivot
-/// cache definitions, the metadata, the dates. A workbook that
-/// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
-/// the diagnostic of the reading is not reported, in the same way as the
-/// session does not report the findings of the workbook it opened
-/// (`names_without_sheet_ops`).
+/// worksheet edits, the removal of the cached values, the styles part, the
+/// pivot cache definitions or the metadata part. When more than one step fails,
+/// the error returned is that of the first in this order: the reading of the
+/// workbook, the sheet ops, the parts of the tables, the worksheet edits, the
+/// cached values, the styles part, the pivot cache definitions, the metadata,
+/// the dates. A workbook that `PivotRefresh::open` cannot read whole is not an
+/// error: no cache is set and the diagnostic of the reading is not reported, in
+/// the same way as the session does not report the findings of the workbook it
+/// opened (`names_without_sheet_ops`).
 pub(super) fn edited<R: Read + Seek>(
     edits: Edits<R>,
     styles: Styles,

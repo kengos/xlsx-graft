@@ -110,11 +110,11 @@ impl<'s> Stream<'s> {
 
     /// Raises the last row given to `after`, the last row of the sheet, when
     /// `after` is greater: a `cell`, an `addTable` or a `rowHeight` between two
-    /// `appendRows` ops may have written to a row after the last row given, and a `merge`
-    /// with `clearValues` between them may have a range that ends after it
-    /// (it writes nothing when the range holds no value, but its last row
-    /// counts). Once a row that the writer writes is pushed, `after` is never
-    /// greater: the ops on a row not above the first row written are
+    /// `appendRows` ops may have written to a row after the last row given, and
+    /// a `merge` with `clearValues` between them may have a range that ends
+    /// after it (it writes nothing when the range holds no value, but its last
+    /// row counts). Once a row that the writer writes is pushed, `after` is
+    /// never greater: the ops on a row not above the first row written are
     /// `row_in_appended_rows` (`SheetRows::refusal`), so `after` stays above
     /// the first row written, which is the last row given or a row above it.
     pub(super) fn follow(&mut self, after: u32) {

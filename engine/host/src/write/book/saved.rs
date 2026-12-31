@@ -22,9 +22,10 @@ use xlsx_graft_write::structure::model::SheetKind;
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
 /// when no sheet op ran), then the parts of the tables added, then the edits of
-/// the worksheets the workbook had, in the order of their parts, then the removal of the cached values of the
-/// worksheets in `cached`, then the pivot cache definitions whose data is on
-/// the worksheets in `refreshed`, then the metadata of the dynamic arrays.
+/// the worksheets the workbook had, in the order of their parts, then the
+/// removal of the cached values of the worksheets in `cached`, then the pivot
+/// cache definitions whose data is on the worksheets in `refreshed`, then the
+/// metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
@@ -81,10 +82,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// # Errors
     ///
     /// The `Stop` of a sheet added that cannot be finished, and of a worksheet
-    /// the workbook had whose cell formats, tables, merged ranges or auto filter
-    /// are refused. The
-    /// worksheets are taken in the order of their parts, so the first that has
-    /// a fault is the one reported.
+    /// the workbook had whose cell formats, tables, merged ranges or auto
+    /// filter are refused. The worksheets are taken in the order of their
+    /// parts, so the first that has a fault is the one reported.
     pub(in super::super) fn saved(
         mut self,
         styles: &mut Styles,
@@ -181,10 +181,10 @@ impl<R: Read + Seek> Book<'_, R> {
     }
 }
 
-/// Whether the session wrote a value to the worksheet whose edit is `finished`: a
-/// `cell` op with a tag, an `addTable`, a `merge` with `clearValues`, or an
-/// `appendRows` or `replaceRows` op (also one that gave no row). A format, a height, a
-/// merged range, a width, a pane and a protection are not values.
+/// Whether the session wrote a value to the worksheet whose edit is `finished`:
+/// a `cell` op with a tag, an `addTable`, a `merge` with `clearValues`, or an
+/// `appendRows` or `replaceRows` op (also one that gave no row). A format, a
+/// height, a merged range, a width, a pane and a protection are not values.
 fn wrote_values(finished: &Finished) -> bool {
     !finished.lines.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
 }

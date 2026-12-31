@@ -5,27 +5,28 @@
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
 //! and each op other than `appendRows`, `replaceRows`, `autoFilter`, `addTable`
-//! and a `merge` without `clearValues` is applied to the `SheetEdit` when the op is
-//! read: `unmerge` removes the merged range `range`, a range the part merges
-//! (or one an earlier `merge` op gave), `columnWidth` and `rowHeight` set or
-//! remove a width or a height (the `height` of a `row` is in points, 0 to 409,
-//! or `null` for none), `freezePanes` and `protectSheet` replace the panes and
-//! the protection, and `unprotectSheet` removes the protection. The `merge` ops
-//! without `clearValues` are held, each with the line of its op, and given to
-//! the edit together when the session saves, so that the ranges are checked in
-//! `O((n + k) log 16,384)` and not one at a time: a range that overlaps a range
-//! the sheet holds is then `merge_overlap` (hint: that range), and one that
-//! overlaps a table the workbook had `merge_table` (hint: the table's `ref`),
-//! at the line of its op. The overlaps with the tables added are looked for
-//! after them (`finish.rs`). A `cell` op writes a cell's value and format as
-//! `cells.rs` says, and the cell formats it lays over the part's are held in
-//! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
-//! its range and clears the values of the range's cells other than its top-left
-//! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
-//! ops write rows (`rows.rs`). The range of the last `autoFilter` op is given
-//! to the edit when the session saves (`auto_filter.rs`). An `addTable` op
-//! writes the header of its table at once, and the table is added when the
-//! session saves (`table.rs`). A `rows` op is refused (see [`accepted`]).
+//! and a `merge` without `clearValues` is applied to the `SheetEdit` when the
+//! op is read: `unmerge` removes the merged range `range`, a range the part
+//! merges (or one an earlier `merge` op gave), `columnWidth` and `rowHeight`
+//! set or remove a width or a height (the `height` of a `row` is in points, 0
+//! to 409, or `null` for none), `freezePanes` and `protectSheet` replace the
+//! panes and the protection, and `unprotectSheet` removes the protection. The
+//! `merge` ops without `clearValues` are held, each with the line of its op,
+//! and given to the edit together when the session saves, so that the ranges
+//! are checked in `O((n + k) log 16,384)` and not one at a time: a range that
+//! overlaps a range the sheet holds is then `merge_overlap` (hint: that range),
+//! and one that overlaps a table the workbook had `merge_table` (hint: the
+//! table's `ref`), at the line of its op. The overlaps with the tables added
+//! are looked for after them (`finish.rs`). A `cell` op writes a cell's value
+//! and format as `cells.rs` says, and the cell formats it lays over the part's
+//! are held in `formats.rs` until the session saves. A `merge` op with
+//! `clearValues` merges its range and clears the values of the range's cells
+//! other than its top-left one when the op is applied (`merges.rs`). The
+//! `appendRows` and `replaceRows` ops write rows (`rows.rs`). The range of the
+//! last `autoFilter` op is given to the edit when the session saves
+//! (`auto_filter.rs`). An `addTable` op writes the header of its table at once,
+//! and the table is added when the session saves (`table.rs`). A `rows` op is
+//! refused (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
@@ -99,8 +100,8 @@ pub(super) struct ExistingSheet<'s> {
     maker: Maker<'s>,
     /// The rows `appendRows` and `replaceRows` ops wrote.
     rows: SheetRows<'s>,
-    /// `true` when a `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` op with
-    /// `clearValues` changed the rows; `replaceRows` is then refused.
+    /// `true` when a `cell`, `rowHeight`, `appendRows`, `addTable` or `merge`
+    /// op with `clearValues` changed the rows; `replaceRows` is then refused.
     edited: bool,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.

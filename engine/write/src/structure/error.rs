@@ -156,7 +156,8 @@ pub enum SheetNameFault {
     Reserved,
 }
 
-/// The rule a defined name or the name of a table breaks, the first of these in order.
+/// The rule a defined name or the name of a table breaks, the first of these in
+/// order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DefinedNameFault {
     /// It is not a name ECMA-376-1:2016 §18.17.2.5 and MS-OI29500 allow, or

@@ -145,18 +145,19 @@ impl SheetEdit {
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
-    /// `autoFilter`, `sortState` (with `autoFilter`), `tableParts` or `dimension`, only the
-    /// ones this edit changes: `dimension` when a cell is written, the appended
-    /// rows have a cell or the rows are replaced) is out of the schema's order
-    /// (it comes after the place its kind was written), is wrapped in
-    /// `mc:AlternateContent`, or is a second element of a kind that does not
-    /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `autoFilter`, `sortState`, `tableParts`, `dimension`; see `WorksheetChild::repeats`):
-    /// the rewriter returns [`WriteError::Invalid`] (`xml_schema_invalid`,
-    /// `unexpected_element`, naming the kind, at the offset of the element or
-    /// of the wrapper in the part it reads), so [`PackageEdit::finish`] pushes
-    /// the diagnostic at the part, writes no zip and returns `Ok(None)`. An
-    /// element of a kind no call changed passes through wherever it is.
+    /// `autoFilter`, `sortState` (with `autoFilter`), `tableParts` or
+    /// `dimension`, only the ones this edit changes: `dimension` when a cell is
+    /// written, the appended rows have a cell or the rows are replaced) is out
+    /// of the schema's order (it comes after the place its kind was written),
+    /// is wrapped in `mc:AlternateContent`, or is a second element of a kind
+    /// that does not repeat (`sheetViews`, `sheetData`, `mergeCells`,
+    /// `sheetProtection`, `autoFilter`, `sortState`, `tableParts`, `dimension`;
+    /// see `WorksheetChild::repeats`): the rewriter returns
+    /// [`WriteError::Invalid`] (`xml_schema_invalid`, `unexpected_element`,
+    /// naming the kind, at the offset of the element or of the wrapper in the
+    /// part it reads), so [`PackageEdit::finish`] pushes the diagnostic at the
+    /// part, writes no zip and returns `Ok(None)`. An element of a kind no call
+    /// changed passes through wherever it is.
     ///
     /// Of an `mc:AlternateContent`, the first element of its first
     /// `mc:Choice` says what it wraps. An `autoFilter`, a `sortState` and a
