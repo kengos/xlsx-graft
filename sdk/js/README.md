@@ -4,6 +4,23 @@ Node.js bindings for [xlsx-graft](https://github.com/kengos/xlsx-graft), an
 engine that reads, verifies, creates and edits xlsx workbooks. The engine is a
 Node.js addon (`xlsx_graft.node`) that links its C ABI in.
 
+## Messages and `detail`
+
+The `message` of a diagnostic, such as `result.error.message`, is one short
+line. Where it quotes a path, a sheet name you gave, an error of the system or
+of Node.js, or the name of a time zone in less than the whole of it, the
+diagnostic's `detail` is the same sentence whole, line breaks included.
+Otherwise `detail` is `null`, so this is the fullest there is:
+
+```js
+if (result.error) console.error(result.error.detail ?? result.error.message);
+```
+
+`detail` is as long as what it quotes, so bound it before you put it where
+length matters. A name that comes from the workbook is never in it, and it is
+`null` for a value of a type the package does not know and for a result that
+cannot be read.
+
 ## Reading a sheet's rows
 
 ```js
