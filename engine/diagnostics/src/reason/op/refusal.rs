@@ -178,14 +178,23 @@ reasons! {
         /// to a cell of the header rows of a table of a sheet the workbook
         /// had, a `merge` op with `clearValues` that clears one of a table an
         /// `addTable` op added there, or a `replaceRows` op for a sheet that
-        /// has a table with a header row, which replaces the header cells too;
+        /// has a table with a header row, which replaces the header cells too,
+        /// unless the table is the only one of the sheet, has one header row and
+        /// no totals row, and the row of its header holds each name of its
+        /// columns once (found when the workbook is saved);
         /// `hint` is the `ref` of the table, or the range of the header row of
         /// a table the session added.
         TableHeader => "table_header",
+        /// The rows of `replaceRows` ops hold an array formula in a column of the
+        /// table of the sheet, or a formula that spills; `hint` is the range the
+        /// table would have. Found when the workbook is saved, at the first
+        /// `replaceRows` op of the sheet.
+        TableArray => "table_array",
         /// The filter of the sheet and a table of the sheet share a cell. The
         /// `range` of an `autoFilter` op is refused with the table's `ref` as
         /// the `hint`; the table of an `addTable` op, for the filter a sheet of
-        /// the workbook had, with the range of that filter. Found when the
+        /// the workbook had, with the range of that filter, and so is a
+        /// `replaceRows` op that gives a table a range over it. Found when the
         /// workbook is saved, for the last `autoFilter` op of the sheet.
         AutoFilterTable => "auto_filter_table",
         /// The `name` of an `addTable` op is not one Excel takes for a table:
@@ -200,7 +209,8 @@ reasons! {
         /// two that the session adds. Found when the workbook is saved.
         TableOverlap => "table_overlap",
         /// The table of an `addTable` op shares a cell with a range that the
-        /// workbook merged before the session; `hint` is that range. Found
+        /// workbook merged before the session, or the range that a `replaceRows`
+        /// op gives a table does; `hint` is that range. Found
         /// when the workbook is saved. The range of a `merge` op is
         /// `merge_table`.
         TableMerge => "table_merge",

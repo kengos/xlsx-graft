@@ -25,6 +25,8 @@ mod formulas;
 mod layout;
 mod number_properties;
 mod numbers;
+mod replacing;
+mod replacing_refused;
 mod rows;
 mod salt;
 mod schema;

@@ -16,6 +16,12 @@ pub(super) fn header(hint: &Echo) -> String {
     )
 }
 
+pub(super) fn array(hint: &Echo) -> String {
+    format!(
+        "the rows hold an array formula, or a formula that spills, in a column of the table `{hint}`, and a table holds none"
+    )
+}
+
 pub(super) fn auto_filter(hint: &Echo) -> String {
     format!(
         "the range of the op overlaps `{hint}`, and the filter of a sheet and a table share no cell"

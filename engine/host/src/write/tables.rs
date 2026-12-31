@@ -5,10 +5,12 @@
 //! cell with another table, a merged range or the filter of the sheet, once
 //! the ranges are known. [`WrittenCells`] is what the rows written to a sheet say
 //! to the tables the workbook had: `tables/follow.rs` says which of them cover the
-//! rows appended.
+//! rows appended, and `tables/replaced.rs` what becomes of the one table of a sheet
+//! whose rows are replaced.
 
 mod follow;
 mod overlaps;
+mod replaced;
 
 use super::content_op::TableOp;
 use std::collections::BTreeMap;
@@ -19,6 +21,7 @@ use xlsx_graft_write::{ColumnSet, SpooledRows};
 
 pub(super) use follow::followed;
 pub(super) use overlaps::Around;
+pub(super) use replaced::{replaceable, replaced};
 
 /// The tables the ops added to a sheet, in the order of the ops.
 #[derive(Default)]

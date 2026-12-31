@@ -37,6 +37,7 @@ mod accepted;
 mod auto_filter;
 mod cells;
 mod finish;
+mod follow;
 mod formats;
 mod headers;
 mod layout;

@@ -407,6 +407,10 @@ fn the_op_refusals_of_the_tables_added_have_a_sentence() {
     };
     for (found, expected) in [
         (
+            refused(TableArray, "A1:C5"),
+            "the rows hold an array formula, or a formula that spills, in a column of the table `A1:C5`, and a table holds none",
+        ),
+        (
             refused(TableNameInvalid, "character"),
             "the table name is not one Excel takes (character)",
         ),

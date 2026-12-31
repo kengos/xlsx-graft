@@ -52,7 +52,7 @@
 //!   fault is reported as that fault. A `style` alone, with or without
 //!   `replaceFormat`, writes no value and is not refused.
 
-use super::headers::header_refusal;
+use super::headers::{header_at, header_refusal};
 use super::tables::added_header_refusal;
 use super::{ExistingOp, ExistingSheet, engine};
 use crate::rows::Lookups;
@@ -146,7 +146,7 @@ impl ExistingSheet<'_> {
         let (style, value) = decoded.unwrap_or((None, CellValue::Empty));
         let replacement = if op.replace_format { style } else { None };
         if tag {
-            header_refusal(self.edit.table_headers(), Some(op.at), run, "/at")?;
+            header_refusal(header_at(self.edit.table_headers(), op.at), run, "/at")?;
             added_header_refusal(self.tables.header_at(op.at), run, "/at")?;
             let written = (self.edit)
                 .set_cell(op.at, &value, replacement, self.system)

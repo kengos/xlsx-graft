@@ -154,6 +154,7 @@ pub(crate) fn refused_message(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
         OpRefusal::TableHeader => table::header(hint),
+        OpRefusal::TableArray => table::array(hint),
         OpRefusal::AutoFilterTable => table::auto_filter(hint),
         OpRefusal::TableNameInvalid => table::name_invalid(hint),
         OpRefusal::TableNameTaken => table::name_taken(hint),

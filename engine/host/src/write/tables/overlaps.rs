@@ -1,5 +1,6 @@
 //! [`Around`]: what a sheet holds where a table may not be, and the refusal
-//! of the first overlap of it with the tables added. Excel repairs a workbook
+//! of the first overlap of it with the tables added, and with the table whose rows
+//! a `replaceRows` op replaced. Excel repairs a workbook
 //! in which a table shares a cell with another table or a merged range, and a
 //! sheet's filter is not laid over one. The ranges of array formulas and of
 //! pivot tables are not compared.
@@ -11,7 +12,7 @@ use xlsx_graft_write::sheet::{CellRange, overlap_indices};
 
 /// What a sheet holds where a table may not be.
 pub(in super::super) struct Around<'a> {
-    /// The ranges of the tables the sheet had.
+    /// The ranges of the tables the sheet had, as they are when it is saved.
     pub(in super::super) tables: &'a [CellRange],
     /// The ranges the sheet had merged, none of which an op unmerged.
     pub(in super::super) merged: &'a [CellRange],
@@ -49,6 +50,28 @@ impl Around<'_> {
                 .or_else(|| self.merged(added, &ranges))
         };
         (found.or_else(|| self.filter(added, &ranges))).map_or(Ok(()), Err)
+    }
+
+    /// Compares `range`, which the table of the sheet has once the `replaceRows` op
+    /// on line `line` replaced its rows, with what the sheet had: the ranges of
+    /// the ops are compared with it by the merge of those of `merge` ops and by
+    /// [`check`](Self::check).
+    ///
+    /// # Errors
+    ///
+    /// At the `replaceRows` op, in this order: `table_merge` with the first range
+    /// the sheet had merged that shares a cell with `range`, and
+    /// `auto_filter_table` with the range of the filter the sheet had.
+    pub(in super::super) fn check_replaced(&self, range: CellRange, line: u64) -> Result<(), Stop> {
+        let merged = self.merged.iter().find(|merged| merged.overlaps(range));
+        let merged = merged.map(|merged| (OpRefusal::TableMerge, *merged));
+        let filter = self.filter.filter(|(_, line)| line.is_none());
+        let filter = filter.filter(|(filter, _)| filter.overlaps(range));
+        let filter = filter.map(|(filter, _)| (OpRefusal::AutoFilterTable, filter));
+        merged.or(filter).map_or(Ok(()), |(reason, other)| {
+            let hint = other.to_string();
+            Err(Stop::refused(line, "replaceRows", "", reason, &hint))
+        })
     }
 
     /// Two tables that share a cell, one of them added.

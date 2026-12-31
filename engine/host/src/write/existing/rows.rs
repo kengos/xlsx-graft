@@ -46,53 +46,53 @@
 //!   `rowHeight`, an `appendRows`, an `addTable` or a `merge` with `clearValues` for the sheet
 //!   before the `replaceRows` op, and then `table_header` for a sheet that has
 //!   a table with a header row (the rows replace the header cells too; hint:
-//!   the `ref` of the first such table). `appendRows` has no such check: its
+//!   the `ref` of the first such table), unless it is the only table of the sheet
+//!   and can take other rows. The rows such a table gets are compared with it when
+//!   the session saves (`follow.rs`). `appendRows` has no such check: its
 //!   rows are after the last row of the part, and the header of a table is in
-//!   the rows the part has.
+//!   the rows the part has. A table that covers the rows appended is given its
+//!   new range when the session saves.
 //!
 //! The entry of the sheet in the result's `sheets` gives `rowsOp`, the op that
 //! named the sheet, and `firstRow` and `lastRow`, the first and last row the
-//! `appendRows` or `replaceRows` ops wrote.
+//! `appendRows` or `replaceRows` ops wrote (`rows/written.rs`).
 
+mod written;
+
+use super::ExistingSheet;
 use super::headers::header_refusal;
-use super::{ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::write::op_run::Run;
 use crate::write::report::RowsOp;
-use crate::write::row_stream::{Maker, Stream, batch};
+use crate::write::row_stream::{HeaderRow, Start, Stream, batch};
 use crate::write::stop::{Extra, Stop};
-use crate::write::tables::WrittenCells;
+use crate::write::tables::replaceable;
 use crate::write::totals::Totals;
 use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::SpooledRows;
-use xlsx_graft_write::sheet::SheetEdit;
+
+pub(in super::super) use written::RowsWritten;
 
 /// The rows the session wrote to a sheet the workbook had.
 pub(super) struct SheetRows<'s> {
-    /// The first `appendRows` or `replaceRows` op that named the sheet; `None`
-    /// while no such op has named it.
-    op: Option<RowsOp>,
+    /// The first `appendRows` or `replaceRows` op that named the sheet, and its
+    /// line; `None` while no such op has named it.
+    first: Option<(RowsOp, u64)>,
     /// The writer of the rows, made when an op gives the first row.
     stream: Option<Stream<'s>>,
-}
-
-/// The rows the `appendRows` or `replaceRows` ops wrote to a sheet, when the
-/// session saves: the op that named the sheet, and the first and last row
-/// written (`None` for no row).
-pub(in super::super) struct RowsWritten {
-    pub(in super::super) op: RowsOp,
-    pub(in super::super) rows: Option<(u32, u32)>,
-    /// Where their cells are, `None` for no cell.
-    pub(super) cells: Option<WrittenCells>,
 }
 
 impl SheetRows<'_> {
     /// A sheet no op wrote rows to.
     pub(super) fn new() -> Self {
         Self {
-            op: None,
+            first: None,
             stream: None,
         }
+    }
+
+    /// The kind of op that named the sheet.
+    fn op(&self) -> Option<RowsOp> {
+        self.first.map(|(op, _)| op)
     }
 
     /// `1` when the sheet has a writer, which the session counts toward its
@@ -118,7 +118,7 @@ impl SheetRows<'_> {
     ) -> Result<(), Stop> {
         let (replaced, appended) = pointers;
         let first = self.stream.as_ref().and_then(Stream::first_row);
-        match (self.op, first) {
+        match (self.op(), first) {
             (Some(RowsOp::ReplaceRows), _) => Err(Stop::refused(
                 run.line,
                 run.op,
@@ -139,40 +139,6 @@ impl SheetRows<'_> {
             }
             _ => Ok(()),
         }
-    }
-
-    /// Gives the rows to `edit`, as the session saves: the rows of `appendRows`
-    /// are appended, those of `replaceRows` replace the rows of the sheet
-    /// (with an empty list of rows when no `replaceRows` op gave a row).
-    /// `maker` makes the writer of that list.
-    ///
-    /// # Errors
-    ///
-    /// The error of finishing the writer of the rows, and the error of
-    /// `SheetEdit::append_rows` or `SheetEdit::replace_rows`; the checks made
-    /// when each op was applied are meant to rule out both.
-    pub(super) fn finish(
-        self,
-        edit: &mut SheetEdit,
-        maker: &Maker<'_>,
-    ) -> Result<Option<RowsWritten>, Stop> {
-        let Some(op) = self.op else {
-            return Ok(None);
-        };
-        let given = self.stream.map(Stream::finish).transpose();
-        let given = given.map_err(Stop::from)?;
-        let spooled = match (op, given) {
-            (RowsOp::ReplaceRows, None) => Some(maker.writer().finish().map_err(Stop::from)?),
-            (_, given) => given,
-        };
-        let rows = spooled.as_ref().and_then(SpooledRows::rows);
-        let cells = spooled.as_ref().and_then(WrittenCells::of);
-        match (op, spooled) {
-            (RowsOp::AppendRows, Some(spooled)) => engine(edit.append_rows(spooled))?,
-            (RowsOp::ReplaceRows, Some(spooled)) => engine(edit.replace_rows(spooled))?,
-            (_, None) => {}
-        }
-        Ok(Some(RowsWritten { op, rows, cells }))
     }
 }
 
@@ -197,16 +163,20 @@ impl<'s> ExistingSheet<'s> {
         lookups: &Lookups<'_>,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
-        if self.rows.op == Some(RowsOp::ReplaceRows) {
+        if self.rows.op() == Some(RowsOp::ReplaceRows) {
             let reason = OpRefusal::RowsReplaced;
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
         let after = self.edit.last_row().max(self.formats.last_row());
-        self.rows.op = Some(RowsOp::AppendRows);
+        (self.rows.first).get_or_insert((RowsOp::AppendRows, run.line));
         if let Some(stream) = &mut self.rows.stream {
             stream.follow(after);
         }
-        self.push_rows(run, line, lookups, after, totals)?;
+        let start = Start {
+            after,
+            header: None,
+        };
+        self.push_rows(run, line, lookups, start, totals)?;
         self.edited = true;
         run.formulas = true;
         Ok(())
@@ -218,7 +188,9 @@ impl<'s> ExistingSheet<'s> {
     /// # Errors
     ///
     /// `rows_edited` after an op that changed the rows; `table_header` for a
-    /// sheet that has a table with a header row (`headers.rs`), since the rows
+    /// sheet that has a table with a header row and whose tables are not the one
+    /// that can take other rows ([`replaceable`]), or that keeps a filter, a
+    /// merged range or a row where the edit does not see it, since the rows
     /// replace the header cells too; `row_out_of_order` for
     /// a row not after the row before it or, for the first row of a later
     /// `replaceRows`, the last row of the `replaceRows` op before it; and
@@ -235,22 +207,26 @@ impl<'s> ExistingSheet<'s> {
             let reason = OpRefusal::RowsEdited;
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
-        header_refusal(self.edit.table_headers(), None, run, "")?;
-        self.rows.op = Some(RowsOp::ReplaceRows);
-        self.push_rows(run, line, lookups, 0, totals)?;
+        // The rows replace the header cells too.
+        let taken = replaceable(self.edit.tables()).filter(|_| self.edit.table_neighbors_known());
+        if taken.is_none() {
+            header_refusal(self.edit.table_headers().first(), run, "")?;
+        }
+        let header = taken.map(|table| HeaderRow::new(table.range));
+        (self.rows.first).get_or_insert((RowsOp::ReplaceRows, run.line));
+        self.push_rows(run, line, lookups, Start { after: 0, header }, totals)?;
         run.formulas = true;
         Ok(())
     }
 
     /// Pushes the rows of the line `line` to the writer of the sheet, which
-    /// is made when the first row is pushed; the first row must be after the
-    /// row `after`.
+    /// is made with `start` when the first row is pushed.
     fn push_rows(
         &mut self,
         run: &mut Run<'_>,
         line: &[u8],
         lookups: &Lookups<'_>,
-        after: u32,
+        start: Start,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         let maker = &self.maker;
@@ -258,7 +234,7 @@ impl<'s> ExistingSheet<'s> {
             totals.open_rows_sheet(run)?;
             Ok(maker.writer())
         };
-        batch(line, lookups, &mut self.rows.stream, after, open, run)
+        batch(line, lookups, &mut self.rows.stream, start, open, run)
     }
 }
 

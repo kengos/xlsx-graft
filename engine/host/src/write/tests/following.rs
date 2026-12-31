@@ -11,12 +11,12 @@ use super::existing_rows::{FULL_CALC, NS, append, cell, clear, op, part};
 use crate::support::zip_names;
 use serde_json::Value;
 
-const FIRST: &str = "xl/tables/table1.xml";
+pub(super) const FIRST: &str = "xl/tables/table1.xml";
 
 /// The table part `number` over `range`: with `attributes` on its root, a
 /// filter with a condition and a sort, columns with ids that are not their
 /// positions, and a calculated column.
-fn table(number: usize, range: &str, attributes: &str) -> String {
+pub(super) fn table(number: usize, range: &str, attributes: &str) -> String {
     let columns = (1..=3).map(|column| {
         let id = column * 10;
         format!(r#"<tableColumn id="{id}" name="c{column}"><calculatedColumnFormula>{id}</calculatedColumnFormula></tableColumn>"#)
@@ -36,7 +36,7 @@ fn grown(before: &str, from: &str, to: &str) -> String {
 
 /// A worksheet whose rows 1 to `last` have a number in the columns A to C,
 /// with `after` after its `sheetData`.
-fn sheet(last: u32, after: &str) -> String {
+pub(super) fn sheet(last: u32, after: &str) -> String {
     let rows: String = (1..=last)
         .map(|row| {
             let cells =
@@ -48,7 +48,7 @@ fn sheet(last: u32, after: &str) -> String {
 }
 
 /// The bytes of the workbook that the ops `lines` make of `input`.
-fn after(lines: &[&str], input: &[u8]) -> Vec<u8> {
+pub(super) fn after(lines: &[&str], input: &[u8]) -> Vec<u8> {
     let lines: Vec<&str> = [&[OPEN], lines, &[MODIFIED]].concat();
     let (report, bytes) = run(&lines, input);
     assert_eq!(report["ok"], true, "{report}");
@@ -57,7 +57,7 @@ fn after(lines: &[&str], input: &[u8]) -> Vec<u8> {
 }
 
 /// The part of the one table `xml` of the sheet `ledger` after `lines`.
-fn table_after(ledger: &str, xml: &str, lines: &[&str]) -> String {
+pub(super) fn table_after(ledger: &str, xml: &str, lines: &[&str]) -> String {
     let input = workbook_of(ledger, &[xml.to_owned()], &[]);
     entry(&after(lines, &input), FIRST)
 }

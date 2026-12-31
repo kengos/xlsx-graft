@@ -4,11 +4,13 @@
 //! [`Stream`] that writes the rows to it as the ops give them. A `cell` op
 //! writes its cell to the open row at once, so the stream holds the number of
 //! the row, the column of its last cell and the number of the first row
-//! written, and nothing else: the memory does not grow with the number of
-//! rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
+//! written, and for `replaceRows` the texts of the one row that
+//! [`HeaderRow`] keeps, and nothing else: the memory does not grow with the
+//! number of rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
 //! `replaceRows` op and pushes them to a stream.
 
 mod batch;
+mod header;
 
 use super::spools::Spools;
 use super::stop::Stop;
@@ -16,6 +18,7 @@ use xlsx_graft_cell::{DateSystem, Written};
 use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
 
 pub(super) use batch::batch;
+pub(super) use header::HeaderRow;
 // The keys of a `rows` op outside its batch, for the tests that compare them
 // with the JSON Schema of the ops.
 #[cfg(test)]
@@ -60,6 +63,18 @@ impl<'s> Maker<'s> {
     }
 }
 
+/// What a [`Stream`] is made with beside its writer.
+#[derive(Default)]
+pub(super) struct Start {
+    /// The row the first row must be after: the last row of the sheet for
+    /// `appendRows`, and 0 for a sheet the session added and for
+    /// `replaceRows`.
+    pub(super) after: u32,
+    /// The row whose texts are kept: that of the header of the table of the sheet
+    /// for `replaceRows`, `None` for no row.
+    pub(super) header: Option<HeaderRow>,
+}
+
 /// The rows of a sheet added, or of the `appendRows` and `replaceRows` ops of
 /// a sheet the workbook had, written as they are given.
 pub(super) struct Stream<'s> {
@@ -74,36 +89,36 @@ pub(super) struct Stream<'s> {
     /// The number of the first row pushed that the writer writes (it has a
     /// cell or a height); `None` while no such row has been pushed.
     first_row: Option<u32>,
+    /// The row whose texts are kept.
+    header: Option<HeaderRow>,
 }
 
 impl<'s> Stream<'s> {
-    /// A stream that writes with `writer`, which has no row. `after` is the
-    /// row the first row must be after: the last row of the sheet for
-    /// `appendRows`, and 0 for a sheet the session added and for
-    /// `replaceRows`.
-    pub(super) fn new(writer: RowsWriter<'s>, after: u32) -> Self {
+    /// A stream that writes with `writer`, which has no row, made with `start`.
+    pub(super) fn new(writer: RowsWriter<'s>, start: Start) -> Self {
         Self {
             writer,
-            last_row: after,
+            last_row: start.after,
             open_column: None,
             first_row: None,
+            header: start.header,
         }
     }
 
     /// The stream in `slot`, made with the writer `open` gives when the slot
-    /// holds none, after the row `after` (see [`new`](Self::new)).
+    /// holds none, and with `start`.
     ///
     /// # Errors
     ///
     /// The `Stop` of `open`, which leaves the slot empty.
     pub(super) fn opened<'a>(
         slot: &'a mut Option<Self>,
-        after: u32,
+        start: Start,
         open: impl FnOnce() -> Result<RowsWriter<'s>, Stop>,
     ) -> Result<&'a mut Self, Stop> {
         let stream = match slot.take() {
             Some(stream) => stream,
-            None => Self::new(open()?, after),
+            None => Self::new(open()?, start),
         };
         Ok(slot.insert(stream))
     }
@@ -160,6 +175,9 @@ impl<'s> Stream<'s> {
             self.first_row = Some(row.number);
         }
         self.last_row = row.number;
+        if let Some(header) = &mut self.header {
+            header.see(row);
+        }
         Ok(())
     }
 
@@ -189,6 +207,12 @@ impl<'s> Stream<'s> {
     pub(super) fn close(&mut self) -> Result<(), WriteError> {
         self.open_column = None;
         self.writer.close_row()
+    }
+
+    /// The texts of the row kept, of [`Start::header`]; empty when the row was
+    /// not pushed or none was to be kept.
+    pub(super) fn take_header(&mut self) -> Vec<Option<String>> {
+        (self.header.take()).map_or_else(Vec::new, HeaderRow::into_texts)
     }
 
     /// Ends the stream; the open row is closed first.

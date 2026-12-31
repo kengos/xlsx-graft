@@ -1,4 +1,4 @@
-//! `Around::check`: the refusal of each kind of overlap, at the line of its
+//! `Around::check` and `Around::check_replaced`: the refusal of each kind of overlap, at the line of its
 //! op with the range of the other as the hint, and which of several is
 //! reported.
 
@@ -45,8 +45,11 @@ struct Sheet<'a> {
     filter: Option<(&'a str, Option<u64>)>,
 }
 
-/// The refusal of adding the tables `added` to `sheet`.
-fn found(sheet: &Sheet<'_>, added: &[(u64, &str)]) -> Option<Refused> {
+/// The refusal of what `check` compares with `sheet`.
+fn refusal(
+    sheet: &Sheet<'_>,
+    check: impl FnOnce(&Around<'_>) -> Result<(), Stop>,
+) -> Option<Refused> {
     let merges = sheet.merges.iter();
     let merges: Vec<(CellRange, u64)> = merges.map(|(text, line)| (range(text), *line)).collect();
     let around = Around {
@@ -55,8 +58,7 @@ fn found(sheet: &Sheet<'_>, added: &[(u64, &str)]) -> Option<Refused> {
         merges: &merges,
         filter: sheet.filter.map(|(text, line)| (range(text), line)),
     };
-    let added: Vec<PlacedTable> = added.iter().copied().map(placed).collect();
-    let stop = around.check(&added).err()?;
+    let stop = check(&around).err()?;
     let Stop::Refused(refused) = stop else {
         panic!("not refused: {stop:?}");
     };
@@ -68,6 +70,12 @@ fn found(sheet: &Sheet<'_>, added: &[(u64, &str)]) -> Option<Refused> {
         refused.reason,
         refused.hint,
     ))
+}
+
+/// The refusal of adding the tables `added` to `sheet`.
+fn found(sheet: &Sheet<'_>, added: &[(u64, &str)]) -> Option<Refused> {
+    let added: Vec<PlacedTable> = added.iter().copied().map(placed).collect();
+    refusal(sheet, |around| around.check(&added))
 }
 
 /// The refusal of the `addTable` op on line `line`, at `/at`.
@@ -187,4 +195,41 @@ fn of_several_overlaps_the_tables_come_first_then_the_merges_then_the_filter() {
         found(&sheet, &added),
         at_range(2, "autoFilter", AutoFilterTable, "A1:B4")
     );
+}
+
+#[test]
+fn a_table_whose_rows_are_replaced_is_compared_with_what_the_sheet_had() {
+    let found =
+        |sheet: &Sheet<'_>| refusal(sheet, |around| around.check_replaced(range("B2:D9"), 4));
+    let at_op = |reason, hint: &str| {
+        Some((
+            4,
+            "replaceRows".to_owned(),
+            String::new(),
+            reason,
+            hint.to_owned(),
+        ))
+    };
+    let sheet = Sheet {
+        merged: &["A1:B1", "D9:E9", "C3:C4"],
+        filter: Some(("D5:F9", None)),
+        ..Sheet::default()
+    };
+    assert_eq!(found(&sheet), at_op(TableMerge, "D9:E9"));
+    let sheet = Sheet {
+        merged: &["A1:B1"],
+        ..sheet
+    };
+    assert_eq!(found(&sheet), at_op(AutoFilterTable, "D5:F9"));
+    // The filter of an op, and what only touches the table.
+    let filter = Some(("D5:F9", Some(3)));
+    assert_eq!(found(&Sheet { filter, ..sheet }), None);
+    let filter = Some(("E1:F9", None));
+    let sheet = Sheet {
+        merged: &["A2:A9", "B10:D10"],
+        merges: &[("B2:C2", 2)],
+        filter,
+        ..Sheet::default()
+    };
+    assert_eq!(found(&sheet), None);
 }

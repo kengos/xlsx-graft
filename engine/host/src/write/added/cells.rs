@@ -52,7 +52,7 @@ use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
 use crate::write::fields::OpFault;
 use crate::write::op_run::{Cut, Run};
-use crate::write::row_stream::{self, Stream};
+use crate::write::row_stream::{self, Start, Stream};
 use crate::write::rows_fault;
 use crate::write::stop::{Extra, Stop};
 use crate::write::totals::Totals;
@@ -70,7 +70,7 @@ impl<'s> AddedSheet<'s> {
     /// session writes rows to the most sheets already.
     fn stream(&mut self, run: &Run<'_>, totals: &mut Totals) -> Result<&mut Stream<'s>, Stop> {
         let maker = &self.maker;
-        Stream::opened(&mut self.stream, 0, || {
+        Stream::opened(&mut self.stream, Start::default(), || {
             totals.open_rows_sheet(run)?;
             Ok(maker.writer())
         })
@@ -105,7 +105,7 @@ impl<'s> AddedSheet<'s> {
             line,
             lookups,
             &mut self.stream,
-            0,
+            Start::default(),
             &mut |run| {
                 totals.open_rows_sheet(run)?;
                 Ok(maker.writer())
