@@ -373,6 +373,18 @@ fn a_merged_range_that_overlaps_a_table_added_is_refused_at_its_op_or_at_the_tab
     assert_eq!(found(&lines), expected);
     let lines = [OPEN, &unmerge, &table("E1"), SAVE];
     assert_eq!(run(&lines, Some(&workbook())).0["ok"], true);
+    // A range merged with `clearValues`, removed and merged again without it is
+    // refused at the line of the second `merge`.
+    let lines = [
+        OPEN,
+        &merge("G2:H2", clearing),
+        &on_data("unmerge", r#","range":"G2:H2""#),
+        &merge("G2:H2", ""),
+        &table("G1"),
+        SAVE,
+    ];
+    let expected = refused("merge_table", "merge", "G1:G2", 4, "/range");
+    assert_eq!(found(&lines), expected);
 }
 
 #[test]
