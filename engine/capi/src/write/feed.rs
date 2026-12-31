@@ -51,7 +51,7 @@ pub(crate) enum Sent {
     /// The session stopped. The lines of the chunk before the line that stopped
     /// it have been applied, and the rest of the chunk (all of it when the
     /// session had stopped before the call) is discarded.
-    Ended(Done),
+    Ended(Box<Done>),
 }
 
 /// What the session's thread runs.
@@ -120,7 +120,7 @@ impl Feed {
         if delivered && self.taken.recv().is_ok() {
             return Ok(Sent::Taken);
         }
-        self.join().map(Sent::Ended)
+        self.join().map(|done| Sent::Ended(Box::new(done)))
     }
 
     /// Ends the ops and waits for the session, which saves and verifies the

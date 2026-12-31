@@ -14,6 +14,7 @@
 )]
 #![deny(clippy::undocumented_unsafe_blocks)]
 
+mod error;
 mod handles;
 mod header;
 mod layout;

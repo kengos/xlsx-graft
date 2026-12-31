@@ -5,13 +5,12 @@
 //! The book's close takes its rows away, closing what they read; the
 //! handle then reads no more, and only its own close is left to call.
 
-use crate::message::failed;
+use crate::message::{failed, failure, kept};
 use crate::shared::{Live, Shared};
 use crate::status::XLSX_GRAFT_ERR_CLOSED;
 use crate::value::XlsxGraftValue;
 use std::cell::RefCell;
 use std::rc::Rc;
-use xlsx_graft_host::Failure;
 use xlsx_graft_read::{Row, SheetRows};
 
 /// The rows of one sheet, opened through the C ABI.
@@ -68,10 +67,9 @@ impl XlsxGraftRows {
         let more = rows.next_row(&mut self.row, &mut diagnostics);
         drop(diagnostics);
         let more = more.map_err(|error| {
-            let failure = Failure::io(error.to_string());
-            let status = failed(&failure.message);
-            self.shared.fail(failure);
-            status
+            let failure = failure(error);
+            self.shared.fail(failure.clone());
+            kept(failure)
         })?;
         if !more {
             return Ok(None);

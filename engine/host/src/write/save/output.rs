@@ -9,6 +9,8 @@ use crate::report::FailOn;
 use crate::save::{Saved, SelfVerifyError, save_verified_bytes, save_verified_path};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
+use xlsx_graft_package::PackageError;
+use xlsx_graft_verify::VerifyError;
 use xlsx_graft_write::{PackageEdit, WriteLimits};
 
 /// Writes `edit` to `dest`, its large parts held in `spools`, and verifies
@@ -44,10 +46,13 @@ pub(super) fn outcome(
 ) -> (Option<Failure>, Option<Saved>) {
     match written {
         Ok(saved) => (None, saved),
-        Err(SelfVerifyError::Write(error)) => (Some(Failure::io(error.to_string())), None),
-        Err(SelfVerifyError::Verify(error)) => {
-            let message = format!("the workbook written could not be read back: {error}");
-            (Some(Failure::io(message)), None)
+        Err(SelfVerifyError::Write(error)) => (Some(Failure::of_write(error)), None),
+        Err(SelfVerifyError::Verify(VerifyError::Package(PackageError::Io(error)))) => {
+            let failure = Failure::io_error(&error, |error| {
+                let error = PackageError::Io(error);
+                format!("the workbook written could not be read back: {error}")
+            });
+            (Some(failure), None)
         }
     }
 }

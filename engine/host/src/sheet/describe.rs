@@ -13,7 +13,7 @@ use std::path::Path;
 use xlsx_graft_diagnostics::{Diagnostics, Echo};
 use xlsx_graft_package::PackageError;
 use xlsx_graft_read::{Book, ReadError, Refusal, Row, SheetChoice, SheetRows};
-use xlsx_graft_spool::{SpoolFactory, TempFiles};
+use xlsx_graft_spool::{SpoolError, SpoolFactory, TempFiles};
 
 /// The cells of the sheet `request` asks for, in the workbook `reader`
 /// holds, under `limits`.
@@ -141,11 +141,12 @@ fn stopped(grid: Grid, diagnostics: Diagnostics, refusal: Refusal) -> View<Grid>
 /// The `io` failure of the host that `error` is.
 fn failed(error: ReadError) -> Failure {
     match error {
-        ReadError::Package(PackageError::Io(error)) => {
-            Failure::io(format!("the package could not be read: {error}"))
-        }
-        ReadError::Spool(error) => Failure::io(format!(
-            "the shared strings could not be moved to a temporary file: {error}"
-        )),
+        ReadError::Package(PackageError::Io(error)) => Failure::io_error(&error, |error| {
+            format!("the package could not be read: {error}")
+        }),
+        ReadError::Spool(SpoolError::Io(error)) => Failure::io_error(&error, |error| {
+            let error = SpoolError::Io(error);
+            format!("the shared strings could not be moved to a temporary file: {error}")
+        }),
     }
 }

@@ -56,7 +56,10 @@ fn a_sheet_not_chosen_ends_in_its_error_alone_and_exits_1() {
         assert_eq!(end["ok"], false);
         assert_eq!(end["sheet"], Value::Null);
         assert_eq!(end["rows"], 0);
-        assert_eq!(end["error"], json!({ "code": code, "message": message }));
+        assert_eq!(
+            end["error"],
+            json!({ "code": code, "message": message, "detail": null })
+        );
         // The workbook's own problem is there whatever is asked.
         assert_eq!(codes(&end), ["sheet_name_duplicate"]);
     }
@@ -75,7 +78,7 @@ fn error_of(path: &std::path::Path, choice: &[&str]) -> (Value, String) {
 }
 
 #[test]
-fn the_name_asked_for_is_quoted_short_and_on_one_line() {
+fn the_name_asked_for_is_quoted_short_and_is_whole_in_the_detail() {
     let (_dir, path) = write(&xlsx(&[worksheet("Data", "")]));
     let (fits, long) = ("L".repeat(200), "L".repeat(201));
     let cut = format!("{fits}…");
@@ -87,10 +90,11 @@ fn the_name_asked_for_is_quoted_short_and_on_one_line() {
     for (asked, quoted) in cases {
         let (error, text) = error_of(&path, &["--sheet", asked]);
         let message = format!("no sheet is named \"{quoted}\"");
+        let detail = (asked != quoted).then(|| format!("no sheet is named \"{asked}\""));
         assert_eq!(text, format!("xlsx-graft: {message}"));
         assert_eq!(
             error,
-            json!({ "code": "sheet_not_found", "message": message })
+            json!({ "code": "sheet_not_found", "message": message, "detail": detail })
         );
     }
 }
@@ -113,7 +117,7 @@ fn a_name_of_the_workbook_is_quoted_short_and_on_one_line() {
         assert_eq!(text, format!("xlsx-graft: {message}"));
         assert_eq!(
             error,
-            json!({ "code": "sheet_not_worksheet", "message": message })
+            json!({ "code": "sheet_not_worksheet", "message": message, "detail": null })
         );
     }
 }

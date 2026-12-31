@@ -7,7 +7,7 @@ use super::{
     Baseline, Saved, SelfVerifyError, baseline_bytes, baseline_of, baseline_path,
     save_verified_bytes, save_verified_path, verified,
 };
-use crate::support::FIXTURES;
+use crate::support::{FIXTURES, LongGone, assert_said_at_length};
 use crate::{FailOn, Input, Options, Prepared, prepare_parts};
 use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -344,6 +344,15 @@ fn a_baseline_of_a_reader_that_fails_is_a_report_with_an_io_error() {
         error.message.contains("the disk went away"),
         "{}",
         error.message
+    );
+}
+
+#[test]
+fn a_baseline_of_a_reader_that_fails_at_length_has_it_whole_in_the_detail() {
+    let report = baseline_of(&mut LongGone, &options("", "")).unwrap_err();
+    assert_said_at_length(
+        &report.error.unwrap(),
+        "the package could not be read: reading the package failed: ",
     );
 }
 

@@ -127,6 +127,7 @@ fn the_first_sheet_refused_is_the_books_error_as_read_says_it() {
     let expected = serde_json::json!({
         "code": "sheet_not_found",
         "message": "there is no sheet at index 7: the workbook has 2, from index 0",
+        "detail": null,
     });
     assert_eq!(diagnostics(&mut book)["error"], expected);
 }
@@ -139,7 +140,7 @@ fn refused(sheets: &[Sheet<'_>], choice: SheetChoice<'_>) -> Value {
 }
 
 #[test]
-fn the_name_asked_for_is_quoted_short_and_on_one_line() {
+fn the_name_asked_for_is_quoted_short_and_is_whole_in_the_detail() {
     let (fits, long) = ("L".repeat(200), "L".repeat(201));
     let cut = format!("{fits}…");
     let cases = [
@@ -152,6 +153,7 @@ fn the_name_asked_for_is_quoted_short_and_on_one_line() {
         let expected = serde_json::json!({
             "code": "sheet_not_found",
             "message": format!("no sheet is named \"{quoted}\""),
+            "detail": (asked != quoted).then(|| format!("no sheet is named \"{asked}\"")),
         });
         assert_eq!(error, expected);
     }
@@ -171,6 +173,7 @@ fn a_name_of_the_workbook_is_quoted_short_and_on_one_line() {
         let expected = serde_json::json!({
             "code": "sheet_not_worksheet",
             "message": format!("sheet \"{quoted}\" is a chartsheet, which holds no cells"),
+            "detail": null,
         });
         assert_eq!(error, expected);
     }

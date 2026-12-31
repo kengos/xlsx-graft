@@ -183,9 +183,8 @@ pub fn verify<R: Read + Seek>(reader: R, prepared: &Prepared) -> Report {
         &options.targets,
         &mut diagnostics,
     );
-    let error = run.err().map(|VerifyError::Package(error)| {
-        Failure::io(format!("the package could not be read: {error}"))
-    });
+    let error = run.err();
+    let error = error.map(|VerifyError::Package(error)| Failure::of_package(error));
     Report::finished(diagnostics, options.fail_on, error)
 }
 

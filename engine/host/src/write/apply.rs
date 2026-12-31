@@ -78,9 +78,9 @@ pub(super) fn op<R: Read + Seek>(
     }
     let parsed = content_op::read(raw, env.salt).map_err(|fault| match fault {
         ContentFault::Op(fault) => invalid(fault),
-        ContentFault::Salt(error) => {
-            Stop::io(format!("the salt of a password could not be made: {error}"))
-        }
+        ContentFault::Salt(error) => Stop::io_error(&error, |error| {
+            format!("the salt of a password could not be made: {error}")
+        }),
     });
     match parsed? {
         Some(content) => env.book.content(

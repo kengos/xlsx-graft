@@ -63,7 +63,7 @@ fn a_view_is_ok_unless_it_has_an_error_or_an_error_diagnostic() {
     assert_eq!(warned.diagnostics.len(), 1);
     let errored = View::finished(shown(), found(&error(), 10), None);
     assert!(!errored.ok);
-    let failure = Failure::new("io", "gone".to_owned());
+    let failure = Failure::io("gone".to_owned());
     let failed = View::finished(shown(), Diagnostics::new(), Some(failure.clone()));
     assert!(!failed.ok);
     assert_eq!(failed.error, Some(failure));
@@ -78,10 +78,10 @@ fn an_io_failure_is_not_ok_has_no_diagnostic_and_the_default_content() {
     let view = View::<Empty>::io_failure(Failure::io("gone".to_owned()));
     assert!(!view.ok);
     assert!(view.diagnostics.is_empty());
-    assert_eq!(view.error, Some(Failure::new("io", "gone".to_owned())));
+    assert_eq!(view.error, Some(Failure::io("gone".to_owned())));
     assert_eq!(
         view.to_json().unwrap(),
-        r#"{"ok":false,"error":{"code":"io","message":"gone"},"diagnostics":[],"shape":0}"#
+        r#"{"ok":false,"error":{"code":"io","message":"gone","detail":null},"diagnostics":[],"shape":0}"#
     );
 }
 
@@ -107,10 +107,13 @@ fn the_json_has_ok_error_and_diagnostics_and_then_the_keys_of_the_content() {
     let failed = View::finished(
         shown(),
         Diagnostics::new(),
-        Some(Failure::new("io", "gone".to_owned())),
+        Some(Failure::io("gone".to_owned())),
     );
     let value = json(&failed.to_json().unwrap());
-    assert_eq!(value["error"], json(r#"{"code":"io","message":"gone"}"#));
+    assert_eq!(
+        value["error"],
+        json(r#"{"code":"io","message":"gone","detail":null}"#)
+    );
     assert_eq!(
         (value["ok"].as_bool(), value["shape"].as_u64()),
         (Some(false), Some(3))

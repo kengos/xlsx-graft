@@ -487,8 +487,27 @@ int32_t xlsx_graft_version(const uint8_t **out_ptr, size_t *out_len);
  * points at its UTF-8 bytes, *out_len holds their count (0 before any such
  * call). The bytes are NOT NUL-terminated, belong to the library, and live
  * until the next call on this thread that fails so, or the thread's end.
+ *
+ * For XLSX_GRAFT_ERR_IO it is one short line: a path (a book that cannot be
+ * opened is "PATH: REASON") and what the operating system says are quoted in
+ * it without control characters and cut to 200 characters, a cut text ending
+ * in U+2026. xlsx_graft_error_detail has the whole of it then.
  */
 int32_t xlsx_graft_error_message(const uint8_t **out_ptr, size_t *out_len);
+
+/*
+ * The whole of what xlsx_graft_error_message says, when the message quotes a
+ * text in less than the whole of it: *out_ptr points at its UTF-8 bytes,
+ * *out_len holds their count. *out_len is 0 when the message is whole, when
+ * the last such call returned XLSX_GRAFT_ERR_REQUEST_INVALID, and before any
+ * such call. It can hold line feeds and control characters, and is as long as
+ * the path the call was given. A byte that is not UTF-8 is U+FFFD.
+ *
+ * It is lent as the message is: NOT NUL-terminated, belonging to the library,
+ * until the next call on this thread that returns XLSX_GRAFT_ERR_IO or
+ * XLSX_GRAFT_ERR_REQUEST_INVALID, or the thread's end.
+ */
+int32_t xlsx_graft_error_detail(const uint8_t **out_ptr, size_t *out_len);
 
 /*
  * Opens the workbook at path (path_len bytes of UTF-8, NOT NUL-terminated)

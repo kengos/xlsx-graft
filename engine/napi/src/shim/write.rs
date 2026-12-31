@@ -51,6 +51,12 @@ impl Write {
         self.inner.message.clone()
     }
 
+    /// The whole of what `message` says, when `message` says less.
+    #[napi(getter)]
+    pub fn detail(&self) -> Option<String> {
+        self.inner.detail.clone()
+    }
+
     /// Gives the session the next chunk of its ops; the C ABI's status.
     #[napi(catch_unwind)]
     pub fn send(&mut self, chunk: Buffer) -> i32 {
@@ -78,6 +84,8 @@ pub struct JsFinished {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
     /// The result's JSON, present only when `status` is `XLSX_GRAFT_OK`.
     pub result: Option<String>,
     /// The workbook of a session in memory that is ok.
@@ -89,6 +97,7 @@ impl From<call::Finished> for JsFinished {
         JsFinished {
             status: finished.status,
             message: finished.message,
+            detail: finished.detail,
             result: finished.result,
             workbook: finished.workbook.map(Buffer::from),
         }

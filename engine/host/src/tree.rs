@@ -185,7 +185,9 @@ fn viewed(read: Result<Option<Tree>, PackageError>, diagnostics: Diagnostics) ->
         Ok(Some(tree)) => View::finished(tree, diagnostics, None),
         Ok(None) => View::finished(Tree::default(), diagnostics, None),
         Err(PackageError::Io(error)) => {
-            let failure = Failure::io(format!("the package could not be read: {error}"));
+            let failure = Failure::io_error(&error, |error| {
+                format!("the package could not be read: {error}")
+            });
             View::finished(Tree::default(), diagnostics, Some(failure))
         }
     }

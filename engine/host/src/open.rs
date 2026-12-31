@@ -18,17 +18,18 @@ use std::path::Path;
 pub(crate) fn open_regular(path: &Path) -> Result<BufReader<File>, Failure> {
     let opened = match std::fs::metadata(path) {
         Ok(metadata) if !metadata.is_file() => {
-            let message = format!("{} is not a regular file", path.display());
-            return Err(Failure::io(message));
+            return Err(at(path, "is not a regular file"));
         }
         Ok(_) => File::open(path),
         Err(error) => Err(error),
     };
     match opened {
         Ok(file) => Ok(BufReader::new(file)),
-        Err(error) => {
-            let message = format!("{} could not be opened: {error}", path.display());
-            Err(Failure::io(message))
-        }
+        Err(error) => Err(at(path, &format!("could not be opened: {error}"))),
     }
+}
+
+/// The failure that says `reason` of `path`.
+fn at(path: &Path, reason: &str) -> Failure {
+    Failure::io_quoting(&path.to_string_lossy(), |path| format!("{path} {reason}"))
 }

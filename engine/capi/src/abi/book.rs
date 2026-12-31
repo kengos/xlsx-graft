@@ -3,12 +3,13 @@
 
 use super::{bytes, missing, poisoning, refuse_null, run, run_on, text};
 use crate::book::XlsxGraftBook;
-use crate::message::failed;
+use crate::message::kept;
 use crate::shared::Shared;
 use crate::sheet::XlsxGraftSheet;
 use std::fs::File;
 use std::io::{BufReader, Cursor};
 use std::rc::Rc;
+use xlsx_graft_host::Failure;
 
 /// Opens the workbook at the UTF-8 path `path` (`path_len` bytes, not
 /// NUL-terminated) and writes its book handle into `*out_book`.
@@ -38,7 +39,8 @@ pub unsafe extern "C" fn xlsx_graft_book_open_path(
         // SAFETY: `path` is not missing, and the caller's contract gives it
         // `path_len` bytes for the call.
         let path = unsafe { text(path, path_len) }?;
-        let file = File::open(path).map_err(|error| failed(format!("{path}: {error}")))?;
+        let file = File::open(path)
+            .map_err(|error| kept(Failure::io_quoting(path, |path| format!("{path}: {error}"))))?;
         let book = XlsxGraftBook::open(Box::new(BufReader::new(file)))?;
         // SAFETY: `out_book` is non-null, and a writable slot by contract.
         unsafe { out_book.write(Box::into_raw(Box::new(book))) };

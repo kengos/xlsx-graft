@@ -115,3 +115,14 @@ fn a_state_newer_than_the_addon_is_unknown() {
     let sheet = unsafe { Sheet::of(&sheet) };
     assert_eq!((sheet.kind, sheet.state), ("unknown", "unknown"));
 }
+
+#[test]
+fn a_long_path_that_will_not_open_is_whole_in_the_detail() {
+    assert_eq!(Book::open_path("/no/such/book.xlsx").detail, None);
+    let path = format!("/no/such/{}", "d".repeat(200));
+    let book = Book::open_path(&path);
+    let detail = book.detail.unwrap();
+    let reason = detail.strip_prefix(&path).unwrap();
+    let message = format!("/no/such/{}…{reason}", "d".repeat(191));
+    assert_eq!(book.message, Some(message));
+}

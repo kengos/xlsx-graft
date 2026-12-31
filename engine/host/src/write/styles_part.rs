@@ -85,6 +85,10 @@ impl<R> Open<'_, R> {
                 let reason = OpRefusal::StyleItemsTooMany;
                 Stop::refused_with(line, op, pointer, reason, item(kind), extra)
             }
+            StyleError::Io(error) => {
+                Stop::io_error(&error, |error| StyleError::Io(error).to_string())
+            }
+            // The others say a number or a fixed word.
             other => Stop::io(other.to_string()),
         }
     }
@@ -107,8 +111,8 @@ fn item(kind: StyleKind) -> &'static str {
 }
 
 /// The `Stop` for a failure to read the package.
-fn io_failure(error: PackageError) -> Stop {
-    Stop::io(error.to_string())
+fn io_failure(PackageError::Io(error): PackageError) -> Stop {
+    Stop::io_error(&error, |error| PackageError::Io(error).to_string())
 }
 
 /// The content type of the styles part a workbook that has none is given.
