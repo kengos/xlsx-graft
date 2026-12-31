@@ -31,8 +31,8 @@ impl ExistingSheet<'_> {
     /// # Errors
     ///
     /// See [`PendingFormats::resolve`], [`SheetRows::finish`], [`apart`],
-    /// [`ReplacedTable::place`], [`HeldMerges::merge_into`], [`off_merges`], [`HeldFilter::set_in`] and
-    /// [`off_filters`], in this order.
+    /// [`ReplacedTable::place`], [`HeldMerges::merge_into`], [`off_merges`],
+    /// [`HeldFilter::set_in`] and [`off_filters`], in this order.
     pub(in super::super) fn finish<R: Read + Seek>(
         self,
         styles: &mut Styles,

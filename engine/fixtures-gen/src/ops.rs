@@ -116,6 +116,16 @@
 //!   header cell of the table; the op writes no value to it) and `save` with
 //!   the modified date: the pivot cache definition is set to refresh when the
 //!   workbook is opened, so the pivot table adds up the new numbers.
+//! - `table-follows-append.xlsx` (`ops-table-append-opened.ndjson`):
+//!   `pivot.xlsx` with `open`, an `appendRows` op of two rows right below the
+//!   table of its sheet `Data` and `save` with the modified date: the range of
+//!   the table goes from `A1:C5` to `A1:C7`, and the pivot table adds the two.
+//! - `table-follows-replace.xlsx` (`ops-table-replace-opened.ndjson`):
+//!   `pivot.xlsx` with `open`, a `replaceRows` op on its sheet `Data` of the
+//!   header of the table in another order (`Price`, `Item`, `Qty`) and two
+//!   rows, and `save` with the modified date: the range of the table is
+//!   `A1:C3`, its columns are in the new order, and the pivot table has the two
+//!   rows alone.
 //!
 //! A session that does not end `ok` is `FixturesGenError::Ops`, whose message
 //! holds the session's report as JSON.

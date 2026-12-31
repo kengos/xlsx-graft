@@ -5,8 +5,9 @@
 //! writes its cell to the open row at once, so the stream holds the number of
 //! the row, the column of its last cell, the number of the first row written
 //! and the strings of one row when it is made to ([`HeaderNames`]), and nothing
-//! else: the memory does not grow with the number of rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
-//! `replaceRows` op and pushes them to a stream.
+//! else: the memory does not grow with the number of rows or of cells.
+//! [`batch()`] reads the rows of a `rows`, `appendRows` or `replaceRows` op and
+//! pushes them to a stream.
 
 mod batch;
 mod header;

@@ -1,8 +1,7 @@
-//! [`SheetTable`]: the `ref` of each table of a sheet, and its header rows
-//! when it has them, read from each table part the sheet's Relationships part
-//! targets (`table/existing.rs`). `merge` refuses a
-//! range that overlaps a `ref`, and the caller refuses to write a value to the
-//! header cells.
+//! [`SheetTable`]: the `ref` of each table of a sheet, and its header rows when
+//! it has them, read from each table part the sheet's Relationships part
+//! targets (`table/existing.rs`). `merge` refuses a range that overlaps a
+//! `ref`, and the caller refuses to write a value to the header cells.
 
 use super::SheetEdit;
 use crate::error::WriteError;

@@ -37,8 +37,8 @@ pub enum TableChange {
 /// other byte as it was. Give it to
 /// [`PackageEdit::replace`](crate::PackageEdit::replace) for the
 /// [`part`](crate::sheet::SheetTable::part) of a table, after
-/// [`StructureEdit::apply`](crate::structure::StructureEdit::apply), which
-/// may write the formulas of the same part again.
+/// [`StructureEdit::apply`](crate::structure::StructureEdit::apply), which may
+/// write the formulas of the same part again.
 ///
 /// The range and the columns are not checked against the rows of the sheet: the
 /// header cells hold the names of the columns. A `Range` and `Rows` are for a

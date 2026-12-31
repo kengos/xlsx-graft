@@ -1,0 +1,3 @@
+{"op":"open"}
+{"op":"replaceRows","sheet":"Data","rows":[{"cells":["Price","Item","Qty"]},{"cells":[90,"Kiwi",150]},{"cells":[980,"Melon",20]}]}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

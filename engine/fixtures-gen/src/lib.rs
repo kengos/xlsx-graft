@@ -125,8 +125,11 @@
 //! `<stem>-cells.<ext>` (`open`, two `style` declarations, then on its first
 //! worksheet `cell` ops: a style alone on each of `A1:C3`, and in `AA2000` to
 //! `AF2000` a value, a value with a style, two styles on one cell, a replaced
-//! format, `null` and a formula, and `save`), to see whether Excel opens what
-//! the sessions write.
+//! format, `null` and a formula, and `save`), and from `pivot.xlsx`
+//! `table-follows-append.xlsx` and `table-follows-replace.xlsx` (`open`, an
+//! `appendRows` or a `replaceRows` op on the sheet of its table, whose range
+//! follows the rows, and `save`), to see whether Excel opens what the sessions
+//! write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` is the twelfth command
 //! (`make bench:memory` runs it): it writes the NDJSON of a write session

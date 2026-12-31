@@ -310,11 +310,15 @@
 #                               that clears values, two appendRows ops, and
 #                               save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
-#                               worksheet, and save) and pivot-ops.xlsx
+#                               worksheet, and save), pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in
 #                               the body of the table of its sheet Data and
 #                               of a style alone on a header cell, and save;
-#                               its pivot cache is set to refresh on load);
+#                               its pivot cache is set to refresh on load) and
+#                               table-follows-append.xlsx and
+#                               table-follows-replace.xlsx (pivot.xlsx: open,
+#                               an appendRows or a replaceRows op on its sheet
+#                               Data, whose table follows the rows, and save);
 #                               then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether

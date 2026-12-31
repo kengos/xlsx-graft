@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
+fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_four_of_one_fixture_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -75,14 +75,22 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
     assert_eq!(lines[5], to.join("ops-filter.xlsx").to_str().unwrap());
     assert_eq!(lines[6], to.join("ops-tables.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 7 + 7 * sources.len() + 2);
+    assert_eq!(lines.len(), 7 + 7 * sources.len() + 4);
     assert_eq!(
-        lines[lines.len() - 2],
+        lines[lines.len() - 4],
         to.join("chart-replace.xlsx").to_str().unwrap()
     );
     assert_eq!(
-        lines[lines.len() - 1],
+        lines[lines.len() - 3],
         to.join("pivot-ops.xlsx").to_str().unwrap()
+    );
+    assert_eq!(
+        lines[lines.len() - 2],
+        to.join("table-follows-append.xlsx").to_str().unwrap()
+    );
+    assert_eq!(
+        lines[lines.len() - 1],
+        to.join("table-follows-replace.xlsx").to_str().unwrap()
     );
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
@@ -607,4 +615,54 @@ fn a_protection_with_a_password_and_no_salt_is_written_with_a_salt_of_16_zero_by
         sheet.contains("saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\""),
         "{sheet}"
     );
+}
+
+/// The `ref`s in the table part of the workbook `name` of `dir`, and the names
+/// of its columns, each with its `id`.
+fn table_of(dir: &Path, name: &str) -> (Vec<String>, Vec<(String, String)>) {
+    let table = entry(&dir.join(name), "xl/tables/table1.xml").unwrap();
+    let value = |text: &str, key: &str| {
+        let (_, rest) = text.split_once(&format!(r#" {key}=""#)).unwrap();
+        rest.split('"').next().unwrap().to_owned()
+    };
+    let refs = table.split(" ref=\"").skip(1);
+    let refs = refs.map(|rest| rest.split('"').next().unwrap().to_owned());
+    let columns = table.split("<tableColumn ").skip(1);
+    let columns = columns.map(|text| {
+        let text = format!(" {text}");
+        (value(&text, "id"), value(&text, "name"))
+    });
+    (refs.collect(), columns.collect())
+}
+
+#[test]
+fn the_table_of_the_pivot_workbook_follows_the_rows_appended_and_the_rows_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let columns = |columns: [(&str, &str); 3]| {
+        columns
+            .map(|(id, name)| (id.to_owned(), name.to_owned()))
+            .to_vec()
+    };
+    let twice = |range: &str| vec![range.to_owned(), range.to_owned()];
+    let item = ("1", "Item");
+    assert_eq!(
+        table_of(dir.path(), "table-follows-append.xlsx"),
+        (
+            twice("A1:C7"),
+            columns([item, ("2", "Qty"), ("3", "Price")])
+        )
+    );
+    assert_eq!(
+        table_of(dir.path(), "table-follows-replace.xlsx"),
+        (
+            twice("A1:C3"),
+            columns([("3", "Price"), item, ("2", "Qty")])
+        )
+    );
+    for name in ["table-follows-append.xlsx", "table-follows-replace.xlsx"] {
+        let cache = "xl/pivotCache/pivotCacheDefinition1.xml";
+        let cache = entry(&dir.path().join(name), cache).unwrap();
+        assert!(cache.contains(r#"refreshOnLoad="1""#), "{cache}");
+    }
 }

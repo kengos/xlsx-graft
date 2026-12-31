@@ -35,9 +35,9 @@ pub(super) const OPENED: [(&str, &str); 7] = [
 /// The workbooks of the fixtures folder that one session opens, each with the
 /// workbook written from it and the session that writes it: the chart
 /// workbook, whose first worksheet's rows `replaceRows` replaces, and the
-/// pivot workbook, whose table body is written and whose pivot cache is set to
-/// refresh.
-pub(super) const SINGLE: [(&str, &str, &str); 2] = [
+/// pivot workbook, whose table body is written, whose table gets more rows and
+/// whose table gets other rows; its pivot cache is set to refresh.
+pub(super) const SINGLE: [(&str, &str, &str); 4] = [
     (
         "chart.xlsx",
         "chart-replace.xlsx",
@@ -47,5 +47,15 @@ pub(super) const SINGLE: [(&str, &str, &str); 2] = [
         "pivot.xlsx",
         "pivot-ops.xlsx",
         include_str!("ops-pivot-opened.ndjson"),
+    ),
+    (
+        "pivot.xlsx",
+        "table-follows-append.xlsx",
+        include_str!("ops-table-append-opened.ndjson"),
+    ),
+    (
+        "pivot.xlsx",
+        "table-follows-replace.xlsx",
+        include_str!("ops-table-replace-opened.ndjson"),
     ),
 ];

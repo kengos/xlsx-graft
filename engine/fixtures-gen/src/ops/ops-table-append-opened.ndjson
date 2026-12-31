@@ -1,0 +1,3 @@
+{"op":"open"}
+{"op":"appendRows","sheet":"Data","rows":[{"cells":["Kiwi",150,90]},{"cells":["Melon",20,980]}]}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

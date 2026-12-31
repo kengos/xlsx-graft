@@ -236,9 +236,10 @@ impl<'s> ExistingSheet<'s> {
     ///
     /// `rows_edited` after an op that changed the rows; `table_header` for a
     /// sheet that has a table with a header row (`headers.rs`) and not one that
-    /// can get the rows (`replaced.rs`); `row_out_of_order` for a row not after the row before it or, for the first row of a later
-    /// `replaceRows`, the last row of the `replaceRows` op before it; and
-    /// `op_invalid`, `date_out_of_range` and `sheets_with_rows_too_many` as
+    /// can get the rows (`replaced.rs`); `row_out_of_order` for a row not after
+    /// the row before it or, for the first row of a later `replaceRows`, the
+    /// last row of the `replaceRows` op before it; and `op_invalid`,
+    /// `date_out_of_range` and `sheets_with_rows_too_many` as
     /// [`append_rows`](Self::append_rows) gives them.
     pub(super) fn replace_rows(
         &mut self,

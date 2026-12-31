@@ -312,7 +312,11 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # `replaceRows` op on its first worksheet and `save`), pivot-ops.xlsx
 # (pivot.xlsx: `open`, `cell` ops of numbers in B2 to B5 of its sheet Data, the
 # body of its table, and of a style alone on B1, a header cell, and `save`; the
-# pivot cache that reads the table is set to refresh on load), ops-sheets.xlsx
+# pivot cache that reads the table is set to refresh on load),
+# table-follows-append.xlsx and table-follows-replace.xlsx (pivot.xlsx: `open`,
+# an `appendRows` op below the table of its sheet Data, or a `replaceRows` op
+# that puts its columns in another order, and `save`; the range of the table
+# follows the rows), ops-sheets.xlsx
 # (`create`, the sheet ops and a `style` declaration, with created and modified
 # dates), ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
 # `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops on one
