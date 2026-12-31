@@ -64,20 +64,27 @@ with `datetime_unrepresentable`.
 
 ## Messages and their `detail`
 
-A `Diagnostic`'s `message` is one short line. When it quotes a path, a sheet
+The `message` of `result.error` is one short line. When it quotes a path, a sheet
 name you gave, a timezone object or the operating system's words and cuts the
 text or takes a character from it, `detail` is the same message with the text
 whole, line feeds and control characters included; otherwise `detail` is nil.
-So `detail || message` is all there is to show:
+So `detail || message` is the fullest there is:
 
 ```ruby
-warn "#{result.error.code}: #{result.error.detail || result.error.message}" if result.error
+if result.error
+  # inspect escapes what a terminal would act on.
+  warn "#{result.error.code}: #{(result.error.detail || result.error.message).inspect}"
+end
 ```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
 
 `detail` is as long as what you passed, and always valid UTF-8. What a message
 quotes from the workbook stays cut, with no `detail`; the diagnostics of
 `result.diagnostics` have none (`args["detail"]` of some codes is another
-thing, the workbook's words).
+thing, the workbook's words). Nor has a result the gem could not read
+(`diagnostics_unreadable`).
 
 ## Verifying a workbook
 
