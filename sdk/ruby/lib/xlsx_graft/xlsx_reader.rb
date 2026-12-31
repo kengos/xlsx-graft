@@ -91,8 +91,7 @@ module XlsxGraft
       end
 
       def refused(capi, status)
-        message = capi.error_message if status == StatusDiagnostic::IO
-        Result.failure([], error: StatusDiagnostic.call(status, message:))
+        Result.failure([], error: StatusDiagnostic.from(status, capi))
       end
     end
   end
