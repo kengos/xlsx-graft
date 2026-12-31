@@ -50,5 +50,7 @@
   Excel writes it.
 - The text of the fault `single_cell_range` says that the op takes a range of
   more than one cell, and no longer speaks of merging.
+- The text of the refusal `table_header` says, for a `replaceRows` op, which
+  table can take other rows.
 - The text of the refusal `relationships_unknown` speaks of any relationship an
   op adds, and no longer of the one to the core properties alone.

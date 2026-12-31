@@ -278,7 +278,7 @@ fn the_whole_diagnostic_of_a_cell_and_of_a_replacerows_refused_as_table_header()
         json!({
             "code": "op_refused",
             "severity": "error",
-            "message": "the op would write to the header rows of the table `A1:C5`, and Excel repairs a table whose header cell is not the name of its column",
+            "message": "the rows do not keep the header of the table `A1:C5`: `replaceRows` takes rows only for the one table of a sheet, with one header row and no totals row, and the row of its header must hold the name of each of its columns once",
             "decidedBy": null,
             "fix": null,
             "args": {"reason": "table_header", "op": "replaceRows", "hint": "A1:C5"},

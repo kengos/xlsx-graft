@@ -1,6 +1,13 @@
-//! The messages of the refusals about a table, one function for each reason.
+//! The messages of the refusals about a table, one function for each reason. A
+//! `replaceRows` op names no table and gives no range, so what is said of it is
+//! about the table of its sheet.
 
 use crate::{Echo, OptionalNumber};
+
+/// Whether the refused op `op` is a `replaceRows`.
+fn replaces_rows(op: &Echo) -> bool {
+    op.as_str() == "replaceRows"
+}
 
 pub(super) fn defined_name(hint: &Echo) -> String {
     format!("the defined name is the name of the table `{hint}`, letter case aside")
@@ -10,7 +17,12 @@ pub(super) fn merged(hint: &Echo) -> String {
     format!("the range overlaps the table `{hint}`, and cells of a table cannot be merged")
 }
 
-pub(super) fn header(hint: &Echo) -> String {
+pub(super) fn header(op: &Echo, hint: &Echo) -> String {
+    if replaces_rows(op) {
+        return format!(
+            "the rows do not keep the header of the table `{hint}`: `replaceRows` takes rows only for the one table of a sheet, with one header row and no totals row, and the row of its header must hold the name of each of its columns once"
+        );
+    }
     format!(
         "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
     )
@@ -22,7 +34,12 @@ pub(super) fn array(hint: &Echo) -> String {
     )
 }
 
-pub(super) fn auto_filter(hint: &Echo) -> String {
+pub(super) fn auto_filter(op: &Echo, hint: &Echo) -> String {
+    if replaces_rows(op) {
+        return format!(
+            "the range the table would have overlaps the filter `{hint}` of the sheet, and the filter of a sheet and a table share no cell"
+        );
+    }
     format!(
         "the range of the op overlaps `{hint}`, and the filter of a sheet and a table share no cell"
     )
@@ -42,7 +59,12 @@ pub(super) fn overlap(hint: &Echo) -> String {
     format!("the table overlaps the table `{hint}`, and two tables share no cell")
 }
 
-pub(super) fn merge(hint: &Echo) -> String {
+pub(super) fn merge(op: &Echo, hint: &Echo) -> String {
+    if replaces_rows(op) {
+        return format!(
+            "the range the table would have overlaps the merged range `{hint}`, and cells of a table cannot be merged"
+        );
+    }
     format!("the table overlaps the merged range `{hint}`, and cells of a table cannot be merged")
 }
 

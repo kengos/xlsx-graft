@@ -7,11 +7,12 @@ mod table;
 
 use crate::{Echo, OpRefusal, OptionalNumber, RowArgs};
 
-/// The message of `op_refused` for `reason`, with `hint` as the reason defines
-/// it, `max` the largest value the op may give and `numbers` the numbers of rows
-/// and columns, each when the reason has one.
+/// The message of `op_refused` for `reason` and the op `op`, with `hint` as the
+/// reason defines it, `max` the largest value the op may give and `numbers` the
+/// numbers of rows and columns, each when the reason has one.
 pub(crate) fn refused_message(
     reason: OpRefusal,
+    op: &Echo,
     hint: &Echo,
     max: OptionalNumber,
     numbers: RowArgs,
@@ -136,13 +137,13 @@ pub(crate) fn refused_message(
         OpRefusal::RowsEdited => String::from(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
-        OpRefusal::TableHeader => table::header(hint),
+        OpRefusal::TableHeader => table::header(op, hint),
         OpRefusal::TableArray => table::array(hint),
-        OpRefusal::AutoFilterTable => table::auto_filter(hint),
+        OpRefusal::AutoFilterTable => table::auto_filter(op, hint),
         OpRefusal::TableNameInvalid => table::name_invalid(hint),
         OpRefusal::TableNameTaken => table::name_taken(hint),
         OpRefusal::TableOverlap => table::overlap(hint),
-        OpRefusal::TableMerge => table::merge(hint),
+        OpRefusal::TableMerge => table::merge(op, hint),
         OpRefusal::TablesTooMany => table::too_many(max),
         OpRefusal::TableColumnsTooMany => table::columns_too_many(max),
         OpRefusal::CellInFormula => format!(
