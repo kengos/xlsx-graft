@@ -7,6 +7,10 @@
  * in its end line's `error.code`; the book's diagnostics say them in full,
  * naming the sheet. The others name the status codes of
  * engine/capi/include/xlsx_graft.h.
+ *
+ * It also makes the `error` diagnostics of this package's own failures:
+ * {@link of} of a message that is ready, {@link quoting} of a sentence that
+ * quotes a text of the caller's or the system's.
  */
 
 import { Diagnostic } from './diagnostic.js';
