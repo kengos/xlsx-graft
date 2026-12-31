@@ -12,11 +12,19 @@
 # changes.
 BASE := origin/main
 
+# How many mutants run at a time: `make engine:mutants MUTANTS_JOBS=1`. Like
+# JOBS it changes how the gate runs, not what it checks. On 4 CPUs, 33 mutants
+# took 26 minutes one at a time, 22 two and 24 three, with the same result for
+# each mutant and 2.1, 2.5 and 3.3 GB of memory: the tests of one mutant already
+# use every CPU.
+MUTANTS_JOBS ?= 2
+
 # cargo-mutants over the lines of engine/ that changed since BASE, the working
 # tree included. Not a member of engine:verify or make verify: what it mutates
 # changes with BASE and the working tree, and its time with the size of the
-# diff, so it is a tool to run by hand before a commit, not a bar every commit
-# must pass.
+# diff, so it is a tool to run by hand, once the review comments on a change are
+# addressed and then on a later fix alone (BASE=<the commit before it>), not a
+# bar every commit must pass.
 #
 # Exit codes: the FAIL line always says `exit 2`, the code make itself ends
 # with when a recipe fails. The N of `make[...]: *** [...] Error N` in the log
@@ -26,9 +34,14 @@ BASE := origin/main
 # - 4: cargo-mutants's own baseline failed, the tests of the crates it mutates
 #   on an unmutated copy.
 # - 1: one of this recipe's own checks failed: BASE is not a commit, an
-#   untracked .rs file, or the baseline of the whole workspace (below).
-# The results are in engine/target/mutants/mutants.out/ (caught.txt,
-# missed.txt, timeout.txt, unviable.txt, outcomes.json).
+#   untracked .rs file, MUTANTS_JOBS is not a whole number from 1, or the tests
+#   of the whole workspace fail or do not build on an unmutated copy (below).
+#   cargo-mutants also ends with 1 on an error of its own.
+# The results are in engine/target/mutants/mutants.out/: missed.txt and
+# timeout.txt are the whole list. When the second run below was needed,
+# caught.txt, unviable.txt and outcomes.json hold only that run's:
+# previously_caught.txt has the caught and unviable ones of the first, and
+# mutants.out.old/ its outcomes.json and logs.
 #
 # - The diff is taken by the git of the host, not the container's: the .git of
 #   a worktree is a file that points outside the mounted directory.
@@ -50,34 +63,23 @@ BASE := origin/main
 # - `--relative=engine` drops the `engine/` prefix, because cargo-mutants
 #   matches the paths of the diff against paths relative to the workspace
 #   (engine/).
-# - cargo-mutants copies the workspace to /tmp/cargo-mutants-*/ and mutates the
-#   copy, so a test's CARGO_MANIFEST_DIR/../../fixtures resolves to
-#   /tmp/fixtures: the symlink points it at the mounted fixtures/. This holds
-#   while TMPDIR is unset (the copy is in /tmp). `--in-place` would avoid the
-#   copy but rewrites the mounted sources, and an interrupted run leaves the
-#   rewrite in them.
-# - `--test-workspace=true` runs the tests of the whole workspace for each
-#   mutant. The coverage bar is 100% of the whole workspace, so a line that
-#   only another crate's tests check is not reported as missed. Each mutant
-#   takes longer. It does not widen cargo-mutants's own baseline, which runs
-#   only the tests of the crates it mutates (cargo-mutants 27.1.0), so a
-#   failing test of another crate would fail every mutant and pass as all
-#   caught. This recipe therefore runs the tests of the whole workspace once
-#   first, on a copy of engine/ at /tmp/baseline (the same depth as
-#   cargo-mutants's copy, so ../../fixtures is the same symlink), and stops
-#   with exit 1 if they fail. A test that reads another path outside engine/
-#   (../../sdk, ...) fails there. The copy's target directory is
-#   engine/target/mutants/baseline, because the copy's path is the same every
-#   run, so the next run reuses the build of the dependencies.
-# - `--minimum-test-timeout=120` fixes the floor of the test timeout.
-#   cargo-mutants sets the timeout from the time of its own baseline (the tests
-#   of the mutated crates only) and never below 20 seconds, but each mutant runs
-#   the tests of the whole workspace, so a surviving mutant could exceed it and
-#   be reported as a timeout, not as missed. The tests of the workspace take a
-#   few seconds now, so 120 is ample; a mutant that loops forever costs 2
-#   minutes.
-# - JOBS caps the parallelism of cargo, as in the other gates; the mutants run
-#   one at a time, cargo-mutants's default.
+# - cargo-mutants mutates copies in /tmp of the container. `--in-place` would
+#   avoid them but rewrites the mounted sources, and an interrupted run leaves
+#   the rewrite in them. A test's CARGO_MANIFEST_DIR/../../fixtures resolves to
+#   /tmp/fixtures there, a symlink to the mounted fixtures/; this holds while
+#   TMPDIR is unset. A test that reads another path outside engine/ (../../sdk,
+#   ...) fails.
+# - scripts/run-mutants.sh runs cargo-mutants once or twice. The coverage bar
+#   is 100% of the whole workspace, so a line that only another crate's tests
+#   check must not be reported as missed. But the tests of the whole workspace
+#   take about 25 seconds to build and 80 to run for each mutant, and its own
+#   crate's tests catch most. So the first run tests each mutant with its own
+#   crate's tests, and the second only the mutants the first did not catch with
+#   the whole workspace's, which must first pass on an unmutated copy. Their
+#   build of that copy is kept in engine/target/mutants/baseline.
+# - JOBS caps cargo's parallelism in the builds: the mutants that run at a time
+#   share JOBS jobs, and each has one more of its own. MUTANTS_JOBS (above) is
+#   how many mutants run at a time.
 engine\:mutants: ## cargo-mutants over the engine/ .rs change since BASE (default origin/main), working tree included; not in engine:verify
 	@$(call gate,_engine-mutants,engine:mutants)
 
@@ -96,16 +98,7 @@ _engine-mutants:
 		> engine/target/mutants/in-diff.patch
 	@if [ ! -s engine/target/mutants/in-diff.patch ]; then \
 		echo "no .rs change under engine/ since $(BASE); nothing to mutate"; exit 0; fi; \
-	$(CARGO_IN_DOCKER) 'ln -s /repo/fixtures /tmp/fixtures; \
-		mkdir /tmp/baseline; \
-		tar -C /repo/engine --exclude=./target -cf - . | tar -C /tmp/baseline -xf -; \
-		(cd /tmp/baseline && CARGO_TARGET_DIR=/repo/engine/target/mutants/baseline \
-			cargo test --workspace --locked $(CARGO_JOBS)) \
-		|| { echo "engine:mutants: the workspace tests fail on an unmutated copy at /tmp/baseline; fix them before mutating" >&2; exit 1; }; \
-		cd /repo/engine && cargo mutants \
-			--in-diff target/mutants/in-diff.patch --output target/mutants \
-			--test-workspace=true --minimum-test-timeout=120 \
-			--cargo-arg=--locked $(if $(JOBS),--cargo-arg=--jobs=$(JOBS))' \
+	$(CARGO_IN_DOCKER) '/repo/scripts/run-mutants.sh "$(MUTANTS_JOBS)" "$(JOBS)"' \
 	|| { code=$$?; echo; if [ $$code = 2 ]; then \
 		echo "-- surviving mutants: engine/target/mutants/mutants.out/missed.txt --"; \
 		else echo "-- results: engine/target/mutants/mutants.out/ --"; fi; exit $$code; }; \
