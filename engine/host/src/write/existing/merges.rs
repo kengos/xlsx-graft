@@ -18,7 +18,7 @@ use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};
 use super::super::totals::Totals;
 use super::{ExistingSheet, engine};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, MergeAllError, SheetEdit, SheetError};
 
@@ -34,9 +34,10 @@ pub(super) struct HeldMerges {
     by_range: HashMap<CellRange, Vec<usize>>,
     /// How many ranges in `merges` are not removed.
     count: usize,
-    /// The ranges of the `merge` ops with `clearValues`, which the `SheetEdit`
-    /// merged when the op was applied and an `unmerge` may remove.
-    merged: HashSet<CellRange>,
+    /// The ranges of the `merge` ops with `clearValues`, each with the line of
+    /// its op, which the `SheetEdit` merged when the op was applied and an
+    /// `unmerge` may remove.
+    merged: HashMap<CellRange, u64>,
 }
 
 impl HeldMerges {
@@ -50,11 +51,11 @@ impl HeldMerges {
         self.count += 1;
     }
 
-    /// Keeps the range `range`, which a `merge` with `clearValues` merged in
-    /// the `SheetEdit`, so that the session counts it and an `unmerge` can
+    /// Keeps the range `range`, which the `merge` with `clearValues` on line
+    /// `line` merged in the `SheetEdit`, so that the session counts it and an `unmerge` can
     /// remove it.
-    pub(super) fn hold_merged(&mut self, range: CellRange) {
-        self.merged.insert(range);
+    pub(super) fn hold_merged(&mut self, range: CellRange, line: u64) {
+        self.merged.insert(range, line);
     }
 
     /// Removes every range held with the corners of `range`, a range a
@@ -70,7 +71,7 @@ impl HeldMerges {
         }
         let removed = positions.len();
         self.count -= removed;
-        removed + usize::from(self.merged.remove(&range))
+        removed + usize::from(self.merged.remove(&range).is_some())
     }
 
     /// How many ranges are held.
@@ -164,7 +165,7 @@ impl ExistingSheet<'_> {
         let merged = self.edit.merge(range);
         merged.map_err(|error| refusal_at(run.line, &error))?;
         engine(self.edit.clear_merged_values(range))?;
-        self.merges.hold_merged(range);
+        self.merges.hold_merged(range, run.line);
         self.clears.push((range, run.line));
         self.edited = true;
         run.formulas = true;
