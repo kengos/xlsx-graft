@@ -10,6 +10,12 @@ namespace XlsxGraft;
 /// <see cref="Location"/> empty objects and no <see cref="DecidedBy"/> or
 /// <see cref="Fix"/>. Two diagnostics are equal when every field is, the JSON
 /// ones compared by their content.
+/// <para>
+/// <see cref="Message"/> is one short line when it quotes a path, a sheet name
+/// you gave or the operating system's words. <see cref="Detail"/> is then the
+/// same message with that text whole, so <c>Detail ?? Message</c> is all there
+/// is to show.
+/// </para>
 /// </remarks>
 /// <param name="Code">The stable, machine-readable part.</param>
 /// <param name="Severity"><c>"error"</c>, <c>"warn"</c> or <c>"notice"</c>.</param>
@@ -18,6 +24,18 @@ public sealed record Diagnostic(string Code, string Severity, string Message)
 {
     // The args and location of a diagnostic the package makes: it has neither.
     private static readonly JsonElement None = JsonElement.Parse("{}");
+
+    /// <summary>
+    /// <see cref="Message"/> with the text it quotes whole, line feeds and
+    /// control characters included, when <see cref="Message"/> cuts that text
+    /// or takes a character from it; <see langword="null"/> when the message is
+    /// whole, or when what it cuts is the workbook's or the engine's. It is the
+    /// engine's <c>error.detail</c>, or made by the package for a diagnostic of
+    /// its own, and always valid Unicode. A diagnostic the engine lists in
+    /// <see cref="Result.Diagnostics"/> has none (<c>detail</c> in the
+    /// <see cref="Args"/> of some codes is another thing: the workbook's words).
+    /// </summary>
+    public string? Detail { get; init; }
 
     /// <summary>The values the message was made from, a JSON object.</summary>
     public JsonElement Args { get; init; } = None;
@@ -37,14 +55,15 @@ public sealed record Diagnostic(string Code, string Severity, string Message)
         && Code == other.Code
         && Severity == other.Severity
         && Message == other.Message
+        && Detail == other.Detail
         && JsonElement.DeepEquals(Args, other.Args)
         && JsonElement.DeepEquals(Location, other.Location)
         && SameJson(DecidedBy, other.DecidedBy)
         && SameJson(Fix, other.Fix);
 
-    /// <summary>Hashed by code, severity and message: the JSON fields have no hash of their content.</summary>
+    /// <summary>Hashed by code, severity, message and detail: the JSON fields have no hash of their content.</summary>
     /// <returns>The hash.</returns>
-    public override int GetHashCode() => HashCode.Combine(Code, Severity, Message);
+    public override int GetHashCode() => HashCode.Combine(Code, Severity, Message, Detail);
 
     private static bool SameJson(JsonElement? one, JsonElement? other) =>
         one is { } a && other is { } b ? JsonElement.DeepEquals(a, b) : one is null && other is null;

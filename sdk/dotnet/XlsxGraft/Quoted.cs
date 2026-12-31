@@ -56,6 +56,10 @@ internal static class Quoted
         return quoted.ToString();
     }
 
+    /// <summary>All of <paramref name="text"/>, a lone surrogate replaced by U+FFFD.</summary>
+    /// <param name="text">The text.</param>
+    internal static string Whole(string text) => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
+
     private static bool Hidden(Rune rune) => Rune.GetUnicodeCategory(rune) is
         UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned
         or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator;

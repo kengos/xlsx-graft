@@ -293,7 +293,7 @@ public sealed class VerifierTests
     [Fact]
     public void The_engines_io_error_for_the_policy_check_comes_first_in_the_exceptions_diagnostics()
     {
-        var json = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":{\"code\":\"io\",\"message\":\"gone\"},\"diagnostics\":[]}");
+        var json = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":{\"code\":\"io\",\"message\":\"gone\",\"detail\":null},\"diagnostics\":[]}");
         var call = new FakeCall { PolicyWith = _ => (StatusDiagnostic.Ok, json) };
 
         var error = Assert.Throws<PolicyInvalidException>(() => new Verifier(new JsonObject(), call));

@@ -23,6 +23,7 @@ internal unsafe class WriteCall
     private readonly delegate* unmanaged[Cdecl]<IntPtr, byte**, nuint*, int> writeWorkbook;
     private readonly delegate* unmanaged[Cdecl]<IntPtr, int> writeClose;
     private readonly delegate* unmanaged[Cdecl]<byte**, nuint*, int> errorMessage;
+    private readonly delegate* unmanaged[Cdecl]<byte**, nuint*, int> errorDetail;
 
     /// <summary>The functions <paramref name="library"/> exports.</summary>
     /// <exception cref="LibraryNotFoundException">The library lacks one of them.</exception>
@@ -36,6 +37,7 @@ internal unsafe class WriteCall
         writeWorkbook = (delegate* unmanaged[Cdecl]<IntPtr, byte**, nuint*, int>)library.Export("xlsx_graft_write_workbook");
         writeClose = (delegate* unmanaged[Cdecl]<IntPtr, int>)library.Export("xlsx_graft_write_close");
         errorMessage = (delegate* unmanaged[Cdecl]<byte**, nuint*, int>)library.Export("xlsx_graft_error_message");
+        errorDetail = (delegate* unmanaged[Cdecl]<byte**, nuint*, int>)library.Export("xlsx_graft_error_detail");
     }
 
     /// <summary>Starts a session that writes a file, and writes its handle into <paramref name="handle"/>.</summary>
@@ -99,6 +101,9 @@ internal unsafe class WriteCall
 
     /// <summary>As <see cref="Capi.ErrorMessage"/>.</summary>
     internal virtual string ErrorMessage() => Capi.FailureText(errorMessage);
+
+    /// <summary>As <see cref="Capi.ErrorDetail"/>.</summary>
+    internal virtual string? ErrorDetail() => Capi.FailureDetail(errorDetail);
 
     private static (int Status, byte[]? Bytes) Lent(delegate* unmanaged[Cdecl]<IntPtr, byte**, nuint*, int> lend, IntPtr handle)
     {

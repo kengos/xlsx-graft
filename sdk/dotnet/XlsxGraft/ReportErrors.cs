@@ -12,10 +12,15 @@ internal static class ReportErrors
     internal static XlsxGraftException Bug(int status) =>
         new($"the engine refused a call this package built (status {status}): a bug of the package");
 
-    /// <summary>The <c>diagnostics_unreadable</c> diagnostic for a result's JSON that cannot be read.</summary>
+    /// <summary>
+    /// The <c>diagnostics_unreadable</c> diagnostic for JSON of the engine's
+    /// that cannot be read. It has no detail: the exception may quote the JSON,
+    /// and so the workbook.
+    /// </summary>
     /// <param name="error">What reading the JSON threw.</param>
-    internal static Diagnostic Unreadable(Exception error) =>
-        StatusDiagnostic.Of("diagnostics_unreadable", $"the engine's result could not be read: {error.Message}");
+    /// <param name="what">What could not be read.</param>
+    internal static Diagnostic Unreadable(Exception error, string what = "result") =>
+        StatusDiagnostic.Of("diagnostics_unreadable", $"the engine's {what} could not be read: {Quoted.Of(error.Message)}");
 
     /// <summary>The diagnostic of a result's <c>error</c>, or <see langword="null"/> for a JSON null.</summary>
     /// <param name="error">The value of the result's <c>error</c> key.</param>

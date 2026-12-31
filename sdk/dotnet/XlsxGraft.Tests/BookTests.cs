@@ -96,6 +96,21 @@ public sealed class BookTests
     }
 
     [Fact]
+    public void Diagnostics_that_cannot_be_lent_for_an_io_failure_have_the_engines_detail()
+    {
+        var capi = new FakeCapi
+        {
+            BookDiagnosticsWith = _ => (StatusDiagnostic.IO, []),
+            ErrorMessageWith = () => "cut",
+            ErrorDetailWith = () => "whole",
+        };
+
+        var (result, _) = Read(capi);
+
+        Assert.Equal(StatusDiagnostic.Of("io", "cut") with { Detail = "whole" }, result.Error);
+    }
+
+    [Fact]
     public void A_panic_freeing_a_rows_handle_fails_with_panic()
     {
         var (result, rows) = Read(new FakeCapi { RowsCloseWith = _ => 2 });
@@ -331,6 +346,10 @@ public sealed class BookTests
             return status;
         }
 
+        internal Func<string?>? ErrorDetailWith { get; set; }
+
         internal override string ErrorMessage() => ErrorMessageWith?.Invoke() ?? base.ErrorMessage();
+
+        internal override string? ErrorDetail() => ErrorDetailWith is null ? base.ErrorDetail() : ErrorDetailWith();
     }
 }

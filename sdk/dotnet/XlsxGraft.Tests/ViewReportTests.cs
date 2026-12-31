@@ -120,7 +120,7 @@ public sealed class ViewReportTests
     [Fact]
     public void A_null_sheet_is_a_grid_with_no_sheet_and_the_value_of_a_failure_is_kept()
     {
-        var result = ReadGrid(GridJson(string.Empty, ok: "false", error: "{\"code\":\"io\",\"message\":\"gone\"}", records: Record, sheet: "null"));
+        var result = ReadGrid(GridJson(string.Empty, ok: "false", error: "{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}", records: Record, sheet: "null"));
 
         Assert.False(result.Success);
         Assert.Equal(StatusDiagnostic.Of("io", "gone"), result.Error);

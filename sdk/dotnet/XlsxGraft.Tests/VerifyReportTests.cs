@@ -34,7 +34,7 @@ public sealed class VerifyReportTests
     [Fact]
     public void The_io_error_of_a_result_is_the_error_of_the_failure()
     {
-        var result = VerifyReport.Call(0, Json(ok: "false", error: "{\"code\":\"io\",\"message\":\"gone\"}"));
+        var result = VerifyReport.Call(0, Json(ok: "false", error: "{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}"));
 
         Assert.False(result.Success);
         Assert.Empty(result.Diagnostics);
@@ -66,6 +66,8 @@ public sealed class VerifyReportTests
     [InlineData("{\"ok\":true,\"diagnostics\":[1],\"error\":null}")]
     [InlineData("{\"ok\":false,\"diagnostics\":[],\"error\":{\"code\":null,\"message\":\"m\"}}")]
     [InlineData("{\"ok\":false,\"diagnostics\":[],\"error\":{\"code\":\"io\"}}")]
+    [InlineData("{\"ok\":false,\"diagnostics\":[],\"error\":{\"code\":\"io\",\"message\":\"m\"}}")]
+    [InlineData("{\"ok\":false,\"diagnostics\":[],\"error\":{\"code\":\"io\",\"message\":\"m\",\"detail\":1}}")]
     public void JSON_that_is_not_a_result_fails_with_diagnostics_unreadable(string json)
     {
         var result = VerifyReport.Call(0, Encoding.UTF8.GetBytes(json));

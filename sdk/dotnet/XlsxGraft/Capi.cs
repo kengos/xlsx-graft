@@ -36,6 +36,7 @@ internal unsafe class Capi
     private readonly delegate* unmanaged[Cdecl]<IntPtr, uint*, CValue**, nuint*, int> rowsNext;
     private readonly delegate* unmanaged[Cdecl]<IntPtr, int> rowsClose;
     private readonly delegate* unmanaged[Cdecl]<byte**, nuint*, int> errorMessage;
+    private readonly delegate* unmanaged[Cdecl]<byte**, nuint*, int> errorDetail;
 
     /// <summary>The functions <paramref name="library"/> exports.</summary>
     /// <exception cref="LibraryNotFoundException">The library lacks one of them.</exception>
@@ -51,6 +52,7 @@ internal unsafe class Capi
         rowsNext = (delegate* unmanaged[Cdecl]<IntPtr, uint*, CValue**, nuint*, int>)library.Export("xlsx_graft_rows_next");
         rowsClose = (delegate* unmanaged[Cdecl]<IntPtr, int>)library.Export("xlsx_graft_rows_close");
         errorMessage = (delegate* unmanaged[Cdecl]<byte**, nuint*, int>)library.Export("xlsx_graft_error_message");
+        errorDetail = (delegate* unmanaged[Cdecl]<byte**, nuint*, int>)library.Export("xlsx_graft_error_detail");
     }
 
     /// <summary>
@@ -167,6 +169,16 @@ internal unsafe class Capi
     /// that failed.
     /// </summary>
     internal virtual string ErrorMessage() => FailureText(errorMessage);
+
+    /// <summary>
+    /// The whole of <see cref="ErrorMessage"/> when that is cut, else
+    /// <see langword="null"/>; read right after it, on the same thread.
+    /// </summary>
+    internal virtual string? ErrorDetail() => FailureDetail(errorDetail);
+
+    /// <summary>As <see cref="FailureText"/>, <see langword="null"/> for an empty text.</summary>
+    internal static string? FailureDetail(delegate* unmanaged[Cdecl]<byte**, nuint*, int> function) =>
+        FailureText(function) is { Length: > 0 } text ? text : null;
 
     /// <summary>What <paramref name="function"/> lends of the thread's last failure, copied out; empty when it lends none.</summary>
     internal static string FailureText(delegate* unmanaged[Cdecl]<byte**, nuint*, int> function)

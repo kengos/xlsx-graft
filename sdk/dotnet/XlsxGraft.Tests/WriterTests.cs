@@ -492,9 +492,9 @@ public sealed class WriterTests : IDisposable
     }
 
     [Theory]
-    [InlineData(3, "io", "no thread")]
-    [InlineData(2, "panic", "the engine panicked; the call did not complete")]
-    public void A_handle_that_cannot_be_made_is_a_failure_with_no_value_and_build_is_not_called(int status, string code, string message)
+    [InlineData(3, "io", "no thread", "no thread, the whole of it")]
+    [InlineData(2, "panic", "the engine panicked; the call did not complete", null)]
+    public void A_handle_that_cannot_be_made_is_a_failure_with_no_value_and_build_is_not_called(int status, string code, string message, string? detail)
     {
         var failing = new SpyCall { MakeStatus = status };
         var built = 0;
@@ -502,7 +502,7 @@ public sealed class WriterTests : IDisposable
         var result = Writers.With(failing).Create(Output, _ => built++);
 
         Assert.False(result.Success);
-        Assert.Equal(new Diagnostic(code, "error", message), result.Error);
+        Assert.Equal(new Diagnostic(code, "error", message) { Detail = detail }, result.Error);
         Assert.Empty(result.Diagnostics);
         Assert.Null(result.Value);
         Assert.Equal(0, built);

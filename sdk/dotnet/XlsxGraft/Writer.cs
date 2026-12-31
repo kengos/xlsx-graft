@@ -333,8 +333,9 @@ public sealed partial class Writer
     }
 
     // The engine did not make the handle. The message of
-    // xlsx_graft_error_message is read at once: the engine keeps it per thread,
-    // and the next call on the same thread that fails replaces the message.
+    // xlsx_graft_error_message and its detail are read at once: the engine keeps
+    // them per thread, and the next call on the same thread that fails replaces
+    // them.
     private Result<WriteOutput> NotStarted(int status)
     {
         if (status == StatusDiagnostic.InvalidArg)
@@ -342,7 +343,9 @@ public sealed partial class Writer
             throw ReportErrors.Bug(status);
         }
 
-        var message = status == StatusDiagnostic.IO ? call.ErrorMessage() : null;
-        return Result<WriteOutput>.Failure([], StatusDiagnostic.For(status, message), value: null);
+        var io = status == StatusDiagnostic.IO;
+        var message = io ? call.ErrorMessage() : null;
+        var detail = io ? call.ErrorDetail() : null;
+        return Result<WriteOutput>.Failure([], StatusDiagnostic.For(status, message, detail), value: null);
     }
 }
