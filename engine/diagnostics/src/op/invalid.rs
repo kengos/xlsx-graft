@@ -116,5 +116,8 @@ pub(crate) fn invalid_message(
         OpReason::ArrayNotAtCell => format!(
             "the range of an array formula must start at the cell the formula is written in, `{hint}`"
         ),
+        OpReason::ColumnNameTaken => {
+            format!("the name is the name of the column `{hint}` before it, letter case aside")
+        }
     }
 }

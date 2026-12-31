@@ -22,7 +22,7 @@ pub(crate) fn refused_message(
             "the core properties relationship targets `{hint}`, outside the package, so the dates cannot be written"
         ),
         OpRefusal::RelationshipsUnknown => format!(
-            "the relationships of `{hint}` are not all known, so the core properties relationship cannot be added"
+            "the relationships of `{hint}` are not all known, so the relationship the op needs cannot be added"
         ),
         OpRefusal::PositionFromOne => {
             String::from("positions count from 1, so 0 is not a position")
@@ -154,14 +154,46 @@ pub(crate) fn refused_message(
         OpRefusal::RowsEdited => String::from(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
+        OpRefusal::TableHeader
+        | OpRefusal::AutoFilterTable
+        | OpRefusal::TableNameInvalid
+        | OpRefusal::TableNameTaken
+        | OpRefusal::TableOverlap
+        | OpRefusal::TableMerge
+        | OpRefusal::TablesTooMany
+        | OpRefusal::TableColumnsTooMany => table_message(reason, hint, max),
+        OpRefusal::CellInFormula => format!(
+            "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
+        ),
+    }
+}
+
+/// The message of `op_refused` for the reasons about a table that
+/// [`refused_message`] names; the last of them, `TableColumnsTooMany`, is
+/// every other reason here.
+fn table_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String {
+    match reason {
         OpRefusal::TableHeader => format!(
             "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
         ),
         OpRefusal::AutoFilterTable => {
-            format!("the range overlaps the table `{hint}`, and a table has a filter of its own")
+            format!(
+                "the range overlaps `{hint}`, and the auto filter of a sheet and a table, which has a filter of its own, cannot share a cell"
+            )
         }
-        OpRefusal::CellInFormula => format!(
-            "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
+        OpRefusal::TableNameInvalid => format!("the table name is not one Excel takes ({hint})"),
+        OpRefusal::TableNameTaken => format!(
+            "the table name is the name of the table or the defined name `{hint}`, letter case aside"
         ),
+        OpRefusal::TableOverlap => {
+            format!("the table overlaps the table `{hint}`, and a cell can be in one table only")
+        }
+        OpRefusal::TableMerge => format!(
+            "the table overlaps the merged range `{hint}`, and cells of a table cannot be merged"
+        ),
+        OpRefusal::TablesTooMany => format!("the session would add more than {max} tables in all"),
+        _ => {
+            format!("the tables the session adds would have more than {max} columns in all")
+        }
     }
 }

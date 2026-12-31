@@ -130,7 +130,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     );
     assert_eq!(
         said(RelationshipsUnknown, "/_rels/.rels"),
-        "the relationships of `/_rels/.rels` are not all known, so the core properties relationship cannot be added"
+        "the relationships of `/_rels/.rels` are not all known, so the relationship the op needs cannot be added"
     );
     assert_eq!(
         said(PositionFromOne, ""),
@@ -390,7 +390,56 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
     );
     assert_eq!(
         refused(AutoFilterTable, "A1:C5"),
-        "the range overlaps the table `A1:C5`, and a table has a filter of its own"
+        "the range overlaps `A1:C5`, and the auto filter of a sheet and a table, which has a filter of its own, cannot share a cell"
+    );
+}
+
+#[test]
+fn the_op_reasons_and_refusals_of_tables_have_a_sentence() {
+    use OpRefusal::*;
+    assert_eq!(
+        invalid_message(
+            OpReason::ColumnNameTaken,
+            &Echo::new("addTable"),
+            &Echo::new("Item"),
+            none()
+        ),
+        "the name is the name of the column `Item` before it, letter case aside"
+    );
+    let numbers = |reason, max| {
+        refused_message(
+            reason,
+            &Echo::new(""),
+            some(max),
+            none(),
+            none(),
+            none(),
+            none(),
+        )
+    };
+    assert_eq!(
+        refused(TableNameInvalid, "reference"),
+        "the table name is not one Excel takes (reference)"
+    );
+    assert_eq!(
+        refused(TableNameTaken, "Sales"),
+        "the table name is the name of the table or the defined name `Sales`, letter case aside"
+    );
+    assert_eq!(
+        refused(TableOverlap, "A1:C5"),
+        "the table overlaps the table `A1:C5`, and a cell can be in one table only"
+    );
+    assert_eq!(
+        refused(TableMerge, "A1:B1"),
+        "the table overlaps the merged range `A1:B1`, and cells of a table cannot be merged"
+    );
+    assert_eq!(
+        numbers(TablesTooMany, 1024),
+        "the session would add more than 1024 tables in all"
+    );
+    assert_eq!(
+        numbers(TableColumnsTooMany, 16_384),
+        "the tables the session adds would have more than 16384 columns in all"
     );
 }
 
