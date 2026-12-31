@@ -31,7 +31,8 @@
 - `replaceRows` is accepted on a sheet that has one table, with one header row
   and no totals row, when the row of the header holds the name of each of its
   columns once, in any order; it was `table_header` for every table with a header
-  row. The table then covers the new rows, also when they are fewer, and its
+  row. A table whose part another worksheet has too is still `table_header`. The
+  table then covers the new rows, also when they are fewer, and its
   columns follow the header with the `id` and the calculated column formula they
   had. The conditions of its filter and its sort are removed. The header is
   checked when the workbook is saved, at the first `replaceRows` op. An array
@@ -45,7 +46,8 @@
   it: the table's `ref` and that of its filter. The table stays as it is when it
   has a totals row or its data is from a query or an XML map, when the rows have
   no cell in its columns or an array formula there, and when it would share a
-  cell with another table, a merged range or the filter of the sheet. No session
+  cell with another table, a merged range or the filter of the sheet, and when
+  another worksheet has its part too. No session
   that succeeded is refused. A table that showed an empty row to type in no
   longer does once that row is written.
 - `setDefinedName` writes the name `_xlnm._FilterDatabase` with `hidden="1"`, as

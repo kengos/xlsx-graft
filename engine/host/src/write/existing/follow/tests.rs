@@ -7,7 +7,6 @@ use crate::support::{package, rel_of, rels};
 use crate::write::report::RowsOp;
 use crate::write::stop::Stop;
 use crate::write::styles_part::Open;
-use crate::write::tables::ChangedTables;
 use std::io::Cursor;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Limits, Package, PartName};
@@ -55,8 +54,7 @@ fn ended(header: [&str; 2], later: &str) -> (Result<bool, Stop>, Vec<String>) {
         line: 9,
         op: "save",
     };
-    let changed = ChangedTables::default();
-    let ended = replace_table(&mut edit, Some(&rows), &changed, &mut open);
+    let ended = replace_table(&mut edit, Some(&rows), &mut open);
     let found = (diagnostics.records().iter())
         .map(|record| {
             let part = record.location.part.as_ref().unwrap();

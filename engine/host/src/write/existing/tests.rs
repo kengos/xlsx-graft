@@ -11,10 +11,10 @@ use crate::write::spools::Spools;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use crate::write::tables::ChangedTables;
 use crate::write::totals::Totals;
 use std::io::Cursor;
 use std::num::NonZeroU32;
+use std::rc::Rc;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
@@ -55,7 +55,7 @@ pub(super) fn sheet() -> ExistingSheet<'static> {
     let edit = SheetEdit::open(&mut opened, &part, &limits, &mut Diagnostics::new());
     let system = DateSystem::Compatibility1900;
     let maker = Maker::new(Spools::Files, 1 << 20, system);
-    ExistingSheet::new(edit.unwrap().unwrap(), part, system, maker)
+    ExistingSheet::new(edit.unwrap().unwrap(), part, (system, maker, Rc::default()))
 }
 
 /// `sheet.finish`, with the styles of a session that declared none and a
@@ -72,7 +72,7 @@ pub(super) fn finished(sheet: ExistingSheet<'_>) -> Result<Finished, Stop> {
         line: 0,
         op: "cell",
     };
-    sheet.finish(&mut Styles::default(), &mut open, &ChangedTables::default())
+    sheet.finish(&mut Styles::default(), &mut open)
 }
 
 pub(super) fn run() -> Run<'static> {

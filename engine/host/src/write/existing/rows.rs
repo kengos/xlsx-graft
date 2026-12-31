@@ -190,8 +190,9 @@ impl<'s> ExistingSheet<'s> {
     /// `rows_edited` after an op that changed the rows; `table_header` for a
     /// sheet that has a table with a header row and whose tables are not the one
     /// that can take other rows ([`replaceable`]), or that keeps a filter, a
-    /// merged range or a row where the edit does not see it, or has a table part
-    /// that gives no range, since the rows replace the header cells too;
+    /// merged range or a row where the edit does not see it, has a table part
+    /// that gives no range, or shares the part of the table with another
+    /// worksheet, since the rows replace the header cells too;
     /// `row_out_of_order` for a row not after the row before it or, for the first row of a later
     /// `replaceRows`, the last row of the `replaceRows` op before it; and
     /// `op_invalid`, `date_out_of_range` and `sheets_with_rows_too_many` as
@@ -208,7 +209,9 @@ impl<'s> ExistingSheet<'s> {
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
         // The rows replace the header cells too.
-        let taken = replaceable(self.edit.tables()).filter(|_| self.edit.table_neighbors_known());
+        let taken = replaceable(self.edit.tables())
+            .filter(|_| self.edit.table_neighbors_known())
+            .filter(|table| !self.shared.has(&table.part));
         if taken.is_none() {
             header_refusal(self.edit.table_headers().first(), run, "")?;
         }

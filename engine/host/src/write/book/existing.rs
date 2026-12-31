@@ -14,6 +14,7 @@ use super::super::styles_part::Open;
 use super::Book;
 use std::collections::btree_map::Entry;
 use std::io::{Read, Seek};
+use std::rc::Rc;
 use xlsx_graft_cell::DateSystem;
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::Package;
@@ -66,7 +67,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             Entry::Vacant(vacant) => {
                 let package = &mut self.package;
                 let maker = Maker::new(self.spools.clone(), limits.part_spill_bytes, system);
-                let made = (system, maker);
+                let made = (system, maker, Rc::clone(&self.shared));
                 let opened = ExistingSheet::open(package, index, limits, diagnostics, made);
                 vacant.insert(opened?)
             }

@@ -9,7 +9,7 @@ use super::{ExistingSheet, Writer};
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use crate::write::tables::{Around, ChangedTables, PlacedTable};
+use crate::write::tables::{Around, PlacedTable};
 use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
@@ -44,8 +44,7 @@ impl ExistingSheet<'_> {
     /// rows written and the tables to add come with it. A table whose op gave
     /// no `lastRow` ends at the last row of the sheet, the rows appended
     /// included. The tables the sheet had that cover the rows appended, and the one
-    /// whose rows were replaced, are given their new range. `changed` holds the
-    /// parts of the tables that the sheets finished before this one changed.
+    /// whose rows were replaced, are given their new range.
     ///
     /// # Errors
     ///
@@ -58,13 +57,12 @@ impl ExistingSheet<'_> {
         self,
         styles: &mut Styles,
         open: &mut Open<'_, R>,
-        changed: &ChangedTables,
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         // The ranges to merge are compared with the new range of the table.
-        let replaced = replace_table(&mut edit, rows.as_ref(), changed, open)?;
+        let replaced = replace_table(&mut edit, rows.as_ref(), open)?;
         let merges = self.merges.given();
         let edit = self.merges.merge_into(edit)?;
         let tables = self.tables.placed(edit.last_row());
@@ -78,7 +76,7 @@ impl ExistingSheet<'_> {
             around.check_replaced(replaced.range, replaced.line)?;
         }
         around.check(&tables)?;
-        let mut table_edits = following(&edit, rows.as_ref(), &tables, changed);
+        let mut table_edits = following(&edit, rows.as_ref(), &tables, &self.shared);
         table_edits.extend(replaced.map(|replaced| replaced.table_edit));
         Ok(Finished {
             edit,

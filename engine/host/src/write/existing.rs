@@ -57,12 +57,14 @@ use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
+use std::rc::Rc;
 use xlsx_graft_cell::{CellRef, DateSystem};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
+use xlsx_graft_write::table::SharedTables;
 
 pub(super) use accepted::{ExistingOp, accepted};
 pub(super) use cells::{Writer, overlay_of};
@@ -88,6 +90,9 @@ pub(super) struct ExistingSheet<'s> {
     filter_line: Option<u64>,
     /// The tables `addTable` ops added.
     tables: HeldTables,
+    /// The table parts of the workbook that another worksheet targets too,
+    /// which the rows of the sheet do not change.
+    shared: Rc<SharedTables>,
     /// The columns an op gave a width, or no width, as runs: held to count
     /// them.
     widths: ColumnRuns<Option<f64>>,
@@ -112,12 +117,12 @@ fn engine<T>(result: Result<T, SheetError>) -> Result<T, Stop> {
 
 impl<'s> ExistingSheet<'s> {
     /// The sheet whose part `part` `edit` has read, in a workbook that counts
-    /// dates in `system`; `maker` makes the writer of its rows.
+    /// dates in `system` and whose shared table parts are `shared`; `maker`
+    /// makes the writer of its rows.
     pub(super) fn new(
         edit: SheetEdit,
         part: PartName,
-        system: DateSystem,
-        maker: Maker<'s>,
+        (system, maker, shared): (DateSystem, Maker<'s>, Rc<SharedTables>),
     ) -> Self {
         Self {
             edit,
@@ -128,6 +133,7 @@ impl<'s> ExistingSheet<'s> {
             merges: HeldMerges::default(),
             filter_line: None,
             tables: HeldTables::default(),
+            shared,
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
             maker,
@@ -138,8 +144,8 @@ impl<'s> ExistingSheet<'s> {
     }
 
     /// The [`ExistingSheet`] of the worksheet at the part `index` of
-    /// `package`, in a workbook that counts dates in `system`; `maker` makes
-    /// the writer of its rows.
+    /// `package`; `made` is the date system of the workbook, what makes the
+    /// writer of its rows, and the table parts more than one worksheet targets.
     ///
     /// # Errors
     ///
@@ -152,14 +158,14 @@ impl<'s> ExistingSheet<'s> {
         index: usize,
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
-        (system, maker): (DateSystem, Maker<'s>),
+        made: (DateSystem, Maker<'s>, Rc<SharedTables>),
     ) -> Result<Self, Stop> {
         let part = package.parts().get(index).map(|part| part.name().clone());
         let missing = Stop::io(format!("the part {index} of the package is missing"));
         let part = part.ok_or(missing)?;
         let opened = SheetEdit::open(package, &part, limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
-        Ok(Self::new(opened, part, system, maker))
+        Ok(Self::new(opened, part, made))
     }
 
     /// Applies the op `op` of `run`. `reading` is what a `cell` op is read with

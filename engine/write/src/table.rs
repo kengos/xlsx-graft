@@ -24,12 +24,15 @@
 //! - **`table/part.rs`**: the XML of a table part added.
 //! - **`table/parts.rs`**: the name of each part, the `id` of its table, and
 //!   its relationship.
+//! - **`table/shared.rs`**: the table parts that more than one worksheet
+//!   targets.
 
 mod child;
 mod edit;
 mod existing;
 mod part;
 mod parts;
+mod shared;
 #[cfg(test)]
 mod tests;
 
@@ -37,6 +40,7 @@ use crate::sheet::CellRange;
 pub use edit::{TableChange, TableEdit};
 pub use existing::{ExistingTable, HeaderOrder};
 pub use parts::TableParts;
+pub use shared::SharedTables;
 use xlsx_graft_package::Relationship;
 
 /// The relationship types of a table part, Transitional and Strict.

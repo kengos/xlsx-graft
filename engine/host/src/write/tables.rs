@@ -6,9 +6,8 @@
 //! the ranges are known. [`WrittenCells`] is what the rows written to a sheet say
 //! to the tables the workbook had: `tables/follow.rs` says which of them cover the
 //! rows appended, and `tables/replaced.rs` what becomes of the one table of a sheet
-//! whose rows are replaced; `tables/changed.rs` holds the parts changed already.
+//! whose rows are replaced.
 
-mod changed;
 mod follow;
 mod overlaps;
 mod replaced;
@@ -20,7 +19,6 @@ use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::table::NewTable;
 use xlsx_graft_write::{ColumnSet, SpooledRows};
 
-pub(super) use changed::ChangedTables;
 pub(super) use follow::followed;
 pub(super) use overlaps::Around;
 pub(super) use replaced::{replaceable, replaced};
