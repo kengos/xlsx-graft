@@ -102,9 +102,11 @@ describe('the error of a sheet that is not found', () => {
   it.each(ENTRIES)('has the whole of a long name in detail, read by %s', (_, read) => {
     const { error } = read();
 
-    expect(error?.code).toBe('sheet_not_found');
-    expect(error?.detail).toContain(name);
-    expect(error?.message).toBe(error?.detail?.replace(name, `${'n'.repeat(200)}…`));
+    expect([error?.code, error?.message, error?.detail]).toEqual([
+      'sheet_not_found',
+      `no sheet is named "${'n'.repeat(200)}…"`,
+      `no sheet is named "${name}"`,
+    ]);
   });
 });
 
