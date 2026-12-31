@@ -49,7 +49,8 @@ impl<'r> StructureEdit<'r> {
     /// alone: formulas are not looked at and nothing is reported of them; a
     /// part that cannot be read is reported as `Unreadable`. A part with
     /// nothing changed is not rewritten. What it does not
-    /// rewrite is kept as it is and is in the report that is returned.
+    /// rewrite is kept as it is and is in the report that is returned. The
+    /// report also names the part of each sheet added.
     ///
     /// When the active sheet of a workbook view changed (`set_active_sheet`,
     /// or a hide or a delete that points the view at another sheet), the

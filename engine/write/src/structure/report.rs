@@ -11,8 +11,8 @@
 //! cannot be read) is kept as it is, and each is a [`KeptReference`] with
 //! the [`KeptReason`] it was kept for. The report adds no diagnostic
 //! (the diagnostic codes are closed): a caller that wants one reads this. An
-//! edit that renamed and deleted no sheet looks at no formula, so it reports
-//! only the sheet parts it could not read.
+//! edit that renamed and deleted no sheet looks at no formula, so the only
+//! references it reports are the sheet parts it could not read.
 //!
 //! What a report holds is bounded by [`MAX_KEPT`] references and, for each,
 //! by [`MAX_AT_BYTES`] bytes of its `at`. Every other field of a reference
@@ -26,9 +26,10 @@
 use std::sync::Arc;
 use xlsx_graft_package::PartName;
 
-/// The references a [`StructureEdit`](super::StructureEdit) left as they
-/// were, in the order of the parts of the package, then the workbook part's
-/// defined names.
+/// What [`StructureEdit::apply`](super::StructureEdit::apply) reports: the
+/// references it left as they were, in the order of the parts of the package,
+/// then the workbook part's defined names, and the sheets it added with their
+/// part names.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StructureReport {
     kept: Vec<KeptReference>,
