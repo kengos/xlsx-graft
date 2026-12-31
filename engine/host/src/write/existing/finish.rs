@@ -1,5 +1,5 @@
 //! [`ExistingSheet::finish`]: what an existing sheet gives the save, once its
-//! cell formats are resolved, its ranges merged, its rows given to the edit,
+//! cell formats are resolved, its rows given to the edit, its ranges merged,
 //! and the tables added given their ranges and compared with what the sheet
 //! holds.
 
@@ -33,8 +33,8 @@ pub(in super::super) struct Finished {
 }
 
 impl ExistingSheet<'_> {
-    /// The edit with the cell formats resolved, the ranges held merged and the
-    /// rows of `appendRows` and `replaceRows` given to it, when the session
+    /// The edit with the cell formats resolved, the rows of `appendRows` and
+    /// `replaceRows` given to it and the ranges held merged, when the session
     /// saves: the part, the last op that wrote a value to each
     /// cell, the ranges the `merge` ops with `clearValues` cleared, the
     /// rows written and the tables to add come with it. A table whose op gave
@@ -44,8 +44,8 @@ impl ExistingSheet<'_> {
     /// # Errors
     ///
     /// See [`PendingFormats::resolve`](super::formats::PendingFormats::resolve),
-    /// [`HeldMerges::merge_into`](super::merges::HeldMerges::merge_into),
-    /// [`SheetRows::finish`](super::rows::SheetRows::finish) and
+    /// [`SheetRows::finish`](super::rows::SheetRows::finish),
+    /// [`HeldMerges::merge_into`](super::merges::HeldMerges::merge_into) and
     /// [`Around::check`].
     pub(in super::super) fn finish<R: Read + Seek>(
         self,
@@ -54,9 +54,9 @@ impl ExistingSheet<'_> {
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
-        let merges = self.merges.given();
-        let mut edit = self.merges.merge_into(edit)?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
+        let merges = self.merges.given();
+        let edit = self.merges.merge_into(edit)?;
         let tables = self.tables.placed(edit.last_row());
         let around = Around {
             tables: edit.table_ranges(),
