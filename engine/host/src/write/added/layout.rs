@@ -24,6 +24,9 @@
 //!   its last row, or removes the filter for `null`; the range of a later op
 //!   replaces that of an earlier one. The defined name of the filter is set by
 //!   the workbook (`book/content.rs`).
+//! - A merged range and the range of the auto filter share no cell with a table
+//!   of the sheet, whose range is known when the workbook is saved: they are
+//!   then `merge_table` and `auto_filter_table`, at the lines of their ops.
 //! - `protectSheet` protects the sheet, with the `password` (hashed with the
 //!   `salt`, 16 bytes in base64 or, when left out, those of
 //!   [`WriteRequest::salt`](crate::write::WriteRequest::salt), and the
@@ -33,6 +36,7 @@
 
 use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;
+use super::super::tables::{PlacedTable, Taken, off_filters, off_merges};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{
     CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet, SheetError,
@@ -49,7 +53,8 @@ pub(super) struct Layout {
     /// earlier one's.
     widths: ColumnRuns<f64>,
     panes: Option<FrozenPanes>,
-    auto_filter: Option<CellRange>,
+    /// The range of the auto filter, with the line of the op that gave it.
+    auto_filter: Option<(CellRange, u64)>,
     protection: Option<SheetProtection>,
 }
 
@@ -81,9 +86,9 @@ impl Layout {
     }
 
     /// Sets the range of the auto filter, or no filter for `None`, in place of
-    /// an earlier op's.
-    pub(super) fn auto_filter(&mut self, range: Option<CellRange>) {
-        self.auto_filter = range;
+    /// an earlier op's; the op is on line `line`.
+    pub(super) fn auto_filter(&mut self, range: Option<CellRange>, line: u64) {
+        self.auto_filter = range.map(|range| (range, line));
     }
 
     /// Protects the sheet as `protection` says, in place of an earlier op's.
@@ -91,21 +96,33 @@ impl Layout {
         self.protection = Some(protection);
     }
 
-    /// Writes the layout into `sheet`. The columns of the same width that
-    /// follow one another are one `col`.
+    /// Writes the layout into `sheet`, to which `tables` are added. The columns
+    /// of the same width that follow one another are one `col`.
     ///
     /// # Errors
     ///
     /// `merge_overlap` at the line of the op whose range overlaps one before
-    /// it; the engine's failure when it refuses a value the ops were checked
-    /// for.
-    pub(super) fn apply(self, sheet: &mut NewWorksheet) -> Result<(), Stop> {
+    /// it; then `merge_table` at the line of the op whose range overlaps a
+    /// table, and `auto_filter_table` at the line of the last `autoFilter` op
+    /// when its range does; the engine's failure when it refuses a value the
+    /// ops were checked for.
+    pub(super) fn apply(
+        self,
+        sheet: &mut NewWorksheet,
+        tables: &[PlacedTable],
+    ) -> Result<(), Stop> {
         sheet.columns = columns(self.runs())?;
         sheet.panes = self.panes;
-        sheet.auto_filter = self.auto_filter;
+        sheet.auto_filter = self.auto_filter.map(|(range, _)| range);
         sheet.protection = self.protection;
         sheet.merges = merges(&self.merges)?;
-        Ok(())
+        let taken = |&(range, line): &(CellRange, u64)| Taken {
+            range,
+            line: Some(line),
+        };
+        off_merges(&self.merges.iter().map(taken).collect::<Vec<_>>(), tables)?;
+        let filters: Vec<Taken> = self.auto_filter.iter().map(taken).collect();
+        off_filters(&filters, tables)
     }
 
     /// The columns that have a width as `(first, last, width)`, the columns of

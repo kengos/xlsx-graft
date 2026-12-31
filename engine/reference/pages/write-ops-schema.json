@@ -12,6 +12,7 @@
       "enum": [
         "activateSheet",
         "addSheet",
+        "addTable",
         "appendRows",
         "autoFilter",
         "cell",
@@ -366,6 +367,21 @@
       },
       "then": {
         "$ref": "#/$defs/autoFilterOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "addTable"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/addTableOp"
       }
     },
     {
@@ -967,6 +983,63 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "addTableOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "name",
+        "at",
+        "columns"
+      ],
+      "properties": {
+        "op": {
+          "const": "addTable"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name formulas call the table by. It follows the rules of a defined name, and no table and no defined name of the workbook has it.",
+          "type": "string"
+        },
+        "at": {
+          "description": "The cell of the header of the first column, such as A1; not a cell of the last row of a sheet.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "The names of the columns, from the left, no two the same, letter case aside. The op writes them to the header cells.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "description": "1 to 255 UTF-16 code units, with no control character.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "lastRow": {
+          "description": "The last row of the table, after its header row; when left out, the last row the sheet has when the workbook is saved.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1048576
+        },
+        "tableStyle": {
+          "description": "A table style built into Excel; TableStyleMedium2 when left out, no style for null.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^TableStyle(Light([1-9]|1[0-9]|2[01])|Medium([1-9]|1[0-9]|2[0-8])|Dark([1-9]|1[01]))$"
+        },
+        "filterButtons": {
+          "description": "Whether the header cells show the buttons of a filter; true when left out.",
+          "type": "boolean"
         }
       }
     },

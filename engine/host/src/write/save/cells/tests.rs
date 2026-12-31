@@ -24,13 +24,13 @@ fn error(part: &str, at: &str) -> WriteError {
     }
 }
 
-/// The lines of the part `sheet2.xml`: `E5` and `B3` were written by the
-/// `cell` ops on lines 7 and 4, and each `(range, line)` of `clears` is a range
+/// The lines of the part `sheet2.xml`: `E5` was written by the `cell` op on
+/// line 7 and `B3` by the `addTable` op on line 4, and each `(range, line)` of `clears` is a range
 /// a `merge` op with `clearValues` on that line cleared.
 fn lines_with(clears: &[(&str, u64)]) -> CellLines {
     let mut lines = CellLines::new();
     let part = PartName::parse("/xl/worksheets/sheet2.xml").unwrap();
-    let cells = BTreeMap::from([(cell("E5"), 7), (cell("B3"), 4)]);
+    let cells = BTreeMap::from([(cell("E5"), (7, "cell")), (cell("B3"), (4, "addTable"))]);
     let clears = clears
         .iter()
         .map(|(range, line)| (CellRange::parse(range).unwrap(), *line))
@@ -128,4 +128,10 @@ fn a_merge_that_clears_values_clears_the_cells_of_its_range_other_than_its_top_l
     for outside in ["D5", "G5", "E4", "E7", "D6", "G6", "F7", "F4"] {
         assert_eq!(place(outside, &kept), None, "{outside}");
     }
+}
+
+#[test]
+fn a_header_cell_in_a_formula_is_refused_at_the_op_that_added_the_table() {
+    let expected = Some((4, String::from("addTable"), String::from("/at")));
+    assert_eq!(place("B3", &lines()), expected);
 }

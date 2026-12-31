@@ -8,8 +8,9 @@
 //! applied, so that the value of a `cell` op after it is kept and the value of
 //! a `cell` op before it is cleared; the range is refused at the line of its op
 //! (`merge_overlap` for a range that overlaps a range the sheet holds when the
-//! op is applied, `merge_table` for one that overlaps a table,
-//! `merges_too_many`). The ranges of earlier `merge` ops without `clearValues`
+//! op is applied, `merge_table` for one that overlaps a table of the part,
+//! `merges_too_many`, `table_header` for one that would clear a header cell of a
+//! table an `addTable` op added). The ranges of earlier `merge` ops without `clearValues`
 //! are merged when the session saves, and a range of them that overlaps the
 //! range of the `merge` with `clearValues` is refused when the session saves,
 //! at the line of the earlier op.
@@ -17,6 +18,7 @@
 use super::super::op_run::Run;
 use super::super::stop::{Extra, Stop};
 use super::super::totals::Totals;
+use super::headers::cleared_header;
 use super::{ExistingSheet, engine};
 use std::collections::{HashMap, HashSet};
 use xlsx_graft_diagnostics::OpRefusal;
@@ -73,6 +75,14 @@ impl HeldMerges {
         removed + usize::from(self.merged.remove(&range))
     }
 
+    /// The line of the op that gave each range a `merge` op merges: the ranges
+    /// held, and `clears`, the ranges the `merge` ops with `clearValues` gave.
+    /// A range of `clears` that an `unmerge` removed is there too.
+    pub(super) fn lines(&self, clears: &[(CellRange, u64)]) -> HashMap<CellRange, u64> {
+        let held = self.merges.iter().flatten();
+        clears.iter().chain(held).copied().collect()
+    }
+
     /// How many ranges are held.
     pub(super) fn count(&self) -> usize {
         self.count + self.merged.len()
@@ -110,8 +120,9 @@ impl ExistingSheet<'_> {
     /// wrote (see `rows.rs`); `merges_too_many` when the session holds
     /// 262,144 ranges already or the sheet would hold more than 262,144,
     /// `merge_overlap` for a range that overlaps a range the sheet holds when
-    /// the op is applied and `merge_table` for one that overlaps a table, at
-    /// this op's line.
+    /// the op is applied and `merge_table` for one that overlaps a table of the
+    /// part, at this op's line; then `table_header` for a range that would
+    /// clear a header cell of a table an `addTable` op adds (`headers.rs`).
     pub(super) fn clear_merge(
         &mut self,
         run: &mut Run<'_>,
@@ -124,6 +135,7 @@ impl ExistingSheet<'_> {
         totals.add_merge(run)?;
         let merged = self.edit.merge(range);
         merged.map_err(|error| refusal_at(run.line, &error))?;
+        cleared_header(&self.headers, range, run)?;
         engine(self.edit.clear_merged_values(range))?;
         self.merges.hold_merged(range);
         self.clears.push((range, run.line));

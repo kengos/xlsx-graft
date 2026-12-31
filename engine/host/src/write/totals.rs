@@ -23,6 +23,13 @@ pub(super) const MAX_ROW_HEIGHTS: usize = 65_536;
 /// saves.
 pub(super) const MAX_SHEETS_WITH_ROWS: usize = 8;
 
+/// The most tables the sheets of a session are added in all.
+pub(super) const MAX_TABLES: usize = 1_024;
+
+/// The most columns the tables added have in all: the session keeps the name
+/// of each until it saves.
+pub(super) const MAX_TABLE_COLUMNS: usize = 16_384;
+
 /// What the sheets of a session that were added or opened and not deleted
 /// hold in all.
 #[derive(Default)]
@@ -35,6 +42,10 @@ pub(super) struct Totals {
     pub(super) sheets_with_rows: usize,
     /// The rows of the sheets the workbook had that an op gave a height.
     pub(super) row_heights: usize,
+    /// The tables added.
+    pub(super) tables: usize,
+    /// The columns of the tables added.
+    pub(super) table_columns: usize,
 }
 
 /// What one sheet of a session holds: the counts [`Totals`] adds up.
@@ -47,6 +58,10 @@ pub(super) struct Held {
     pub(super) sheets_with_rows: usize,
     /// The rows that an op gave a height.
     pub(super) row_heights: usize,
+    /// The tables added.
+    pub(super) tables: usize,
+    /// The columns of the tables added.
+    pub(super) table_columns: usize,
 }
 
 impl Totals {
@@ -57,6 +72,8 @@ impl Totals {
         self.column_runs -= held.column_runs;
         self.sheets_with_rows -= held.sheets_with_rows;
         self.row_heights -= held.row_heights;
+        self.tables -= held.tables;
+        self.table_columns -= held.table_columns;
     }
 
     /// Counts one more merged range, for the op `run`.
@@ -71,6 +88,27 @@ impl Totals {
             return Err(too_many(run, "/range", reason, MAX_MERGES));
         }
         self.merges += 1;
+        Ok(())
+    }
+
+    /// Counts one more table, of `columns` columns, for the op `run`.
+    ///
+    /// # Errors
+    ///
+    /// `tables_too_many` when the session adds the most tables already, then
+    /// `table_columns_too_many` when the tables would have more than the most
+    /// columns in all; nothing is counted then.
+    pub(super) fn add_table(&mut self, run: &Run<'_>, columns: usize) -> Result<(), Stop> {
+        if self.tables >= MAX_TABLES {
+            return Err(too_many(run, "/op", OpRefusal::TablesTooMany, MAX_TABLES));
+        }
+        let table_columns = self.table_columns.saturating_add(columns);
+        if table_columns > MAX_TABLE_COLUMNS {
+            let reason = OpRefusal::TableColumnsTooMany;
+            return Err(too_many(run, "/columns", reason, MAX_TABLE_COLUMNS));
+        }
+        self.tables += 1;
+        self.table_columns = table_columns;
         Ok(())
     }
 

@@ -65,10 +65,10 @@
 //!
 //! # The ops that write the content of a sheet
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter` and
-//! `protectSheet` write to a sheet the session added with `addSheet`; `cell`,
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter`,
+//! `addTable` and `protectSheet` write to a sheet the session added with `addSheet`; `cell`,
 //! `merge`, `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
-//! `protectSheet`, `unprotectSheet`, `appendRows` and `replaceRows` change a
+//! `addTable`, `protectSheet`, `unprotectSheet`, `appendRows` and `replaceRows` change a
 //! sheet the workbook had. Each op and the faults it gives are described in the
 //! file that applies it:
 //!
@@ -89,6 +89,10 @@
 //!   `engine/host/src/write/added/layout.rs` and of one the workbook had in
 //!   `engine/host/src/write/existing/auto_filter.rs`, and the defined name in
 //!   `engine/host/src/write/book/content.rs`
+//! - `addTable`: the range of the table, the overlaps that refuse it and the
+//!   limits on the tables of a session in `engine/host/src/write/tables.rs`,
+//!   and the header cells of a sheet the workbook had in
+//!   `engine/host/src/write/existing/table.rs`
 //! - `cell` on a sheet the workbook had (a value, a cell format laid over the
 //!   cell's own or replacing it, and the refusal of a value for a cell a
 //!   formula owns): `engine/host/src/write/existing/cells.rs`
@@ -166,6 +170,7 @@ mod stop;
 mod style_op;
 mod styles;
 mod styles_part;
+mod tables;
 mod totals;
 
 pub use report::{RowsOp, SheetEntry, StylesPartReport, WriteReport};

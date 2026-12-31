@@ -1,7 +1,7 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
 //! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
-//! `protectSheet` and `unprotectSheet`. Each names its `sheet`.
+//! `addTable`, `protectSheet` and `unprotectSheet`. Each names its `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
 //! whole: the keys the op does not take are reported first, the first in byte
@@ -21,6 +21,7 @@
 mod cell;
 mod layout;
 mod protect;
+mod table;
 
 use super::fields::{Object, OpFault};
 use super::op::Raw;
@@ -31,12 +32,15 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
-// The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
-// that compare them with the JSON Schema of the ops.
+pub(super) use table::AddTable;
+// The keys of a `cell` op, of an `addTable` op and of a `protectSheet` op's
+// `allow`, for the tests that compare them with the JSON Schema of the ops.
 #[cfg(test)]
 pub(in crate::write) use cell::CELL_KEYS;
 #[cfg(test)]
 pub(in crate::write) use protect::ALLOW;
+#[cfg(test)]
+pub(in crate::write) use table::ADD_TABLE_KEYS;
 
 /// The keys a `merge` op takes.
 pub(in crate::write) const MERGE_KEYS: &[&str] = &["op", "sheet", "range", "clearValues"];
@@ -118,6 +122,8 @@ pub(super) enum ContentOp {
     /// `autoFilter`: the range of the filter, or no filter (`None`, written
     /// `null`).
     AutoFilter(Option<CellRange>),
+    /// `addTable`.
+    AddTable(AddTable),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -142,6 +148,7 @@ pub(super) fn read(
         "rowHeight" => keyed(&raw.value, ROW_HEIGHT_KEYS, layout::row_height)?,
         "freezePanes" => keyed(&raw.value, FREEZE_PANES_KEYS, layout::freeze)?,
         "autoFilter" => keyed(&raw.value, AUTO_FILTER_KEYS, layout::auto_filter)?,
+        "addTable" => keyed(&raw.value, table::ADD_TABLE_KEYS, table::read)?,
         "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)

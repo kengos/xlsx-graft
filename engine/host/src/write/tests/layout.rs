@@ -125,7 +125,7 @@ pub(super) fn refused(reason: &str, op: &str, hint: &str, line: u64, pointer: &s
 }
 
 /// As [`refused`], with `max`.
-fn refused_max(reason: &str, op: &str, line: u64, pointer: &str, max: u64) -> Value {
+pub(super) fn refused_max(reason: &str, op: &str, line: u64, pointer: &str, max: u64) -> Value {
     json!({
         "code": "op_refused",
         "args": {"reason": reason, "op": op, "hint": "", "max": max},

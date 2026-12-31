@@ -39,12 +39,14 @@
 //!   other than its top-left cell, a cell of a data table's `ref`) is found
 //!   when the engine writes the worksheet, after the session saved: it is
 //!   `cell_in_formula` (hint: the formula's range) at the `/at` of the line
-//!   of the last op that wrote a value to that cell. The error the engine
+//!   of the last op that wrote a value to that cell (a `cell` op, or an
+//!   `addTable` op whose header it is). The error the engine
 //!   returns is the first it finds in the order of the parts and of the rows,
 //!   so it is not always the one of the earliest line. A style alone is not
 //!   refused.
 //! - A value written to a cell of the header rows of a table of the sheet is
-//!   `table_header` (hint: the table's `ref`) at the `/at` of the op, when the
+//!   `table_header` (hint: the table's `ref`, or, for a table an `addTable` op
+//!   adds, the range of its header) at the `/at` of the op, when the
 //!   op is applied (`headers.rs`). It is reported after the faults of the
 //!   cell that are found when the cell is read (`required`, `op_invalid`,
 //!   `style_undeclared`, the refusals of the styles part), so an op with such a
@@ -150,7 +152,7 @@ impl ExistingSheet<'_> {
                     place: op.at,
                 });
             }
-            self.lines.insert(op.at, run.line);
+            self.lines.insert(op.at, (run.line, "cell"));
             run.formulas = true;
         } else if let Some(format) = replacement {
             engine(self.edit.set_cell_style(op.at, format))?;

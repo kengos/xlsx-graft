@@ -1,7 +1,7 @@
 //! The refusal each error of the engine's structure edit is: its reason, its
 //! place in the op, its hint and its largest position.
 
-use super::{Refusal, defined_fault, of, of_filter, sheet_fault};
+use super::{Refusal, defined_fault, of, of_filter, of_table, sheet_fault};
 use crate::write::sheet_op::SheetOp;
 use crate::write::stop::Stop;
 use xlsx_graft_diagnostics::OpRefusal;
@@ -234,5 +234,32 @@ fn an_error_of_the_defined_name_of_a_filter_is_a_refusal_with_its_place_or_a_fai
         assert_eq!(found, expected);
     }
     let other = of_filter(&StructureError::SheetIdExhausted, 4, "autoFilter");
+    assert!(matches!(other, Stop::Failed(_)));
+}
+
+#[test]
+fn an_error_of_the_name_of_a_table_is_a_refusal_at_the_name_or_a_failure() {
+    use OpRefusal as R;
+    let invalid = StructureError::TableNameInvalid {
+        name: text("A1"),
+        reason: DefinedNameFault::Reference,
+    };
+    let taken = StructureError::TableNameTaken {
+        name: text("sales"),
+        other: text("Sales"),
+    };
+    let cases = [
+        (invalid, (R::TableNameInvalid, "/name", "reference")),
+        (taken, (R::TableNameTaken, "/name", "Sales")),
+    ];
+    for (error, expected) in cases {
+        let Stop::Refused(refused) = of_table(&error, 4, "addTable") else {
+            panic!("not refused: {error:?}");
+        };
+        assert_eq!((refused.line, &*refused.op), (4, "addTable"));
+        let found = (refused.reason, &*refused.pointer, &*refused.hint);
+        assert_eq!(found, expected);
+    }
+    let other = of_table(&StructureError::SheetIdExhausted, 4, "addTable");
     assert!(matches!(other, Stop::Failed(_)));
 }

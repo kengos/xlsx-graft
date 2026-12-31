@@ -40,7 +40,7 @@ const REPORT: &str = concat!(
 
 /// The workbook of the sheet `Report` (`xl/worksheets/sheet1.xml`) with
 /// `sheet` as its part.
-fn workbook_of(sheet: &str) -> Vec<u8> {
+pub(super) fn workbook_of(sheet: &str) -> Vec<u8> {
     workbook_styled(sheet, STYLES)
 }
 

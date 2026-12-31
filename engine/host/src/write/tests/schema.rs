@@ -10,11 +10,11 @@ use crate::rules::RULES_KEYS;
 use crate::support::played;
 use crate::walk::{KeyPath, Reporter, Side};
 use crate::write::apply::VALID;
-use crate::write::content_op::{ALLOW, CELL_KEYS};
 use crate::write::content_op::{
-    AUTO_FILTER_KEYS, COLUMN_WIDTH_KEYS, FREEZE_PANES_KEYS, MERGE_KEYS, PROTECT_SHEET_KEYS,
-    ROW_HEIGHT_KEYS, UNMERGE_KEYS, UNPROTECT_SHEET_KEYS,
+    ADD_TABLE_KEYS, AUTO_FILTER_KEYS, COLUMN_WIDTH_KEYS, FREEZE_PANES_KEYS, MERGE_KEYS,
+    PROTECT_SHEET_KEYS, ROW_HEIGHT_KEYS, UNMERGE_KEYS, UNPROTECT_SHEET_KEYS,
 };
+use crate::write::content_op::{ALLOW, CELL_KEYS};
 use crate::write::op::{
     CREATE_KEYS, DEFAULT_FONT_KEYS, DEFAULT_KEYS, OPEN_KEYS, PROPERTIES_KEYS, SAVE_KEYS,
 };
@@ -120,6 +120,7 @@ fn the_keys_of_each_object_of_the_schema_are_the_keys_its_decoder_takes() {
         ("columnWidthOp", COLUMN_WIDTH_KEYS),
         ("rowHeightOp", ROW_HEIGHT_KEYS),
         ("autoFilterOp", AUTO_FILTER_KEYS),
+        ("addTableOp", ADD_TABLE_KEYS),
         ("freezePanesOp", FREEZE_PANES_KEYS),
         ("protectSheetOp", PROTECT_SHEET_KEYS),
         ("unprotectSheetOp", UNPROTECT_SHEET_KEYS),

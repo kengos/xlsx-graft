@@ -1,17 +1,17 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
-use super::super::existing::Finished;
+use super::super::existing::{Finished, ValueOps};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::super::styles_part::Open;
+use super::super::tables::{Home, TableToAdd};
 use super::Book;
 use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
-use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
@@ -21,13 +21,15 @@ use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the edits of the worksheets the workbook had,
-/// in the order of their parts, then the removal of the cached values of the
+/// when no sheet op ran), then the parts of the tables added, then the edits of
+/// the worksheets the workbook had, in the order of their parts, then the removal of the cached values of the
 /// worksheets in `cached`, then the pivot cache definitions whose data is on
 /// the worksheets in `refreshed`, then the metadata of the dynamic arrays.
 pub(in super::super) struct Edits<R> {
     pub(in super::super) package: Package<R>,
     pub(in super::super) structure: Option<StructureEdit<'static>>,
+    /// The tables added, in the order of their ops.
+    pub(in super::super) tables: Vec<TableToAdd>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The worksheets the workbook had that no sheet op deleted, whose formula
     /// cells, and the cells inside the ranges of their array formulas, have
@@ -36,7 +38,7 @@ pub(in super::super) struct Edits<R> {
     /// application other than Excel; none otherwise.
     pub(in super::super) cached: Vec<PartName>,
     /// The worksheets the workbook had that no sheet op deleted, that the session
-    /// wrote a value to: a `cell` op with a tag, a `merge` with
+    /// wrote a value to: a `cell` op with a tag, an `addTable`, a `merge` with
     /// `clearValues`, an `appendRows` or a `replaceRows`, whether or not the op
     /// gave a row. The pivot cache definitions whose data is on one of them are
     /// set to be refreshed when the workbook is opened.
@@ -48,8 +50,8 @@ pub(in super::super) struct Edits<R> {
 /// What the ops wrote to a worksheet the workbook had, to find the line and
 /// the op a `cell_in_formula` refusal is reported at.
 pub(in super::super) struct Written {
-    /// The line of the last `cell` op that wrote a value to each cell.
-    pub(in super::super) cells: BTreeMap<CellRef, u64>,
+    /// The last `cell` or `addTable` op that wrote a value to each cell.
+    pub(in super::super) cells: ValueOps,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     pub(in super::super) clears: Vec<(CellRange, u64)>,
@@ -79,7 +81,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// # Errors
     ///
     /// The `Stop` of a sheet added that cannot be finished, and of a worksheet
-    /// the workbook had whose cell formats or merged ranges are refused. The
+    /// the workbook had whose cell formats, tables, merged ranges or auto filter
+    /// are refused. The
     /// worksheets are taken in the order of their parts, so the first that has
     /// a fault is the one reported.
     pub(in super::super) fn saved(
@@ -89,7 +92,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         diagnostics: &mut Diagnostics,
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
-        let rows = self.added.finish()?;
+        let (rows, mut tables) = self.added.finish()?;
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
@@ -109,6 +112,14 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
+            let edit = sheet_edits.len();
+            tables.extend(finished.tables.into_iter().map(|placed| TableToAdd {
+                placed,
+                home: Home::Existing {
+                    part: finished.part.clone(),
+                    edit,
+                },
+            }));
             let (cells, clears) = (finished.lines, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
@@ -118,6 +129,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             );
             sheet_edits.push(finished.edit);
         }
+        tables.sort_by_key(|table| table.placed.line);
         let names: Vec<String> = match &self.structure {
             Some(edit) => edit.sheet_names().map(str::to_owned).collect(),
             None => names_without_sheet_ops(&mut self.package, limits),
@@ -138,6 +150,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             edits: Edits {
                 package: self.package,
                 structure: self.structure,
+                tables,
                 sheet_edits,
                 cached,
                 refreshed,
@@ -169,8 +182,8 @@ impl<R: Read + Seek> Book<'_, R> {
 }
 
 /// Whether the session wrote a value to the worksheet whose edit is `finished`: a
-/// `cell` op with a tag, a `merge` with `clearValues`, or an `appendRows` or
-/// `replaceRows` op (also one that gave no row). A format, a height, a
+/// `cell` op with a tag, an `addTable`, a `merge` with `clearValues`, or an
+/// `appendRows` or `replaceRows` op (also one that gave no row). A format, a height, a
 /// merged range, a width, a pane and a protection are not values.
 fn wrote_values(finished: &Finished) -> bool {
     !finished.lines.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()

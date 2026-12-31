@@ -20,7 +20,7 @@
 //!   ops before it wrote and of the ranges of the `merge` ops with
 //!   `clearValues` before it, and the last row of the cells whose format is
 //!   held until the session saves (`formats.rs`). Each `appendRows` op of the
-//!   sheet computes that row again, because a `cell` or a `rowHeight` between
+//!   sheet computes that row again, because a `cell`, an `addTable` or a `rowHeight` between
 //!   two `appendRows` ops may have written to a later row, and a `merge` with
 //!   `clearValues` between them may have a range that ends at a later row; the
 //!   op raises the last row of the stream of the sheet to it. Once a row is
@@ -32,18 +32,18 @@
 //!   not after the last row given: the row before it, or, for the first row of
 //!   the op, the greater of the last row of the sheet and the last row an
 //!   earlier `appendRows` op gave (with or without a cell). The first row
-//!   written is the first with a cell or a height; a `cell`, a `rowHeight` or a
-//!   `merge` with `clearValues` that writes to a row not above `firstRow` is
+//!   written is the first with a cell or a height; a `cell`, a `rowHeight`, an
+//!   `addTable` or a `merge` with `clearValues` that writes to a row not above `firstRow` is
 //!   `row_in_appended_rows` (with `row` and `firstRow`), and such an op on a
 //!   row above `firstRow` is applied.
 //! - `replaceRows` writes its rows in place of the rows of the sheet: the first
 //!   row of the first `replaceRows` op is row 1 when it leaves out its `row`,
 //!   and the rows of a later `replaceRows` op follow the last row of the
 //!   `replaceRows` op before it. After it, a `cell`, a `rowHeight`, an
-//!   `appendRows` and a `merge` with `clearValues` are `rows_replaced`;
+//!   `appendRows`, an `addTable` and a `merge` with `clearValues` are `rows_replaced`;
 //!   `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`,
 //!   `protectSheet` and `unprotectSheet` are accepted. It is `rows_edited`
-//!   after a `cell`, a `rowHeight`, an `appendRows` or a `merge` with
+//!   after a `cell`, a `rowHeight`, an `appendRows`, an `addTable` or a `merge` with
 //!   `clearValues` for the sheet before the `replaceRows` op, and then
 //!   `table_header` for a sheet that has a table with a header row (the rows
 //!   replace the header cells too; hint: the `ref` of the first such table).

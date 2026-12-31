@@ -24,9 +24,9 @@ impl Session<'_> {
     /// Writes `book` to `dest`: the sheets added are finished, the package
     /// edit is built from the sheet ops and the worksheet edits `book` holds,
     /// the cell formats of `styles`, and the dates `properties` give, for the
-    /// `save` on line `line`. A value a `cell` op wrote to a cell that a
-    /// formula owns is refused when the worksheet is written, at the line of
-    /// that op.
+    /// `save` on line `line`. A value a `cell` or `addTable` op wrote to a
+    /// cell that a formula owns is refused when the worksheet is written, at
+    /// the line of that op.
     pub(super) fn write<R: Read + Seek>(
         mut self,
         book: Book<'_, R>,

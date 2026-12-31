@@ -109,8 +109,8 @@ impl<'s> Stream<'s> {
     }
 
     /// Raises the last row given to `after`, the last row of the sheet, when
-    /// `after` is greater: a `cell` or a `rowHeight` between two `appendRows`
-    /// ops may have written to a row after the last row given, and a `merge`
+    /// `after` is greater: a `cell`, an `addTable` or a `rowHeight` between two
+    /// `appendRows` ops may have written to a row after the last row given, and a `merge`
     /// with `clearValues` between them may have a range that ends after it
     /// (it writes nothing when the range holds no value, but its last row
     /// counts). Once a row that the writer writes is pushed, `after` is never

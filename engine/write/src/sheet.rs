@@ -122,7 +122,7 @@ pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, SheetTable};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
-pub use merges::MergedCells;
+pub use merges::{MergedCells, overlap_indices};
 pub use new::NewWorksheet;
 pub use panes::FrozenPanes;
 pub use password::PasswordHash;

@@ -1,6 +1,6 @@
 //! The layout ops read from their JSON: `merge`, `unmerge`, `columnWidth`,
 //! `rowHeight`, `freezePanes`, `autoFilter` and `unprotectSheet`
-//! (`protectSheet` is in `protect.rs`).
+//! (`addTable` is in `table.rs`, `protectSheet` in `protect.rs`).
 
 use super::{ContentOp, text};
 use crate::write::fields::{Object, OpFault};

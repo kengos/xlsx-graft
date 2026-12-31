@@ -273,7 +273,7 @@ describe('the keys of the types', () => {
 });
 
 /** The ops of the engine that have no method of a session yet: `rawOp` sends them. */
-const WITHOUT_A_METHOD = ['autoFilter'];
+const WITHOUT_A_METHOD = ['autoFilter', 'addTable'];
 
 describe('the methods of a write session', () => {
   it('include one for each op but those the writer sends and those listed without one', () => {

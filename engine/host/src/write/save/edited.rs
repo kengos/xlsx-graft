@@ -1,8 +1,11 @@
 //! The package edit of a `save`: when the session wrote a value to a worksheet
 //! the workbook had, the workbook is read for the pivot cache definitions (before the
-//! package is given to the edit), the sheet ops are applied, then the edits of
-//! the worksheets the workbook had (the sheet ops first, as the engine's
-//! `SheetEdit::apply` asks), the cached values of the formulas of the
+//! package is given to the edit), the sheet ops are applied, then the parts of
+//! the tables added are added (after the sheet ops, which add the worksheets of
+//! the sheets added, and before the worksheets are written, which name the
+//! parts by the `Id`s of their relationships), then the edits of the worksheets
+//! the workbook had (the sheet ops first, as the engine's `SheetEdit::apply`
+//! asks), the cached values of the formulas of the
 //! worksheets that are to have them removed are removed (after the worksheet
 //! edits, which hold the same parts), the cell formats the ops used are written into the
 //! styles part, the pivot cache definitions whose data is on a worksheet that
@@ -11,12 +14,16 @@
 //! metadata of the dynamic arrays is added, then the dates of the core
 //! properties are set.
 
+mod tables;
+
 use super::super::book::Edits;
 use super::super::op::Properties;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
+use super::super::tables::TableToAdd;
 use super::dates::{refusal, set_dates};
 use std::io::{Read, Seek};
+use tables::add_tables;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::metadata::DynamicArray;
@@ -32,11 +39,11 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 ///
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
-/// for its pivot cache definitions, the sheet ops, the worksheet edits, the
-/// removal of the cached values, the styles part, the pivot cache definitions
+/// for its pivot cache definitions, the sheet ops, the parts of the tables, the
+/// worksheet edits, the removal of the cached values, the styles part, the pivot cache definitions
 /// or the metadata part. When more than one step fails, the error returned is
 /// that of the first in this order: the reading of the workbook, the sheet
-/// ops, the worksheet edits, the cached values, the styles part, the pivot
+/// ops, the parts of the tables, the worksheet edits, the cached values, the styles part, the pivot
 /// cache definitions, the metadata, the dates. A workbook that
 /// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
 /// the diagnostic of the reading is not reported, in the same way as the
@@ -52,16 +59,17 @@ pub(super) fn edited<R: Read + Seek>(
     let Edits {
         mut package,
         structure,
-        sheet_edits,
+        tables,
+        mut sheet_edits,
         cached,
         refreshed,
         arrays,
     } = edits;
     let pivots = open_pivots(&mut package, &refreshed, limits).map_err(Stop::from)?;
     let mut edit = PackageEdit::new(package);
-    let failed = apply_structure(structure, &mut edit)
+    apply_structure(structure, tables, &mut sheet_edits, &mut edit)?;
+    let failed = apply_sheets(sheet_edits, &mut edit)
         .err()
-        .or_else(|| apply_sheets(sheet_edits, &mut edit).err())
         .or_else(|| apply_cached(&cached, &mut edit, limits).err())
         .or_else(|| styles.write(&mut edit).err())
         .or_else(|| apply_pivots(pivots, &mut edit, &refreshed).err())
@@ -74,12 +82,20 @@ pub(super) fn edited<R: Read + Seek>(
     stop.map_or(Ok(edit), Err)
 }
 
-/// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran.
+/// Applies the sheet ops `structure` holds to `edit` and adds the parts of
+/// `tables`, when an op opened the structure; an `addTable` op does.
 fn apply_structure<R: Read + Seek>(
     structure: Option<StructureEdit<'static>>,
+    tables: Vec<TableToAdd>,
+    sheet_edits: &mut [SheetEdit],
     edit: &mut PackageEdit<'static, R>,
-) -> Result<(), WriteError> {
-    structure.map_or(Ok(()), |structure| structure.apply(edit).map(drop))
+) -> Result<(), Stop> {
+    let Some(structure) = structure else {
+        return Ok(());
+    };
+    let parts = structure.table_parts();
+    let report = structure.apply(edit)?;
+    add_tables(tables, parts, &report, sheet_edits, edit)
 }
 
 /// Applies the edits `sheet_edits` of the worksheets the workbook had to

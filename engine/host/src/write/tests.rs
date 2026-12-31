@@ -28,6 +28,8 @@ mod schema;
 mod self_verify;
 mod sheets;
 mod styles;
+mod table_faults;
+mod tables;
 mod values;
 
 const CREATE: &str = r#"{"op":"create"}"#;

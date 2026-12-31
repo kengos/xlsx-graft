@@ -267,7 +267,7 @@ func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
 
 // opsWithoutAMethod are the ops of the engine that have no method of a session
 // yet: RawOp sends them.
-var opsWithoutAMethod = []string{"autoFilter"}
+var opsWithoutAMethod = []string{"autoFilter", "addTable"}
 
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 	want, got := map[string][]string{}, map[string][]string{}

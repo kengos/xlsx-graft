@@ -1,6 +1,6 @@
 //! [`AddedSheet`]: a sheet the session added, which the `rows`, `cell`,
-//! `merge`, `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`
-//! ops write to.
+//! `merge`, `columnWidth`, `freezePanes`, `autoFilter`, `addTable` and
+//! `protectSheet` ops write to.
 //!
 //! The rows are pushed to a [`RowsWriter`](xlsx_graft_write::RowsWriter) as
 //! the ops give them, by `row_stream`, and the rest of the layout is held in
@@ -8,12 +8,12 @@
 //! into the [`NewWorksheet`](xlsx_graft_write::sheet::NewWorksheet) that was given to the workbook when the sheet
 //! was added, which the session shares with the sheet through [`Shared`].
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter` and
-//! `protectSheet` write to the sheet they name as `sheet` (letter case aside)
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter`,
+//! `addTable` and `protectSheet` write to the sheet they name as `sheet` (letter case aside)
 //! when the session added it with `addSheet` and has not deleted it; a
 //! `renameSheet` keeps what the sheet holds. A `rows` op that names a sheet the
 //! workbook had before the session is refused as `rows_on_existing_sheet`; the
-//! other six write to such a sheet too, as
+//! other seven write to such a sheet too, as
 //! [`ExistingSheet`](super::existing::ExistingSheet) says. A name that is no
 //! sheet of the workbook is `sheet_missing`. A sheet the session added holds no
 //! value, width, merge, row height or protection to change, so
@@ -31,6 +31,7 @@ mod shared;
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
+use super::tables::{HeldTables, PlacedTable, apart};
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
@@ -45,9 +46,23 @@ pub(super) struct AddedSheet<'s> {
     pub(super) name: String,
     shared: Shared,
     maker: Maker<'s>,
-    /// The writer of the rows, made by the first `rows` or `cell`.
+    /// The writer of the rows, made by the first `rows`, `cell` or
+    /// `addTable`.
     stream: Option<Stream<'s>>,
     layout: Layout,
+    /// The tables the `addTable` ops add.
+    tables: HeldTables,
+}
+
+/// What an [`AddedSheet`] is when the session saves it.
+pub(super) struct FinishedSheet {
+    /// The first and last row written, a row with only a height included;
+    /// `None` when the sheet has no row.
+    pub(super) rows: Option<(u32, u32)>,
+    /// The tables to add.
+    pub(super) tables: Vec<PlacedTable>,
+    /// The worksheet, which is to be given the `Id`s of the tables.
+    pub(super) sheet: Shared,
 }
 
 impl<'s> AddedSheet<'s> {
@@ -59,6 +74,7 @@ impl<'s> AddedSheet<'s> {
             maker,
             stream: None,
             layout: Layout::default(),
+            tables: HeldTables::default(),
         }
     }
 
@@ -70,6 +86,8 @@ impl<'s> AddedSheet<'s> {
             column_runs: self.layout.run_count(),
             sheets_with_rows: usize::from(self.stream.is_some()),
             row_heights: 0,
+            tables: self.tables.count(),
+            table_columns: self.tables.columns(),
         }
     }
 
@@ -117,7 +135,8 @@ impl<'s> AddedSheet<'s> {
     /// # Errors
     ///
     /// The `Stop` of the op, as [`rows`](Self::rows), [`cell`](Self::cell),
-    /// [`merge`](Self::merge) and [`column_width`](Self::column_width) say.
+    /// [`merge`](Self::merge), [`column_width`](Self::column_width) and
+    /// [`add_table`](Self::add_table) say.
     pub(in super::super) fn apply(
         &mut self,
         run: &mut Run<'_>,
@@ -137,9 +156,10 @@ impl<'s> AddedSheet<'s> {
                 Ok(())
             }
             AddedOp::AutoFilter(range) => {
-                self.layout.auto_filter(range);
+                self.layout.auto_filter(range, run.line);
                 Ok(())
             }
+            AddedOp::AddTable(table) => self.add_table(run, table, totals),
             AddedOp::Protect(protection) => {
                 self.layout.protect(protection);
                 Ok(())
@@ -147,24 +167,29 @@ impl<'s> AddedSheet<'s> {
         }
     }
 
-    /// Finishes the sheet when the session saves: the open row is pushed and
-    /// the rows and the layout go into the worksheet. Returns the first and
-    /// last row written, a row with only a height included, and `None` when
-    /// the sheet has no row.
+    /// Finishes the sheet when the session saves: the open row is pushed, the
+    /// rows and the layout go into the worksheet, and the tables are given
+    /// their ranges.
     ///
     /// # Errors
     ///
-    /// The `Stop` of the writer failing, and `merge_overlap` at the line of
-    /// the op whose range overlaps one before it.
-    pub(super) fn finish(mut self) -> Result<Option<(u32, u32)>, Stop> {
+    /// The `Stop` of the writer failing, then `table_overlap` for a table that
+    /// overlaps one before it, then what [`Layout::apply`] says.
+    pub(super) fn finish(mut self) -> Result<FinishedSheet, Stop> {
         let mut rows = None;
         if let Some(stream) = self.stream.take() {
             let spooled = stream.finish().map_err(Stop::from)?;
             rows = spooled.rows();
             self.shared.borrow_mut().rows = Some(spooled);
         }
-        self.layout.apply(&mut self.shared.borrow_mut())?;
-        Ok(rows)
+        let tables = self.tables.placed(rows.map_or(0, |(_, last)| last));
+        apart(&[], &tables)?;
+        self.layout.apply(&mut self.shared.borrow_mut(), &tables)?;
+        Ok(FinishedSheet {
+            rows,
+            tables,
+            sheet: self.shared,
+        })
     }
 }
 

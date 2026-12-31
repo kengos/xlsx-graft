@@ -124,6 +124,23 @@ pub(super) fn of_filter(error: &StructureError, line: u64, op: &str) -> Stop {
     refusal.stop(line, op)
 }
 
+/// The `Stop` for the error `error` of taking the name of the table that the op
+/// `op` of line `line` adds. Any error but a refusal of the name is a failure
+/// of the engine: the sheet was found before.
+pub(super) fn of_table(error: &StructureError, line: u64, op: &str) -> Stop {
+    use OpRefusal as R;
+    let refusal = match error {
+        StructureError::TableNameInvalid { reason, .. } => {
+            Refusal::new(R::TableNameInvalid, "/name", defined_fault(*reason))
+        }
+        StructureError::TableNameTaken { other, .. } => {
+            Refusal::new(R::TableNameTaken, "/name", other)
+        }
+        other => return Stop::io(other.to_string()),
+    };
+    refusal.stop(line, op)
+}
+
 /// The rule of a sheet name, as the `hint` says it.
 fn sheet_fault(fault: SheetNameFault) -> &'static str {
     match fault {

@@ -21,6 +21,11 @@ impl HeldFilter {
         self.last = Some((range, line));
     }
 
+    /// The line of the op held; `None` when no op was given.
+    pub(super) fn line(&self) -> Option<u64> {
+        self.last.map(|(_, line)| line)
+    }
+
     /// Sets the auto filter held in `edit`; does nothing when no op gave one.
     ///
     /// # Errors

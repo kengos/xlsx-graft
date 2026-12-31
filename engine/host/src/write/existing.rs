@@ -1,11 +1,11 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `autoFilter`, `protectSheet` and
+//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `protectSheet` and
 //! `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
-//! and each op other than `appendRows`, `replaceRows`, `autoFilter` and a
-//! `merge` without `clearValues` is applied to the `SheetEdit` when the op is
+//! and each op other than `appendRows`, `replaceRows`, `autoFilter`, `addTable`
+//! and a `merge` without `clearValues` is applied to the `SheetEdit` when the op is
 //! read: `unmerge` removes the merged range `range`, a range the part merges
 //! (or one an earlier `merge` op gave), `columnWidth` and `rowHeight` set or
 //! remove a width or a height (the `height` of a `row` is in points, 0 to 409,
@@ -22,15 +22,16 @@
 //! its range and clears the values of the range's cells other than its top-left
 //! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
 //! ops write rows (`rows.rs`). The range of the last `autoFilter` op is given
-//! to the edit when the session saves (`auto_filter.rs`). A `rows` op is
-//! refused (see [`accepted`]).
+//! to the edit when the session saves (`auto_filter.rs`). An `addTable` op
+//! writes the header of its table at once, and the table is added when the
+//! session saves (`table.rs`). A `rows` op is refused (see [`accepted`]).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
 //! `clearValues` not yet merged, and those with `clearValues`, merged when
 //! the op is applied), the runs of columns an op gave a width (a `null` width
-//! is a run too), the rows an op gave a height (a `null` height too), and the
-//! sheets the session writes rows to.
+//! is a run too), the rows an op gave a height (a `null` height too), the
+//! sheets the session writes rows to, and the tables added with their columns.
 
 mod accepted;
 mod auto_filter;
@@ -41,6 +42,7 @@ mod headers;
 mod layout;
 mod merges;
 mod rows;
+mod table;
 
 use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
@@ -51,6 +53,7 @@ use super::column_runs::ColumnRuns;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
+use super::tables::HeldTables;
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use std::collections::{BTreeMap, BTreeSet};
@@ -69,8 +72,8 @@ pub(super) use finish::Finished;
 /// A worksheet of the workbook that the session changes.
 pub(super) struct ExistingSheet<'s> {
     edit: SheetEdit,
-    /// The header rows of the tables of the sheet, which no op writes a value
-    /// to.
+    /// The header rows of the tables of the sheet, and of those added to it,
+    /// which no later op writes a value to.
     headers: Vec<Header>,
     /// The worksheet part the edit is of.
     part: PartName,
@@ -79,9 +82,9 @@ pub(super) struct ExistingSheet<'s> {
     /// The cell formats the `cell` ops laid over the formats of the part, to
     /// resolve when the session saves.
     formats: PendingFormats,
-    /// The line of the last `cell` op that wrote a value to each cell, for the
-    /// refusal of a value for a cell a formula owns.
-    lines: BTreeMap<CellRef, u64>,
+    /// The last op that wrote a value to each cell, for the refusal of a value
+    /// for a cell a formula owns.
+    lines: ValueOps,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
     /// The auto filter to set or remove when the session saves.
@@ -95,13 +98,19 @@ pub(super) struct ExistingSheet<'s> {
     maker: Maker<'s>,
     /// The rows `appendRows` and `replaceRows` ops wrote.
     rows: SheetRows<'s>,
-    /// `true` when a `cell`, `rowHeight`, `appendRows` or `merge` op with
+    /// `true` when a `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` op with
     /// `clearValues` changed the rows; `replaceRows` is then refused.
     edited: bool,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     clears: Vec<(CellRange, u64)>,
+    /// The tables the `addTable` ops add.
+    tables: HeldTables,
 }
+
+/// The line and the name of the last `cell` or `addTable` op that wrote a value
+/// to each cell.
+pub(super) type ValueOps = BTreeMap<CellRef, (u64, &'static str)>;
 
 /// The `Stop` for an error of the engine that the ops were checked for.
 fn engine<T>(result: Result<T, SheetError>) -> Result<T, Stop> {
@@ -132,6 +141,7 @@ impl<'s> ExistingSheet<'s> {
             rows: SheetRows::new(),
             edited: false,
             clears: Vec::new(),
+            tables: HeldTables::default(),
         }
     }
 
@@ -191,6 +201,7 @@ impl<'s> ExistingSheet<'s> {
                 self.filter.hold(range, run.line);
                 Ok(())
             }
+            ExistingOp::AddTable(table) => self.add_table(run, table, totals),
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -244,6 +255,8 @@ impl<'s> ExistingSheet<'s> {
             column_runs: self.widths.len(),
             sheets_with_rows: self.rows.held(),
             row_heights: self.heights.len(),
+            tables: self.tables.count(),
+            table_columns: self.tables.columns(),
         }
     }
 }

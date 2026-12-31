@@ -4,6 +4,7 @@
 
 use super::super::added::AddedSheet;
 use super::super::stop::Stop;
+use super::super::tables::{Home, TableToAdd};
 use super::super::totals::Totals;
 use std::collections::BTreeMap;
 
@@ -48,14 +49,26 @@ impl<'s> AddedSheets<'s> {
         removed.iter().for_each(|sheet| totals.remove(sheet.held()));
     }
 
-    /// Finishes each sheet, as the session saves.
+    /// Finishes each sheet, as the session saves: the rows written to each and
+    /// the tables to add to them.
     ///
     /// # Errors
     ///
     /// The `Stop` of the first sheet, in the order of their names, that fails.
-    pub(in super::super) fn finish(self) -> Result<Rows, Stop> {
-        (self.by_name.into_iter())
-            .map(|(name, sheet)| Ok((name, sheet.finish()?)))
-            .collect()
+    pub(in super::super) fn finish(self) -> Result<(Rows, Vec<TableToAdd>), Stop> {
+        let (mut rows, mut tables) = (Rows::new(), Vec::new());
+        for (key, added) in self.by_name {
+            let name = added.name.clone();
+            let finished = added.finish()?;
+            rows.insert(key, finished.rows);
+            tables.extend(finished.tables.into_iter().map(|placed| TableToAdd {
+                placed,
+                home: Home::Added {
+                    name: name.clone(),
+                    sheet: finished.sheet.clone(),
+                },
+            }));
+        }
+        Ok((rows, tables))
     }
 }

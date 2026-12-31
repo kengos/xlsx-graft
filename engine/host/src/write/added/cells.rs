@@ -1,6 +1,6 @@
-//! The `rows` and `cell` ops of an [`AddedSheet`]: the rows and cells pushed to
-//! the sheet's writer, which is opened by the first of them, and what an error
-//! of writing a cell is as a [`Stop`].
+//! The `rows`, `cell` and `addTable` ops of an [`AddedSheet`]: the rows and
+//! cells pushed to the sheet's writer, which is opened by the first of them,
+//! and what an error of writing a cell is as a [`Stop`].
 //!
 //! - `rows` writes the `rows` of a batch, and may give the `columns` that
 //!   say the type and cell format of columns 1, 2, …; the shape, the types
@@ -28,6 +28,10 @@
 //!   `lastColumn`. The open row is the row that `cell` ops are adding cells
 //!   to, and it has no height. A `rows` op closes the open row, and its first
 //!   row follows it.
+//! - `addTable` writes the names of its columns to the header cells, as a
+//!   `cell` op for each from `at` to the right would, so the op is sent before
+//!   the rows of the table. The table is held until the session saves
+//!   (`tables.rs`).
 //!
 //! The memory a sheet takes does not grow with the number of its rows or of its
 //! cells: a sheet that was given a row holds, until the session saves, the
@@ -39,17 +43,19 @@
 //! [`part_spill_bytes`](xlsx_graft_write::WriteLimits::part_spill_bytes) of
 //! them for each sheet in memory before the host's scratch storage takes them.
 //! So the sheets of a session that were given a row are at most 8, the sheets a
-//! session deleted not counted: a `rows` or `cell` op that gives a row to a
-//! ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
+//! session deleted not counted: a `rows`, `cell` or `addTable` op that gives a
+//! row to a ninth sheet is `sheets_with_rows_too_many`, with `max` 8 and the pointer
 //! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
 //! not counted. Once the limit is reached, a sheet that holds rows is still
 //! given more rows, and every sheet, with rows or not, is still given `merge`,
-//! `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`.
+//! `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`, and a sheet
+//! that holds rows `addTable`.
 
 use super::AddedSheet;
 use crate::rows::Lookups;
 use crate::rows::cell::decode;
 use crate::rows::raw::RawCell;
+use crate::write::content_op::AddTable;
 use crate::write::fields::OpFault;
 use crate::write::op_run::{Cut, Run};
 use crate::write::row_stream::{self, Stream};
@@ -141,6 +147,35 @@ impl<'s> AddedSheet<'s> {
             let fault = OpFault::at(OpReason::Required, "", "value");
             return Err(Stop::in_op(run.line, run.op, fault));
         }
+        let stream = self.stream_at(run, at, totals)?;
+        let written = stream
+            .put(at.row(), &RowCell::new(at.column(), style, value))
+            .map_err(|error| cell_stop(error, run))?;
+        if written == Written::Truncated {
+            // A formula cell is cut only in its `result`, the one string it
+            // holds that is not limited to 8,192 units on its own.
+            let formula = matches!(value, CellValue::Formula { .. });
+            run.cuts.push(Cut {
+                pointer: String::from(if formula { "/result" } else { "" }),
+                place: at,
+            });
+        }
+        Ok(())
+    }
+
+    /// The writer of the rows, for the op `run` that writes cells from `at` to
+    /// the right.
+    ///
+    /// # Errors
+    ///
+    /// `sheets_with_rows_too_many` as [`stream`](Self::stream) says, and
+    /// `cell_behind_rows` when `at` is not after the rows and cells given.
+    fn stream_at(
+        &mut self,
+        run: &Run<'_>,
+        at: CellRef,
+        totals: &mut Totals,
+    ) -> Result<&mut Stream<'s>, Stop> {
         let (row, column) = (at.row(), at.column());
         let stream = self.stream(run, totals)?;
         let last = stream.last_row();
@@ -158,18 +193,33 @@ impl<'s> AddedSheet<'s> {
                 run.line, run.op, "/at", reason, "", extra,
             ));
         }
-        let written = stream
-            .put(row, &RowCell::new(column, style, value))
-            .map_err(|error| cell_stop(error, run))?;
-        if written == Written::Truncated {
-            // A formula cell is cut only in its `result`, the one string it
-            // holds that is not limited to 8,192 units on its own.
-            let formula = matches!(value, CellValue::Formula { .. });
-            run.cuts.push(Cut {
-                pointer: String::from(if formula { "/result" } else { "" }),
-                place: at,
-            });
+        Ok(stream)
+    }
+
+    /// Writes the header of `table` and holds the table, for the op `run`.
+    /// `totals` counts the tables the session adds in all, and their columns.
+    ///
+    /// # Errors
+    ///
+    /// `tables_too_many` and `table_columns_too_many` when the session would
+    /// add more than the most; `cell_behind_rows` for a header that is not
+    /// after the rows and cells given, and `sheets_with_rows_too_many` as for
+    /// [`rows`](Self::rows).
+    pub(in super::super) fn add_table(
+        &mut self,
+        run: &Run<'_>,
+        table: AddTable,
+        totals: &mut Totals,
+    ) -> Result<(), Stop> {
+        totals.add_table(run, table.columns.len())?;
+        let stream = self.stream_at(run, table.at, totals)?;
+        for (cell, name) in table.header_cells() {
+            let header = RowCell::new(cell.column(), None, CellValue::String(name));
+            // The name of a column is shorter than the most a cell holds, so
+            // no text is cut.
+            let _ = stream.put(cell.row(), &header).map_err(Stop::from)?;
         }
+        self.tables.hold(table, run.line);
         Ok(())
     }
 }

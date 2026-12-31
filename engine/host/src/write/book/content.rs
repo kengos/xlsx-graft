@@ -3,8 +3,9 @@
 //! session added (once the ops such a sheet does not take are refused, and
 //! with the style names of the op resolved) or to the sheet the workbook had.
 //! The cells whose strings were cut are then reported. The defined name of an
-//! `autoFilter` op is set when the op is applied, so that the sheet ops after
-//! it change the name as they change every other.
+//! `autoFilter` op is set, and the name of the table of an `addTable` op is
+//! taken, when the op is applied, so that the ops after it see the name, and
+//! change it, as they do every other.
 
 use super::super::added::accepted;
 use super::super::content_op::{Content, ContentOp};
@@ -16,6 +17,27 @@ use super::{Book, refusal};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_write::WriteLimits;
+use xlsx_graft_write::sheet::CellRange;
+
+/// What a content op changes among the names of the workbook.
+enum Named {
+    /// The defined name of the auto filter of the sheet: the range of an
+    /// `autoFilter` op.
+    Filter(Option<CellRange>),
+    /// The name of the table an `addTable` op adds.
+    Table(String),
+}
+
+impl Named {
+    /// What `op` changes; `None` for an op that changes no name.
+    fn of(op: &ContentOp) -> Option<Self> {
+        match op {
+            ContentOp::AutoFilter(range) => Some(Self::Filter(*range)),
+            ContentOp::AddTable(table) => Some(Self::Table(table.name.clone())),
+            _ => None,
+        }
+    }
+}
 
 impl<R: Read + Seek> Book<'_, R> {
     /// Applies the content op `content`, named `name`, of line `line`.
@@ -36,10 +58,7 @@ impl<R: Read + Seek> Book<'_, R> {
         self.require_sheet(line, name)?;
         let strict = self.edit(limits, diagnostics)?.strict();
         let Content { sheet, op } = content;
-        let filter = match &op {
-            ContentOp::AutoFilter(range) => Some(*range),
-            _ => None,
-        };
+        let named = Named::of(&op);
         let mut run = Run {
             line,
             op: name,
@@ -75,12 +94,16 @@ impl<R: Read + Seek> Book<'_, R> {
             (sheet, outcome)
         };
         let outcome = outcome.and_then(|()| {
-            if let Some(range) = filter {
-                let edit = self.edit(limits, diagnostics)?;
-                edit.set_auto_filter(&sheet, range)
-                    .map_err(|error| refusal::of_filter(&error, line, name))?;
+            let edit = self.edit(limits, diagnostics)?;
+            match named {
+                Some(Named::Filter(range)) => edit
+                    .set_auto_filter(&sheet, range)
+                    .map_err(|error| refusal::of_filter(&error, line, name)),
+                Some(Named::Table(table)) => edit
+                    .add_table_name(&sheet, &table)
+                    .map_err(|error| refusal::of_table(&error, line, name)),
+                None => Ok(()),
             }
-            Ok(())
         });
         let formulas = run.formulas;
         run.truncations(&sheet, outcome.is_ok(), diagnostics);

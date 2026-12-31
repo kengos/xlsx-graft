@@ -1,9 +1,11 @@
 //! `header_refusal`: the refusal of an op that would write a value to the
 //! header rows of a table of a worksheet the workbook had, for the `cell` and
-//! `replaceRows` ops of an [`ExistingSheet`](super::ExistingSheet). Excel
+//! `replaceRows` ops of an [`ExistingSheet`](super::ExistingSheet), and
+//! [`cleared_header`], that of a `merge` with `clearValues`. Excel
 //! repairs a table whose header cell holds a value other than the name of its
 //! column, so such a write is `table_header`, with the `ref` of the table as
-//! its hint.
+//! its hint, or the range of the header for a table that an `addTable` op adds,
+//! whose last row is not known before the session saves.
 
 use crate::write::op_run::Run;
 use crate::write::stop::Stop;
@@ -48,19 +50,47 @@ pub(super) fn header_refusal(
     run: &Run<'_>,
     pointer: &str,
 ) -> Result<(), Stop> {
-    let found = match at {
-        Some(at) => headers.iter().find(|found| covers(found.cells, at)),
-        None => headers.first(),
-    };
+    refusal_for(
+        match at {
+            Some(at) => headers.iter().find(|found| covers(found.cells, at)),
+            None => headers.first(),
+        },
+        run,
+        pointer,
+    )
+}
+
+/// Returns `table_header` at `/range` for the `merge` op with `clearValues`
+/// `run` when a cell of `range` that it clears, one other than the top-left
+/// one, is in one of `headers`.
+///
+/// # Errors
+///
+/// `table_header` as above, with the hint of the first such header.
+pub(super) fn cleared_header(
+    headers: &[Header],
+    range: CellRange,
+    run: &Run<'_>,
+) -> Result<(), Stop> {
+    let kept = (range.first().column(), range.first().row());
+    let cleared = headers.iter().find(|found| {
+        let (first, last) = (found.cells.first(), found.cells.last());
+        // The corners of the cells that the header and the range share.
+        let left = first.column().max(range.first().column());
+        let top = first.row().max(range.first().row());
+        let right = last.column().min(range.last().column());
+        let bottom = last.row().min(range.last().row());
+        let shared = left <= right && top <= bottom;
+        shared && ((left, top) != kept || (right, bottom) != kept)
+    });
+    refusal_for(cleared, run, "/range")
+}
+
+/// `table_header` at `pointer` of the op `run` for the header `found`.
+fn refusal_for(found: Option<&Header>, run: &Run<'_>, pointer: &str) -> Result<(), Stop> {
     found.map_or(Ok(()), |found| {
-        let hint = found.hint.to_string();
-        Err(Stop::refused(
-            run.line,
-            run.op,
-            pointer,
-            OpRefusal::TableHeader,
-            &hint,
-        ))
+        let (reason, hint) = (OpRefusal::TableHeader, found.hint.to_string());
+        Err(Stop::refused(run.line, run.op, pointer, reason, &hint))
     })
 }
 

@@ -7,7 +7,8 @@ use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use std::cell::Cell;
+use crate::write::tables::{Home, PlacedTable, TableToAdd};
+use std::cell::{Cell, RefCell};
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
 use xlsx_graft_cell::DateTime;
@@ -16,8 +17,9 @@ use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
-use xlsx_graft_write::sheet::SheetEdit;
+use xlsx_graft_write::sheet::{CellRange, NewWorksheet, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
+use xlsx_graft_write::table::NewTable;
 
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -108,6 +110,7 @@ fn edits(deleted: bool) -> Edits<Cursor<Vec<u8>>> {
     Edits {
         package,
         structure: Some(structure),
+        tables: Vec::new(),
         sheet_edits: vec![sheet],
         cached: Vec::new(),
         refreshed: Vec::new(),
@@ -356,6 +359,7 @@ fn poisoned_edits(written: bool, poison: impl FnOnce(&[u8]) -> (u64, u64)) -> Ed
     Edits {
         package: package.unwrap().unwrap(),
         structure: None,
+        tables: Vec::new(),
         sheet_edits: Vec::new(),
         cached: Vec::new(),
         refreshed,
@@ -421,4 +425,40 @@ fn the_failure_of_the_pivot_caches_comes_before_the_failure_of_the_metadata() {
         failure,
         Failure::io("writing the zip failed: the disk went away".to_owned())
     );
+}
+
+/// A table of the sheet of `home`.
+fn table_of(home: Home) -> TableToAdd {
+    let range = CellRange::parse("A1:A2").unwrap();
+    let table = NewTable {
+        name: String::from("Sales"),
+        range,
+        columns: vec![String::from("a")],
+        style: None,
+        filter_buttons: true,
+    };
+    TableToAdd {
+        placed: PlacedTable { line: 3, table },
+        home,
+    }
+}
+
+#[test]
+fn a_table_whose_sheet_the_save_does_not_have_is_a_failure() {
+    let part = PartName::parse(PART).unwrap();
+    let homes = [
+        Home::Existing { part, edit: 1 },
+        Home::Added {
+            name: String::from("A"),
+            sheet: Rc::new(RefCell::new(NewWorksheet::new(false))),
+        },
+    ];
+    for home in homes {
+        let mut edits = edits(false);
+        edits.tables = vec![table_of(home)];
+        let Stop::Failed(failure) = stop_of(edits) else {
+            panic!("not a failure");
+        };
+        assert_eq!(failure.message, "the sheet of table Sales is missing");
+    }
 }
