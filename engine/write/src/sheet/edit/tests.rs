@@ -3,7 +3,8 @@
 //! `open` covers what is read of the part and refused, `merges`, `merge_all`,
 //! `columns`, `rows`, `panes`, `protection`, `auto_filter` (with
 //! `auto_filter_wrapped` for a filter in an `mc:AlternateContent` and
-//! `auto_filter_properties` for worksheets of any shape), `cells` (with `cells_rows` for the
+//! `auto_filter_properties` for worksheets of any shape), `table_parts` (with
+//! `table_parts_properties` for worksheets of any shape), `cells` (with `cells_rows` for the
 //! rows they are in, `cells_formula` for the cells a formula owns), `append`
 //! (the rows added at the end and `last_row`), `append_heights` (the rows
 //! appended that have a height), `replace` (the rows of `sheetData` replaced),
@@ -39,6 +40,8 @@ mod protection;
 mod refuse;
 mod replace;
 mod rows;
+mod table_parts;
+mod table_parts_properties;
 mod views;
 mod wrapped;
 

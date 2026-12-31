@@ -184,7 +184,7 @@ impl<'r> StructureEdit<'r> {
 ///
 /// [`WriteError::PartExists`] naming `value`, when it is not one: the part
 /// cannot be added under a type the package cannot hold.
-pub(super) fn media(value: &str) -> Result<ContentType, WriteError> {
+pub(crate) fn media(value: &str) -> Result<ContentType, WriteError> {
     let refused = || WriteError::PartExists {
         name: value.to_owned(),
     };

@@ -74,7 +74,7 @@ impl<'r> State<'r> {
     }
 
     /// Deletes the sheet `name`: its formulas' prefixes, the defined names
-    /// scoped to it and the views that point at it are changed.
+    /// scoped to it, the names of the tables added to it and the views that point at it are changed.
     pub(super) fn delete_sheet(&mut self, name: &str) -> Result<(), StructureError> {
         let (position, sheet) = self.find_sheet(name)?;
         let (key, name) = (sheet.key, sheet.name.clone());
@@ -95,6 +95,7 @@ impl<'r> State<'r> {
             }
         }
         self.names = kept;
+        self.tables.free(key);
         let deleted = Deleted::new(&self.sheets, position, &self.sheet_ids);
         self.rewrite_formulas(Change::Delete(deleted));
         self.retarget_views(position);

@@ -23,7 +23,8 @@
 //! - **`filter_name.rs`**: `set_filter_name`, the defined name of the range
 //!   of a sheet's filter.
 //! - **`table_names.rs`**: the names of the tables, which no defined name may
-//!   have.
+//!   have, and `add_table_name`.
+//! - **`table_parts.rs`**: `table_parts`, what adds the parts of tables.
 //! - **`change.rs`**: a rename or a delete of a sheet, as it is applied to a
 //!   formula.
 //! - **`formula.rs`**: the sheets a defined name's formula names, rewritten
@@ -41,7 +42,7 @@
 //!   removed.
 
 mod app;
-mod apply;
+pub(crate) mod apply;
 mod change;
 mod cleanup;
 mod filter_name;
@@ -57,6 +58,7 @@ mod sheets;
 mod snapshot;
 mod state;
 mod table_names;
+mod table_parts;
 mod tabs;
 mod views;
 mod visibility;

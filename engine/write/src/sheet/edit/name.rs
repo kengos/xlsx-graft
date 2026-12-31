@@ -24,6 +24,11 @@ pub(in crate::sheet) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> boo
     in_main(&resolved.0) && resolved.1.as_ref() == local
 }
 
+/// Whether the name is in the main namespace of a Strict workbook.
+pub(super) fn is_strict(resolved: &Resolved<'_, '_>) -> bool {
+    matches!(resolved.0, ResolveResult::Bound(Namespace(ns)) if ns == MAIN[1])
+}
+
 /// Whether the name is `local` in the markup compatibility namespace.
 pub(super) fn is_markup(resolved: &Resolved<'_, '_>, local: &str) -> bool {
     let (namespace, name) = resolved;

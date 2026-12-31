@@ -66,6 +66,13 @@
 //! panes and protects the sheet, and [`PackageEdit`] writes the part with
 //! only those elements changed.
 //!
+//! # Adding a table
+//!
+//! [`table::TableParts`] adds the part of a table to a [`PackageEdit`], with
+//! the relationship of its worksheet, and returns the `Id` that the worksheet
+//! names: [`sheet::SheetEdit::add_table_part`] for a worksheet of the package,
+//! [`sheet::NewWorksheet::table_parts`] for a new one.
+//!
 //! # Writing rows
 //!
 //! [`RowsWriter`] writes the `<row>` elements of a worksheet's `<sheetData>`
@@ -197,6 +204,7 @@ pub mod pivot;
 mod rows;
 pub mod sheet;
 pub mod structure;
+pub mod table;
 mod xstring;
 mod zip;
 

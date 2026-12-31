@@ -1,7 +1,7 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `dimension`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `table_parts`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
@@ -30,6 +30,7 @@ impl SheetEdit {
             || self.panes.changed()
             || self.filter.changed()
             || self.protection.changed()
+            || self.table_parts.changed()
     }
 
     /// Whether `apply` adds a `sheetViews` because a height is set and the
@@ -68,6 +69,7 @@ impl SheetEdit {
             (self.filter.changed(), WorksheetChild::AutoFilter),
             (self.filter.changed(), WorksheetChild::SortState),
             (self.protection.changed(), WorksheetChild::SheetProtection),
+            (self.table_parts.changed(), WorksheetChild::TableParts),
         ];
         (kinds.into_iter())
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
@@ -141,19 +143,19 @@ impl SheetEdit {
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
-    /// `autoFilter` with the `sortState` beside it or
+    /// `tableParts`, `autoFilter` with the `sortState` beside it or
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
     /// is written, the appended rows have a cell or the rows are replaced) is
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
-    /// `mc:AlternateContent` (an `autoFilter` or a `sortState` that is a child
+    /// `mc:AlternateContent` (an `autoFilter`, a `sortState` or a `tableParts` that is a child
     /// of any `mc:Choice` or `mc:Fallback` there; of the other kinds, only the
     /// first element of the first `mc:Choice` is looked at), or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `autoFilter`, `sortState`, `dimension`; see
+    /// `tableParts`, `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads, or, for a
-    /// wrapped `autoFilter` or `sortState`, in the part that was opened), so
+    /// wrapped `autoFilter`, `sortState` or `tableParts`, in the part that was opened), so
     /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
     /// zip and returns `Ok(None)`. An element of a kind no call changed passes
     /// through wherever it is.

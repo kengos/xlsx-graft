@@ -20,6 +20,8 @@
 //!   the built-in names, not `_xlnm.Database` (which a sheet holds, never
 //!   the workbook), no `_xlfn.`, `_xlws.`, `_xludf.`, `_xleta.`, `_xlpm.` or
 //!   `_xlop.` prefix, and no table's name, letter case aside.
+//!   The name of a table to add keeps the same rules, and is no other table's
+//!   and no defined name's of any scope.
 //!   A defined name accepted here passes `Structure::check` when its scope
 //!   is a sheet the workbook has and its formula names only sheets the
 //!   workbook has.
@@ -48,10 +50,12 @@ mod names;
 mod prefix;
 mod report;
 
+pub(crate) use edit::apply::media;
+pub(crate) use edit::free_part::free_part;
 pub(crate) use edit::ns::{MAIN, PIVOT_CACHE, RELATIONSHIPS, flavor};
 pub(crate) use edit::rewrite::with_attributes;
 pub use edit::{APPLICATION_NAME, StructureEdit};
-pub use error::{DefinedNameFault, SheetNameFault, StructureError};
+pub use error::{DefinedNameFault, SheetNameFault, StructureError, TableNameError};
 use names::builtin_spelling;
 pub use names::{check_defined_name, check_sheet_name};
 pub use prefix::{needs_quotes, sheet_prefix};

@@ -9,7 +9,7 @@ use std::io::{self, Write};
 
 pub(crate) use columns_tree::ColumnsTree;
 pub(crate) use sweep::first_overlap;
-pub(crate) use sweep::overlap_indices;
+pub use sweep::overlap_indices;
 
 /// The ranges of cells a sheet merges: none of one cell, none that share a
 /// cell, and no more than a sheet holds.

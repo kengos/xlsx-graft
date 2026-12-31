@@ -600,6 +600,29 @@ fn every_element_named_table_in_a_table_part_gives_a_table_with_its_names_as_wri
 }
 
 #[test]
+fn the_id_of_a_table_is_a_number_of_32_bits_or_none() {
+    let id_of = |attributes: &str| {
+        let xml = format!("<table {attributes}/>");
+        let extra = [("xl/tables/table1.xml", TABLE, xml.as_str())];
+        let mut package = package(&root_rels(), &one_sheet(""), &rels(), &extra);
+        let (read, found) = read(&mut package, &WriteLimits::default());
+        assert_eq!(found, Vec::<String>::new());
+        read.unwrap().tables()[0].id()
+    };
+    for (attributes, id) in [
+        (r#"id="7""#, Some(7)),
+        (r#"name="a" id=" 0 ""#, Some(0)),
+        (r#"id="4294967295""#, Some(u32::MAX)),
+        (r#"id="4294967296""#, None),
+        (r#"id="-1""#, None),
+        (r#"id="""#, None),
+        ("", None),
+    ] {
+        assert_eq!(id_of(attributes), id, "{attributes}");
+    }
+}
+
+#[test]
 fn elements_inside_a_sheet_a_workbook_view_or_calc_pr_are_skipped() {
     let body = r#"<sheets><sheet name="S" sheetId="1" r:id="rId1"><sheet name="in" sheetId="2" r:id="rId2"/></sheet></sheets>
         <bookViews><workbookView activeTab="1"><workbookView activeTab="9"/></workbookView></bookViews>

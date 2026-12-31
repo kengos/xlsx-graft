@@ -2,7 +2,7 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, the children of the worksheet that an `mc:AlternateContent`
+//! `autoFilter`, how many `tablePart`s it has, the children of the worksheet that an `mc:AlternateContent`
 //! holds, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
@@ -11,6 +11,7 @@ use super::merges::{Entry, Merges};
 use super::name::is_main;
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
+use super::table_parts::TablePartsEdit;
 use super::tables;
 use super::tag::attribute;
 use super::wrapped::WrappedChildren;
@@ -30,6 +31,7 @@ enum Section {
     MergeCells,
     SheetData,
     SheetViews,
+    TableParts,
 }
 
 /// What the scan reads of the part.
@@ -59,6 +61,8 @@ struct Scan {
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
+    /// How many `tablePart`s the `tableParts` children of the root have.
+    table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
     previous_row: u32,
     /// The greatest number of the rows read.
@@ -86,6 +90,7 @@ impl Scan {
             }
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
+            1 if is("tableParts") => self.section = opened.then_some(Section::TableParts),
             1 if is("sheetProtection") => self.has_protection = true,
             1 if is("autoFilter") && !self.has_filter => {
                 self.has_filter = true;
@@ -94,6 +99,9 @@ impl Scan {
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 self.merges.push(Entry::new(range_of(start)));
+            }
+            2 if self.section == Some(Section::TableParts) && is("tablePart") => {
+                self.table_parts += 1;
             }
             2 if self.section == Some(Section::SheetData) && is("row") => self.row(start),
             2 if self.section == Some(Section::SheetViews) && is("sheetView") => {
@@ -222,6 +230,7 @@ impl SheetEdit {
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             filter: FilterEdit::new((scan.has_filter, scan.filter_range), &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
+            table_parts: TablePartsEdit::new(scan.table_parts, &scan.wrapped),
             appended: None,
             replaced: None,
             headers: tables.headers,

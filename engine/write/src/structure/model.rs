@@ -28,7 +28,7 @@
 //!   relationship.
 //! - **`parts.rs`**: the types of what is read: sheets, defined names, views
 //!   and tables.
-//! - **`tables.rs`**: the names of the tables of the table parts.
+//! - **`tables.rs`**: the names and the `id`s of the tables of the table parts.
 //!
 //! A workbook that defines more than 65,536 names also gives `None`.
 

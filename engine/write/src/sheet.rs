@@ -40,13 +40,16 @@
 //!   [`StructureEdit::apply`](crate::structure::StructureEdit::apply) before
 //!   [`SheetEdit::apply`].
 //!
+//! - **Ranges that share a cell** ([`overlap_indices`]): two lists of ranges
+//!   compared in one pass down the sheet, for a caller that places many.
+//!
 //! - **A new worksheet** (`new.rs`, `dimension.rs`): a [`NewWorksheet`] is the
 //!   [`PartWriter`](crate::PartWriter) of a sheet added with
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
 //!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`, `AutoFilter` and
-//!   `SheetProtection`, each at the place [`ChildPlacer`] gives it.
+//!   `SheetProtection` and the `tableParts` (`table_parts.rs`), each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!
@@ -110,6 +113,7 @@ mod placer;
 mod protection;
 mod range;
 mod rows;
+mod table_parts;
 
 use std::io::{self, Write};
 use xlsx_graft_cell::xml_attribute;
@@ -121,7 +125,7 @@ pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, TableHeader};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
-pub use merges::MergedCells;
+pub use merges::{MergedCells, overlap_indices};
 pub use new::NewWorksheet;
 pub use panes::FrozenPanes;
 pub use password::PasswordHash;
@@ -132,7 +136,10 @@ pub use rows::RowHeight;
 
 /// Writes the attributes, each as ` name="value"` with the value written as
 /// an XML attribute.
-fn write_attributes(out: &mut dyn Write, attributes: &[(&str, String)]) -> io::Result<()> {
+pub(crate) fn write_attributes(
+    out: &mut dyn Write,
+    attributes: &[(&str, String)],
+) -> io::Result<()> {
     for (name, value) in attributes {
         write!(out, " {name}=\"")?;
         xml_attribute(value, |piece| out.write_all(piece.as_bytes()))?;

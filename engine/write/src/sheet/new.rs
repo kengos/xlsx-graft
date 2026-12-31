@@ -3,6 +3,7 @@
 //! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 
 use super::dimension::write_dimension;
+use super::table_parts::{IdPrefix, write_table_parts};
 use super::{
     AutoFilter, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
     SheetProtection, WorksheetChild,
@@ -76,11 +77,16 @@ pub struct NewWorksheet {
     pub auto_filter: Option<AutoFilter>,
     /// The `sheetProtection`.
     pub protection: Option<SheetProtection>,
+    /// The relationships of the sheet to the parts of its tables, by their
+    /// `Id`s, which [`TableParts::add`](crate::table::TableParts::add)
+    /// returned: the `tablePart`s of the `tableParts`. None are written for
+    /// an empty list.
+    pub table_parts: Vec<String>,
 }
 
 impl NewWorksheet {
     /// A worksheet in the Strict namespaces when `strict`, with every other
-    /// field `None`.
+    /// field `None` or empty.
     #[must_use]
     pub fn new(strict: bool) -> Self {
         Self {
@@ -92,6 +98,7 @@ impl NewWorksheet {
             merges: None,
             auto_filter: None,
             protection: None,
+            table_parts: Vec::new(),
         }
     }
 
@@ -110,6 +117,7 @@ impl NewWorksheet {
             self.protection
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
+            (self.table_parts.first()).map(|_| WorksheetChild::TableParts),
         ]
         .into_iter()
         .flatten()
@@ -136,6 +144,9 @@ impl NewWorksheet {
             }
             WorksheetChild::SheetProtection => {
                 (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
+            }
+            WorksheetChild::TableParts => {
+                write_table_parts(out, "", &IdPrefix::declared(), &self.table_parts)?;
             }
             _ => {}
         }

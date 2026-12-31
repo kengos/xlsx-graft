@@ -9,12 +9,14 @@ use super::super::dimension;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
+use super::super::table_parts::id_prefix;
 use super::super::tag::{name_of, write_end};
 use super::super::wrapped::{classify, is_wrapper};
 use super::Rw;
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::part::PartRewriter;
+use crate::sheet::table_parts::IdPrefix;
 use crate::sheet::{ChildPlacer, Due, RootChild, Slot, WorksheetChild};
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
@@ -27,6 +29,8 @@ pub(super) struct SheetRewriter {
     placer: ChildPlacer,
     /// The root's prefix and `:`, or `""`, for the elements written new.
     prefix: String,
+    /// How a `tablePart` written new names its relationship.
+    id_prefix: IdPrefix,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
     /// How many `mc:AlternateContent` with an end tag came so far.
@@ -43,6 +47,7 @@ impl SheetRewriter {
             placer: ChildPlacer::new(edit.wanted()),
             edit,
             prefix: String::new(),
+            id_prefix: IdPrefix::declared(),
             seen: BTreeSet::new(),
             wrappers: 0,
             col_elements: 0,
@@ -55,8 +60,9 @@ impl SheetRewriter {
         self.edit.limits
     }
 
-    /// Notes the root's prefix.
-    fn root(&mut self, root: &BytesStart<'_>) {
+    /// Notes the root's prefix, and the one it binds to the relationships.
+    fn root(&mut self, rw: &Rw<'_>, root: &BytesStart<'_>) {
+        self.id_prefix = id_prefix(rw, root);
         let name = name_of(root);
         self.prefix =
             (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));
@@ -88,6 +94,9 @@ impl SheetRewriter {
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::AutoFilter => edit.filter.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
+            WorksheetChild::TableParts if !due.found => {
+                edit.table_parts.write_new(out, prefix, &self.id_prefix)?;
+            }
             _ => {}
         }
         Ok(())
@@ -105,6 +114,7 @@ impl SheetRewriter {
         if is_wrapper(&rw.resolve_element(start.name()), opened) {
             self.wrappers += 1;
             self.edit.filter.wrapper(self.wrappers)?;
+            self.edit.table_parts.wrapper(self.wrappers)?;
         }
         let (child, held) = classify(rw, &start, opened)?;
         let placement = self.placer.start(child);
@@ -157,6 +167,9 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
+            WorksheetChild::TableParts => {
+                (edit.table_parts).stream(rw, &self.id_prefix, (start, opened))
+            }
             // The filter and the protection are written at their `Due`, and a
             // `sortState` is left out.
             _ => through(rw, usize::from(opened), false),
@@ -177,12 +190,12 @@ impl PartRewriter for SheetRewriter {
         while let Some(event) = rw.next(&mut buf)? {
             match (depth, event) {
                 (0, Event::Start(root)) => {
-                    self.root(&root);
+                    self.root(&rw, &root);
                     rw.write(Event::Start(root))?;
                     depth = 1;
                 }
                 (0, Event::Empty(root)) => {
-                    self.root(&root);
+                    self.root(&rw, &root);
                     let name = name_of(&root);
                     rw.write(Event::Start(root))?;
                     self.finish(&mut rw)?;
