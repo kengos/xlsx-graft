@@ -2,7 +2,6 @@ package xlsxgraft
 
 import (
 	"context"
-	"fmt"
 	"os"
 )
 
@@ -49,7 +48,9 @@ func (w *Writer) run(ctx context.Context, books writeBooks, lines sessionLines, 
 func readBack(result Result[*WriteOutput], path string) Result[*WriteOutput] {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		d := problem("io", fmt.Sprintf("the workbook could not be read from the temporary file the CLI wrote it to (%v)", err))
+		d := problemQuoting("io", err.Error(), func(why string) string {
+			return "the workbook could not be read from the temporary file the CLI wrote it to (" + why + ")"
+		})
 		return Result[*WriteOutput]{Diagnostics: result.Diagnostics, Error: &d}
 	}
 	result.Value.Workbook = data

@@ -201,7 +201,7 @@ func TestACLIWhoseEndWasNotReadIsExitStatus(t *testing.T) {
 }
 
 func TestAResultIsReadWhateverStatusItCameWith(t *testing.T) {
-	failed := `{"ok":false,"failOn":"error","counts":{},"error":{"code":"io","message":"gone"},"diagnostics":[` +
+	failed := `{"ok":false,"failOn":"error","counts":{},"error":{"code":"io","message":"gone","detail":null},"diagnostics":[` +
 		`{"code":"x","message":"m","severity":"warn","args":{},"location":{},"decidedBy":null,"fix":null}]}`
 	for status, stdout := range map[int]string{0: okObject, 1: failed, 2: failed} {
 		result := verified(run{status: status, stdout: stdout})

@@ -22,9 +22,10 @@ import (
 //
 // The result's value is what read returned, on success. It fails with Error
 // set when the workbook or a sheet asked for is refused, or the CLI fails (a
-// file that cannot be opened is one: `exit_status`, quoting why); and
-// without, when a problem stopped a sheet's rows, its diagnostic an error. A
-// path that is empty or holds a NUL is `invalid_arg`, and read is not called.
+// file that cannot be opened is one: `exit_status`, whose Message quotes why,
+// and whose Detail has all of it when the path is long); and without, when a
+// problem stopped a sheet's rows, its diagnostic an error. A path that is
+// empty or holds a NUL is `invalid_arg`, and read is not called.
 //
 // The error is read's own, when it returns one, or else the first the book
 // gave read (as a missed exception would propagate): a [*CLINotFoundError]

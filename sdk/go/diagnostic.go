@@ -21,8 +21,17 @@ func exitStatus(r run) Diagnostic {
 	case r.signal != 0:
 		reason = fmt.Sprintf("the CLI was killed by signal %d", r.signal)
 	}
-	return problem("exit_status", quoting(reason, r.stderr))
+	whole := reason
+	// The white space at the ends of stderr is no part of it, such as the
+	// line feed it ends with.
+	if stderr := strings.Trim(valid(r.stderr), asciiSpace); stderr != "" {
+		whole += ": " + stderr
+	}
+	return told("exit_status", quoting(reason, r.stderr), whole)
 }
+
+// asciiSpace is the white space of ASCII.
+const asciiSpace = " \t\n\v\f\r"
 
 // invalidOutput is the CLI exiting with 0, but printing no JSON object with
 // expected, what the call reads from it (`a string "version"`).
@@ -48,7 +57,27 @@ func pathProblem(path string) *Diagnostic {
 // notWritten is what (`the workbook`) not written to a temporary file, for
 // err.
 func notWritten(what string, err error) Diagnostic {
-	return problem("io", fmt.Sprintf("%s could not be written to a temporary file (%v)", what, err))
+	return problemQuoting("io", err.Error(), func(why string) string {
+		return fmt.Sprintf("%s could not be written to a temporary file (%s)", what, why)
+	})
+}
+
+// problemQuoting is a diagnostic of this package's own whose message is the
+// sentence say makes of text, the caller's or the operating system's: of text
+// [quoted] in Message, and of all of it in Detail when that is another
+// sentence.
+func problemQuoting(code, text string, say func(string) string) Diagnostic {
+	return told(code, say(quoted(text)), say(valid(text)))
+}
+
+// told is a diagnostic of this package's own that says message, with whole,
+// what it would say were nothing cut, as its Detail when that is not message.
+func told(code, message, whole string) Diagnostic {
+	d := problem(code, message)
+	if whole != message {
+		d.Detail = whole
+	}
+	return d
 }
 
 // quoting is reason, followed by the start of output on one line, when there

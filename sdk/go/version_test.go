@@ -62,6 +62,17 @@ func TestVersionOfANonZeroExitIsAFailedResult(t *testing.T) {
 	}
 }
 
+// The diagnostic of a failed Version has a detail, unlike the engine's own.
+func TestVersionKeepsStderrOfTwoLinesInTheDetail(t *testing.T) {
+	got := versionOf(t, `printf 'a\nb\n' >&2; exit 4`)
+
+	d := problem("exit_status", "the CLI exited with status 4: a b")
+	d.Detail = "the CLI exited with status 4: a\nb"
+	if want := failure[string](d); !reflect.DeepEqual(got, want) {
+		t.Errorf("Version = %+v, want %+v", got, want)
+	}
+}
+
 func TestVersionOfACLIKilledByASignalIsAFailedResult(t *testing.T) {
 	got := versionOf(t, "kill -9 $$")
 

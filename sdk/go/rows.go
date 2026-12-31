@@ -226,10 +226,19 @@ func (r *readRun) take(f *fields, line []byte, loc *time.Location) (*Row, *Diagn
 	cells, _ := objects(f, o, "cells")
 	values, stop := cellValues(f, cells, loc)
 	if stop != nil {
-		d := problem(stop.Code, fmt.Sprintf("row %d: %s", number, stop.Message))
-		return nil, &d
+		return nil, ofRow(number, *stop)
 	}
 	return &Row{Number: number, Values: values}, nil
+}
+
+// ofRow is d, saying that it is row number's.
+func ofRow(number int, d Diagnostic) *Diagnostic {
+	row := fmt.Sprintf("row %d: ", number)
+	d.Message = row + d.Message
+	if d.Detail != "" {
+		d.Detail = row + d.Detail
+	}
+	return &d
 }
 
 // outcome is what the run came to, once next gave neither a row nor a stop:
