@@ -96,16 +96,7 @@ _engine-mutants:
 		> engine/target/mutants/in-diff.patch
 	@if [ ! -s engine/target/mutants/in-diff.patch ]; then \
 		echo "no .rs change under engine/ since $(BASE); nothing to mutate"; exit 0; fi; \
-	$(CARGO_IN_DOCKER) 'ln -s /repo/fixtures /tmp/fixtures; \
-		mkdir /tmp/baseline; \
-		tar -C /repo/engine --exclude=./target -cf - . | tar -C /tmp/baseline -xf -; \
-		(cd /tmp/baseline && CARGO_TARGET_DIR=/repo/engine/target/mutants/baseline \
-			cargo test --workspace --locked $(CARGO_JOBS)) \
-		|| { echo "engine:mutants: the workspace tests fail on an unmutated copy at /tmp/baseline; fix them before mutating" >&2; exit 1; }; \
-		cd /repo/engine && cargo mutants \
-			--in-diff target/mutants/in-diff.patch --output target/mutants \
-			--test-workspace=true --minimum-test-timeout=120 \
-			--cargo-arg=--locked $(if $(JOBS),--cargo-arg=--jobs=$(JOBS))' \
+	$(CARGO_IN_DOCKER) '/repo/scripts/run-mutants.sh $(JOBS)' \
 	|| { code=$$?; echo; if [ $$code = 2 ]; then \
 		echo "-- surviving mutants: engine/target/mutants/mutants.out/missed.txt --"; \
 		else echo "-- results: engine/target/mutants/mutants.out/ --"; fi; exit $$code; }; \
