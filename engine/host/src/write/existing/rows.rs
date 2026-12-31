@@ -49,8 +49,10 @@
 //!   `addTable` or a `merge` with `clearValues` for the sheet before the
 //!   `replaceRows` op, and then `table_header` for a sheet that has a table
 //!   with a header row (the rows replace the header cells too; hint: the `ref`
-//!   of the first such table), unless it is the one table of the sheet and the
-//!   rows hold the names of its columns in its header (`replaced.rs`).
+//!   of the first such table), unless it is the one table of the sheet, no
+//!   other relationship of the package targets its part, its range can be
+//!   changed and the rows hold the names of its columns in its header
+//!   (`replaced.rs`).
 //!   `appendRows` has no such check: its rows are after the last row of the
 //!   part, and the header of a table is in the rows the part has.
 //!

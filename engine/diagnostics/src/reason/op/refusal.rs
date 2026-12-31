@@ -183,12 +183,13 @@ reasons! {
         /// to a cell of the header rows of a table of a sheet the workbook
         /// had, or a `replaceRows` op for a sheet that has a table with a
         /// header row, when it is not the one table of the sheet, its range
-        /// cannot change, or the rows do not hold the names of its columns in
-        /// its header row (found when the workbook is saved); `hint` is the
-        /// `ref` of the table. Or a `cell` op that writes a value to a header
-        /// cell of a table an `addTable` op added to such a sheet, or a `merge`
-        /// op with `clearValues` that would clear one; `hint` is then the range
-        /// of the header.
+        /// cannot change (that of a table whose part another relationship of
+        /// the package targets cannot), or the rows do not hold the names of
+        /// its columns in its header row (found when the workbook is saved);
+        /// `hint` is the `ref` of the table. Or a `cell` op that writes a value
+        /// to a header cell of a table an `addTable` op added to such a sheet,
+        /// or a `merge` op with `clearValues` that would clear one; `hint` is
+        /// then the range of the header.
         TableHeader => "table_header",
         /// The `range` of an `autoFilter` op shares a cell with a table of the
         /// sheet, which has a filter of its own; `hint` is the table's range.

@@ -101,12 +101,13 @@ func (s *WriteSession) AppendRows(sheet string, rows iter.Seq2[WriteRow, error],
 // had, from row 1; no row at all empties the sheet. A second call for the sheet
 // goes on below the rows of the first. The engine refuses, in the [Result], a
 // sheet the session added, one that has a table with a header row (unless it is
-// the one table of the sheet, can take other rows, and the rows hold the names
-// of its columns in that row), and a Cell, a StyleCell, a RowHeight, a
-// ResetRowHeight, an AppendRows or a Merge with ClearValues on the same sheet,
-// before it or after it. The rows are given and read as [WriteSession.Rows]
-// says, and so is the error: the session takes no other op until it returns, and
-// the function given to the [Writer] must wait for it.
+// the one table of the sheet, no other relationship of the package targets its
+// part, it can take other rows, and the rows hold the names of its columns in
+// that row), and a Cell, a StyleCell, a RowHeight, a ResetRowHeight, an
+// AppendRows or a Merge with ClearValues on the same sheet, before it or after
+// it. The rows are given and read as [WriteSession.Rows] says, and so is the
+// error: the session takes no other op until it returns, and the function given
+// to the [Writer] must wait for it.
 func (s *WriteSession) ReplaceRows(sheet string, rows iter.Seq2[WriteRow, error], options RowsOptions) error {
 	return s.handle.rows(callOf("ReplaceRows", sheet), "replaceRows", sheet, rows, options)
 }
