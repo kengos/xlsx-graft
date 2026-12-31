@@ -1,6 +1,6 @@
 //! What is read of a table part: the `insertRow`, whether the range of the table
-//! can be changed, and the names of the columns of a table whose range can. The `ref` and the header rows are
-//! in the tests of `SheetEdit::tables`.
+//! can be changed, and the names of the columns of a table whose range can. The
+//! `ref` and the header rows are in the tests of `SheetEdit::tables`.
 
 use super::ExistingTable;
 use xlsx_graft_xml::XmlLimits;

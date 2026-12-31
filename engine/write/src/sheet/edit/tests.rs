@@ -9,11 +9,12 @@
 //! `append_heights` (the rows appended that have a height), `replace` (the rows
 //! of `sheetData` replaced), `clear` (the values of merged ranges cleared),
 //! `formats` (the `s` of cells read again), `headers` (the header rows of the
-//! tables), `tables` (the parts of the tables read), `views` (the `sheetViews` a height adds) and `dimension` what each
-//! concern writes (exact XML), `order` the order of the root's children, the
-//! prefix of the root and what is written as it was, `refuse` a part whose
-//! edited element is out of order or wrapped, `wrapped` the look-ahead into an
-//! `mc:AlternateContent`, and `chain` the use after `StructureEdit`.
+//! tables), `tables` (the parts of the tables read), `views` (the `sheetViews` a
+//! height adds) and `dimension` what each concern writes (exact XML), `order`
+//! the order of the root's children, the prefix of the root and what is written
+//! as it was, `refuse` a part whose edited element is out of order or wrapped,
+//! `wrapped` the look-ahead into an `mc:AlternateContent`, and `chain` the use
+//! after `StructureEdit`.
 
 mod append;
 mod append_heights;
