@@ -35,7 +35,9 @@ class VerifyReportTest {
   void aResultWhoseOkIsFalseFailsWithTheEnginesDiagnosticsAndTheIoErrorAsTheResultsError() {
     Result<Void> refused = VerifyReport.call(0, bytes(report("false", "null", RECORD)));
     Result<Void> io =
-        VerifyReport.call(0, bytes(report("false", "{\"code\":\"io\",\"message\":\"gone\"}", "")));
+        VerifyReport.call(
+            0,
+            bytes(report("false", "{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}", "")));
 
     assertFalse(refused.success());
     assertNull(refused.error());
