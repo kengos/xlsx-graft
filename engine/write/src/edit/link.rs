@@ -4,8 +4,9 @@
 
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
+use std::collections::HashSet;
 use std::io::{Read, Seek};
-use xlsx_graft_package::PartName;
+use xlsx_graft_package::{PartName, Relationship};
 use xlsx_graft_xml::is_xml_char;
 
 /// Where a relationship is declared: in the package's own relationships
@@ -79,8 +80,27 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
         if !rel_type.chars().all(is_xml_char) {
             return Err(WriteError::RelationshipTypeInvalid { rel_type });
         }
-        // The source is kept as the package spells the part's name, so one
-        // part is one source whatever the letter case the caller wrote.
+        let (source, existing) = self.link_source(source)?;
+        let id = self.free_id(&source, existing);
+        let target = relative(&source, target);
+        Ok(Pending {
+            source,
+            id,
+            rel_type,
+            target,
+        })
+    }
+
+    /// The source `source` of a link, with the part's name as the package
+    /// spells it (so one part is one source whatever the letter case the
+    /// caller wrote), and the relationships it has in the package.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteError::PartReserved`], [`WriteError::PartMissing`] and
+    /// [`WriteError::RelationshipsUnknown`], as
+    /// [`add`](PackageEdit::add) says for the source of a link.
+    fn link_source(&self, source: LinkSource) -> Result<(LinkSource, &[Relationship]), WriteError> {
         let (source, known, existing) = match source {
             LinkSource::Package => (
                 LinkSource::Package,
@@ -102,27 +122,27 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             };
             return Err(WriteError::RelationshipsUnknown { name });
         }
-        // The `Id`s taken number at most the relationships of the source plus
-        // the links added so far. The search runs through one number more than
-        // that, so it always finds a number whose `Id` is free.
-        let numbers = (existing.len().saturating_add(self.links.len()) as u64).saturating_add(1);
-        let id = (1..=numbers)
+        Ok((source, existing))
+    }
+
+    /// `rId` and the least positive number that is the `Id` of none of
+    /// `existing`, the relationships `source` has, and of no link added to
+    /// `source` so far.
+    fn free_id(&self, source: &LinkSource, existing: &[Relationship]) -> String {
+        let linked = (self.links.iter())
+            .filter(|link| link.source.is(source))
+            .map(|link| link.id.as_str());
+        let used: HashSet<&str> = existing
+            .iter()
+            .map(Relationship::id)
+            .chain(linked)
+            .collect();
+        // One number more than there are `Id`s used, so one of them is free.
+        let numbers = (used.len() as u64).saturating_add(1);
+        (1..=numbers)
             .map(|number| format!("rId{number}"))
-            .find(|id| {
-                let earlier = self
-                    .links
-                    .iter()
-                    .any(|l| l.source.is(&source) && l.id == *id);
-                !earlier && !existing.iter().any(|relationship| relationship.id() == id)
-            })
-            .unwrap_or_default();
-        let target = relative(&source, target);
-        Ok(Pending {
-            source,
-            id,
-            rel_type,
-            target,
-        })
+            .find(|id| !used.contains(id.as_str()))
+            .unwrap_or_default()
     }
 }
 
