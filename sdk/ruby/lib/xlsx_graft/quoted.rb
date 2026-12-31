@@ -24,13 +24,29 @@ module XlsxGraft
         line.length > LIMIT ? "#{line[0, LIMIT]}..." : line
       end
 
+      # @param text [#to_s] a String of any encoding
+      # @return [String] all of `text` as valid UTF-8, a byte or a character
+      #   that is none replaced by U+FFFD. A BINARY text is read as UTF-8.
+      def whole(text)
+        string = text.to_s
+        return string.dup.force_encoding(Encoding::UTF_8).scrub if binary?(string)
+
+        string.scrub.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+      rescue EncodingError
+        string.b.force_encoding(Encoding::UTF_8).scrub
+      end
+
       private
+
+      def binary?(text)
+        text.encoding == Encoding::BINARY
+      end
 
       # A BINARY text is read as UTF-8, one of another encoding is converted.
       # A text that cannot be read as characters either way keeps its
       # printable ASCII alone, each run of other bytes as one space.
       def utf8(text)
-        read = if text.encoding == Encoding::BINARY
+        read = if binary?(text)
                  text.dup.force_encoding(Encoding::UTF_8)
                else
                  text.encode(Encoding::UTF_8)

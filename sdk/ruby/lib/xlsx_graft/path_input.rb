@@ -36,18 +36,16 @@ module XlsxGraft
 
       private
 
-      # `string`'s bytes as UTF-8 text, a byte that is no UTF-8 replaced.
-      def text(string)
-        string.b.force_encoding(Encoding::UTF_8).scrub
-      end
-
       # The engine takes no path that is not UTF-8, so the gem reads the file
       # and yields its bytes; a file that cannot be read is an `io` failure.
       def read(path)
         data = File.binread(path)
       rescue SystemCallError => e
-        message = "the file could not be read: #{text(e.message)}"
-        Result.failure([], error: StatusDiagnostic.of("io", message))
+        # The system's words hold the path's bytes, whatever they are.
+        error = StatusDiagnostic.quoting("io", e.message.b) do |why|
+          "the file could not be read: #{why}"
+        end
+        Result.failure([], error:)
       else
         yield data
       end

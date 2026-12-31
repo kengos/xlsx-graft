@@ -6,7 +6,7 @@ RSpec.describe XlsxGraft::EngineDiagnostics do
       record = { code: "cell_order_invalid", severity: "error", message: "m", args: { "row" => 1 },
                  location: { "part" => "/xl/sheets/sheet1.xml" }, decidedBy: nil, fix: nil,
                  origin: "x.rs:1" }
-      json = JSON.generate(has_errors: true, error: { code: "io", message: "gone" },
+      json = JSON.generate(has_errors: true, error: { code: "io", message: "gone", detail: nil },
                            diagnostics: [record])
       expect(described_class.call(json)).to have_attributes(
         has_errors: true,

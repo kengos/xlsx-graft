@@ -60,7 +60,8 @@ RSpec.describe XlsxGraft::ViewReport do
   end
 
   it "has a nil sheet for a null sheet, and keeps the value of a failure" do
-    result = read(grid("", ok: false, error: '{"code":"io","message":"gone"}', sheet: "null"))
+    error = '{"code":"io","message":"gone","detail":null}'
+    result = read(grid("", ok: false, error:, sheet: "null"))
     expect(result).to have_attributes(success?: false, value: be_a(XlsxGraft::Grid))
     expect(result.error).to have_attributes(code: "io", message: "gone")
     expect(result.value.sheet).to be_nil

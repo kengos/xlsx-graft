@@ -18,13 +18,16 @@ module XlsxGraft
       #   or a book's diagnostics'
       # @return [Diagnostic, nil] nil when the engine gave no error
       def failure(error)
-        error && StatusDiagnostic.of(error.fetch("code"), error.fetch("message"))
+        error && StatusDiagnostic.of(error.fetch("code"), error.fetch("message"),
+                                     detail: error.fetch("detail"))
       end
 
-      # @param message [String] why the engine's result could not be read
+      # @param reason [String] why the engine's result could not be read,
+      #   which may quote the result, and so the workbook
       # @return [Result] a failure whose error is `diagnostics_unreadable`,
-      #   with no value
-      def unreadable(message)
+      #   with no value and no detail
+      def unreadable(reason)
+        message = "the engine's result could not be read: #{Quoted.of(reason)}"
         Result.failure([], error: StatusDiagnostic.of("diagnostics_unreadable", message))
       end
     end

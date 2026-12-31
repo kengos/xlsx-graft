@@ -81,7 +81,8 @@ RSpec.describe XlsxGraft::Book do
 
   context "when the diagnostics cannot be lent" do
     before do
-      allow(capi).to receive_messages(book_diagnostics: [3, ""], error_message: "the disk is full")
+      allow(capi).to receive_messages(book_diagnostics: [3, ""], error_message: "the disk is full",
+                                      error_detail: nil)
     end
 
     it "fails with io, saying why" do

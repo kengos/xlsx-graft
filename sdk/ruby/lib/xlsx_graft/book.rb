@@ -147,7 +147,9 @@ module XlsxGraft
     def values(number, address, count)
       CellValues.call(address, count, @timezone).freeze
     rescue CellValues::Refused => e
-      fail_with(StatusDiagnostic.of(e.code, "row #{number}: #{e.message}"))
+      row = "row #{number}: "
+      detail = e.detail && "#{row}#{e.detail}"
+      fail_with(StatusDiagnostic.of(e.code, "#{row}#{e.message}", detail:))
       nil
     end
 
@@ -157,8 +159,7 @@ module XlsxGraft
     def failed(status)
       return if status == StatusDiagnostic::OK
 
-      message = @capi.error_message if status == StatusDiagnostic::IO
-      fail_with(StatusDiagnostic.call(status, message:))
+      fail_with(StatusDiagnostic.from(status, @capi))
     end
 
     # The gem's first failure, or the engine's: the engine's words for it
@@ -182,8 +183,8 @@ module XlsxGraft
       failed(status)
       nil
     rescue JSON::ParserError, KeyError, TypeError, NoMethodError => e
-      fail_with(StatusDiagnostic.of("diagnostics_unreadable",
-                                    "the engine's diagnostics could not be read: #{e.message}"))
+      message = "the engine's diagnostics could not be read: #{Quoted.of(e.message)}"
+      fail_with(StatusDiagnostic.of("diagnostics_unreadable", message))
       nil
     end
   end
