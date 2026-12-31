@@ -39,6 +39,11 @@ impl Refusal {
 /// The `op_refused` for the engine's error `error` on the op `op`; a `max` is
 /// counted from 1, as the op writes positions.
 pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
+    refusal_of(error, Some(op))
+}
+
+/// As [`of`], with `None` as the op for one that is not a sheet op.
+fn refusal_of(error: StructureError, op: Option<&SheetOp>) -> Refusal {
     use OpRefusal as R;
     match error {
         StructureError::SheetNameInvalid { reason, .. } => {
@@ -60,7 +65,10 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
             Refusal::new(R::TableNameTaken, "/name", &other)
         }
         StructureError::SheetMissing { .. } => {
-            let pointer = if matches!(op, SheetOp::SetName { .. } | SheetOp::RemoveName { .. }) {
+            let pointer = if matches!(
+                op,
+                Some(SheetOp::SetName { .. } | SheetOp::RemoveName { .. })
+            ) {
                 "/scope"
             } else {
                 "/sheet"
@@ -69,7 +77,7 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
         }
         StructureError::PositionOutOfRange { sheets, .. } => {
             let sheets = u64::try_from(sheets).unwrap_or(u64::MAX);
-            let adds = matches!(op, SheetOp::Add { .. });
+            let adds = matches!(op, Some(SheetOp::Add { .. }));
             Refusal {
                 max: Some(sheets.saturating_add(u64::from(adds))),
                 ..Refusal::new(R::PositionOutOfRange, "/position", "")
@@ -77,7 +85,7 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
         }
         StructureError::LastSheet { .. } => Refusal::new(R::LastSheet, "/sheet", ""),
         StructureError::LastVisibleSheet { .. } => {
-            let pointer = if matches!(op, SheetOp::SetState { .. }) {
+            let pointer = if matches!(op, Some(SheetOp::SetState { .. })) {
                 "/state"
             } else {
                 "/sheet"
@@ -128,17 +136,12 @@ pub(super) fn of_filter(error: &StructureError, line: u64, op: &str) -> Stop {
 /// `op` of line `line` adds. Any error but a refusal of the name is a failure
 /// of the engine: the sheet was found before.
 pub(super) fn of_table(error: &StructureError, line: u64, op: &str) -> Stop {
-    use OpRefusal as R;
-    let refusal = match error {
-        StructureError::TableNameInvalid { reason, .. } => {
-            Refusal::new(R::TableNameInvalid, "/name", defined_fault(*reason))
+    match error {
+        StructureError::TableNameInvalid { .. } | StructureError::TableNameTaken { .. } => {
+            refusal_of(error.clone(), None).stop(line, op)
         }
-        StructureError::TableNameTaken { other, .. } => {
-            Refusal::new(R::TableNameTaken, "/name", other)
-        }
-        other => return Stop::io(other.to_string()),
-    };
-    refusal.stop(line, op)
+        other => Stop::io(other.to_string()),
+    }
 }
 
 /// The rule of a sheet name, as the `hint` says it.
