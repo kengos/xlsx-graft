@@ -225,10 +225,10 @@ impl WriteReport {
 
     /// The result of a session that could not start because the policy
     /// file, which the caller of the session reads, could not be read: not
-    /// `ok`, no diagnostic, and `error` an `io` failure saying `message`.
+    /// `ok`, no diagnostic, and `error` the `failure`.
     #[must_use]
-    pub fn io_failure(message: String, fail_on: FailOn) -> Self {
-        Self::of(false, fail_on, Some(Failure::io(message)), Vec::new())
+    pub fn io_failure(failure: Failure, fail_on: FailOn) -> Self {
+        Self::of(false, fail_on, Some(failure), Vec::new())
     }
 
     fn of(ok: bool, fail_on: FailOn, error: Option<Failure>, diagnostics: Vec<Record>) -> Self {

@@ -19,7 +19,8 @@ pub struct Failure {
 
 impl Failure {
     /// An `io` failure: `message` says what could not be done.
-    pub(crate) fn io(message: String) -> Self {
+    #[must_use]
+    pub fn io(message: String) -> Self {
         Self::new("io", message)
     }
 

@@ -75,7 +75,7 @@ fn an_io_failure_is_not_ok_has_no_diagnostic_and_the_default_content() {
     struct Empty {
         shape: u32,
     }
-    let view = View::<Empty>::io_failure("gone".to_owned());
+    let view = View::<Empty>::io_failure(Failure::io("gone".to_owned()));
     assert!(!view.ok);
     assert!(view.diagnostics.is_empty());
     assert_eq!(view.error, Some(Failure::new("io", "gone".to_owned())));

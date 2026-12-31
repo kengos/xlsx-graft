@@ -6,7 +6,7 @@ use crate::report::Report;
 use crate::support::{FIXTURES, package, played, played_under, rels, with_an_error_found_on_open};
 use crate::write::session::{Opener, Reader, Sink, run};
 use crate::write::stop::Stop;
-use crate::{FailOn, Input, Policy, WriteLimits, WriteRequest};
+use crate::{FailOn, Failure, Input, Policy, WriteLimits, WriteRequest};
 use serde_json::Value;
 use std::io::{self, BufRead, Cursor, Read, Seek, SeekFrom};
 use xlsx_graft_spool::MemorySpools;
@@ -448,7 +448,7 @@ fn an_input_that_cannot_be_opened_is_the_failure_the_opener_gives() {
 fn an_input_whose_findings_cannot_be_computed_is_the_report_the_opener_gives() {
     let mut ops = Cursor::new(&b"{\"op\":\"open\"}\n"[..]);
     let mut salt = || Ok([0; 16]);
-    let report = Report::io_failure(String::from("no findings"), FailOn::Warn);
+    let report = Report::io_failure(Failure::io(String::from("no findings")), FailOn::Warn);
     let opener: Opener<'_> = Box::new(|_| Err(Stop::baseline(report)));
     let done = run(
         request(&mut ops, &mut salt),

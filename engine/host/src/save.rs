@@ -9,7 +9,7 @@
 //! findings the write `introduced` decide `ok`.
 
 use crate::open::open_regular;
-use crate::{Counts, FailOn, Options, Record, Report};
+use crate::{Counts, FailOn, Failure, Options, Record, Report};
 use std::io::{BufReader, Cursor, Read, Seek, Write};
 use std::path::Path;
 use thiserror::Error;
@@ -90,7 +90,7 @@ fn baseline_of(reader: &mut dyn Source, options: &Options) -> Result<Baseline, R
         Ok(found) => Ok(Baseline::from_diagnostics(&found)),
         Err(VerifyError::Package(error)) => {
             let message = format!("the package could not be read: {error}");
-            Err(Report::io_failure(message, options.fail_on))
+            Err(Report::io_failure(Failure::io(message), options.fail_on))
         }
     }
 }

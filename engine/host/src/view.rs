@@ -65,11 +65,10 @@ impl<T> View<T> {
 impl<T: Default> View<T> {
     /// The view of a request the host could not start, as a file it had to
     /// read (the workbook, standard input) could not be read: not `ok`, no
-    /// diagnostic, `error` an `io` failure saying `message`, and the default
-    /// content.
+    /// diagnostic, `error` the `failure`, and the default content.
     #[must_use]
-    pub fn io_failure(message: String) -> Self {
-        Self::finished(T::default(), Diagnostics::new(), Some(Failure::io(message)))
+    pub fn io_failure(failure: Failure) -> Self {
+        Self::finished(T::default(), Diagnostics::new(), Some(failure))
     }
 }
 

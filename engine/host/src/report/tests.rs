@@ -152,7 +152,7 @@ fn counts_tally_each_severity_and_read_singular_for_one() {
 
 #[test]
 fn an_io_failure_is_not_ok_and_lists_nothing() {
-    let report = Report::io_failure("m".to_owned(), FailOn::Warn);
+    let report = Report::io_failure(Failure::io("m".to_owned()), FailOn::Warn);
     assert_eq!(
         report.to_json().unwrap(),
         concat!(
