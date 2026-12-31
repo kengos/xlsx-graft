@@ -243,10 +243,7 @@ class Book:
         """
         if status == status_diagnostic.OK:
             return
-        message, detail = None, None
-        if status == status_diagnostic.IO:
-            message, detail = self._capi.error_message(), self._capi.error_detail()
-        self._fail_with(status_diagnostic.call(status, message, detail))
+        self._fail_with(status_diagnostic.of_call(status, self._capi))
 
     def _fail_with(self, diagnostic: Diagnostic) -> None:
         if self._failure is None:

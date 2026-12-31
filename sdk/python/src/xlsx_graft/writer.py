@@ -267,10 +267,7 @@ class Writer:
     def _refused(self, status: int) -> Result[WriteOutput]:
         if status == status_diagnostic.INVALID_ARG:
             raise Error(report_errors.bug(status))
-        message, detail = None, None
-        if status == status_diagnostic.IO:
-            message, detail = self._call.error_message(), self._call.error_detail()
-        return Result.failure((), status_diagnostic.call(status, message, detail))
+        return Result.failure((), status_diagnostic.of_call(status, self._call))
 
 
 def _callable(build: object) -> None:

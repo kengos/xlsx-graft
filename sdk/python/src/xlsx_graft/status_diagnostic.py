@@ -6,14 +6,24 @@ The statuses that refuse a sheet are named as ``xlsx-graft read`` names them
 in its end line's ``error.code``; the book's diagnostics say them in full,
 naming the sheet. The others name the status codes of
 engine/capi/include/xlsx_graft.h.
+
+:func:`of_call` reads why the host failed; :func:`quoting` makes a
+diagnostic of the package's own that quotes a text, cut in its message and
+whole in its detail.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from typing import TYPE_CHECKING
 
 from xlsx_graft import quoted
 from xlsx_graft.diagnostic import Diagnostic
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from xlsx_graft.capi import Capi
+    from xlsx_graft.write_call import WriteCall
 
 OK = 0
 PANIC = 2
@@ -50,6 +60,16 @@ def call(status: int, message: str | None = None, detail: str | None = None) -> 
     unknown = f"the engine returned status {status}, which this package does not know"
     code, default = CODES.get(status, ("unknown_status", unknown))
     return of(code, message or default, detail or None)
+
+
+def of_call(status: int, library: Capi | WriteCall) -> Diagnostic:
+    """As :func:`call`, with why the host failed for ``XLSX_GRAFT_ERR_IO``.
+    ``library`` lends it for the calling thread, so call this right after the
+    call that returned ``status``.
+    """
+    if status != IO:
+        return call(status)
+    return call(status, library.error_message(), library.error_detail())
 
 
 def of(code: str, message: str, detail: str | None = None) -> Diagnostic:
