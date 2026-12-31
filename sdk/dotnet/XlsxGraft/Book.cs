@@ -312,8 +312,10 @@ public sealed class Book : IDisposable
             return;
         }
 
-        var message = status == StatusDiagnostic.IO ? capi.ErrorMessage() : null;
-        FailWith(StatusDiagnostic.For(status, message));
+        var io = status == StatusDiagnostic.IO;
+        var message = io ? capi.ErrorMessage() : null;
+        var detail = io ? capi.ErrorDetail() : null;
+        FailWith(StatusDiagnostic.For(status, message, detail));
     }
 
     private void FailWith(Diagnostic diagnostic) => failure ??= diagnostic;
@@ -337,7 +339,7 @@ public sealed class Book : IDisposable
         }
         catch (Exception error) when (EngineDiagnostics.Unreadable(error))
         {
-            FailWith(StatusDiagnostic.Of("diagnostics_unreadable", $"the engine's diagnostics could not be read: {error.Message}"));
+            FailWith(ReportErrors.Unreadable(error, "diagnostics"));
             return EngineDiagnostics.Unread;
         }
     }

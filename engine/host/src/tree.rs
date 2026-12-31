@@ -49,9 +49,9 @@
 mod build;
 mod text;
 
+use crate::failure::Failure;
 use crate::open::open_regular;
 use crate::policy::limits::HostLimits;
-use crate::report::Failure;
 use crate::view::View;
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
@@ -185,7 +185,9 @@ fn viewed(read: Result<Option<Tree>, PackageError>, diagnostics: Diagnostics) ->
         Ok(Some(tree)) => View::finished(tree, diagnostics, None),
         Ok(None) => View::finished(Tree::default(), diagnostics, None),
         Err(PackageError::Io(error)) => {
-            let failure = Failure::io(format!("the package could not be read: {error}"));
+            let failure = Failure::io_error(&error, |error| {
+                format!("the package could not be read: {error}")
+            });
             View::finished(Tree::default(), diagnostics, Some(failure))
         }
     }

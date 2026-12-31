@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from xlsx_graft import status_diagnostic
+from xlsx_graft import quoted, status_diagnostic
 from xlsx_graft.result import Result
 
 
@@ -22,5 +22,6 @@ def unreadable(error: Exception) -> Result[Any]:
     """A failure whose ``error`` is ``diagnostics_unreadable``, with no value
     and no diagnostics. ``error`` is what reading the engine's JSON raised.
     """
-    message = f"the engine's result could not be read: {error}"
+    # What the engine wrote may hold text of the workbook: no detail of it.
+    message = f"the engine's result could not be read: {quoted.of(str(error))}"
     return Result.failure((), status_diagnostic.of("diagnostics_unreadable", message))

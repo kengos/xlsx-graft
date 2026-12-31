@@ -138,7 +138,8 @@ impl XlsxGraftWrite {
         match feed.send(chunk)? {
             Sent::Taken => Ok(()),
             Sent::Ended(done) => {
-                self.state = State::Ended(Ended::of(&done.report, done.workbook)?);
+                let Done { report, workbook } = *done;
+                self.state = State::Ended(Ended::of(&report, workbook)?);
                 Err(XLSX_GRAFT_ERR_WRITE_ENDED)
             }
         }

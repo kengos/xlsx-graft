@@ -61,7 +61,8 @@ class WriteReportTest {
 
   @Test
   void aResultThatIsNotOkFailsWithItsErrorAndAValueWithNoWorkbook() {
-    Result<WriteOutput> result = report(json(false, "{\"code\":\"io\",\"message\":\"gone\"}", ""));
+    Result<WriteOutput> result =
+        report(json(false, "{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}", ""));
 
     assertResult(result, false, new Diagnostic("io", "error", "gone"), NONE);
     assertOutput(result.value(), null, NO_SHEETS, null, NONE, null);
@@ -219,11 +220,11 @@ class WriteReportTest {
   @Test
   void aSessionThatDidNotStartFailsWithTheEnginesMessageForIoAndTheStatusOtherwise() {
     assertFailedWithNoValue(
-        WriteReport.notStarted(3, "no thread"), new Diagnostic("io", "error", "no thread"));
+        WriteReport.notStarted(3, "no thread", null), new Diagnostic("io", "error", "no thread"));
     assertFailedWithNoValue(
-        WriteReport.notStarted(2, null),
+        WriteReport.notStarted(2, null, null),
         new Diagnostic("panic", "error", "the engine panicked; the call did not complete"));
-    assertThrows(XlsxGraftException.class, () -> WriteReport.notStarted(4, null));
+    assertThrows(XlsxGraftException.class, () -> WriteReport.notStarted(4, null, null));
   }
 
   private static void assertUnreadable(String json, String why) {

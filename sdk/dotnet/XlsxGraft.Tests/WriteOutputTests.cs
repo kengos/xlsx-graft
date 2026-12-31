@@ -17,8 +17,8 @@ public sealed class WriteOutputTests
                 + "Sheets = [WriteOutputSheet { Name = Sheet1, Added = True, FirstRow = 1, LastRow = 2, RowsOp =  }, "
                 + "WriteOutputSheet { Name = Data, Added = False, FirstRow = , LastRow = , RowsOp = appendRows }], "
                 + "StylesPart = WriteOutputStylesPart { CellFormats = 3, CellFormatsAdded = 1 }, "
-                + "CarriedDiagnostics = [Diagnostic { Code = c, Severity = warn, Message = m, Args = {}, Location = {}, DecidedBy = , Fix =  }, "
-                + "Diagnostic { Code = d, Severity = warn, Message = n, Args = {}, Location = {}, DecidedBy = , Fix =  }], "
+                + "CarriedDiagnostics = [Diagnostic { Code = c, Severity = warn, Message = m, Detail = , Args = {}, Location = {}, DecidedBy = , Fix =  }, "
+                + "Diagnostic { Code = d, Severity = warn, Message = n, Detail = , Args = {}, Location = {}, DecidedBy = , Fix =  }], "
                 + "Stop = WriteOutputStop { Call = 1, Item =  } }",
             output.ToString());
     }

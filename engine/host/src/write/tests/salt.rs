@@ -40,7 +40,7 @@ fn a_salt_that_cannot_be_made_ends_the_session_with_an_io_error() {
         concat!(
             r#"{"ok":false,"failOn":"error","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
-            r#""error":{"code":"io","message":"the salt of a password could not be made: no entropy"},"#,
+            r#""error":{"code":"io","message":"the salt of a password could not be made: no entropy","detail":null},"#,
             r#""diagnostics":[],"carriedDiagnostics":[],"#,
             r#""stylesPart":null,"sheets":[]}"#,
         )

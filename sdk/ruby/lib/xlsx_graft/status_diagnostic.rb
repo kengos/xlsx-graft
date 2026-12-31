@@ -47,21 +47,49 @@ module XlsxGraft
       # @param status [Integer] the status a C ABI function returned
       # @param message [String, nil] what to say in place of the status's own
       #   message, for one that knows more (why the host failed)
+      # @param detail [String, nil] the whole of `message`, when it is cut
       # @return [Diagnostic]
-      def call(status, message: nil)
+      def call(status, message: nil, detail: nil)
         code, default = CODES.fetch(status) do
           ["unknown_status", "the engine returned status #{status}, which this gem does not know"]
         end
-        of(code, message || default)
+        of(code, message || default, detail:)
+      end
+
+      # {.call} for a status a call into the library returned: for
+      # XLSX_GRAFT_ERR_IO it says why the host failed, read from `library` on
+      # this thread, so call it right after that call.
+      #
+      # @param status [Integer]
+      # @param library [Capi, WriteCall]
+      # @return [Diagnostic]
+      def from(status, library)
+        return call(status) unless status == IO
+
+        call(status, message: library.error_message, detail: library.error_detail)
       end
 
       # An "error" diagnostic of the gem's own, not from the engine's
       # diagnostics.
       #
       # @return [Diagnostic]
-      def of(code, message)
+      def of(code, message, detail: nil)
         Diagnostic.new(code:, severity: "error", message:, args: NONE, location: NONE,
-                       decided_by: nil, fix: nil)
+                       decided_by: nil, fix: nil, detail:)
+      end
+
+      # A diagnostic of the gem's own whose message quotes `texts`, which the
+      # gem did not write: the block makes the sentence, of each {Quoted} for
+      # `message` and of each whole for `detail`, which is nil when the two are
+      # the same.
+      #
+      # @param texts [Array<String>] of any encoding
+      # @yieldparam shown [Array<String>] the texts as the sentence has them
+      # @return [Diagnostic]
+      def quoting(code, *texts)
+        message = yield(*texts.map { |text| Quoted.of(text) })
+        whole = yield(*texts.map { |text| Quoted.whole(text) })
+        of(code, message, detail: (whole unless whole == message))
       end
     end
   end

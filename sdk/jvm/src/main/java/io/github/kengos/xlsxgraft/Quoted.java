@@ -1,5 +1,6 @@
 // How a message quotes text this package did not write: on one line, without control characters,
-// and no longer than LIMIT.
+// and no longer than LIMIT (of); and all of that text, for a detail, with a surrogate on its own
+// replaced by U+FFFD (whole).
 
 package io.github.kengos.xlsxgraft;
 
@@ -34,6 +35,17 @@ final class Quoted {
       inRun = hidden;
     }
     return line.toString();
+  }
+
+  /** All of {@code text}, a surrogate on its own replaced by U+FFFD. */
+  static String whole(String text) {
+    StringBuilder whole = new StringBuilder(text.length());
+    text.codePoints()
+        .forEach(
+            point ->
+                whole.appendCodePoint(
+                    Character.getType(point) == Character.SURROGATE ? 0xFFFD : point));
+    return whole.toString();
   }
 
   private static boolean hidden(int point) {

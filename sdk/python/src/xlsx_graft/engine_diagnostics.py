@@ -43,10 +43,12 @@ def call(text: str) -> Report:
 
 
 def failure(error: dict[str, Any] | None) -> Diagnostic | None:
-    """The package's diagnostic for the ``{"code", "message"}`` object the
-    engine gives as its ``error``, or ``None`` for no error.
+    """The package's diagnostic for the ``{"code", "message", "detail"}``
+    object the engine gives as its ``error``, or ``None`` for no error.
     """
-    return None if error is None else status_diagnostic.of(error["code"], error["message"])
+    if error is None:
+        return None
+    return status_diagnostic.of(error["code"], error["message"], error["detail"])
 
 
 def diagnostic(record: dict[str, Any]) -> Diagnostic:

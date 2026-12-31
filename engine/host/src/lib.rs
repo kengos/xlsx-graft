@@ -100,6 +100,7 @@
 //! returns and [`FunctionText`] the text a person reads. A name the table does
 //! not list is described as unknown, not as an error.
 
+mod failure;
 mod function;
 mod input;
 mod open;
@@ -120,6 +121,7 @@ mod view;
 mod walk;
 mod write;
 
+pub use failure::Failure;
 pub use function::{FunctionDescription, FunctionText, describe_function};
 pub use input::{Input, MAX_REQUEST_BYTES, MAX_SETTING_BYTES, read_setting};
 pub use policy::Policy;
@@ -127,7 +129,7 @@ pub use policy::limits::{HostLimits, LIMITS, LimitKey, ReadOnlyLimits, WriteOnly
 pub use prepare::{
     Options, Prepared, RequestError, check_policy, prepare, prepare_parts, prepare_request,
 };
-pub use report::{Counts, FailOn, Failure, Report};
+pub use report::{Counts, FailOn, Report};
 pub use save::{
     Saved, SelfVerifyError, baseline_bytes, baseline_path, save_verified_bytes, save_verified_path,
 };
@@ -181,9 +183,8 @@ pub fn verify<R: Read + Seek>(reader: R, prepared: &Prepared) -> Report {
         &options.targets,
         &mut diagnostics,
     );
-    let error = run.err().map(|VerifyError::Package(error)| {
-        Failure::io(format!("the package could not be read: {error}"))
-    });
+    let error = run.err();
+    let error = error.map(|VerifyError::Package(error)| Failure::of_package(error));
     Report::finished(diagnostics, options.fail_on, error)
 }
 

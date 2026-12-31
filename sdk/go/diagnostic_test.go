@@ -9,15 +9,16 @@ import (
 
 func TestExitStatusQuotesStderr(t *testing.T) {
 	for _, c := range []struct {
-		run  run
-		want string
+		run          run
+		want, detail string
 	}{
-		{run{status: 2, stderr: "xlsx-graft: error: unexpected argument\n\nUsage: ...\n"}, "the CLI exited with status 2: xlsx-graft: error: unexpected argument Usage: ..."},
-		{run{status: 1, stderr: " \n"}, "the CLI exited with status 1"},
-		{run{status: -1, signal: 9}, "the CLI was killed by signal 9"},
-		{run{status: -1, lost: errors.New("wait: no child processes"), stderr: "oops"}, "the CLI's end could not be read (wait: no child processes): oops"},
+		{run{status: 2, stderr: "xlsx-graft: error: unexpected argument\n\nUsage: ...\n"}, "the CLI exited with status 2: xlsx-graft: error: unexpected argument Usage: ...",
+			"the CLI exited with status 2: xlsx-graft: error: unexpected argument\n\nUsage: ..."},
+		{run{status: 1, stderr: " \n"}, "the CLI exited with status 1", ""},
+		{run{status: -1, signal: 9}, "the CLI was killed by signal 9", ""},
+		{run{status: -1, lost: errors.New("wait: no child processes"), stderr: "oops"}, "the CLI's end could not be read (wait: no child processes): oops", ""},
 	} {
-		if got := exitStatus(c.run); !reflect.DeepEqual(got, problem("exit_status", c.want)) {
+		if got := exitStatus(c.run); !reflect.DeepEqual(got, own("exit_status", c.want, c.detail)) {
 			t.Errorf("exitStatus(%+v) = %+v, want %q", c.run, got, c.want)
 		}
 	}

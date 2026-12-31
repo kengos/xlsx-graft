@@ -10,14 +10,14 @@
 mod help;
 mod text;
 
-use crate::{CliError, Format, Outcome, Report, emit};
+use crate::{CliError, Format, Outcome, Report, emit, policy};
 use clap::Args;
 pub(crate) use help::{AFTER_LONG_HELP, LONG_ABOUT};
 use serde::{Serialize, Serializer};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use text::WriteText;
-use xlsx_graft_host::{FailOn, Input, WriteReport, WriteSetup, read_setting, write_path};
+use xlsx_graft_host::{FailOn, Input, WriteReport, WriteSetup, write_path};
 
 /// The arguments of `write`.
 #[derive(Debug, Args)]
@@ -55,17 +55,9 @@ pub(crate) fn run(
 
 /// The result, and whether the policy was not valid.
 fn session(args: &WriteArgs, ops: &mut dyn BufRead) -> (WriteReport, bool) {
-    let policy = match args
-        .policy
-        .as_deref()
-        .map(|path| (path, read_setting(path)))
-    {
-        Some((path, Err(error))) => {
-            let message = format!("the policy {} could not be read: {error}", path.display());
-            return (WriteReport::io_failure(message, FailOn::default()), false);
-        }
-        Some((_, Ok(bytes))) => Some(bytes),
-        None => None,
+    let policy = match policy::read(args.policy.as_deref()) {
+        Ok(policy) => policy,
+        Err(failure) => return (WriteReport::io_failure(failure, FailOn::default()), false),
     };
     let policy = policy.as_deref().map_or(Input::Absent, Input::Bytes);
     match WriteSetup::read(policy) {

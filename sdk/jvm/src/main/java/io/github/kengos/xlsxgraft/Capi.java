@@ -12,14 +12,9 @@
 // Every input is a byte[] of the caller's own, which JNA copies for the call.
 //
 // xlsx_graft_error_message says why the last call on the operating system's
-// thread failed with XLSX_GRAFT_ERR_IO, so it is read right after that call,
-// in the same method, nothing between that could block: a virtual thread
-// that blocks may come back on another OS thread (on a java.util.concurrent
-// lock since Java 21, on a monitor since Java 24). So it is called as a
-// Function resolved beforehand, not through the binding's proxy (whose
-// method lookup locks), into memory allocated beforehand (an allocation
-// registers with JNA's Cleaner, which locks). Loading a class the first
-// time is the one wait left.
+// thread failed with XLSX_GRAFT_ERR_IO, and xlsx_graft_error_detail has the
+// whole of it: both are read right after that call, in the same method
+// (FailureReason).
 //
 // Thread safety is the caller's: nothing here locks. The class and its
 // methods are not final so that a test can make one of them answer what no
@@ -27,8 +22,6 @@
 
 package io.github.kengos.xlsxgraft;
 
-import com.sun.jna.Function;
-import com.sun.jna.Memory;
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.IntByReference;
@@ -46,6 +39,7 @@ class Capi {
   /** The functions this class calls, which the library must export. */
   static final String[] FUNCTIONS = {
     "xlsx_graft_error_message",
+    "xlsx_graft_error_detail",
     "xlsx_graft_book_open_path",
     "xlsx_graft_book_open_bytes",
     "xlsx_graft_book_sheets",
@@ -64,14 +58,9 @@ class Capi {
   static final int SHEET_SIZE = align(SHEET_STATE + 4, Native.POINTER_SIZE);
 
   private final XlsxGraftLibrary api;
-  private final Function errorMessage;
-
-  // Where xlsx_graft_error_message writes: the pointer, then the length.
-  private final Memory lent = new Memory(Native.POINTER_SIZE + Native.SIZE_T_SIZE);
-  private final Pointer lentLength = lent.share(Native.POINTER_SIZE);
 
   // Why the last call that returned XLSX_GRAFT_ERR_IO failed.
-  private String reason = "";
+  private final FailureReason why;
 
   /**
    * The functions {@code library} exports.
@@ -81,7 +70,7 @@ class Capi {
   Capi(Library library) {
     library.require(FUNCTIONS);
     this.api = library.api();
-    this.errorMessage = library.function("xlsx_graft_error_message");
+    this.why = new FailureReason(library);
   }
 
   /** A struct's {@code size} padded to a multiple of its {@code alignment}, as C pads it. */
@@ -191,18 +180,22 @@ class Capi {
 
   /**
    * Why the last call through this Capi that returned {@code XLSX_GRAFT_ERR_IO} failed, read as it
-   * returned; empty when the library said nothing.
+   * returned; null when the library said nothing.
    */
   String reason() {
-    return reason;
+    return why.message();
   }
 
-  // Keeps xlsx_graft_error_message's reason for an IO `status`, read now: it
-  // is the OS thread's, and the next failure on the thread replaces it.
+  /** The whole of {@link #reason()} when that is cut, else null. */
+  String reasonDetail() {
+    return why.detail();
+  }
+
+  // Keeps the reason for an IO `status`, read now: it is the OS thread's, and
+  // the next failure on the thread replaces it.
   private int noted(int status) {
     if (status == StatusDiagnostic.IO) {
-      int read = errorMessage.invokeInt(new Object[] {lent, lentLength});
-      reason = read == StatusDiagnostic.OK ? text(lent.getPointer(0), sizeT(lentLength, 0)) : "";
+      why.read();
     }
     return status;
   }

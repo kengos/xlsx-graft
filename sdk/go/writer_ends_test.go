@@ -742,7 +742,7 @@ func TestAFileThatCannotBeWrittenIsIoAndLeavesNoFolder(t *testing.T) {
 		{both, "the policy", "policy.json"},
 	} {
 		if d := tc.result.Error; d == nil || d.Code != "io" || !strings.HasPrefix(d.Message, tc.what+" could not be written to a temporary file (") ||
-			!strings.Contains(d.Message, tc.file+": file name too long") {
+			!strings.HasSuffix(d.Detail, tc.file+": file name too long)") {
 			t.Errorf("%s: error = %+v", tc.file, d)
 		}
 	}

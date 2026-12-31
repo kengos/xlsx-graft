@@ -8,7 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.function.Function;
@@ -69,5 +72,17 @@ class PathInputTest {
   void anIoFailureSaysItsMessageOrElseItsClassName() {
     assertEquals("gone", PathInput.reason(new IOException("gone")));
     assertEquals("java.io.IOException", PathInput.reason(new IOException()));
+  }
+
+  @Test
+  void aFileSystemFailureWhoseMessageIsThePathAloneSaysItsClassNameToo() {
+    assertEquals(
+        "java.nio.file.NoSuchFileException: /a", PathInput.reason(new NoSuchFileException("/a")));
+    assertEquals(
+        "java.nio.file.AccessDeniedException: /a",
+        PathInput.reason(new AccessDeniedException("/a")));
+    assertEquals(
+        "/a: Too many levels of symbolic links",
+        PathInput.reason(new FileSystemException("/a", null, "Too many levels of symbolic links")));
   }
 }

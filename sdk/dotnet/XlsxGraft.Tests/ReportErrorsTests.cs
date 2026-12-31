@@ -26,6 +26,6 @@ public sealed class ReportErrorsTests
         Assert.Null(ReportErrors.Error(JsonElement.Parse("null")));
         Assert.Equal(
             new Diagnostic("io", "error", "gone"),
-            ReportErrors.Error(JsonElement.Parse("{\"code\":\"io\",\"message\":\"gone\"}")));
+            ReportErrors.Error(JsonElement.Parse("{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}")));
     }
 }

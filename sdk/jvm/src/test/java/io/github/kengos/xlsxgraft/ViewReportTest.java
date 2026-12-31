@@ -37,7 +37,9 @@ class ViewReportTest {
   void aViewWhoseOkIsFalseFailsWithItsValueItsDiagnosticsAndItsErrorAsTheResultsError() {
     Result<String> refused = call(0, view("false", "null", RECORD, "\"A1\""));
     Result<String> io =
-        call(0, view("false", "{\"code\":\"io\",\"message\":\"gone\"}", "", "\"B2\""));
+        call(
+            0,
+            view("false", "{\"code\":\"io\",\"message\":\"gone\",\"detail\":null}", "", "\"B2\""));
 
     assertFalse(refused.success());
     assertEquals("A1", refused.value());

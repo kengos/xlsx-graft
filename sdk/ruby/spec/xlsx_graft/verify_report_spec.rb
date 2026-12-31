@@ -19,7 +19,8 @@ RSpec.describe XlsxGraft::VerifyReport do
     result = described_class.call(0, report(is_ok: false, records: record))
     expect(result).to have_attributes(success?: false, error: nil)
     expect(result.diagnostics.map(&:code)).to eq(["part_denied"])
-    io = described_class.call(0, report(is_ok: false, error: '{"code":"io","message":"gone"}'))
+    error = '{"code":"io","message":"gone","detail":null}'
+    io = described_class.call(0, report(is_ok: false, error:))
     expect(io.error).to have_attributes(code: "io", message: "gone", severity: "error")
   end
 

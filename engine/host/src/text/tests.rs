@@ -2,7 +2,7 @@
 //! and fix, and the last line.
 
 use super::{DiagnosticsText, ReportText};
-use crate::{FailOn, Report};
+use crate::{FailOn, Failure, Report};
 use xlsx_graft_diagnostics::{
     Diagnostic, Diagnostics, Echo, Limit, Location, PartKind, Record, TargetApp, TargetFallback,
 };
@@ -164,7 +164,10 @@ fn a_line_of_the_ops_and_a_pointer_in_it_follow_the_place() {
 
 #[test]
 fn an_io_failure_is_said_before_the_last_line_and_a_strict_fail_on_is_named() {
-    let report = Report::io_failure("book.xlsx could not be opened".to_owned(), FailOn::Warn);
+    let report = Report::io_failure(
+        Failure::io("book.xlsx could not be opened".to_owned()),
+        FailOn::Warn,
+    );
     assert_eq!(
         ReportText(&report).to_string(),
         "could not verify: book.xlsx could not be opened\n0 errors, 0 warnings, 0 notices — not ok (failOn: warn)\n"

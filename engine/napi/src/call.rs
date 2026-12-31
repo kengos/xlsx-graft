@@ -18,8 +18,8 @@ pub use verify::{check_policy, verify_bytes, verify_path};
 pub use view::{describe_sheet_bytes, describe_sheet_path, tree_bytes, tree_path};
 pub use write::{Finished, Write};
 use xlsx_graft_capi::{
-    XLSX_GRAFT_ERR_IO, XLSX_GRAFT_ERR_REQUEST_INVALID, XLSX_GRAFT_OK, xlsx_graft_error_message,
-    xlsx_graft_version,
+    XLSX_GRAFT_ERR_IO, XLSX_GRAFT_ERR_REQUEST_INVALID, XLSX_GRAFT_OK, xlsx_graft_error_detail,
+    xlsx_graft_error_message, xlsx_graft_version,
 };
 
 /// What one call produced, owned.
@@ -33,6 +33,9 @@ pub struct Outcome {
     /// Why the call failed, present only when `status` is
     /// `XLSX_GRAFT_ERR_IO` or `XLSX_GRAFT_ERR_REQUEST_INVALID`.
     pub message: Option<String>,
+    /// The whole of what `message` says, present only when `message` quotes a
+    /// path or a sentence of the operating system in less than the whole of it.
+    pub detail: Option<String>,
 }
 
 /// The engine version, such as `"0.0.0"`.
@@ -61,10 +64,12 @@ pub fn version() -> Outcome {
 /// call.
 unsafe fn read(status: i32, ptr: *const u8, len: usize) -> Outcome {
     if status != XLSX_GRAFT_OK {
+        let Reason { message, detail } = reason(status);
         return Outcome {
             status,
             value: None,
-            message: message(status),
+            message,
+            detail,
         };
     }
     // SAFETY: the caller's contract for XLSX_GRAFT_OK.
@@ -76,23 +81,43 @@ unsafe fn read(status: i32, ptr: *const u8, len: usize) -> Outcome {
         status,
         value: Some(value),
         message: None,
+        detail: None,
     }
 }
 
+/// Why a call failed, each part `None` when there is none.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Reason {
+    /// One short line.
+    message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    detail: Option<String>,
+}
+
 /// Why the call failed, when `status` is `XLSX_GRAFT_ERR_IO` or
-/// `XLSX_GRAFT_ERR_REQUEST_INVALID`: the C ABI's message for the call just
-/// made on this thread, which is the thread JavaScript runs on.
-fn message(status: i32) -> Option<String> {
+/// `XLSX_GRAFT_ERR_REQUEST_INVALID`: the C ABI's message and detail for the
+/// call just made on this thread, which is the thread JavaScript runs on.
+fn reason(status: i32) -> Reason {
     if status != XLSX_GRAFT_ERR_IO && status != XLSX_GRAFT_ERR_REQUEST_INVALID {
-        return None;
+        return Reason::default();
     }
+    Reason {
+        message: lent(xlsx_graft_error_message),
+        // The C ABI lends no bytes for a message that is whole.
+        detail: lent(xlsx_graft_error_detail).filter(|detail| !detail.is_empty()),
+    }
+}
+
+/// What `ask`, one of the two entry points of a call's reason, lends, copied
+/// out.
+fn lent(ask: unsafe extern "C" fn(*mut *const u8, *mut usize) -> i32) -> Option<String> {
     let mut ptr = std::ptr::null();
     let mut len = 0;
     // SAFETY: both arguments are writable, aligned slots of the declared
     // types.
-    let read = unsafe { xlsx_graft_error_message(&raw mut ptr, &raw mut len) };
+    let read = unsafe { ask(&raw mut ptr, &raw mut len) };
     // Read only on OK, not through `read`, which would ask again for the
-    // message of a status that is not.
+    // reason of a status that is not.
     (read == XLSX_GRAFT_OK).then(|| {
         // SAFETY: on XLSX_GRAFT_OK the library wrote a pointer to `len`
         // UTF-8 bytes alive until the next failure on this thread.

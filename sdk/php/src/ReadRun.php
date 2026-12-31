@@ -62,7 +62,7 @@ final class ReadRun
                 $values = CellValues::call(CliJson::objects($object, 'cells'), $zone);
 
                 return $values instanceof Diagnostic
-                    ? new Diagnostic($values->code, "row {$number}: {$values->message}")
+                    ? CliDiagnostic::ofRow($number, $values)
                     : new Row($number, $values);
             } catch (\UnexpectedValueException) {
                 $this->invalid = true;

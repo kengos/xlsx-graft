@@ -16,11 +16,12 @@
 //! order they were found, each as [`Record`] writes it (its `origin` is
 //! outside the contract); `counts` counts the ones listed, not the ones
 //! dropped (`diagnostics_truncated` says how many). `error` is `null`, or
-//! `{"code": "io", "message": ...}` when the engine could not open or read
-//! the package: the only thing it holds, as everything the workbook shows
-//! is a diagnostic. `ok` is false then, and `diagnostics` hold what was found
-//! before the failure.
+//! `{"code": "io", "message": ..., "detail": ...}` when the engine could not
+//! open or read the package: the only thing it holds, as everything the
+//! workbook shows is a diagnostic ([`Failure`] says what `detail` is). `ok` is
+//! false then, and `diagnostics` hold what was found before the failure.
 
+use crate::failure::Failure;
 use crate::walk::{KeyPath, Reporter};
 use serde::Serialize;
 use serde_json::Value;
@@ -111,16 +112,6 @@ impl fmt::Display for Counts {
     }
 }
 
-/// The engine failed to open or read the package, apart from anything the
-/// workbook holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Failure {
-    /// The stable code: `io`.
-    pub code: &'static str,
-    /// What failed, in English.
-    pub message: String,
-}
-
 /// The result of verifying a workbook.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,10 +150,10 @@ impl Report {
 
     /// The result of a verification the host could not start, as a file it
     /// had to read (the workbook, the policy) could not be read: not `ok`,
-    /// no diagnostic, and `error` an `io` failure saying `message`.
+    /// no diagnostic, and `error` the `failure`.
     #[must_use]
-    pub fn io_failure(message: String, fail_on: FailOn) -> Self {
-        Self::of(false, fail_on, Some(Failure::io(message)), Vec::new())
+    pub fn io_failure(failure: Failure, fail_on: FailOn) -> Self {
+        Self::of(false, fail_on, Some(failure), Vec::new())
     }
 
     fn of(ok: bool, fail_on: FailOn, error: Option<Failure>, diagnostics: Vec<Record>) -> Self {
@@ -184,19 +175,6 @@ impl Report {
     /// is returned rather than hidden.
     pub fn to_json(&self) -> serde_json::Result<String> {
         serde_json::to_string(self)
-    }
-}
-
-impl Failure {
-    /// An `io` failure: `message` says what could not be done.
-    pub(crate) fn io(message: String) -> Self {
-        Self::new("io", message)
-    }
-
-    /// A failure with `code` and `message`; [`Failure::io`] gives it the
-    /// code `io`.
-    pub(crate) fn new(code: &'static str, message: String) -> Self {
-        Self { code, message }
     }
 }
 

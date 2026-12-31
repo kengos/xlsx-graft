@@ -93,11 +93,14 @@ class BookTest {
     FakeCapi capi = new FakeCapi();
     capi.bookDiagnosticsWith = book -> new Capi.Lent(3, new byte[0]);
     capi.reasonWith = () -> "the disk is full";
+    capi.detailWith = () -> "the disk is full, all of it";
 
     Read read = read(capi);
 
     assertEquals(Arrays.asList(1, 2), read.rows);
-    assertEquals(StatusDiagnostic.error("io", "the disk is full"), read.result.error());
+    assertEquals(
+        StatusDiagnostic.error("io", "the disk is full", "the disk is full, all of it"),
+        read.result.error());
   }
 
   @Test
@@ -112,6 +115,20 @@ class BookTest {
         read(capi).result.error());
   }
 
+  @Test
+  void theReasonTheDiagnosticsCouldNotBeReadIsQuoted() {
+    FakeCapi capi = new FakeCapi();
+    capi.bookDiagnosticsWith = book -> new Capi.Lent(0, new byte[] {1});
+
+    Diagnostic error = read(capi).result.error();
+
+    assertEquals(
+        StatusDiagnostic.error(
+            "diagnostics_unreadable",
+            "the engine's diagnostics could not be read: unexpected   in the JSON at 0"),
+        error);
+  }
+
   @ParameterizedTest
   @ValueSource(
       strings = {
@@ -120,6 +137,10 @@ class BookTest {
         "{\"has_errors\": false, \"error\": null, \"diagnostics\": {}}",
         "{\"has_errors\": false, \"error\": {}, \"diagnostics\": []}",
         "{\"has_errors\": false, \"error\": {\"code\": null, \"message\": \"m\"}, \"diagnostics\": []}",
+        "{\"has_errors\": false, \"error\": {\"code\": \"io\", \"message\": \"m\"},"
+            + " \"diagnostics\": []}",
+        "{\"has_errors\": false, \"error\": {\"code\": \"io\", \"message\": \"m\","
+            + " \"detail\": 1}, \"diagnostics\": []}",
         "{\"has_errors\": 0, \"error\": null, \"diagnostics\": []}",
         "{\"has_errors\": false, \"error\": null, \"diagnostics\": [1]}",
       })
@@ -378,6 +399,7 @@ class BookTest {
     Function<Pointer, Capi.Lent> bookDiagnosticsWith;
     ToIntFunction<Pointer> bookCloseWith;
     Supplier<String> reasonWith;
+    Supplier<String> detailWith;
 
     final List<Pointer> bookCloses = new ArrayList<>();
     final List<Pointer> rowsCloses = new ArrayList<>();
@@ -425,6 +447,11 @@ class BookTest {
     @Override
     String reason() {
       return reasonWith == null ? super.reason() : reasonWith.get();
+    }
+
+    @Override
+    String reasonDetail() {
+      return detailWith == null ? super.reasonDetail() : detailWith.get();
     }
   }
 }

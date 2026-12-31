@@ -106,11 +106,11 @@ def test_reads_the_sheet_the_flags_and_the_merges_of_a_grid() -> None:
 
 
 def test_has_no_sheet_for_a_null_sheet_and_keeps_the_value_of_a_failure() -> None:
-    error = '{"code":"io","message":"gone"}'
+    error = '{"code":"io","message":"gone","detail":"all"}'
     result = read_grid(grid("", sheet="null", ok="false", error=error))
     assert (result.success, result.diagnostics[0].code) == (False, "part_denied")
     assert result.error is not None
-    assert (result.error.code, result.error.message) == ("io", "gone")
+    assert (result.error.message, result.error.detail) == ("gone", "all")
     assert isinstance(result.value, Grid)
     assert result.value.sheet is None
 

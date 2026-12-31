@@ -105,7 +105,7 @@ public sealed class WriteReportTests
     [Fact]
     public void A_result_that_is_not_ok_fails_with_its_error_and_a_value_with_no_workbook_sheets_styles_part_or_stop()
     {
-        var result = Call(0, Json(ok: false, error: """{"code":"io","message":"gone"}""", diagnostics: ""), null);
+        var result = Call(0, Json(ok: false, error: """{"code":"io","message":"gone","detail":null}""", diagnostics: ""), null);
 
         Assert.False(result.Success);
         Assert.Equal(new Diagnostic("io", "error", "gone"), result.Error);

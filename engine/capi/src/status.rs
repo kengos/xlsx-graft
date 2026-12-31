@@ -12,7 +12,8 @@ pub const XLSX_GRAFT_ERR_NULL_ARG: i32 = 1;
 /// is not, and its out-parameters may have been partly written.
 pub const XLSX_GRAFT_ERR_PANIC: i32 = 2;
 /// The host failed, not the workbook: a file could not be opened, read or
-/// written. `xlsx_graft_error_message` says why.
+/// written. `xlsx_graft_error_message` says why, and
+/// `xlsx_graft_error_detail` has the whole of it when the message is cut.
 pub const XLSX_GRAFT_ERR_IO: i32 = 3;
 /// A string argument is not UTF-8.
 pub const XLSX_GRAFT_ERR_INVALID_ARG: i32 = 4;

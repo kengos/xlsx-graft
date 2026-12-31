@@ -4,7 +4,8 @@
 
 use super::Write;
 use xlsx_graft_capi::{
-    XLSX_GRAFT_ERR_INVALID_ARG, XLSX_GRAFT_ERR_NULL_ARG, XLSX_GRAFT_ERR_WRITE_ENDED, XLSX_GRAFT_OK,
+    XLSX_GRAFT_ERR_INVALID_ARG, XLSX_GRAFT_ERR_IO, XLSX_GRAFT_ERR_NULL_ARG, XLSX_GRAFT_ERR_PANIC,
+    XLSX_GRAFT_ERR_WRITE_ENDED, XLSX_GRAFT_OK,
 };
 
 const OPS: &str = concat!(
@@ -186,4 +187,18 @@ fn a_chunk_that_stops_the_session_is_refused_and_the_finish_gives_the_result() {
     assert_eq!(finished.status, XLSX_GRAFT_OK);
     assert_eq!(without_origin(&finished.result.unwrap()), OP_INVALID_JSON);
     assert_eq!(finished.workbook, None);
+}
+
+#[test]
+fn a_start_the_host_fails_has_the_reason_of_the_c_abi_whole_in_the_detail() {
+    let path = format!("/no/such/{}", "d".repeat(200));
+    let book = crate::call::Book::open_path(&path);
+    let write = Write::started(XLSX_GRAFT_ERR_IO, std::ptr::null_mut());
+    assert!(write.detail.as_ref().unwrap().starts_with(&path));
+    assert_eq!(
+        (&write.message, &write.detail),
+        (&book.message, &book.detail)
+    );
+    let write = Write::started(XLSX_GRAFT_ERR_PANIC, std::ptr::null_mut());
+    assert_eq!((&write.message, &write.detail), (&None, &None));
 }

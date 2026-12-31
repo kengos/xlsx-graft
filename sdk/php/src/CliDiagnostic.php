@@ -7,7 +7,8 @@ namespace XlsxGraft;
 /**
  * The diagnostics this package makes itself: for a CLI run that did not give
  * a result (docs/sdk.md § Running the CLI), for a call that stopped before the
- * CLI was run, and for a workbook the CLI wrote that cannot be read.
+ * CLI was run, for a cell the read cannot give, and for a workbook the CLI
+ * wrote that cannot be read.
  *
  * The codes are provisional, as the other SDKs' status codes are: the engine's
  * own diagnostics replace them once the CLI reports some.
@@ -27,7 +28,10 @@ final class CliDiagnostic
             : self::exitStatus($status, $signal, $stderr);
     }
 
-    /** The CLI exited with a status other than 0, a signal killed it, or its end could not be read. */
+    /**
+     * The CLI exited with a status other than 0, a signal killed it, or its end
+     * could not be read. The detail has the whole of stderr.
+     */
     public static function exitStatus(int $status, ?int $signal, string $stderr): Diagnostic
     {
         $reason = match (true) {
@@ -36,12 +40,16 @@ final class CliDiagnostic
             default => "the CLI exited with status {$status}",
         };
 
-        return new Diagnostic('exit_status', self::quoting($reason, $stderr));
+        // The white space at the ends of stderr is no part of it, such as the line feed it ends with.
+        $whole = Quoted::whole(trim($stderr, " \t\n\v\f\r"));
+
+        return self::told('exit_status', self::quoting($reason, $stderr), self::followed($reason, $whole));
     }
 
     /**
      * The CLI exited with 0, but printed no JSON object with `$expected`, what
-     * the call reads from it (`a string "version"`).
+     * the call reads from it (`a string "version"`). What it printed may hold
+     * the workbook's words, so there is no detail.
      */
     public static function invalidOutput(string $expected, string $stdout): Diagnostic
     {
@@ -63,7 +71,7 @@ final class CliDiagnostic
     /** `$what` (`the workbook`) could not be written to a temporary file, for the reason `$why` gives. */
     public static function notWritten(string $what, \RuntimeException $why): Diagnostic
     {
-        return new Diagnostic('io', "{$what} could not be written to a temporary file ({$why->getMessage()})");
+        return self::saying('io', $why->getMessage(), static fn(string $why): string => "{$what} could not be written to a temporary file ({$why})");
     }
 
     /** The CLI said that it wrote the workbook, but its temporary file cannot be read. */
@@ -73,14 +81,44 @@ final class CliDiagnostic
     }
 
     /**
+     * A diagnostic whose message is the sentence `$say` makes of `$text`, the
+     * caller's or the operating system's: of `$text` as {@see Quoted} writes
+     * it, and in the detail of all of it, when that is another sentence.
+     *
+     * @param callable(string): string $say
+     */
+    public static function saying(string $code, string $text, callable $say): Diagnostic
+    {
+        return self::told($code, $say(Quoted::of($text)), $say(Quoted::whole($text)));
+    }
+
+    /** `$diagnostic`, saying that it is of the row `$number`. */
+    public static function ofRow(int $number, Diagnostic $diagnostic): Diagnostic
+    {
+        $row = "row {$number}: ";
+
+        return new Diagnostic($diagnostic->code, $row.$diagnostic->message, detail: $diagnostic->detail === null ? null : $row.$diagnostic->detail);
+    }
+
+    /** A diagnostic that says `$message`, and has `$whole`, what it would say with nothing cut, as its detail when that is another text. */
+    private static function told(string $code, string $message, string $whole): Diagnostic
+    {
+        return new Diagnostic($code, $message, detail: $whole === $message ? null : $whole);
+    }
+
+    /**
      * `$reason`, followed by the start of `$output` as {@see Quoted} writes it,
      * when there is any. The spaces at its ends are removed before the cut, so
      * they take none of the characters quoted.
      */
     private static function quoting(string $reason, string $output): string
     {
-        $text = trim(Quoted::oneLine($output));
+        return self::followed($reason, Quoted::cut(trim(Quoted::oneLine($output))));
+    }
 
-        return $text === '' ? $reason : "{$reason}: ".Quoted::cut($text);
+    /** `$reason`, followed by `$text` when that is not empty. */
+    private static function followed(string $reason, string $text): string
+    {
+        return $text === '' ? $reason : "{$reason}: {$text}";
     }
 }

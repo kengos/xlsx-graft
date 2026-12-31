@@ -19,7 +19,7 @@ const RECORD = {
 };
 const FAILED = {
   ok: false,
-  error: { code: 'c', message: 'm' },
+  error: { code: 'c', message: 'm', detail: null },
   diagnostics: [RECORD],
 };
 const RELATIONSHIPS = [{ id: 'r', type: 't', target: { part: '/a' } }];

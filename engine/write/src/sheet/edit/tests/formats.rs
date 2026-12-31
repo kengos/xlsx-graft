@@ -175,7 +175,7 @@ fn a_part_the_zip_cannot_read_is_an_io_error() {
     assert!(matches!(&error, WriteError::Io(_)), "{error:?}");
     assert_eq!(
         error.to_string(),
-        "writing the zip failed: the part /xl/worksheets/sheet1.xml cannot be read"
+        "writing the zip failed: a worksheet part cannot be read again"
     );
 }
 

@@ -27,6 +27,7 @@ describe('WriteOutput', () => {
           code: 'code',
           severity: 'warn',
           message: 'message',
+          detail: null,
           args: {},
           location: {},
           decidedBy: null,

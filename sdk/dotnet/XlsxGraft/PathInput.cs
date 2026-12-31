@@ -33,7 +33,7 @@ internal static class PathInput
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return unreadable(StatusDiagnostic.Of("io", $"the file could not be read: {error.Message}"));
+            return unreadable(StatusDiagnostic.Quoting("io", error.Message, why => $"the file could not be read: {why}"));
         }
 
         return byBytes(data);

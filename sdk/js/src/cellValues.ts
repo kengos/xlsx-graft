@@ -9,6 +9,9 @@
 
 import type { AddonCell } from './addon.js';
 import { CalendarDate, CellError, TimeOfDay } from './cellClasses.js';
+import type { Diagnostic } from './diagnostic.js';
+import * as quoted from './quoted.js';
+import * as statusDiagnostic from './statusDiagnostic.js';
 import type { Value } from './values.js';
 import type { WallClock, Zone } from './zone.js';
 
@@ -18,12 +21,11 @@ import type { WallClock, Zone } from './zone.js';
  * skips or has twice (`datetime_unrepresentable`). Neither is guessed at.
  */
 export class Refused {
-  readonly code: string;
-  readonly message: string;
+  /** The failure, which does not say where the value is. */
+  readonly diagnostic: Diagnostic;
 
-  constructor(code: string, message: string) {
-    this.code = code;
-    this.message = message;
+  constructor(diagnostic: Diagnostic) {
+    this.diagnostic = diagnostic;
   }
 }
 
@@ -68,8 +70,10 @@ function of(cell: AddonCell, zone: Zone): Value | Refused {
       return new CellError(cell.text as string);
     default:
       return new Refused(
-        'unknown_value',
-        `the engine returned a value of type ${cell.type}, which this package does not know`,
+        statusDiagnostic.of(
+          'unknown_value',
+          `the engine returned a value of type ${quoted.of(cell.type)}, which this package does not know`,
+        ),
       );
   }
 }
@@ -83,7 +87,10 @@ function moment(wall: WallClock, zone: Zone): Date | Refused {
   const shown = `${new CalendarDate(year, month, day)} ${new TimeOfDay(hour, minute, second, ms)}`;
   const why = placed === 'skipped' ? 'its daylight saving skips it' : 'it has it twice';
   return new Refused(
-    'datetime_unrepresentable',
-    `${shown} cannot be placed in ${JSON.stringify(zone.name)}: ${why}`,
+    statusDiagnostic.quoting(
+      'datetime_unrepresentable',
+      JSON.stringify(zone.name),
+      (name) => `${shown} cannot be placed in ${name}: ${why}`,
+    ),
   );
 }

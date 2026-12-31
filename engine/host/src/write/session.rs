@@ -15,6 +15,7 @@ use super::stop::Stop;
 use super::styles::Styles;
 use super::{WriteLimits, WriteRequest};
 use crate::Input;
+use crate::failure::Failure;
 use crate::policy::Policy;
 use crate::prepare::{Options, Prepared, prepare};
 use crate::report::FailOn;
@@ -151,7 +152,7 @@ impl Session<'_> {
                 let (baseline, reader) = opener(&options)?;
                 let limits = &options.limits.verify.package;
                 let package = Package::open(reader, limits, &mut self.diagnostics)
-                    .map_err(|error| Stop::io(format!("the package could not be read: {error}")))?;
+                    .map_err(|error| Stop::Failed(Failure::of_package(error)))?;
                 self.opened = true;
                 let package = package.ok_or(Stop::Closed)?;
                 Ok(Started::Opened(package, Check { options, baseline }))

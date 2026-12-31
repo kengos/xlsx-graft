@@ -99,6 +99,39 @@ There is no timeout: stop taking rows to stop a read, which ends the CLI.
 PHP's `max_execution_time` does not count the time spent waiting for the
 CLI, except on Windows.
 
+## Messages and their `detail`
+
+A `Diagnostic`'s `message` is one short line. When it quotes a path, a sheet
+name you gave, a time zone's name, the operating system's words or the CLI's
+stderr and cuts the text or takes a character from it, `detail` is the same
+message with the text whole, line feeds and control characters included;
+otherwise `detail` is `null`. So `$d->detail ?? $d->message` is all there is to
+show:
+
+```php
+if ($result->error !== null) {
+    // As JSON, so that a line feed or a control character in it is written as an escape.
+    $said = json_encode($result->error->detail ?? $result->error->message, JSON_UNESCAPED_SLASHES);
+    fwrite(STDERR, "{$result->error->code}: {$said}\n");
+}
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+- `detail` is always valid UTF-8, and as long as what you passed or, for
+  `exit_status`, what the CLI wrote to stderr.
+- A file that `XlsxReader::open` cannot open is an `exit_status`: with a long
+  path, the reason may be in `detail` alone. So it is for a temporary file that
+  cannot be written (`io`) in a folder with a long path.
+- What a message quotes from the workbook or from the CLI's output stays cut,
+  with no `detail` (`sheet_not_worksheet`, `unknown_value`, and
+  `invalid_output`, output this package cannot read).
+- The engine's diagnostics in `$result->diagnostics` have none. The `detail` in
+  the `args` of some is another thing: a text of the workbook, cut short.
+  `XlsxGraft::version()` has its failure in `diagnostics` rather than in
+  `error`, and that one is this package's own, so it can have a `detail`.
+
 ## Verifying a workbook
 
 ```php

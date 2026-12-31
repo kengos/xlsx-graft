@@ -231,14 +231,14 @@ def test_has_no_stop_when_number_at_returns_none_for_the_line_of_the_error(handl
 def test_fails_with_the_engines_error_and_an_empty_write_output(
     handle: Any,
 ) -> None:
-    data = report_json(ok=False, error='{"code":"io","message":"disk full"}')
+    data = report_json(ok=False, error='{"code":"io","message":"disk full","detail":"all of it"}')
     assert write_report.call(0, data, None, handle) == Result(
         success=False,
         value=WriteOutput(
             workbook=None, sheets=(), styles_part=None, carried_diagnostics=(), stop=None
         ),
         diagnostics=(),
-        error=Diagnostic(code="io", severity="error", message="disk full"),
+        error=Diagnostic("io", "error", "disk full", detail="all of it"),
     )
 
 

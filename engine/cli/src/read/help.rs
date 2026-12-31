@@ -44,10 +44,13 @@ The last line is the end:
                (workbook_unreadable, sheet_not_found, sheet_ambiguous)
   rows         how many row lines came
   error        null, or why no sheet was read to its end:
-               {"code": CODE, "message": TEXT}, CODE one of
-               workbook_unreadable, sheet_not_found, sheet_ambiguous (two
-               sheets have the name), sheet_not_worksheet (a chartsheet, a
-               dialog sheet or a macro sheet) and sheet_unreadable
+               {"code": CODE, "message": TEXT, "detail": TEXT or null},
+               CODE one of workbook_unreadable, sheet_not_found,
+               sheet_ambiguous (two sheets have the name),
+               sheet_not_worksheet (a chartsheet, a dialog sheet or a macro
+               sheet) and sheet_unreadable. detail is the whole message when
+               message cuts the name given with --sheet or leaves out a control
+               character of it, null otherwise
   diagnostics  every problem found in the workbook, as every host prints
                them
 

@@ -143,3 +143,51 @@ fn the_host_failing_mid_sheet_is_io_and_no_row_comes_after() {
             .contains("unplugged")
     );
 }
+
+/// A workbook whose reader says at length why it fails, once it is broken.
+struct Talkative(Unplugged);
+
+impl Read for Talkative {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let long = |_| io::Error::other(format!("un\nplugged {}", "x".repeat(200)));
+        self.0.read(out).map_err(long)
+    }
+}
+
+impl Seek for Talkative {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.0.seek(to)
+    }
+}
+
+#[test]
+fn the_host_failing_at_length_is_whole_in_the_detail_of_the_thread_and_of_the_book() {
+    let unplugged = Rc::new(Cell::new(false));
+    let reader = Talkative(Unplugged {
+        bytes: Cursor::new(xlsx(&[worksheet("Data", r#"<row r="1"/>"#)])),
+        unplugged: Rc::clone(&unplugged),
+    });
+    let mut book = XlsxGraftBook::open(Box::new(reader)).unwrap();
+    let mut rows = book.rows(SheetChoice::Index(0)).unwrap();
+    unplugged.set(true);
+    // The detail of an earlier failure of this thread is not this one's.
+    crate::message::failed("an earlier\nfailure");
+    assert_eq!(rows.next(), Err(XLSX_GRAFT_ERR_IO));
+    let report: serde_json::Value = serde_json::from_str(book.diagnostics().unwrap()).unwrap();
+    let message = report["error"]["message"].as_str().unwrap();
+    let detail = report["error"]["detail"].as_str().unwrap();
+    assert!(
+        detail.ends_with(&format!("un\nplugged {}", "x".repeat(200))),
+        "{detail}"
+    );
+    let line: String = detail.chars().filter(|c| *c != '\n').take(200).collect();
+    assert_eq!(message, format!("{line}…"));
+    for (lent, expected) in [
+        (crate::message::lent(), message),
+        (crate::message::lent_detail(), detail),
+    ] {
+        // SAFETY: the bytes are alive until the next failure on this thread.
+        let bytes = unsafe { std::slice::from_raw_parts(lent.0, lent.1) };
+        assert_eq!(bytes, expected.as_bytes());
+    }
+}

@@ -1,7 +1,8 @@
 //! Helpers the unit tests of the modules share.
 
-use crate::{Policy, WriteLimits, WriteRequest, write_bytes};
+use crate::{Failure, Policy, WriteLimits, WriteRequest, write_bytes};
 use serde_json::Value;
+use std::io::{self, Read, Seek, SeekFrom};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Record};
 use xlsx_graft_package::{ZipArchive, ZipLimits};
 use xlsx_graft_spool::MemorySpools;
@@ -211,4 +212,40 @@ pub(crate) fn zip_names(bytes: &[u8]) -> Vec<String> {
     (archive.entries().iter())
         .map(|entry| String::from_utf8_lossy(entry.name()).into_owned())
         .collect()
+}
+
+/// What an operating system says at length: a line feed, and more characters
+/// than a message quotes.
+fn at_length() -> String {
+    format!("the disk\nwent away {}", "x".repeat(300))
+}
+
+/// The error of an operating system that talks at length.
+pub(crate) fn long_error() -> io::Error {
+    io::Error::other(at_length())
+}
+
+/// Asserts that `failure` says `before` and then [`long_error`]: its first 200
+/// characters on one line in `message`, and all of it in `detail`.
+pub(crate) fn assert_said_at_length(failure: &Failure, before: &str) {
+    let quoted = format!("the diskwent away {}…", "x".repeat(182));
+    assert_eq!(failure.code, "io");
+    assert_eq!(failure.message, format!("{before}{quoted}"));
+    let whole = format!("{before}{}", at_length());
+    assert_eq!(failure.detail.as_deref(), Some(whole.as_str()));
+}
+
+/// A reader whose every call fails with [`long_error`].
+pub(crate) struct LongGone;
+
+impl Read for LongGone {
+    fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+        Err(long_error())
+    }
+}
+
+impl Seek for LongGone {
+    fn seek(&mut self, _: SeekFrom) -> io::Result<u64> {
+        Err(long_error())
+    }
 }

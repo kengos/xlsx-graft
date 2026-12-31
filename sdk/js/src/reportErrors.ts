@@ -5,6 +5,7 @@
 
 import type { Diagnostic } from './diagnostic.js';
 import { XlsxGraftError } from './errors.js';
+import * as quoted from './quoted.js';
 import * as statusDiagnostic from './statusDiagnostic.js';
 
 /**
@@ -21,6 +22,6 @@ export function bug(status: number): XlsxGraftError {
 export function unreadable(error: unknown): Diagnostic {
   return statusDiagnostic.of(
     'diagnostics_unreadable',
-    `the engine's result could not be read: ${(error as Error).message}`,
+    `the engine's result could not be read: ${quoted.of((error as Error).message)}`,
   );
 }

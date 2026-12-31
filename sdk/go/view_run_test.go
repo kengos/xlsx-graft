@@ -234,7 +234,7 @@ func TestASuccessfulViewKeepsItsValueAndItsDiagnostics(t *testing.T) {
 }
 
 func TestAFailedViewKeepsItsValueItsErrorAndItsDiagnostics(t *testing.T) {
-	failed := `{"ok":false,"error":{"code":"io","message":"gone"},"diagnostics":[` +
+	failed := `{"ok":false,"error":{"code":"io","message":"gone","detail":null},"diagnostics":[` +
 		`{"code":"x","message":"m","severity":"warn","args":{},"location":{},"decidedBy":null,"fix":null}],` +
 		`"complete":false,"relationshipsKnown":false,"relationships":[],"parts":[]}`
 	errorDiagnostic := `{"code":"x","message":"m","severity":"error","args":{},"location":{},"decidedBy":null,"fix":null}`

@@ -4,7 +4,8 @@
 
 use super::super::sheet_op::SheetOp;
 use super::super::stop::{Extra, Stop};
-use xlsx_graft_diagnostics::OpRefusal;
+use std::fmt::Display;
+use xlsx_graft_diagnostics::{Echo, OpRefusal};
 use xlsx_graft_write::structure::{
     DefinedNameFault, SheetNameFault, StructureError, TableNameError,
 };
@@ -106,7 +107,7 @@ pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
             Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, "autoFilter")
         }
         // The op was applied to the sheet, so the workbook has it.
-        other => Stop::io(other.to_string()),
+        other => unexpected(other),
     }
 }
 
@@ -119,9 +120,16 @@ pub(super) fn of_table_name(error: &TableNameError, line: u64) -> Stop {
         }
         TableNameError::Taken { other, .. } => (OpRefusal::TableNameTaken, other.as_str()),
         // The op was applied to the sheet, so the workbook has it.
-        TableNameError::SheetMissing { .. } => return Stop::io(error.to_string()),
+        TableNameError::SheetMissing { .. } => return unexpected(error),
     };
     Refusal::new(reason, "/name", hint).stop(line, "addTable")
+}
+
+/// The `Stop` for an error of the engine that the ops were checked for. The
+/// error can quote a name of the workbook, so the message is cut short, with no
+/// `detail`.
+fn unexpected(error: &dyn Display) -> Stop {
+    Stop::io(Echo::new(&error.to_string()).as_str().to_owned())
 }
 
 /// The rule of a sheet name, as the `hint` says it.

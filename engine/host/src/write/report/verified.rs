@@ -1,8 +1,8 @@
 //! [`WriteReport::verified`]: the result of a session whose workbook written
 //! was verified against the input's findings.
 
-use super::{WriteReport, reaches_fail_on};
-use crate::report::{Counts, FailOn, Failure};
+use super::{Failure, WriteReport, reaches_fail_on};
+use crate::report::{Counts, FailOn};
 use crate::save::Saved;
 use xlsx_graft_diagnostics::Diagnostics;
 

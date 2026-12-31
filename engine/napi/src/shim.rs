@@ -29,6 +29,8 @@ pub struct JsOutcome {
     /// Why the call failed, present only when `status` is
     /// `XLSX_GRAFT_ERR_IO` or `XLSX_GRAFT_ERR_REQUEST_INVALID`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
 }
 
 impl From<Outcome> for JsOutcome {
@@ -37,6 +39,7 @@ impl From<Outcome> for JsOutcome {
             status: outcome.status,
             value: outcome.value,
             message: outcome.message,
+            detail: outcome.detail,
         }
     }
 }
@@ -91,6 +94,12 @@ impl Book {
     #[napi(getter)]
     pub fn message(&self) -> Option<String> {
         self.inner.message.clone()
+    }
+
+    /// The whole of what `message` says, when `message` says less.
+    #[napi(getter)]
+    pub fn detail(&self) -> Option<String> {
+        self.inner.detail.clone()
     }
 
     /// The sheets.
@@ -183,6 +192,8 @@ pub struct JsNext {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
     /// The row, absent at the end of the sheet and on a status other than
     /// `XLSX_GRAFT_OK`.
     pub row: Option<JsRow>,
@@ -243,6 +254,7 @@ impl From<Next> for JsNext {
         JsNext {
             status: next.status,
             message: next.message,
+            detail: next.detail,
             row: next.row.map(JsRow::from),
         }
     }

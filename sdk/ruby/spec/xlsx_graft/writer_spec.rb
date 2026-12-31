@@ -214,7 +214,8 @@ RSpec.describe XlsxGraft::Writer do
 
   describe "a handle the engine does not make" do
     it "fails with an io result and does not call the block" do
-      call = instance_double(XlsxGraft::WriteCall, make: [3, 0], error_message: "no thread")
+      call = instance_double(XlsxGraft::WriteCall, make: [3, 0], error_message: "no thread",
+                                                   error_detail: nil)
       allow(XlsxGraft::WriteCall).to receive(:new).and_return(call)
       called = false
       result = writer.create(output) { called = true }

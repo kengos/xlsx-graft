@@ -59,7 +59,7 @@ final class CellValues
             'datetime' => self::moment($type, self::parts(self::DATE.'T'.self::TIME, $type, $value), $zone),
             'elapsed' => is_int($value) ? $value / 1000.0 : self::refuse($type),
             'error' => is_string($value) ? new CellError($value) : self::refuse($type),
-            default => new Diagnostic('unknown_value', "the CLI returned a value of type {$type}, which this package does not know"),
+            default => new Diagnostic('unknown_value', 'the CLI returned a value of type '.Quoted::of($type).', which this package does not know'),
         };
     }
 
@@ -105,7 +105,7 @@ final class CellValues
         }
         $why = $placed === 'skipped' ? 'its daylight saving skips it' : 'it has it twice';
 
-        return new Diagnostic('datetime_unrepresentable', "{$date} {$time} cannot be placed in {$zone->zone->getName()}: {$why}");
+        return CliDiagnostic::saying('datetime_unrepresentable', $zone->zone->getName(), static fn(string $name): string => "{$date} {$time} cannot be placed in {$name}: {$why}");
     }
 
     private static function refuse(string $type): never

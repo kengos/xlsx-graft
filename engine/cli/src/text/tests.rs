@@ -1,8 +1,8 @@
 //! Unit tests for what every command prints the same way in text.
 
 use super::{Problem, problems};
-use crate::workbook::Refused;
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Limit, Location};
+use xlsx_graft_host::Failure;
 use xlsx_graft_read::Refusal;
 
 #[test]
@@ -44,7 +44,7 @@ fn the_problems_are_a_line_each_and_the_error_last() {
     diagnostics.push(missing.clone(), Location::default());
     let records = diagnostics.finish();
     let mut err = Vec::new();
-    let refused = Refused(Refusal::WorkbookUnreadable);
+    let refused = Failure::from(Refusal::WorkbookUnreadable);
     problems(&mut err, &records, Some(&refused));
     let expected = format!(
         "xlsx-graft: error shared_string_missing: {}\nxlsx-graft: {}\n",

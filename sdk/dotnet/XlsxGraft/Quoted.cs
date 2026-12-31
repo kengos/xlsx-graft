@@ -1,6 +1,8 @@
-// How a message of an exception quotes text this package did not write, such
-// as the message of an exception of the framework, which can hold a key of the
-// caller's: on one line, without control characters, and cut.
+// How a message of an exception or of a diagnostic quotes text this package did
+// not write, such as the message of an exception of the framework, which can
+// hold a key of the caller's: on one line, without control characters, and cut
+// (Of). Whole gives all of such a text as valid Unicode, for a diagnostic's
+// Detail.
 
 using System.Buffers;
 using System.Globalization;
@@ -55,6 +57,10 @@ internal static class Quoted
 
         return quoted.ToString();
     }
+
+    /// <summary>All of <paramref name="text"/>, a lone surrogate replaced by U+FFFD.</summary>
+    /// <param name="text">The text.</param>
+    internal static string Whole(string text) => Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
 
     private static bool Hidden(Rune rune) => Rune.GetUnicodeCategory(rune) is
         UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.PrivateUse or UnicodeCategory.OtherNotAssigned

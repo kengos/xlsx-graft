@@ -52,7 +52,10 @@ final class WriteSpy implements InvocationHandler {
   }
 
   WriteCall call() {
-    return new WriteCall(api(), LIBRARY.function("xlsx_graft_error_message"));
+    return new WriteCall(
+        api(),
+        LIBRARY.function("xlsx_graft_error_message"),
+        LIBRARY.function("xlsx_graft_error_detail"));
   }
 
   /** A writer of the default policy whose write functions this spy records. */

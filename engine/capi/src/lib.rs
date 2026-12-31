@@ -66,7 +66,7 @@ pub use abi::write::{
     xlsx_graft_write_bytes, xlsx_graft_write_close, xlsx_graft_write_finish, xlsx_graft_write_path,
     xlsx_graft_write_result, xlsx_graft_write_send, xlsx_graft_write_workbook,
 };
-pub use abi::xlsx_graft_error_message;
+pub use abi::{xlsx_graft_error_detail, xlsx_graft_error_message};
 pub use book::XlsxGraftBook;
 pub use rows::XlsxGraftRows;
 pub use sheet::{

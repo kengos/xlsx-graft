@@ -75,6 +75,8 @@ export interface Outcome {
    * is `XLSX_GRAFT_ERR_IO` or `XLSX_GRAFT_ERR_REQUEST_INVALID`.
    */
   message?: string;
+  /** The whole of what `message` says, set only when `message` says less. */
+  detail?: string;
 }
 
 /**
@@ -84,6 +86,7 @@ export interface Outcome {
 export interface AddonBook {
   readonly status: number;
   readonly message?: string | null;
+  readonly detail?: string | null;
   sheets(): { status: number; sheets: { name: string; kind: string; state: string }[] };
   rows(index: number): AddonRows;
   rowsNamed(name: string): AddonRows;
@@ -94,7 +97,12 @@ export interface AddonBook {
 /** The rows of one sheet (`Rows` in engine/napi/src/shim.rs). */
 export interface AddonRows {
   readonly status: number;
-  nextRow(): { status: number; message?: string; row?: { number: number; cells: AddonCell[] } };
+  nextRow(): {
+    status: number;
+    message?: string;
+    detail?: string;
+    row?: { number: number; cells: AddonCell[] };
+  };
   close(): void;
 }
 
@@ -120,6 +128,7 @@ export interface AddonWrite {
   readonly status: number;
   /** Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`. */
   readonly message?: string | null;
+  readonly detail?: string | null;
   send(chunk: Buffer): number;
   /** Ends the ops and closes the session. */
   finish(): AddonFinished;
@@ -131,6 +140,7 @@ export interface AddonWrite {
 export interface AddonFinished {
   status: number;
   message?: string;
+  detail?: string;
   /** The result's JSON, set only when `status` is `XLSX_GRAFT_OK`. */
   result?: string;
   /** The workbook of a session in memory whose result is ok. */

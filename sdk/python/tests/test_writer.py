@@ -726,6 +726,7 @@ class TestEngineRefusals:
     ) -> None:
         monkeypatch.setattr(WriteCall, "make", lambda *_: 3)
         monkeypatch.setattr(WriteCall, "error_message", lambda *_: "no thread")
+        monkeypatch.setattr(WriteCall, "error_detail", lambda *_: "")
         called: list[bool] = []
 
         def build(_book: WriteSession) -> None:

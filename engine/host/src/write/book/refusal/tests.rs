@@ -195,6 +195,25 @@ fn every_rule_of_a_name_has_its_snake_case_hint() {
     }
 }
 
+/// Asserts that `missing` of the name of a sheet is an `io` failure, whose
+/// message is short whatever the length of the name, and which has no `detail`:
+/// the name is the workbook's.
+fn assert_failed_quoting_the_sheet_short(missing: impl Fn(String) -> Stop) {
+    let start = "the workbook has no sheet \"";
+    let left = 200 - start.len();
+    let long = format!("{start}{}…", "A".repeat(left));
+    for (name, message) in [(text("A"), format!("{start}A\"")), ("A".repeat(300), long)] {
+        let stop = missing(name);
+        let Stop::Failed(failure) = stop else {
+            panic!("not a failure: {stop:?}");
+        };
+        assert_eq!(
+            (failure.code, failure.message, failure.detail),
+            ("io", message, None)
+        );
+    }
+}
+
 #[test]
 fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_engine() {
     let stop = of_filter_name(&StructureError::DefinedNamesTooMany, 7);
@@ -209,11 +228,8 @@ fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_e
     assert_eq!(refused.extra, Extra::default());
     // The op was applied to the sheet before, so a missing sheet is no fault
     // of the op.
-    let stop = of_filter_name(&StructureError::SheetMissing { name: text("A") }, 7);
-    assert!(
-        matches!(&stop, Stop::Failed(failure) if failure.code == "io"),
-        "{stop:?}"
-    );
+    let missing = |name| of_filter_name(&StructureError::SheetMissing { name }, 7);
+    assert_failed_quoting_the_sheet_short(missing);
 }
 
 #[test]
@@ -251,9 +267,6 @@ fn an_error_of_the_name_of_a_table_is_a_refusal_of_the_op_or_a_failure_of_the_en
     }
     // The op was applied to the sheet before, so a missing sheet is no fault
     // of the op.
-    let stop = of_table_name(&TableNameError::SheetMissing { name: text("A") }, 7);
-    assert!(
-        matches!(&stop, Stop::Failed(failure) if failure.code == "io"),
-        "{stop:?}"
-    );
+    let missing = |name| of_table_name(&TableNameError::SheetMissing { name }, 7);
+    assert_failed_quoting_the_sheet_short(missing);
 }
