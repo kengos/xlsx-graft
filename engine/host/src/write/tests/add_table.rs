@@ -5,7 +5,8 @@
 //! `verify` finds nothing. The refusals and faults are in `add_table_refused.rs`.
 
 use super::auto_filter::{
-    ADDED, DATA, MAIN, OPEN, R, SAVE, STRICT, after_sheets, changed, data, sheet, workbook, written,
+    ADDED, DATA, MAIN, OPEN, R, SAVE, STRICT, after_sheets, changed, data, found, sheet, workbook,
+    written,
 };
 use super::existing_cells::{STYLES, calc_pr, workbook_with};
 use super::existing_rows::{FULL_CALC, LEDGER, part as ledger};
@@ -371,6 +372,50 @@ fn tables_are_numbered_in_the_order_of_their_ops_and_follow_a_sheet_that_is_rena
             &format!("xl/worksheets/_rels/sheet{number}.xml.rels"),
         );
         assert_eq!(of, tables(held), "sheet{number}");
+    }
+}
+
+#[test]
+fn the_1024_tables_a_session_adds_at_most_are_all_saved_on_one_sheet() {
+    let input = workbook_with(&[("Report", &sheet("<sheetData/>"))], None, ("", false));
+    let activate = r#"{"op":"activateSheet","sheet":"Report"}"#;
+    for ([first, second], save, input, worksheet) in [
+        ([CREATE, REPORT], DATES, None, "xl/worksheets/sheet2.xml"),
+        ([OPEN, activate], SAVE, Some(input.as_slice()), DATA),
+    ] {
+        // Each is two rows of column A.
+        let tables: Vec<String> = (1..=1024)
+            .map(|number| {
+                let (top, last) = (number * 2 - 1, number * 2);
+                let keys = format!(
+                    r#""name":"T_{number}","at":"A{top}","columns":["c{number}"],"lastRow":{last}"#
+                );
+                add("Report", &keys)
+            })
+            .collect();
+        let mut lines = vec![first, second];
+        lines.extend(tables.iter().map(String::as_str));
+        lines.push(save);
+        let (_, bytes) = written(&lines, input);
+        assert_eq!(table_parts(&bytes).len(), 1024);
+        assert_eq!(
+            part(&bytes, "xl/tables/table1024.xml"),
+            table(1024, "T_1024", "A2047:A2048", &["c1024"])
+        );
+        let xml = part(&bytes, worksheet);
+        assert!(xml.contains(r#"<tableParts count="1024"><tablePart "#));
+        assert_eq!(xml.matches("<tablePart ").count(), 1024);
+        assert!(xml.contains(r#"r:id="rId1024"/></tableParts>"#));
+        let one_more = add("Report", r#""name":"More","at":"A2049","columns":["c"]"#);
+        lines.insert(lines.len() - 1, &one_more);
+        assert_eq!(
+            found(&lines, input),
+            json!({
+                "code": "op_refused",
+                "args": {"reason": "tables_too_many", "op": "addTable", "hint": "", "max": 1024},
+                "location": {"line": 1027, "pointer": "/op"},
+            })
+        );
     }
 }
 
