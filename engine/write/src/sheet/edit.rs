@@ -160,9 +160,9 @@ impl SheetEdit {
         Self::read(package, part, limits, diagnostics)
     }
 
-    /// The tables of the sheet, in the order of the sheet's relationships, read
-    /// when the sheet was opened. One whose `ref` is left out or is not a range
-    /// is not in the list.
+    /// The tables of the sheet, one for each table part, in the order of the
+    /// sheet's first relationship to each part, read when the sheet was opened.
+    /// One whose `ref` is left out or is not a range is not in the list.
     ///
     /// The caller that writes a value to a cell of a header, or replaces the
     /// rows of a sheet that has a table with a header row by rows that do not

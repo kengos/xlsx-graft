@@ -6,10 +6,10 @@
 
 use super::existing_headers::workbook_of_tables;
 use super::existing_rows::{append, ledger_result, op, refusal, refused, replace, sheet_1};
-use super::follow_append::{after, items, items_with, rows};
+use super::follow_append::{LEDGER_RELS, after, items, items_with, repacked, rows, targeted_again};
 use super::tables::table;
 use super::{MODIFIED, written};
-use crate::support::{played, zip, zip_entry, zip_names};
+use crate::support::{played, zip_entry};
 use serde_json::{Value, json};
 
 const OPEN: &str = r#"{"op":"open"}"#;
@@ -200,40 +200,39 @@ fn a_table_that_cannot_take_other_rows_is_table_header_when_the_op_is_read() {
 }
 
 #[test]
-fn a_table_two_relationships_target_counts_as_two_that_share_their_cells() {
+fn a_table_two_relationships_of_its_sheet_target_keeps_its_range() {
     let tables = [items("A1:C5")];
-    let input = workbook_of_tables(&rows(5, ""), &tables, &[]);
-    let rels = "xl/worksheets/_rels/sheet1.xml.rels";
-    let entries: Vec<(String, String)> = (zip_names(&input).into_iter())
-        .map(|name| {
-            let text = zip_entry(&input, &name).unwrap();
-            if name != rels {
-                return (name, text);
-            }
-            let (start, end) = text.split_once("</Relationships>").unwrap();
-            let again = start.split_once("<Relationship ").unwrap().1;
-            let again = again.replace("rIdT1", "rIdT2");
-            (
-                name,
-                format!("{start}<Relationship {again}</Relationships>{end}"),
-            )
-        })
-        .collect();
-    let entries: Vec<(&str, &str)> = (entries.iter())
-        .map(|(name, text)| (name.as_str(), text.as_str()))
-        .collect();
-    let input = zip(&entries);
-    // It is not the only table, so it cannot take other rows.
+    let input = targeted_again(&workbook_of_tables(&rows(5, ""), &tables, &[]), 1);
+    // Its range cannot be changed, so it cannot take other rows.
     let given = replace(r#"[{"cells":["a","b","c"]},{"cells":[1]}]"#);
     let got = refusal(&[OPEN, &given, MODIFIED], &input);
     assert_eq!(got, replace_refused("table_header", "A1:C5", 2));
-    // No table follows the rows where two share a cell.
+    // Nor does it follow the rows appended right below it.
     let bytes = written(
         &[OPEN, &append(r#"[{"cells":[1]}]"#), MODIFIED],
         Some(&input),
     );
     let part = zip_entry(&bytes, "xl/tables/table1.xml").unwrap();
     assert_eq!([part], tables);
+}
+
+#[test]
+fn a_table_the_relationships_of_two_sheets_target_keeps_its_range() {
+    let empty = items_with("A1:C2", r#"insertRow="1""#);
+    let input = workbook_of_tables(&rows(1, ""), &[empty], &[]);
+    let input = repacked(&input, |entries| {
+        let rels = zip_entry(&input, LEDGER_RELS).unwrap();
+        entries.push(("xl/worksheets/_rels/sheet2.xml.rels".to_owned(), rels));
+    });
+    let given = replace(r#"[{"cells":["a","b","c"]},{"cells":[1]}]"#);
+    let got = refusal(&[OPEN, &given, MODIFIED], &input);
+    assert_eq!(got, replace_refused("table_header", "A1:C2", 2));
+    // The rows of both sheets are in its range: it is not empty any more.
+    let ledger = append(r#"[{"cells":[1]},{"cells":[1]}]"#);
+    let notes = op("appendRows", "Notes", r#","rows":[{"cells":[1]}]"#);
+    let bytes = written(&[OPEN, &ledger, &notes, MODIFIED], Some(&input));
+    let part = zip_entry(&bytes, "xl/tables/table1.xml").unwrap();
+    assert_eq!(part, items("A1:C2"));
 }
 
 #[test]

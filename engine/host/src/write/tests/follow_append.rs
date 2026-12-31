@@ -7,7 +7,7 @@ use super::existing_headers::workbook_of_tables;
 use super::existing_rows::{append, ledger_result, op};
 use super::tables::table;
 use super::{MODIFIED, written};
-use crate::support::{played, zip_entry};
+use crate::support::{played, zip, zip_entry, zip_names};
 use serde_json::json;
 
 const OPEN: &str = r#"{"op":"open"}"#;
@@ -44,6 +44,43 @@ pub(super) fn after(body: &str, tables: &[String], ops: &[&str]) -> Vec<String> 
     let bytes = written(&[&[OPEN], ops, &[MODIFIED]].concat(), Some(&input));
     let part = |number| zip_entry(&bytes, &format!("xl/tables/table{number}.xml")).unwrap();
     (1..=tables.len()).map(part).collect()
+}
+
+/// The name of the Relationships part of the sheet `Ledger`.
+pub(super) const LEDGER_RELS: &str = "xl/worksheets/_rels/sheet1.xml.rels";
+
+/// The workbook `input` with its parts, as `(name, text)`, changed by `change`.
+pub(super) fn repacked(input: &[u8], change: impl FnOnce(&mut Vec<(String, String)>)) -> Vec<u8> {
+    let mut entries: Vec<(String, String)> = (zip_names(input).into_iter())
+        .map(|name| {
+            let text = zip_entry(input, &name).unwrap();
+            (name, text)
+        })
+        .collect();
+    change(&mut entries);
+    let entries: Vec<(&str, &str)> = (entries.iter())
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    zip(&entries)
+}
+
+/// The workbook `input` with `more` more relationships of the sheet `Ledger` to
+/// the part of its first table.
+pub(super) fn targeted_again(input: &[u8], more: usize) -> Vec<u8> {
+    repacked(input, |entries| {
+        let rels = entries.iter_mut().find(|(name, _)| name == LEDGER_RELS);
+        let text = &mut rels.unwrap().1;
+        let count = text.matches("<Relationship ").count();
+        let first = text.split_once("<Relationship ").unwrap().1;
+        let first = first.split_once("/>").unwrap().0.to_owned();
+        let again: String = (1..=more)
+            .map(|more| {
+                let id = format!("rIdT{}", count + more);
+                format!("<Relationship {}/>", first.replace("rIdT1", &id))
+            })
+            .collect();
+        *text = text.replace("</Relationships>", &format!("{again}</Relationships>"));
+    })
 }
 
 #[test]
@@ -285,6 +322,30 @@ fn a_table_does_not_follow_over_another_table() {
     };
     let got = after(&rows(2, ""), &[items("A1:C2")], &[&add("E1"), &given]);
     assert_eq!(got, [items("A1:C4")]);
+}
+
+#[test]
+fn a_table_whose_part_three_relationships_target_loses_its_insert_row() {
+    let empty = items_with("A1:C2", r#"insertRow="1""#);
+    let input = targeted_again(&workbook_of_tables(&rows(1, ""), &[empty], &[]), 2);
+    let given = append(r#"[{"cells":[1]}]"#);
+    let bytes = written(&[OPEN, &given, MODIFIED], Some(&input));
+    let part = zip_entry(&bytes, "xl/tables/table1.xml").unwrap();
+    assert_eq!(part, items("A1:C2"));
+}
+
+#[test]
+fn a_table_follows_beside_one_whose_part_two_relationships_target() {
+    let one = table(1, "One", "A1:B2", &["a", "b"]);
+    let two = |range: &str| table(2, "Two", range, &["d", "e"]);
+    let tables = [one.clone(), two("D1:E2")];
+    let input = targeted_again(&workbook_of_tables(&rows(2, ""), &tables, &[]), 1);
+    for (cells, expected) in [("null,null,null,1", "D1:E3"), ("1", "D1:E2")] {
+        let given = append(&format!(r#"[{{"cells":[{cells}]}}]"#));
+        let bytes = written(&[OPEN, &given, MODIFIED], Some(&input));
+        let part = |number| zip_entry(&bytes, &format!("xl/tables/table{number}.xml")).unwrap();
+        assert_eq!([part(1), part(2)], [one.clone(), two(expected)], "{cells}");
+    }
 }
 
 #[test]

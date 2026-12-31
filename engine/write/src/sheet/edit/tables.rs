@@ -1,17 +1,16 @@
 //! [`SheetTable`]: the `ref` of each table of a sheet, and its header rows when
-//! it has them, read from each table part the sheet's Relationships part
-//! targets (`table/existing.rs`). `merge` refuses a range that overlaps a
-//! `ref`, and the caller refuses to write a value to the header cells. The names
-//! of the columns are not kept: [`SheetTable::column_names`] reads those of one
-//! table.
+//! it has them, read once from each table part the sheet's Relationships part
+//! targets (`table/existing.rs`), however many of its relationships target the
+//! part. `merge` refuses a range that overlaps a `ref`, and the caller refuses
+//! to write a value to the header cells. The names of the columns are not kept:
+//! [`SheetTable::column_names`] reads those of one table.
 
 use super::SheetEdit;
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::CellRange;
 use crate::table::ExistingTable;
-use std::collections::HashMap;
-use std::collections::hash_map::Entry;
+use std::collections::HashSet;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
 use xlsx_graft_package::{Package, PartName, Presence, Target};
@@ -50,8 +49,10 @@ pub struct SheetTable {
     /// rows than rows (`headerRowCount`), one with more columns than a sheet
     /// has, and one whose part is not of the form of the schema: a child of the
     /// root or of `tableColumns` that is out of order, given twice, unknown or
-    /// in an `mc:AlternateContent`, or a column with no name. The number of its
-    /// columns is not compared with the columns of `table`.
+    /// in an `mc:AlternateContent`, or a column with no name. Nor can it for
+    /// one whose part more than one relationship of the package targets, of the
+    /// same sheet or not and whatever their types. The number of its columns is
+    /// not compared with the columns of `table`.
     pub resizable: bool,
 }
 
@@ -103,11 +104,10 @@ impl SheetEdit {
     }
 }
 
-/// The tables of the part at `index` of the package's parts, in the order of
-/// its relationships; a table whose `ref` is not a range (or is left out) is
-/// left out. A part that more than one relationship targets is read once, and
-/// its table is in the list for each of them. `None` when a table part cannot
-/// be read ([`parsed`]).
+/// The tables of the part at `index` of the package's parts, one for each table
+/// part its relationships target, in the order of the first relationship to
+/// each; a table whose `ref` is not a range (or is left out) is left out.
+/// `None` when a table part cannot be read ([`parsed`]).
 ///
 /// # Errors
 ///
@@ -120,34 +120,31 @@ pub(super) fn read<R: Read + Seek>(
 ) -> Result<Option<Vec<SheetTable>>, WriteError> {
     let relationships =
         (package.parts().get(index).into_iter()).flat_map(|part| part.relationships());
+    let mut seen = HashSet::new();
     let targets: Vec<usize> = relationships
         .filter(|relationship| TABLE_TYPES.contains(&relationship.rel_type()))
         .filter_map(|relationship| match relationship.target() {
             Target::Internal(target) => Some(*target),
             Target::External(_) => None,
         })
+        .filter(|target| seen.insert(*target))
         .collect();
-    let mut read: HashMap<usize, Option<SheetTable>> = HashMap::new();
     let mut tables = Vec::new();
     for target in targets {
-        let table = match read.entry(target) {
-            Entry::Occupied(read) => read.into_mut(),
-            Entry::Vacant(unread) => {
-                let found = parsed(package, target, limits, diagnostics, ExistingTable::read)?;
-                let Some(found) = found else {
-                    return Ok(None);
-                };
-                let part = package.parts().get(target).map(|part| part.name().clone());
-                unread.insert(part.zip(found).map(|(part, found)| SheetTable {
-                    part,
-                    table: found.range,
-                    header: found.header,
-                    insert_row: found.insert_row,
-                    resizable: found.resizable,
-                }))
-            }
+        let found = parsed(package, target, limits, diagnostics, ExistingTable::read)?;
+        let Some(found) = found else {
+            return Ok(None);
         };
-        tables.extend(table.clone());
+        let part = package.parts().get(target);
+        let sole = part.is_some_and(|part| part.incoming().len() == 1);
+        let name = part.map(|part| part.name().clone());
+        tables.extend(name.zip(found).map(|(part, found)| SheetTable {
+            part,
+            table: found.range,
+            header: found.header,
+            insert_row: found.insert_row,
+            resizable: found.resizable && sole,
+        }));
     }
     Ok(Some(tables))
 }
