@@ -6,9 +6,9 @@ use std::collections::{BTreeSet, HashMap};
 use xlsx_graft_package::Relationship;
 
 /// The `Id`s of the sources a link was made for, by the key of the name of the
-/// source's Relationships part. Nothing frees an `Id` during an edit: a
-/// relationship to a part removed keeps its own, and a part removed is no
-/// source any more.
+/// source's Relationships part. Nothing frees an `Id` during an edit: that of a
+/// relationship to a part removed stays taken, though the relationship is left
+/// out, and a part removed is no source any more.
 #[derive(Default)]
 pub(super) struct LinkIds {
     sources: HashMap<String, SourceIds>,
