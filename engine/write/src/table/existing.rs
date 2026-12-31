@@ -4,6 +4,8 @@
 
 mod order;
 
+pub use order::HeaderOrder;
+
 use super::child::{Purpose, TableChild};
 use crate::sheet::{CellRange, Resolved, WrappedChildren, attribute, is_main};
 use xlsx_graft_cell::unescaped;

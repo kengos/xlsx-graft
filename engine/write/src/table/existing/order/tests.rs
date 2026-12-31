@@ -3,8 +3,8 @@
 //! once; and a part that cannot be read again.
 
 use crate::WriteError;
-use crate::table::ExistingTable;
 use crate::table::tests::package;
+use crate::table::{ExistingTable, HeaderOrder};
 use std::io::Cursor;
 use xlsx_graft_diagnostics::{Diagnostics, Limit};
 use xlsx_graft_package::{Package, PartName};
@@ -31,7 +31,7 @@ fn xml(range: &str, names: &[&str]) -> String {
 
 /// The order of the columns of the table `xml` for the header `header`, which
 /// gives no diagnostic.
-fn order(xml: &str, header: &[Option<&str>]) -> Option<Vec<usize>> {
+fn order(xml: &str, header: &[Option<&str>]) -> HeaderOrder {
     let (mut package, table) = opened(xml);
     let header: Vec<Option<String>> = (header.iter())
         .map(|text| text.map(str::to_owned))
@@ -39,16 +39,16 @@ fn order(xml: &str, header: &[Option<&str>]) -> Option<Vec<usize>> {
     let (limits, mut found) = (XmlLimits::default(), Diagnostics::new());
     let order = table.column_order(&mut package, &header, &limits, &mut found);
     assert!(found.records().is_empty());
-    order.unwrap()
+    order.unwrap().unwrap()
 }
 
 #[test]
 fn each_text_of_the_header_has_the_position_of_the_column_of_that_name() {
     let three = xml("B3:D9", &["a", "b_x000a_", "c&lt;"]);
     let of = |header: [&str; 3]| order(&three, &header.map(Some));
-    assert_eq!(of(["a", "b\n", "c<"]), Some(vec![0, 1, 2]));
-    assert_eq!(of(["c<", "a", "b\n"]), Some(vec![2, 0, 1]));
-    assert_eq!(of(["b\n", "c<", "a"]), Some(vec![1, 2, 0]));
+    assert_eq!(of(["a", "b\n", "c<"]), HeaderOrder::Order(vec![0, 1, 2]));
+    assert_eq!(of(["c<", "a", "b\n"]), HeaderOrder::Order(vec![2, 0, 1]));
+    assert_eq!(of(["b\n", "c<", "a"]), HeaderOrder::Order(vec![1, 2, 0]));
 }
 
 #[test]
@@ -65,13 +65,17 @@ fn a_header_that_is_not_each_name_once_gives_no_order() {
         &[a, Some("b"), Some("")],
         &[a, Some("b"), Some("c"), Some("d")],
     ] {
-        assert_eq!(order(&three, header), None, "{header:?}");
+        assert_eq!(
+            order(&three, header),
+            HeaderOrder::NotTheNames,
+            "{header:?}"
+        );
     }
     // A part whose own names are not unique.
     let twice = xml("B3:C9", &["a", "a"]);
-    assert_eq!(order(&twice, &[a, a]), None);
-    assert_eq!(order(&twice, &[a, Some("b")]), None);
-    assert_eq!(order(&twice, &[a]), None);
+    assert_eq!(order(&twice, &[a, a]), HeaderOrder::NotTheNames);
+    assert_eq!(order(&twice, &[a, Some("b")]), HeaderOrder::NotTheNames);
+    assert_eq!(order(&twice, &[a]), HeaderOrder::NotTheNames);
 }
 
 #[test]
@@ -86,7 +90,7 @@ fn a_table_whose_columns_cannot_be_put_in_order_has_no_order_for_its_own_names()
     );
     for xml in [two, xml("A1:C2", &["a", "b"])] {
         assert!(!opened(&xml).1.reorderable, "{xml}");
-        assert_eq!(order(&xml, &header), None, "{xml}");
+        assert_eq!(order(&xml, &header), HeaderOrder::NotTheNames, "{xml}");
     }
 }
 
@@ -98,14 +102,14 @@ fn the_most_columns_with_the_longest_names_are_put_in_order() {
     let reversed: Vec<Option<&str>> = names.iter().rev().copied().map(Some).collect();
     assert_eq!(
         order(&whole, &reversed),
-        Some((0..16_384).rev().collect::<Vec<usize>>())
+        HeaderOrder::Order((0..16_384).rev().collect())
     );
     // One name one code unit longer.
     let long = format!("{}a", names[9]);
     names[9] = &long;
     let past = xml("A1:XFD2", &names);
     let header: Vec<Option<&str>> = names.iter().copied().map(Some).collect();
-    assert_eq!(order(&past, &header), None);
+    assert_eq!(order(&past, &header), HeaderOrder::NotTheNames);
 }
 
 #[test]

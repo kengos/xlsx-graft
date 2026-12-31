@@ -35,7 +35,7 @@ mod tests;
 
 use crate::sheet::CellRange;
 pub use edit::{TableChange, TableEdit};
-pub use existing::ExistingTable;
+pub use existing::{ExistingTable, HeaderOrder};
 pub use parts::TableParts;
 
 /// A table to add to a worksheet.

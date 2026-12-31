@@ -58,7 +58,8 @@ pub(super) struct ReplacedTable {
 /// `table_header`, with the range the table had, when its part is in `changed`:
 /// the rows of another sheet changed the table, so its columns are no longer those
 /// that this sheet read; then those of [`replaced`]. All are at the line of the
-/// first `replaceRows` op. `Stop::Failed` when reading the package fails.
+/// first `replaceRows` op. `Stop::Closed` when the part cannot be read again, with
+/// its diagnostic pushed. `Stop::Failed` when reading the package fails.
 pub(super) fn replace_table<R: Read + Seek>(
     edit: &mut SheetEdit,
     rows: Option<&RowsWritten>,
@@ -78,6 +79,7 @@ pub(super) fn replace_table<R: Read + Seek>(
     }
     let limits = &open.limits.xml;
     let order = table.column_order(open.package, &rows.header, limits, open.diagnostics)?;
+    let order = order.ok_or(Stop::Closed)?;
     let (range, table_edit) = replaced(table, order, rows.cells.as_ref()).map_err(refused)?;
     // The table is the only one of the sheet.
     edit.set_table_range(0, range);
@@ -87,3 +89,6 @@ pub(super) fn replace_table<R: Read + Seek>(
         table_edit,
     }))
 }
+
+#[cfg(test)]
+mod tests;

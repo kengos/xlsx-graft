@@ -7,7 +7,7 @@ use xlsx_graft_diagnostics::OpRefusal::{self, TableArray, TableHeader};
 use xlsx_graft_package::PartName;
 use xlsx_graft_write::ColumnSet;
 use xlsx_graft_write::sheet::CellRange;
-use xlsx_graft_write::table::{ExistingTable, TableChange};
+use xlsx_graft_write::table::{ExistingTable, HeaderOrder, TableChange};
 
 /// The table over `text`, which can take other rows.
 fn table(text: &str) -> ExistingTable {
@@ -56,7 +56,8 @@ fn only_the_one_table_of_a_sheet_with_one_header_row_can_take_other_rows() {
 }
 
 /// The new range and the order of the columns, or the reason and the range it is
-/// about, of `table` for the order `order` and the last row with a cell `last`
+/// about, of `table` for the order `order` (`None` for a header that is not the
+/// names) and the last row with a cell `last`
 /// (`None` for no cell), with an array formula in the columns `arrays`.
 fn outcome(
     table: &ExistingTable,
@@ -73,7 +74,10 @@ fn outcome(
             arrays: set,
         }
     });
-    let found = replaced(table, order.map(<[usize]>::to_vec), written.as_ref());
+    let order = order.map_or(HeaderOrder::NotTheNames, |order| {
+        HeaderOrder::Order(order.to_vec())
+    });
+    let found = replaced(table, order, written.as_ref());
     let (range, edit) = found.map_err(|(reason, range)| (reason, range.to_string()))?;
     assert_eq!(edit.part, table.part);
     let TableChange::Replace {

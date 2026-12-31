@@ -9,7 +9,7 @@ use super::WrittenCells;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::CellRange;
-use xlsx_graft_write::table::{ExistingTable, TableChange, TableEdit};
+use xlsx_graft_write::table::{ExistingTable, HeaderOrder, TableChange, TableEdit};
 
 /// The table of `tables`, those of a sheet, that can take other rows: the only
 /// one of the sheet, with one header row and no totals row, whose data is the
@@ -26,25 +26,26 @@ pub(in super::super) fn replaceable(tables: &[ExistingTable]) -> Option<&Existin
 pub(in super::super) type Refusal = (OpRefusal, CellRange);
 
 /// The new range of `table`, which is [`replaceable`], and the change to its part,
-/// when the cells of its header row put its columns in the order `order` (`None`
-/// when they are not each name of its columns once, see
-/// [`ExistingTable::column_order`]) and `written` are the cells of the rows.
+/// when `order` is what the cells of its header row say of its columns
+/// ([`ExistingTable::column_order`]) and `written` are the cells of the rows.
 /// The range ends at the last row with a cell, or one row below the header.
 ///
 /// # Errors
 ///
 /// In this order:
-/// - `table_header`, with the range the table had, when there is no `order`, or no
-///   row is below the header;
+/// - `table_header`, with the range the table had, when the header is
+///   [`HeaderOrder::NotTheNames`], or no row is below it;
 /// - `table_array`, with the new range, when an array formula covers one of its
 ///   columns, in any row.
 pub(in super::super) fn replaced(
     table: &ExistingTable,
-    order: Option<Vec<usize>>,
+    order: HeaderOrder,
     written: Option<&WrittenCells>,
 ) -> Result<(CellRange, TableEdit), Refusal> {
     let not_the_header = (OpRefusal::TableHeader, table.range);
-    let order = order.ok_or(not_the_header)?;
+    let HeaderOrder::Order(order) = order else {
+        return Err(not_the_header);
+    };
     let (first, last) = (table.range.first(), table.range.last());
     let last_written = written.map_or(0, |written| written.rows.1);
     let row = last_written.max(first.row().saturating_add(1));

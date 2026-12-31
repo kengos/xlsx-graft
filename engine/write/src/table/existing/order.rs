@@ -10,18 +10,26 @@ use xlsx_graft_diagnostics::{Diagnostics, Location};
 use xlsx_graft_package::{Package, Presence};
 use xlsx_graft_xml::XmlLimits;
 
+/// What a header row says of the columns of a table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HeaderOrder {
+    /// It holds the name of each column once: for each cell, from the left, the
+    /// position the column of that name has in the part, from 0. This is the
+    /// `order` of [`TableChange::Replace`](crate::table::TableChange::Replace).
+    Order(Vec<usize>),
+    /// It is not each name of the columns once, or the table is not
+    /// [`reorderable`](ExistingTable::reorderable).
+    NotTheNames,
+}
+
 impl ExistingTable {
-    /// For each text of `header`, the cells of the header row from the left
-    /// (`None` for a cell that is no string), the position the column of that name
-    /// has in the part, from 0: the `order` of
-    /// [`TableChange::Replace`](crate::table::TableChange::Replace). The names are
-    /// compared as they are, letter case included, with their `_xHHHH_` escapes
-    /// undone. Reads the part in `package`, the one the table was read from,
-    /// again.
+    /// The order that `header`, the texts of the cells of the header row from the
+    /// left (`None` for a cell that is no string), puts the columns in. The names
+    /// are compared as they are, letter case included, with their `_xHHHH_`
+    /// escapes undone. Reads the part in `package`, the one the table was read
+    /// from, again.
     ///
-    /// `None` when `header` is not each name of the columns once, or the table is
-    /// not [`reorderable`](Self::reorderable); and when the part cannot be read,
-    /// with its diagnostic in `diagnostics`.
+    /// `None` when the part cannot be read, with its diagnostic in `diagnostics`.
     ///
     /// # Errors
     ///
@@ -33,22 +41,27 @@ impl ExistingTable {
         header: &[Option<String>],
         limits: &XmlLimits,
         diagnostics: &mut Diagnostics,
-    ) -> Result<Option<Vec<usize>>, WriteError> {
+    ) -> Result<Option<HeaderOrder>, WriteError> {
         let Presence::Part(index) = package.find(&self.part) else {
             return Err(WriteError::PartMissing {
                 name: self.part.to_string(),
             });
         };
         let Some(mut matching) = Matching::new(header) else {
-            return Ok(None);
+            return Ok(Some(HeaderOrder::NotTheNames));
         };
         let Some(bytes) = package.read_xml_part(index, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
         match scan(&self.part, &bytes, limits, |name| matching.take(name)) {
-            Ok(table) => Ok(table
-                .filter(|table| table.reorderable)
-                .and_then(|_| matching.finish())),
+            Ok(table) => {
+                let order = table
+                    .filter(|table| table.reorderable)
+                    .and_then(|_| matching.finish());
+                Ok(Some(
+                    order.map_or(HeaderOrder::NotTheNames, HeaderOrder::Order),
+                ))
+            }
             Err(diagnostic) => {
                 let location = Location::default().with_part(self.part.as_str());
                 diagnostics.push(diagnostic, location);
