@@ -252,6 +252,40 @@ fn the_tables_of_a_deleted_sheet_are_gone_and_their_names_are_free() {
 }
 
 #[test]
+fn the_table_added_to_a_worksheet_the_workbook_had_is_gone_with_the_sheet_and_its_name_is_free() {
+    let (report, bytes) = written(&[
+        OPEN,
+        &add("Plain", "Sales", "A1", &["a", "b"], ""),
+        r#"{"op":"deleteSheet","sheet":"Plain"}"#,
+        &add("Data", "Sales", "G1", &["c"], ""),
+        SAVE,
+    ]);
+    assert_eq!(report, result(&["Data", "Chart"]));
+    // `sheet3.xml` was the part of `Plain`, and `table1.xml` is the table that
+    // `Data` had.
+    let mut names = zip_names(&bytes);
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "xl/_rels/workbook.xml.rels",
+            "xl/chartsheets/sheet2.xml",
+            "xl/tables/table1.xml",
+            "xl/tables/table2.xml",
+            "xl/workbook.xml",
+            "xl/worksheets/_rels/sheet1.xml.rels",
+            "xl/worksheets/sheet1.xml",
+        ]
+    );
+    assert_eq!(
+        part(&bytes, "xl/tables/table2.xml"),
+        table(2, "Sales", "G1:G2", &["c"])
+    );
+}
+
+#[test]
 fn a_table_on_a_worksheet_the_workbook_had_writes_its_header_and_joins_the_tables_there() {
     let table_op = on_data(
         "addTable",

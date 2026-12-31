@@ -5,6 +5,7 @@
 use super::{ExistingOp, ExistingSheet, Finished};
 use crate::rows::Lookups;
 use crate::support::package;
+use crate::write::content_op::AddTable;
 use crate::write::op_run::Run;
 use crate::write::row_stream::Maker;
 use crate::write::spools::Spools;
@@ -196,8 +197,20 @@ fn finish_returns_the_edit_when_its_ranges_are_merged_and_an_error_for_the_range
     assert_eq!(refused(stop), expected);
 }
 
+/// A table to add with its header at `at` and `columns` columns.
+fn table(at: &str, columns: usize) -> AddTable {
+    AddTable {
+        name: String::from("T"),
+        at: range(at).first(),
+        columns: (0..columns).map(|n| format!("c{n}")).collect(),
+        last_row: None,
+        style: None,
+        filter_buttons: true,
+    }
+}
+
 #[test]
-fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
+fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_rows_and_tables() {
     let mut sheet = sheet();
     let mut totals = Totals::default();
     let ops = [
@@ -220,22 +233,27 @@ fn removing_what_an_existing_sheet_holds_subtracts_its_merges_runs_and_rows() {
             row: 3,
             height: None,
         },
+        ExistingOp::AddTable(table("D5", 2)),
+        ExistingOp::AddTable(table("G5", 3)),
     ];
     for op in ops {
         sheet.apply(&mut run(), op, READING, &mut totals).unwrap();
     }
-    let counted = |totals: &Totals| (totals.merges, totals.column_runs, totals.row_heights);
-    assert_eq!(counted(&totals), (1, 2, 1));
-    assert_eq!(
+    let counted = |totals: &Totals| {
+        let tables = (totals.tables, totals.table_columns);
         (
-            sheet.held().merges,
-            sheet.held().column_runs,
-            sheet.held().row_heights
-        ),
-        (1, 2, 1)
-    );
-    totals.remove(sheet.held());
-    assert_eq!(counted(&totals), (0, 0, 0));
+            totals.merges,
+            totals.column_runs,
+            totals.row_heights,
+            tables,
+        )
+    };
+    assert_eq!(counted(&totals), (1, 2, 1, (2, 5)));
+    let held = sheet.held();
+    assert_eq!((held.merges, held.column_runs, held.row_heights), (1, 2, 1));
+    assert_eq!((held.tables, held.table_columns), (2, 5));
+    totals.remove(held);
+    assert_eq!(counted(&totals), (0, 0, 0, (0, 0)));
 }
 
 #[test]
