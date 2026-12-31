@@ -40,7 +40,9 @@ const OTHERS: &[&str] = &[
     ),
 ];
 
-/// Children that are refused, or that break the XML.
+/// Children that are refused, or that break the XML. Each is a tag or a whole
+/// element, or has a quote that is never closed: a child that stopped inside a
+/// tag would take the text of the child after it into that tag.
 const BROKEN: &[&str] = &[
     concat!(
         r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">"#,
@@ -52,17 +54,34 @@ const BROKEN: &[&str] = &[
     "<PautoFilter ref=A1:B2/>",
     "<PautoFilter ref=\"A1:B2/>",
     "<q:autoFilter/>",
-    "<PautoFilter",
+    "<PautoFilter<>",
     "&undefined;",
 ];
 
 /// A child of the root, and whether `set_auto_filter` leaves it out.
-fn child() -> impl Strategy<Value = (&'static str, bool)> {
-    prop_oneof![
-        4 => proptest::sample::select(FILTERS).prop_map(|text| (text, true)),
-        8 => proptest::sample::select(OTHERS).prop_map(|text| (text, false)),
-        1 => proptest::sample::select(BROKEN).prop_map(|text| (text, false)),
-    ]
+type Child = (&'static str, bool);
+
+/// The children of the root: at most one of them is of `BROKEN`, because the
+/// open quotes of two would close each other.
+fn children() -> impl Strategy<Value = Vec<Child>> {
+    let child = prop_oneof![
+        1 => proptest::sample::select(FILTERS).prop_map(|text| (text, true)),
+        2 => proptest::sample::select(OTHERS).prop_map(|text| (text, false)),
+    ];
+    let broken = (
+        proptest::sample::select(BROKEN),
+        any::<prop::sample::Index>(),
+    );
+    (
+        proptest::collection::vec(child, 0..8),
+        proptest::option::weighted(0.3, broken),
+    )
+        .prop_map(|(mut children, broken)| {
+            if let Some((text, at)) = broken {
+                children.insert(at.index(children.len() + 1), (text, false));
+            }
+            children
+        })
 }
 
 /// The sheet `xml` with the auto filter `range`, or how many diagnostics it
@@ -93,7 +112,7 @@ fn filtered(xml: &str, range: Option<&str>) -> Result<String, usize> {
 proptest! {
     #[test]
     fn a_worksheet_is_refused_or_written_with_the_new_filter_alone(
-        children in proptest::collection::vec(child(), 0..8),
+        children in children(),
         prefixed in any::<bool>(),
         range in proptest::option::of(Just("C3:XFD1048576")),
         cut in proptest::option::weighted(0.1, 1..400_usize),
