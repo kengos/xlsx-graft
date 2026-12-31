@@ -108,7 +108,8 @@ impl TableEdit {
                 };
                 let moved = moved(content, columns).ok_or_else(|| refused(at, "tableColumns"))?;
                 put(rw, start, opened)?;
-                Ok(moved.into_iter().try_for_each(|event| rw.write(event))?)
+                let out = rw.output_mut();
+                Ok(moved.iter().try_for_each(|text| out.write_all(text))?)
             }
             _ => put(rw, start, opened),
         }

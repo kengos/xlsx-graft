@@ -1,23 +1,28 @@
-//! The content of the `tableColumns` of a table part, held and written again
-//! with its `tableColumn`s in another order.
+//! The content of the `tableColumns` of a table part, held as the text it is
+//! written as, and written again with its `tableColumn`s in another order.
 
 use super::{Rw, misplaced};
 use crate::WriteError;
 use crate::table::walk::{Misplaced, Place, Walk};
+use std::io;
 use xlsx_graft_xml::events::Event;
+use xlsx_graft_xml::{XmlLimits, XmlRewriter};
 
 /// A piece of the content of the `tableColumns`: a `tableColumn` with all it
-/// holds, or an event between two of them, with the end tag of the
-/// `tableColumns` last.
+/// holds, or all that is between two of them, with the end tag of the
+/// `tableColumns` in the last one.
 pub(super) struct Piece {
     column: bool,
-    events: Vec<Event<'static>>,
+    /// The piece as it is written.
+    text: Vec<u8>,
 }
 
 /// The content of the `tableColumns` that starts, its end tag included.
 pub(super) fn content(rw: &mut Rw<'_>, walk: &mut Walk) -> Result<Vec<Piece>, WriteError> {
     let mut buf = Vec::new();
     let mut pieces: Vec<Piece> = Vec::new();
+    // Reads nothing: it writes each event as `rw` would.
+    let mut out = XmlRewriter::new(io::empty(), Vec::new(), &XmlLimits::default());
     // The elements open inside the `tableColumns`.
     let mut depth = 0_usize;
     while let Some(event) = rw.next(&mut buf)? {
@@ -38,12 +43,14 @@ pub(super) fn content(rw: &mut Rw<'_>, walk: &mut Walk) -> Result<Vec<Piece>, Wr
             }
             _ => {}
         }
-        let event = event.into_owned();
-        match pieces.last_mut().filter(|_| inside) {
-            Some(piece) => piece.events.push(event),
+        out.write(event)?;
+        let text = out.output_mut();
+        let same = |piece: &&mut Piece| inside || !(column || piece.column);
+        match pieces.last_mut().filter(same) {
+            Some(piece) => piece.text.append(text),
             None => pieces.push(Piece {
                 column,
-                events: vec![event],
+                text: std::mem::take(text),
             }),
         }
         if last {
@@ -53,30 +60,26 @@ pub(super) fn content(rw: &mut Rw<'_>, walk: &mut Walk) -> Result<Vec<Piece>, Wr
     Ok(pieces)
 }
 
-/// The events of `pieces` with the `tableColumn`s in the order `columns` says,
+/// The texts of `pieces` with the `tableColumn`s in the order `columns` says,
 /// each in the place of the one it replaces, and what is between them where it
 /// was; `None` when `columns` are not the positions of the columns, each once.
-pub(super) fn moved(pieces: Vec<Piece>, columns: &[usize]) -> Option<Vec<Event<'static>>> {
+pub(super) fn moved(pieces: Vec<Piece>, columns: &[usize]) -> Option<Vec<Vec<u8>>> {
     let (mut taken, mut slots) = (Vec::new(), Vec::new());
     for piece in pieces {
         if piece.column {
-            taken.push(Some(piece.events));
+            taken.push(Some(piece.text));
             slots.push(None);
         } else {
-            slots.push(Some(piece.events));
+            slots.push(Some(piece.text));
         }
     }
     if taken.len() != columns.len() {
         return None;
     }
     let mut order = columns.iter();
-    let mut events = Vec::new();
-    for slot in slots {
-        let piece = match slot {
-            Some(between) => between,
-            None => taken.get_mut(*order.next()?)?.take()?,
-        };
-        events.extend(piece);
-    }
-    Some(events)
+    let texts = slots.into_iter().map(|slot| match slot {
+        Some(between) => Some(between),
+        None => taken.get_mut(*order.next()?)?.take(),
+    });
+    texts.collect()
 }

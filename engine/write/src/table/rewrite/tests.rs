@@ -86,6 +86,23 @@ fn rows_of_a_table_with_empty_elements_and_a_prefix_are_written() {
     assert_eq!(rewrite(rows("A1:B7", &[1, 0]), &xml).unwrap(), expected);
 }
 
+#[test]
+fn what_is_between_the_columns_stays_in_its_place_and_what_they_hold_is_not_changed() {
+    let (first, second) = (
+        r#"<tableColumn name='a' id = "1"><x:e xmlns:x="urn:x"><![CDATA[<&]]>&amp;&#65;<x:e /></x:e></tableColumn>"#,
+        "<tableColumn\n name=\"b\"/>",
+    );
+    let table = |one: &str, two: &str| {
+        format!(
+            r#"<table xmlns="{NS}" ref="A1:B2"><tableColumns> <?p i?><!-- 1 -->{one}<!-- 2 --> <o:x xmlns:o="urn:o"><tableColumn/>t</o:x>{two} <!-- 3 --></tableColumns><tableStyleInfo/></table>"#
+        )
+    };
+    let xml = table(first, second);
+    assert_eq!(rewrite(rows("A1:B2", &[0, 1]), &xml).unwrap(), xml);
+    let moved = table(second, first);
+    assert_eq!(rewrite(rows("A1:B2", &[1, 0]), &xml).unwrap(), moved);
+}
+
 /// The refusal of the part `xml` with `change`: its code and its message.
 fn refusal(change: TableChange, xml: &str) -> (String, String) {
     match rewrite(change, xml) {
