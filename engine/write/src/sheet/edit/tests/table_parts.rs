@@ -64,6 +64,11 @@ fn a_table_part_is_added_before_the_end_of_the_table_parts_and_all_are_counted()
             format!("<tableParts><!--c-->{one}</tableParts>"),
             format!(r#"<tableParts count="2"><!--c-->{one}{new}</tableParts>"#),
         ),
+        // Only a `tablePart` is counted, and only in the `tableParts`.
+        (
+            format!(r#"<drawing>{one}</drawing><tableParts count="1">{one}<x/></tableParts>"#),
+            format!(r#"<drawing>{one}</drawing><tableParts count="2">{one}<x/>{new}</tableParts>"#),
+        ),
         (
             r#"<tableParts count="0"/>"#.to_owned(),
             format!(r#"<tableParts count="1">{new}</tableParts>"#),
