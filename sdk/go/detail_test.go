@@ -28,7 +28,7 @@ func TestTheDetailOfTheStatusOfARunIsTheWholeOfStderr(t *testing.T) {
 	const reason = "the CLI exited with status 1"
 	for _, c := range []struct{ stderr, message, detail string }{
 		{"", reason, ""},
-		{" \n\t\r ", reason, ""},
+		{" \n\t\v\f\r ", reason, ""},
 		{"oops\n", reason + ": oops", ""},
 		{"  oops  \n", reason + ": oops", ""},
 		{"\u00a0oops\u00a0\n", reason + ": \u00a0oops\u00a0", ""},
