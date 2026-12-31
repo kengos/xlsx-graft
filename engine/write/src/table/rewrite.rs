@@ -42,7 +42,7 @@ pub enum TableChange {
 ///
 /// The range and the columns are not checked against the rows of the sheet: the
 /// header cells hold the names of the columns. A `Range` and `Rows` are for a
-/// table whose [`columns`](crate::sheet::SheetTable::columns) are known. For
+/// [`resizable`](crate::sheet::SheetTable::resizable) table. For
 /// another one whose elements are not where the schema has them, or for
 /// `Rows` whose `columns` are not the positions of the columns the part has,
 /// `finish` reports an `xml_schema_invalid` at the part and writes nothing.

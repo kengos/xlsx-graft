@@ -44,7 +44,7 @@ impl RowCells {
 /// would follow.
 ///
 /// A table follows the rows when its range can be changed
-/// ([`SheetTable::columns`]), the first row is below its header (not above its
+/// ([`SheetTable::resizable`]), the first row is below its header (not above its
 /// first row, for a table with no header) and no lower than right below it, the
 /// last row is below it, one of its columns has a cell and none is in the range
 /// of an array formula, and the range it would have shares no cell with
@@ -71,7 +71,6 @@ pub(in crate::write) fn follow(
 /// The range of `table` down to the last of `rows`, when the table and the rows
 /// are such that it follows them, whatever else the sheet holds.
 fn grown(table: &SheetTable, rows: &RowCells) -> Option<CellRange> {
-    table.columns.as_ref()?;
     let (first, last) = (table.table.first(), table.table.last());
     let below_header = match table.header {
         Some(header) => rows.rows.0 > header.last().row(),
@@ -79,7 +78,8 @@ fn grown(table: &SheetTable, rows: &RowCells) -> Option<CellRange> {
     };
     let next = rows.rows.0 <= last.row().saturating_add(1);
     let columns = (first.column(), last.column());
-    let follows = below_header
+    let follows = table.resizable
+        && below_header
         && next
         && rows.rows.1 > last.row()
         && rows.columns.any_in(columns.0, columns.1)

@@ -1,7 +1,7 @@
 //! Table parts made at random, some of them broken, written with each change:
 //! the part is refused, or what is written is read again with the range given
-//! and the columns in the order given. A part whose columns `ExistingTable`
-//! knows is never refused.
+//! and the columns in the order given. A part that is `resizable` for
+//! `ExistingTable` is never refused.
 
 use super::{TableChange, TableEdit};
 use crate::sheet::CellRange;
@@ -76,6 +76,14 @@ fn read(xml: &str) -> Option<ExistingTable> {
     read.ok().flatten()
 }
 
+/// The names of the columns of the part `xml`, when its table is read and
+/// `resizable`.
+fn names_of(xml: &str) -> Option<Vec<String>> {
+    read(xml).filter(|table| table.resizable)?;
+    let names = ExistingTable::column_names(xml.as_bytes(), &WriteLimits::default().xml);
+    Some(names.unwrap())
+}
+
 fn rewrite(change: TableChange, xml: &str) -> Option<String> {
     let mut out = Vec::new();
     let mut edit = TableEdit::new(change, WriteLimits::default());
@@ -108,7 +116,7 @@ proptest! {
         let cut = cut.filter(|&at| at < xml.len());
         xml.truncate(cut.unwrap_or(xml.len()));
         let before = read(&xml);
-        let names = before.as_ref().and_then(|table| table.columns.clone());
+        let names = names_of(&xml);
         let range = CellRange::parse("A1:C9").unwrap();
 
         // The first column goes to any place.
@@ -132,7 +140,7 @@ proptest! {
                 prop_assert_eq!(after.range, range);
                 prop_assert!(!after.insert_row);
                 if names.is_some() {
-                    prop_assert_eq!(after.columns, columns);
+                    prop_assert_eq!(names_of(&got), columns);
                 }
             }
         }

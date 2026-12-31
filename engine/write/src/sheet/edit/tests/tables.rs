@@ -1,14 +1,15 @@
 //! `SheetEdit::tables` on a sheet with more than one relationship to a table
 //! part: every relationship to a part gives its table, and the part is read
-//! once.
+//! once. `SheetTable::column_names`: the names of the columns of one table, read
+//! from its part.
 
-use super::{R, REL, SHEET, TABLE, part, sheet, zip};
-use crate::WriteLimits;
+use super::{R, REL, SHEET, TABLE, package, part, sheet, zip};
 use crate::sheet::SheetEdit;
+use crate::{WriteError, WriteLimits};
 use std::cell::Cell;
 use std::io::{Cursor, Read, Result, Seek, SeekFrom};
 use std::rc::Rc;
-use xlsx_graft_diagnostics::Diagnostics;
+use xlsx_graft_diagnostics::{Diagnostics, Location};
 use xlsx_graft_package::{Limits, Package};
 
 /// A zip that counts the bytes read of it.
@@ -97,4 +98,48 @@ fn a_part_that_many_relationships_target_is_read_once() {
     let (found, many) = opened(&[1, 2, 1, 2, 1, 2, 2, 1], &tables);
     assert_eq!(found.len(), 8);
     assert!(once > 200_000 && many < once + 100_000, "{once} {many}");
+}
+
+/// The package of a sheet with the table part `table`.
+fn of_table(table: &str) -> Package<Cursor<Vec<u8>>> {
+    let rels = format!(
+        r#"<Relationships xmlns="{REL}"><Relationship Id="rId1" Type="{R}/table" Target="../tables/table1.xml"/></Relationships>"#
+    );
+    package(zip(
+        &[&sheet("<sheetData/>")],
+        &[
+            ("xl/worksheets/_rels/sheet1.xml.rels", "", &rels),
+            ("xl/tables/table1.xml", TABLE, table),
+        ],
+    ))
+}
+
+#[test]
+fn the_names_of_the_columns_are_read_from_the_part_of_the_table() {
+    let columns = r#"<tableColumn name="b_x000a_"/><tableColumn name="a"/>"#;
+    let xml = table("A1:B3", 0).replace(r#"<tableColumn name="a"/>"#, columns);
+    let mut book = of_table(&xml);
+    let (limits, mut diagnostics) = (WriteLimits::default(), Diagnostics::new());
+    let edit = SheetEdit::open(&mut book, &part(SHEET), &limits, &mut diagnostics);
+    let edit = edit.unwrap().unwrap();
+    let table = &edit.tables()[0];
+    let names = table.column_names(&mut book, &limits, &mut diagnostics);
+    assert_eq!(names.unwrap().unwrap(), ["b\n", "a"]);
+    assert!(diagnostics.records().is_empty());
+
+    // A package whose part is not well formed, and one that has no such part.
+    let names = table.column_names(&mut of_table("<table>"), &limits, &mut diagnostics);
+    assert_eq!(names.unwrap(), None);
+    let [record] = diagnostics.records() else {
+        panic!("{:?}", diagnostics.records());
+    };
+    assert_eq!(
+        record.location,
+        Location::default().with_part("/xl/tables/table1.xml")
+    );
+    let mut other = package(zip(&[&sheet("<sheetData/>")], &[]));
+    let error = table.column_names(&mut other, &limits, &mut diagnostics);
+    assert!(
+        matches!(error, Err(WriteError::PartMissing { name }) if name == "/xl/tables/table1.xml")
+    );
 }

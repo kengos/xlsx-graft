@@ -1,5 +1,6 @@
 //! [`ExistingTable`]: what the part of a table the workbook has says of its
-//! range and its columns (ECMA-376-1:2016 §18.5.1.2).
+//! range, and the names of its columns, read apart because they are kept only
+//! while they are compared (ECMA-376-1:2016 §18.5.1.2).
 
 use super::walk::{Place, Walk};
 use crate::sheet::{CellRange, attribute};
@@ -8,7 +9,7 @@ use xlsx_graft_diagnostics::Diagnostic;
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::{XmlLimits, XmlReader};
 
-/// The range of a table, its header rows and its columns, read from its part.
+/// The range of a table and its header rows, read from its part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExistingTable {
     /// The `ref` of the root.
@@ -17,11 +18,11 @@ pub(crate) struct ExistingTable {
     pub(crate) header: Option<CellRange>,
     /// Whether its `insertRow` is true.
     pub(crate) insert_row: bool,
-    /// The names of its columns, when its range can be changed; `None` when it
-    /// has a totals row, when its rows come from a query or an XML map, when it
-    /// has more header rows than rows (`headerRowCount`), and when its part is
-    /// not of the form of the schema ([`Walk`]).
-    pub(crate) columns: Option<Vec<String>>,
+    /// Whether its range can be changed: it has no totals row, its rows do not
+    /// come from a query or an XML map, it has no more header rows than rows
+    /// (`headerRowCount`), and its part is of the form of the schema
+    /// ([`Walk`]), each of its columns, no more than a sheet has, with a name.
+    pub(crate) resizable: bool,
 }
 
 /// The most columns a sheet has.
@@ -39,11 +40,38 @@ impl ExistingTable {
     ///
     /// The diagnostic of XML that is not well formed or is past `limits`.
     pub(crate) fn read(bytes: &[u8], limits: &XmlLimits) -> Result<Option<Self>, Diagnostic> {
+        Self::read_with(bytes, limits, |_| ())
+    }
+
+    /// The names of the columns of the table of the part `bytes`, from the
+    /// left, with their escapes undone. They are those of all its columns when
+    /// the table is `resizable`; of another one, a column with no name and
+    /// those past the most a sheet has are left out.
+    ///
+    /// # Errors
+    ///
+    /// As [`read`](Self::read).
+    pub(crate) fn column_names(
+        bytes: &[u8],
+        limits: &XmlLimits,
+    ) -> Result<Vec<String>, Diagnostic> {
+        let mut names = Vec::new();
+        Self::read_with(bytes, limits, |name| names.push(unescaped(name)))?;
+        Ok(names)
+    }
+
+    /// As [`read`](Self::read), with each column's name, as the part has it,
+    /// given to `column`, for no more columns than a sheet has.
+    fn read_with(
+        bytes: &[u8],
+        limits: &XmlLimits,
+        mut column: impl FnMut(&str),
+    ) -> Result<Option<Self>, Diagnostic> {
         let mut reader = XmlReader::open(bytes, limits)?;
         let mut buf = Vec::new();
         let mut walk = Walk::default();
         let mut root = None;
-        let mut columns = Some(Vec::new());
+        let (mut columns, mut formed) = (0_usize, true);
         loop {
             let (start, opened) = match reader.read_event_into(&mut buf)? {
                 Event::Start(start) => (start, true),
@@ -58,22 +86,24 @@ impl ExistingTable {
             match walk.enter(&reader.resolve_element(start.name()), opened) {
                 Ok(Place::Root) => root = Self::of_root(&start),
                 Ok(Place::Column) => {
-                    let name = attribute(&start, "name").map(|name| unescaped(&name));
-                    columns = columns.zip(name).and_then(with_name);
+                    columns = columns.saturating_add(1);
+                    let name = attribute(&start, "name").filter(|_| columns <= MAX_COLUMNS);
+                    formed &= name.is_some();
+                    name.iter().for_each(|name| column(name));
                 }
                 Ok(Place::Child(_) | Place::Other) => {}
-                Err(_) => columns = None,
+                Err(_) => formed = false,
             }
         }
         Ok(root.map(|root| Self {
-            columns: columns.filter(|_| root.columns.is_some()),
+            resizable: root.resizable && formed,
             ..root
         }))
     }
 
-    /// The table whose root is `start`, with no column (`None` when the
-    /// attributes of the root say that its range cannot be changed); `None`
-    /// when `start` has no `ref` that is a range.
+    /// The table whose root is `start`, `resizable` when the attributes of the
+    /// root say nothing against it; `None` when `start` has no `ref` that is a
+    /// range.
     fn of_root(start: &BytesStart<'_>) -> Option<Self> {
         let value = |key| attribute(start, key).map(|text| text.trim().to_owned());
         let range = CellRange::parse(&value("ref")?).ok()?;
@@ -89,15 +119,9 @@ impl ExistingTable {
             range,
             header: header_of(range, rows.unwrap_or(1)),
             insert_row: insert_row.is_some_and(|text| text == "1" || text == "true"),
-            columns: (!totals && !bound && fits).then(Vec::new),
+            resizable: !totals && !bound && fits,
         })
     }
-}
-
-/// `columns` with `name` after them; `None` past the most columns a sheet has.
-fn with_name((mut columns, name): (Vec<String>, String)) -> Option<Vec<String>> {
-    columns.push(name);
-    (columns.len() <= MAX_COLUMNS).then_some(columns)
 }
 
 /// The first `rows` rows of `table`, over its columns, as the header rows;

@@ -1,9 +1,12 @@
 //! [`SheetTable`]: the `ref` of each table of a sheet, and its header rows when
 //! it has them, read from each table part the sheet's Relationships part
 //! targets (`table/existing.rs`). `merge` refuses a range that overlaps a
-//! `ref`, and the caller refuses to write a value to the header cells.
+//! `ref`, and the caller refuses to write a value to the header cells. The names
+//! of the columns are not kept: [`SheetTable::column_names`] reads those of one
+//! table.
 
 use super::SheetEdit;
+use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::CellRange;
 use crate::table::ExistingTable;
@@ -11,7 +14,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
-use xlsx_graft_package::{Package, PartName, Target};
+use xlsx_graft_package::{Package, PartName, Presence, Target};
 use xlsx_graft_xml::XmlLimits;
 
 /// The relationship types of a table part, Transitional and Strict.
@@ -21,7 +24,7 @@ const TABLE_TYPES: [&str; 2] = [
 ];
 
 /// A table of a sheet: its part, its `ref`, the cells of its header rows and
-/// its columns.
+/// whether its range can be changed.
 ///
 /// The header cells hold the names of the table's columns (`tableColumn`'s
 /// `name`); Excel repairs a workbook in which a header cell holds another
@@ -41,16 +44,45 @@ pub struct SheetTable {
     /// Whether the table has no row but an empty one that Excel shows for the
     /// first row (`insertRow`).
     pub insert_row: bool,
-    /// The names of the columns of the table, from the left, when a
-    /// [`TableEdit`](crate::table::TableEdit) can change its range. `None` for
-    /// a table with a totals row (`totalsRowCount`), one whose rows come from
-    /// a query or an XML map (`tableType`), one with more header rows than rows
-    /// (`headerRowCount`), and one whose part is not of the
-    /// form of the schema: a child of the root or of `tableColumns` that is
-    /// out of order, given twice, unknown or in an `mc:AlternateContent`, or a
-    /// column with no name. The names are not compared with the header cells,
-    /// nor their number with the columns of `table`.
-    pub columns: Option<Vec<String>>,
+    /// Whether a [`TableEdit`](crate::table::TableEdit) can change its range.
+    /// It cannot for a table with a totals row (`totalsRowCount`), one whose
+    /// rows come from a query or an XML map (`tableType`), one with more header
+    /// rows than rows (`headerRowCount`), one with more columns than a sheet
+    /// has, and one whose part is not of the form of the schema: a child of the
+    /// root or of `tableColumns` that is out of order, given twice, unknown or
+    /// in an `mc:AlternateContent`, or a column with no name. The number of its
+    /// columns is not compared with the columns of `table`.
+    pub resizable: bool,
+}
+
+impl SheetTable {
+    /// The names of the columns of the table, from the left, read from its part
+    /// in `package`, the one the sheet was opened from: they are not kept with
+    /// the table. They are not compared with the header cells. Of a table that
+    /// is not [`resizable`](Self::resizable), a column with no name and those
+    /// past the most a sheet has are left out.
+    ///
+    /// `Ok(None)` when the part cannot be read (damaged, past `limits.xml` or
+    /// not well formed), with the diagnostic pushed.
+    ///
+    /// # Errors
+    ///
+    /// [`WriteError::PartMissing`] when `package` has no such part,
+    /// [`WriteError::Io`] when reading the package fails.
+    pub fn column_names<R: Read + Seek>(
+        &self,
+        package: &mut Package<R>,
+        limits: &WriteLimits,
+        diagnostics: &mut Diagnostics,
+    ) -> Result<Option<Vec<String>>, WriteError> {
+        let Presence::Part(index) = package.find(&self.part) else {
+            return Err(WriteError::PartMissing {
+                name: self.part.to_string(),
+            });
+        };
+        let names = ExistingTable::column_names;
+        parsed(package, index, &limits.xml, diagnostics, names)
+    }
 }
 
 impl SheetEdit {
@@ -111,7 +143,7 @@ pub(super) fn read<R: Read + Seek>(
                     table: found.range,
                     header: found.header,
                     insert_row: found.insert_row,
-                    columns: found.columns,
+                    resizable: found.resizable,
                 }))
             }
         };

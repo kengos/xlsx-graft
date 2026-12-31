@@ -259,7 +259,7 @@ impl<'s> ExistingSheet<'s> {
             header_refusal(&self.headers, None, run, "")?;
         }
         self.rows.op = Some(RowsOp::ReplaceRows);
-        let header = self.rows.table.map(|table| table.header);
+        let header = self.rows.table.as_ref().map(|table| table.header);
         self.push_rows(run, line, lookups, Start { after: 0, header }, totals)?;
         run.formulas = true;
         Ok(())

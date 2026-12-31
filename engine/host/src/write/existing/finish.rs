@@ -40,16 +40,16 @@ impl ExistingSheet<'_> {
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
-        let replaced = self.rows.table;
+        let replaced = self.rows.table.clone();
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         let tables = self.tables.placed(edit.last_row());
         let mut given: Vec<TableRange> = tables.iter().map(TableRange::from).collect();
         apart(edit.tables().iter().map(|found| found.table), &given)?;
         let mut changes = Vec::new();
         if let Some((table, rows)) = replaced.zip(rows.as_ref()) {
-            let (range, change) = table.place(&mut edit, rows)?;
+            let (range, change) = table.place(&mut edit, rows, open)?;
             given.push(range);
-            changes = change;
+            changes.push(change);
         }
         // The lines are for the refusal of a merged range that overlaps a table
         // added.

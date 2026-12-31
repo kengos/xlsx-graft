@@ -23,21 +23,23 @@ fn range() -> impl Strategy<Value = CellRange> {
 
 /// A table on a range, with 0 to 2 header rows.
 fn table() -> impl Strategy<Value = SheetTable> {
-    let known = proptest::bool::weighted(0.9);
-    (range(), 0..3_u32, known, any::<bool>()).prop_map(|(table, headers, known, insert_row)| {
-        let (first, last) = (table.first(), table.last());
-        let header = headers.checked_sub(1).map(|more| {
-            let row = (first.row() + more).min(last.row());
-            CellRange::new(first, at(last.column(), row))
-        });
-        SheetTable {
-            part: PartName::parse("/xl/tables/table1.xml").unwrap(),
-            table,
-            header,
-            insert_row,
-            columns: known.then(Vec::new),
-        }
-    })
+    let resizable = proptest::bool::weighted(0.9);
+    (range(), 0..3_u32, resizable, any::<bool>()).prop_map(
+        |(table, headers, resizable, insert_row)| {
+            let (first, last) = (table.first(), table.last());
+            let header = headers.checked_sub(1).map(|more| {
+                let row = (first.row() + more).min(last.row());
+                CellRange::new(first, at(last.column(), row))
+            });
+            SheetTable {
+                part: PartName::parse("/xl/tables/table1.xml").unwrap(),
+                table,
+                header,
+                insert_row,
+                resizable,
+            }
+        },
+    )
 }
 
 /// A cell of a row: its column, and the last column of its array formula.
@@ -117,7 +119,7 @@ fn expected(
             .all(|other| !overlap(one.table, other.table))
     });
     let grown = CellRange::new(first, at(last.column(), last_row.max(last.row())));
-    let follows = table.columns.is_some()
+    let follows = table.resizable
         && (start..=last.row() + 1).contains(&first_row)
         && last_row > last.row()
         && has_cell
@@ -164,7 +166,7 @@ fn the_other_ranges_of_a_sheet_are_not_read_when_no_table_would_follow() {
         table: CellRange::parse("A1:B3").unwrap(),
         header: None,
         insert_row: true,
-        columns: Some(Vec::new()),
+        resizable: true,
     };
     let tables = [table];
     assert_eq!(

@@ -1,5 +1,5 @@
-//! What is read of a table part: the `insertRow`, and the names of the columns
-//! of the tables whose range can be changed. The `ref` and the header rows are
+//! What is read of a table part: the `insertRow`, whether the range of the table
+//! can be changed, and the names of the columns of a table whose range can. The `ref` and the header rows are
 //! in the tests of `SheetEdit::tables`.
 
 use super::ExistingTable;
@@ -9,18 +9,26 @@ const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const COLUMNS: &str = r#"<tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns>"#;
 
+/// The part of a table whose root has `attributes` and the content `body`.
+fn part(attributes: &str, body: &str) -> String {
+    format!(
+        r#"<table xmlns="{NS}" xmlns:mc="{MC}" xmlns:o="urn:o" ref="A1:B3" {attributes}>{body}</table>"#
+    )
+}
+
 /// The table of the part whose root has `attributes` and the content `body`.
 fn table(attributes: &str, body: &str) -> ExistingTable {
-    let xml = format!(
-        r#"<table xmlns="{NS}" xmlns:mc="{MC}" xmlns:o="urn:o" ref="A1:B3" {attributes}>{body}</table>"#
-    );
-    let read = ExistingTable::read(xml.as_bytes(), &XmlLimits::default());
+    let read = ExistingTable::read(part(attributes, body).as_bytes(), &XmlLimits::default());
     read.unwrap().unwrap()
 }
 
-/// The names of the columns of the table with `attributes` and `body`.
+/// The names of the columns of the table with `attributes` and `body`, when its
+/// range can be changed.
 fn columns(attributes: &str, body: &str) -> Option<Vec<String>> {
-    table(attributes, body).columns
+    let xml = part(attributes, body);
+    let names = ExistingTable::column_names(xml.as_bytes(), &XmlLimits::default());
+    let names = names.unwrap();
+    table(attributes, body).resizable.then_some(names)
 }
 
 fn names(names: &[&str]) -> Option<Vec<String>> {
@@ -60,7 +68,7 @@ fn the_names_of_the_columns_are_read_with_their_escapes_undone() {
 }
 
 #[test]
-fn a_table_with_a_totals_row_rows_from_elsewhere_or_a_header_past_its_range_has_no_known_columns() {
+fn a_table_with_a_totals_row_rows_from_elsewhere_or_a_header_past_its_range_is_not_resizable() {
     for (attributes, known) in [
         (r#"totalsRowCount="0""#, true),
         (r#"totalsRowShown="1""#, true),
@@ -83,7 +91,7 @@ fn a_table_with_a_totals_row_rows_from_elsewhere_or_a_header_past_its_range_has_
 }
 
 #[test]
-fn a_part_that_is_not_of_the_form_of_the_schema_has_no_known_columns() {
+fn a_part_that_is_not_of_the_form_of_the_schema_is_not_resizable() {
     let filter = r#"<autoFilter ref="A1:B3"/>"#;
     let wrapped = |inner: &str| {
         format!(
@@ -112,7 +120,7 @@ fn a_part_that_is_not_of_the_form_of_the_schema_has_no_known_columns() {
     ];
     for body in cases {
         let read = table("", &body);
-        assert_eq!(read.columns, None, "{body}");
+        assert!(!read.resizable, "{body}");
         // Its range is still known, so that nothing is written over it.
         assert_eq!(read.range.to_string(), "A1:B3", "{body}");
     }
@@ -137,4 +145,8 @@ fn the_names_of_no_more_columns_than_a_sheet_has_are_kept() {
         Some(16_384)
     );
     assert_eq!(columns("", &body(16_385)), None);
+    let names = |xml: &str| ExistingTable::column_names(xml.as_bytes(), &XmlLimits::default());
+    let more = names(&part("", &body(16_385))).unwrap();
+    assert_eq!(more.len(), 16_384);
+    assert!(names("<table>").is_err());
 }
