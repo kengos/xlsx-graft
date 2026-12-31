@@ -15,15 +15,14 @@ use super::{Book, refusal};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_write::WriteLimits;
-use xlsx_graft_write::sheet::CellRange;
 
 impl<R: Read + Seek> Book<'_, R> {
     /// Applies the content op `content`, named `name`, of line `line`.
     ///
     /// # Errors
     ///
-    /// The `Stop` for an op that is not valid or that the sheet refuses, and
-    /// for the failure of the engine.
+    /// The `Stop` for an op that is not valid or that the sheet or the
+    /// workbook refuses, and for the failure of the engine.
     pub(in super::super) fn content(
         &mut self,
         line: u64,
@@ -80,24 +79,10 @@ impl<R: Read + Seek> Book<'_, R> {
             self.recalculate();
         }
         outcome?;
-        filter.map_or(Ok(()), |range| self.filter_name(line, &sheet, range))
-    }
-
-    /// Sets the defined name of the filter of the sheet `sheet` to `range`, or
-    /// removes it, for the `autoFilter` op of line `line`. `self.structure` is
-    /// `Some` when this method is called: `content` opens it.
-    ///
-    /// # Errors
-    ///
-    /// `defined_names_too_many`, about no key of the op.
-    fn filter_name(
-        &mut self,
-        line: u64,
-        sheet: &str,
-        range: Option<CellRange>,
-    ) -> Result<(), Stop> {
-        (self.structure.iter_mut())
-            .try_for_each(|edit| edit.set_filter_name(sheet, range))
-            .map_err(|error| refusal::of_filter_name(&error, line))
+        filter.map_or(Ok(()), |range| {
+            (self.edit(limits, diagnostics)?)
+                .set_filter_name(&sheet, range)
+                .map_err(|error| refusal::of_filter_name(&error, line))
+        })
     }
 }
