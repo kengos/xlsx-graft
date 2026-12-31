@@ -101,11 +101,13 @@
 #                               engine/Cargo.lock; downloads the database.
 #                               .github/workflows/advisories.yml runs it on a
 #                               change of the lockfile and weekly (not required)
-#     make engine:mutants [BASE=<rev>]
+#     make engine:mutants [BASE=<rev>] [MUTANTS_JOBS=<n>]
 #                               cargo-mutants over the engine/ .rs change since
 #                               BASE (default origin/main; git fetch it first),
 #                               the working tree included (git add -N a new
-#                               file); run it by hand before a commit. The
+#                               file); run it by hand once the review comments
+#                               are addressed (MUTANTS_JOBS mutants at a time,
+#                               default 2). The
 #                               `Error N` in the log says why it failed (1: a
 #                               check of the recipe; 2, 3, 4: cargo-mutants'
 #                               missed, timeout, baseline; see
@@ -667,7 +669,7 @@ help: ## Show this help
 # does not decide whether a variable narrowed the gate: a PASS line that
 # carries one is a run with that variable, and the bar is the bare name. A
 # value must not hold a `'`.
-HARNESS_VARS := T NAME V _IN_QUIET JOBS CARGO_VOLUME JVM_GRADLE_SEED
+HARNESS_VARS := T NAME V _IN_QUIET JOBS MUTANTS_JOBS CARGO_VOLUME JVM_GRADLE_SEED
 RUN_ARGS = $(strip $(filter-out $(addsuffix =%,$(HARNESS_VARS)),$(MAKEOVERRIDES)))
 RUN_NAME = $(strip $(or $(NAME),$(T)) $(RUN_ARGS))
 

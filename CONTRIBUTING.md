@@ -60,18 +60,24 @@ runs of a repository with no activity for 60 days.
 `make engine:mutants` runs cargo-mutants over the lines of the `.rs` files under
 `engine/` that changed between the merge base of `BASE` and `HEAD` and the
 working tree (`BASE` defaults to `origin/main`, so `git fetch` first; set
-another with `make engine:mutants BASE=<rev>`). Run it by
-hand before a commit: what it checks changes with `BASE` and the working tree,
-and its time with the size of the change, so it is in neither `make verify` nor
-CI. A new `.rs` file fails it until `git add -N <file>`, so that the diff
-includes it. Surviving mutants are in
+another with `make engine:mutants BASE=<rev>`). Run it by hand once per stage of
+a change, after its review comments are addressed; after a later fix, run it on
+that fix alone with `BASE=<the commit before the fix>`. A fix that only adds
+tests has no mutant of its own: to see that they catch a surviving mutant, run
+it again with the `BASE` that found it. What it checks changes with `BASE` and
+the working tree, and its time with the size of the change, so it is in neither
+`make verify` nor CI. It tests each mutant with the tests of its own crate, then
+those left with the tests of the whole workspace, two mutants at a time
+(`MUTANTS_JOBS=<n>` for another number). A new `.rs` file fails it until
+`git add -N <file>`, so that the diff includes it. Surviving mutants are in
 `engine/target/mutants/mutants.out/missed.txt`; add a test that fails on each
 one, or explain in the pull request why it cannot (an equivalent mutant, dead
 code). The `Error N` in `.make-logs/last-error.log`, not the FAIL line,
 says why it failed: 2 a mutant was missed, 3 a mutant timed out, 4 the
 baseline of the crates cargo-mutants mutates failed, 1 one of the recipe's own
-checks failed (`BASE` is not a commit, an untracked `.rs` file, or the tests of
-the whole workspace on an unmutated copy). See `mk/engine/mutants.mk`.
+checks failed (`BASE` is not a commit, an untracked `.rs` file, `MUTANTS_JOBS`
+is not a whole number from 1, or the tests of the whole workspace fail or do not
+build on an unmutated copy). See `mk/engine/mutants.mk`.
 
 `make sdk:verify:ruby` is the Ruby SDK's, on every supported Ruby (`RUBY_LINES`
 in `mk/sdk/ruby.mk`): rubocop, the specs at 100% line coverage, and the gem built,
