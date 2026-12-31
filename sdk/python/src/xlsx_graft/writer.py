@@ -261,14 +261,13 @@ class Writer:
         finally:
             handle.close()
 
-    # The engine did not make the handle. Read the host's reason at once:
-    # error_message is kept per thread, and the next failing call on the same
-    # thread replaces it.
+    # The engine did not make the handle. Read the host's reason at once: it is
+    # kept per thread, and the next failing call on the same thread replaces
+    # it.
     def _refused(self, status: int) -> Result[WriteOutput]:
         if status == status_diagnostic.INVALID_ARG:
             raise Error(report_errors.bug(status))
-        message = self._call.error_message() if status == status_diagnostic.IO else None
-        return Result.failure((), status_diagnostic.call(status, message))
+        return Result.failure((), status_diagnostic.of_call(status, self._call))
 
 
 def _callable(build: object) -> None:

@@ -44,7 +44,8 @@ def test_returns_an_io_failure_and_does_not_run_for_a_file_that_cannot_be_read(
     assert (result.success, result.diagnostics, calls) == (False, (), [])
     assert result.error is not None
     assert result.error.code == "io"
-    assert result.error.message.startswith("the file could not be read: ")
+    message = result.error.message
+    assert message.startswith("the file could not be read: [Errno 2] ")
 
 
 def test_raises_type_error_for_a_path_of_the_wrong_kind() -> None:

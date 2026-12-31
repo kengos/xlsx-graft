@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from xlsx_graft import Error, verify_report
+from xlsx_graft import Diagnostic, Error, verify_report
 
 RECORD = (
     '{"code":"part_denied","severity":"error","message":"m","args":{},"location":{},'
@@ -24,9 +24,11 @@ def test_fails_with_the_engines_diagnostics_and_the_results_io_error_as_the_erro
     result = verify_report.call(0, report(ok="false", records=RECORD).encode())
     assert (result.success, result.value, result.error) == (False, None, None)
     assert [d.code for d in result.diagnostics] == ["part_denied"]
-    io = verify_report.call(0, report(ok="false", error='{"code":"io","message":"gone"}').encode())
+    io = verify_report.call(
+        0, report(ok="false", error='{"code":"io","message":"gone","detail":"all"}').encode()
+    )
     assert io.error is not None
-    assert (io.error.code, io.error.message, io.error.severity) == ("io", "gone", "error")
+    assert io.error == Diagnostic("io", "error", "gone", detail="all")
 
 
 @pytest.mark.parametrize(

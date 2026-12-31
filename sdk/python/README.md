@@ -381,6 +381,28 @@ its `with` block or after its `build` function returned
 entered twice, a result read before the book is closed, the values a
 writer refuses, listed under Writing a workbook).
 
+## Messages and their detail
+
+A `Diagnostic`'s `message` is one short line. When it quotes a text (a path, a
+sheet's name, an error of the operating system) in less than the whole of it,
+`detail` is the same sentence whole. It is `None` otherwise, also where the
+text cut may be the workbook's, and for a result that could not be read
+(`diagnostics_unreadable`). So `d.detail or d.message` is the most a diagnostic
+says:
+
+```python
+if result.error:
+    # repr escapes a line break and what a terminal would act on.
+    print(f"{result.error.code}: {result.error.detail or result.error.message!r}", file=sys.stderr)
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+`detail` is as long as what you passed, and always valid Unicode. A diagnostic
+of `result.diagnostics` has none (`args["detail"]` of some codes is another
+thing: the workbook's words).
+
 ## Where the engine library comes from
 
 The package never downloads anything. It loads the first of:
