@@ -1,20 +1,30 @@
 //! [`ExistingTable`]: what the part of a table the workbook has says of its
-//! range (ECMA-376-1:2016 §18.5.1.2).
+//! range and its columns (ECMA-376-1:2016 §18.5.1.2).
 
-use crate::sheet::{CellRange, attribute, is_main};
-use xlsx_graft_cell::CellRef;
+use super::walk::{Place, Walk};
+use crate::sheet::{CellRange, attribute};
+use xlsx_graft_cell::{CellRef, unescaped};
 use xlsx_graft_diagnostics::Diagnostic;
-use xlsx_graft_xml::events::Event;
+use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::{XmlLimits, XmlReader};
 
-/// The range of a table and its header rows, read from its part.
+/// The range of a table, its header rows and its columns, read from its part.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ExistingTable {
     /// The `ref` of the root.
     pub(crate) range: CellRange,
     /// The cells of the header rows; `None` for a table with none.
     pub(crate) header: Option<CellRange>,
+    /// Whether its `insertRow` is true.
+    pub(crate) insert_row: bool,
+    /// The names of its columns, when its range can be changed; `None` when it
+    /// has a totals row, when its rows come from a query or an XML map, and
+    /// when its part is not of the form of the schema ([`Walk`]).
+    pub(crate) columns: Option<Vec<String>>,
 }
+
+/// The most columns a sheet has.
+const MAX_COLUMNS: usize = 16_384;
 
 impl ExistingTable {
     /// The table of the part `bytes`, read to its end; `None` when its root is
@@ -30,28 +40,59 @@ impl ExistingTable {
     pub(crate) fn read(bytes: &[u8], limits: &XmlLimits) -> Result<Option<Self>, Diagnostic> {
         let mut reader = XmlReader::open(bytes, limits)?;
         let mut buf = Vec::new();
+        let mut walk = Walk::default();
         let mut root = None;
-        let mut first = true;
+        let mut columns = Some(Vec::new());
         loop {
-            match reader.read_event_into(&mut buf)? {
-                Event::Start(start) | Event::Empty(start) => {
-                    if first && is_main(&reader.resolve_element(start.name()), "table") {
-                        let rows = attribute(&start, "headerRowCount")
-                            .and_then(|text| text.trim().parse::<u32>().ok());
-                        root = attribute(&start, "ref")
-                            .and_then(|text| CellRange::parse(text.trim()).ok())
-                            .map(|range| Self {
-                                range,
-                                header: header_of(range, rows.unwrap_or(1)),
-                            });
-                    }
-                    first = false;
+            let (start, opened) = match reader.read_event_into(&mut buf)? {
+                Event::Start(start) => (start, true),
+                Event::Empty(start) => (start, false),
+                Event::End(_) => {
+                    walk.leave();
+                    continue;
                 }
-                Event::Eof => return Ok(root),
-                _ => {}
+                Event::Eof => break,
+                _ => continue,
+            };
+            match walk.enter(&reader.resolve_element(start.name()), opened) {
+                Ok(Place::Root) => root = Self::of_root(&start),
+                Ok(Place::Column) => {
+                    let name = attribute(&start, "name").map(|name| unescaped(&name));
+                    columns = columns.zip(name).and_then(with_name);
+                }
+                Ok(Place::Child(_) | Place::Other) => {}
+                Err(_) => columns = None,
             }
         }
+        Ok(root.map(|root| Self {
+            columns: columns.filter(|_| root.columns.is_some()),
+            ..root
+        }))
     }
+
+    /// The table whose root is `start`, with no column (`None` when the
+    /// attributes of the root say that its range cannot be changed); `None`
+    /// when `start` has no `ref` that is a range.
+    fn of_root(start: &BytesStart<'_>) -> Option<Self> {
+        let value = |key| attribute(start, key).map(|text| text.trim().to_owned());
+        let range = CellRange::parse(&value("ref")?).ok()?;
+        let rows = value("headerRowCount").and_then(|text| text.parse::<u32>().ok());
+        let totals = value("totalsRowCount").is_some_and(|text| text.parse::<u32>() != Ok(0));
+        let bound = value("tableType").is_some_and(|text| text != "worksheet");
+        let insert_row = value("insertRow");
+        Some(Self {
+            range,
+            header: header_of(range, rows.unwrap_or(1)),
+            insert_row: insert_row.is_some_and(|text| text == "1" || text == "true"),
+            columns: (!totals && !bound).then(Vec::new),
+        })
+    }
+}
+
+/// `columns` with `name` after them; `None` past the most columns a sheet has.
+fn with_name((mut columns, name): (Vec<String>, String)) -> Option<Vec<String>> {
+    columns.push(name);
+    (columns.len() <= MAX_COLUMNS).then_some(columns)
 }
 
 /// The first `rows` rows of `table`, over its columns, as the header rows;
@@ -62,3 +103,6 @@ fn header_of(table: CellRange, rows: u32) -> Option<CellRange> {
     let end = CellRef::new(table.last().column(), last_row);
     end.map(|end| CellRange::new(first, end))
 }
+
+#[cfg(test)]
+mod tests;

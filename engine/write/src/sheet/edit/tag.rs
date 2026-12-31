@@ -49,7 +49,7 @@ fn push(text: &mut String, key: &str, value: &str) {
 /// (`None`): an attribute already there keeps its place and an absent one
 /// is added at the end. The other attributes, namespace declarations
 /// included, keep their values as written, single quotes aside.
-pub(in crate::sheet) fn retag(
+pub(crate) fn retag(
     start: &BytesStart<'_>,
     changes: &[(&str, Option<String>)],
 ) -> BytesStart<'static> {

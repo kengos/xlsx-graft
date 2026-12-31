@@ -26,9 +26,12 @@ pub(crate) fn is_main(resolved: &Resolved<'_, '_>, local: &str) -> bool {
 
 /// Whether the name is `local` in the markup compatibility namespace.
 pub(super) fn is_markup(resolved: &Resolved<'_, '_>, local: &str) -> bool {
-    let (namespace, name) = resolved;
+    in_markup(&resolved.0) && resolved.1.as_ref() == local
+}
+
+/// Whether the namespace is the markup compatibility one.
+pub(crate) fn in_markup(namespace: &ResolveResult<'_>) -> bool {
     matches!(namespace, ResolveResult::Bound(Namespace(ns)) if *ns == MARKUP)
-        && name.as_ref() == local
 }
 
 /// The child of a worksheet's root the name is, when it is an element of the
@@ -41,6 +44,6 @@ pub(super) fn child_kind(resolved: &Resolved<'_, '_>) -> Option<WorksheetChild> 
 }
 
 /// Whether the namespace is the main one.
-fn in_main(namespace: &ResolveResult<'_>) -> bool {
+pub(crate) fn in_main(namespace: &ResolveResult<'_>) -> bool {
     matches!(namespace, ResolveResult::Bound(Namespace(ns)) if MAIN.contains(ns))
 }
