@@ -1,7 +1,7 @@
 //! `Maker`: from which byte the writer of a sheet's rows spills the deflated
 //! rows, for a workbook written to a file and for one written to memory.
 
-use super::{Maker, Stream};
+use super::{Maker, Start, Stream};
 use crate::write::session::Sink;
 use crate::write::spools::split;
 use xlsx_graft_cell::{CellValue, DateSystem};
@@ -25,7 +25,7 @@ fn stream(after: u32) -> Stream<'static> {
         1 << 20,
         DateSystem::Base1900,
     );
-    Stream::new(maker.writer(), after)
+    Stream::new(maker.writer(), Start::after(after))
 }
 
 #[test]

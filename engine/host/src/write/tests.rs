@@ -19,6 +19,7 @@ mod existing_headers;
 mod existing_pivot;
 mod existing_rows;
 mod follow_append;
+mod follow_replace;
 mod formulas;
 mod layout;
 mod number_properties;

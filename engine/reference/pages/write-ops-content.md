@@ -61,9 +61,9 @@ Writes rows after the last row of a sheet the workbook had. The keys and the row
 - After the rows are written, a `cell`, a `rowHeight`, an `addTable` or a `merge` with `clearValues` for a row that is not above the first row `appendRows` wrote is `row_in_appended_rows` (`args.row`, `args.firstRow`); a row above it can still be written.
 - A table the workbook had whose last row is right above the rows follows them: when the workbook is saved, its range (`ref`), with that of its filter buttons, ends at the last appended row that has a cell. The rows are counted by their cells, one that gives only a `style` included; a row with only a height does not count. A table follows when all of these hold:
   - The first appended row is below its header (at its first row or below, for a table with no header), and no lower than the row right below its range. An empty table, whose range is the header and one empty row, takes its first row there.
-  - It has no totals row, its rows do not come from a query or an XML map, and its part is of the form of the schema.
+  - It has no totals row, its rows do not come from a query or an XML map, and its part is of the form of the schema, with no more header rows than rows.
   - One of its columns has a cell in the appended rows, and none is in the range of an array formula or in the column of a formula that spills there.
-  - The longer range shares no cell with another table, a merged range or the auto filter of the sheet, those of the other ops of the session included.
+  - The longer range shares no cell with another table, a merged range or the auto filter of the sheet, those of the other ops of the session included, and no two tables of the sheet share one already.
 - A table that does not follow keeps its range, and the op is not refused for it: a note below a table can be appended and merged. The result does not say which tables followed. A table does not follow rows that are lower because the sheet has rows of cell formats alone below the table, nor a value a `cell` op writes right below it. The auto filter of the sheet does not follow. The conditions of the filter of a table that follows stay, and hide none of the appended rows until the filter is applied again in Excel.
 - Any value written to a sheet the workbook had asks Excel to calculate the workbook when it is opened.
 - Refusals: `rows_on_added_sheet` (the sheet was added by the session; use `rows`), `rows_replaced` (a `replaceRows` op replaced the sheet's rows), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`. The batch's own faults are those of `rows`.
@@ -81,7 +81,13 @@ Writes rows in place of the rows of a sheet the workbook had.
 
 - The first row of the first `replaceRows` op that leaves out `row` is row 1, and the rows of a later `replaceRows` op follow the last row of the one before it.
 - After it, `cell`, `rowHeight`, `appendRows`, `addTable` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`, `protectSheet` and `unprotectSheet` are accepted.
-- Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row, which the rows would replace; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`.
+- A sheet with one table that has one header row takes rows that hold that header: in the row and the columns of the table's header, the names of all its columns, each once, in any order, as strings that are the same character for character. The other cells of the row, and the rows above it, hold what the rows give.
+  - The table then ends at the last new row that has a cell (one that gives only a `style` included), and no higher than the row below its header, so it can also get shorter. Its columns are put in the order of the header, each with its `id` and its formula.
+  - The conditions and the sort of its filter are removed, and the filter buttons stay.
+  - A column cannot be renamed, added or removed: the rows are `table_header`.
+  - The new range shares no cell with a merged range or the auto filter of the sheet, and no range of an array formula of the rows is in one of its columns (`table_array`). These are found when the workbook is saved.
+- A table with no header row does not change, unless the sheet also has one with a header row, which is `table_header`.
+- Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row that cannot take the rows: it has a totals row, more than one header row or rows from a query or an XML map, the sheet has another table, or the rows do not hold its header; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`; and, when the workbook is saved, `table_array`, `table_merge`, `merge_table` and `auto_filter_table`.
 
 ## cell
 

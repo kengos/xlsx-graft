@@ -162,3 +162,27 @@ fn a_table_with_no_header_row_still_refuses_a_merge_that_overlaps_its_ref() {
         })
     );
 }
+
+#[test]
+fn the_ranges_of_later_calls_are_compared_with_the_range_a_table_is_given() {
+    let mut edit = with_tables(&[table(r#"ref="A1:B9""#), table(r#"ref="D1:E3""#)]);
+    edit.set_table_range(0, r("A1:B3"));
+    // There is no third table.
+    edit.set_table_range(2, r("G1:H3"));
+    let ranges: Vec<String> = (edit.tables().iter())
+        .map(|found| found.table.to_string())
+        .collect();
+    assert_eq!(ranges, ["A1:B3", "D1:E3"]);
+    edit.merge(r("A4:B4")).unwrap();
+    edit.merge(r("G1:H1")).unwrap();
+    edit.set_auto_filter(Some(r("A5:B9"))).unwrap();
+    let (range, table) = (r("A3:C3"), r("A1:B3"));
+    assert_eq!(
+        edit.merge(range),
+        Err(SheetError::MergeTable { range, table })
+    );
+    assert_eq!(
+        edit.set_auto_filter(Some(range)),
+        Err(SheetError::AutoFilterTable { range, table })
+    );
+}

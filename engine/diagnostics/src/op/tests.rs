@@ -430,6 +430,10 @@ fn the_op_reasons_and_refusals_of_tables_have_a_sentence() {
         "the table overlaps the table `A1:C5`, and a cell can be in one table only"
     );
     assert_eq!(
+        refused(TableArray, "A1:C5"),
+        "an array formula is in a column of the table `A1:C5`, and Excel repairs a workbook that has one in a table"
+    );
+    assert_eq!(
         refused(TableMerge, "A1:B1"),
         "the table overlaps the merged range `A1:B1`, and cells of a table cannot be merged"
     );

@@ -43,6 +43,7 @@ mod formats;
 mod headers;
 mod layout;
 mod merges;
+mod replaced;
 mod rows;
 mod table;
 

@@ -22,24 +22,24 @@ fn row(number: u32, cells: &[&str]) -> String {
 }
 
 /// The content of a worksheet of the rows 1 to `last`, then `after`.
-fn rows(last: u32, after: &str) -> String {
+pub(super) fn rows(last: u32, after: &str) -> String {
     let rows: String = (1..=last).map(|number| row(number, &["A", "B"])).collect();
     format!("<sheetData>{rows}</sheetData>{after}")
 }
 
 /// The table `Items` of the columns a, b and c on `range`.
-fn items(range: &str) -> String {
+pub(super) fn items(range: &str) -> String {
     table(1, "Items", range, ABC)
 }
 
 /// As [`items`], with the attribute `attribute` on the root.
-fn items_with(range: &str, attribute: &str) -> String {
+pub(super) fn items_with(range: &str, attribute: &str) -> String {
     items(range).replace(" totalsRowShown", &format!(" {attribute} totalsRowShown"))
 }
 
 /// The table parts, in order, that the ops `ops` leave of `tables`, on a sheet
 /// `Ledger` with the content `body`.
-fn after(body: &str, tables: &[String], ops: &[&str]) -> Vec<String> {
+pub(super) fn after(body: &str, tables: &[String], ops: &[&str]) -> Vec<String> {
     let input = workbook_of_tables(body, tables, &[]);
     let bytes = written(&[&[OPEN], ops, &[MODIFIED]].concat(), Some(&input));
     let part = |number| zip_entry(&bytes, &format!("xl/tables/table{number}.xml")).unwrap();

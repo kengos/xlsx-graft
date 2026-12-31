@@ -18,8 +18,9 @@ pub(crate) struct ExistingTable {
     /// Whether its `insertRow` is true.
     pub(crate) insert_row: bool,
     /// The names of its columns, when its range can be changed; `None` when it
-    /// has a totals row, when its rows come from a query or an XML map, and
-    /// when its part is not of the form of the schema ([`Walk`]).
+    /// has a totals row, when its rows come from a query or an XML map, when it
+    /// has more header rows than rows (`headerRowCount`), and when its part is
+    /// not of the form of the schema ([`Walk`]).
     pub(crate) columns: Option<Vec<String>>,
 }
 
@@ -80,11 +81,15 @@ impl ExistingTable {
         let totals = value("totalsRowCount").is_some_and(|text| text.parse::<u32>() != Ok(0));
         let bound = value("tableType").is_some_and(|text| text != "worksheet");
         let insert_row = value("insertRow");
+        // With more header rows than rows, a longer range would have more of
+        // them than the header read.
+        let held = (range.last().row()).abs_diff(range.first().row());
+        let fits = rows.is_none_or(|rows| rows <= held.saturating_add(1));
         Some(Self {
             range,
             header: header_of(range, rows.unwrap_or(1)),
             insert_row: insert_row.is_some_and(|text| text == "1" || text == "true"),
-            columns: (!totals && !bound).then(Vec::new),
+            columns: (!totals && !bound && fits).then(Vec::new),
         })
     }
 }

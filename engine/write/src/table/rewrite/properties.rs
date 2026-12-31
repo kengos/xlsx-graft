@@ -81,8 +81,10 @@ fn rewrite(change: TableChange, xml: &str) -> Option<String> {
     let mut edit = TableEdit::new(change, WriteLimits::default());
     match edit.rewrite(&mut xml.as_bytes(), &mut out) {
         Ok(()) => Some(String::from_utf8(out).unwrap()),
-        Err(WriteError::Invalid(_)) => None,
-        Err(other) => panic!("not a refusal of the part: {other}"),
+        Err(error) => {
+            assert!(matches!(error, WriteError::Invalid(_)), "{error}");
+            None
+        }
     }
 }
 

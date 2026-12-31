@@ -18,7 +18,7 @@ The MCP server has no tool that writes a workbook. Write a workbook with the com
    - `describe_sheet` (CLI: `xlsx-graft describe-sheet`) returns no formulas.
    - `appendRows` writes after the last row of the sheet, also when that row is a row of totals or holds no value.
    - No op inserts a row.
-   - `appendRows` extends the range of a table the workbook had when the rows are right below it (the page `write-ops-content` gives the conditions), and `cell` does not. No op extends the range that a formula such as `SUM` refers to.
+   - `appendRows` extends the range of a table the workbook had when the rows are right below it (the page `write-ops-content` gives the conditions), and `cell` does not. `replaceRows` sets the range of the one table of a sheet when the rows hold its header, and is refused for any other sheet that has a table with a header row. No op extends the range that a formula such as `SUM` refers to.
 6. Check what a `cell` op replaces. On a sheet of an opened workbook, a `cell` op that writes a value keeps the cell's format, discards the cell's formula and cached value, and asks Excel to calculate the workbook when Excel opens it. The op is refused (`cell_in_formula`) when a formula of the sheet owns the cell.
 
 ## Write to a new path

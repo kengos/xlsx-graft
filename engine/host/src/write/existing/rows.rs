@@ -49,20 +49,22 @@
 //!   `addTable` or a `merge` with `clearValues` for the sheet before the
 //!   `replaceRows` op, and then `table_header` for a sheet that has a table
 //!   with a header row (the rows replace the header cells too; hint: the `ref`
-//!   of the first such table). `appendRows` has no such check: its rows are
-//!   after the last row of the part, and the header of a table is in the rows
-//!   the part has.
+//!   of the first such table), unless it is the one table of the sheet and the
+//!   rows hold the names of its columns in its header (`replaced.rs`).
+//!   `appendRows` has no such check: its rows are after the last row of the
+//!   part, and the header of a table is in the rows the part has.
 //!
 //! The entry of the sheet in the result's `sheets` gives `rowsOp`, the op that
 //! named the sheet, and `firstRow` and `lastRow`, the first and last row the
 //! `appendRows` or `replaceRows` ops wrote.
 
 use super::headers::header_refusal;
+use super::replaced::ReplacedTable;
 use super::{ExistingSheet, engine};
 use crate::rows::Lookups;
 use crate::write::op_run::Run;
 use crate::write::report::RowsOp;
-use crate::write::row_stream::{Maker, Stream, batch};
+use crate::write::row_stream::{Maker, Start, Stream, batch};
 use crate::write::stop::{Extra, Stop};
 use crate::write::tables::RowCells;
 use crate::write::totals::Totals;
@@ -77,15 +79,20 @@ pub(super) struct SheetRows<'s> {
     op: Option<RowsOp>,
     /// The writer of the rows, made when an op gives the first row.
     stream: Option<Stream<'s>>,
+    /// The table that gets the rows of the `replaceRows` ops.
+    pub(super) table: Option<ReplacedTable>,
 }
 
 /// The rows the `appendRows` or `replaceRows` ops wrote to a sheet, when the
 /// session saves: the op that named the sheet, the first and last row written
-/// (`None` for no row), and where their cells are (`None` for no cell).
+/// (`None` for no row), where their cells are (`None` for no cell), and what
+/// the rows have in the header row of the table that gets them (empty when they
+/// have no such row, or no table gets them).
 pub(in super::super) struct RowsWritten {
     pub(in super::super) op: RowsOp,
     pub(in super::super) rows: Option<(u32, u32)>,
     pub(super) cells: Option<RowCells>,
+    pub(super) header: Vec<Option<String>>,
 }
 
 impl SheetRows<'_> {
@@ -94,6 +101,7 @@ impl SheetRows<'_> {
         Self {
             op: None,
             stream: None,
+            table: None,
         }
     }
 
@@ -161,6 +169,8 @@ impl SheetRows<'_> {
         let Some(op) = self.op else {
             return Ok(None);
         };
+        let header = self.stream.as_ref().and_then(Stream::header);
+        let header = header.map(|header| header.names().to_vec());
         let given = self.stream.map(Stream::finish).transpose();
         let given = given.map_err(Stop::from)?;
         let spooled = match (op, given) {
@@ -174,7 +184,12 @@ impl SheetRows<'_> {
             (RowsOp::ReplaceRows, Some(spooled)) => engine(edit.replace_rows(spooled))?,
             (_, None) => {}
         }
-        Ok(Some(RowsWritten { op, rows, cells }))
+        Ok(Some(RowsWritten {
+            op,
+            rows,
+            cells,
+            header: header.unwrap_or_default(),
+        }))
     }
 }
 
@@ -208,7 +223,7 @@ impl<'s> ExistingSheet<'s> {
         if let Some(stream) = &mut self.rows.stream {
             stream.follow(after);
         }
-        self.push_rows(run, line, lookups, after, totals)?;
+        self.push_rows(run, line, lookups, Start::after(after), totals)?;
         self.edited = true;
         run.formulas = true;
         Ok(())
@@ -220,9 +235,8 @@ impl<'s> ExistingSheet<'s> {
     /// # Errors
     ///
     /// `rows_edited` after an op that changed the rows; `table_header` for a
-    /// sheet that has a table with a header row (`headers.rs`), since the rows
-    /// replace the header cells too; `row_out_of_order` for
-    /// a row not after the row before it or, for the first row of a later
+    /// sheet that has a table with a header row (`headers.rs`) and not one that
+    /// can get the rows (`replaced.rs`); `row_out_of_order` for a row not after the row before it or, for the first row of a later
     /// `replaceRows`, the last row of the `replaceRows` op before it; and
     /// `op_invalid`, `date_out_of_range` and `sheets_with_rows_too_many` as
     /// [`append_rows`](Self::append_rows) gives them.
@@ -237,22 +251,27 @@ impl<'s> ExistingSheet<'s> {
             let reason = OpRefusal::RowsEdited;
             return Err(Stop::refused(run.line, run.op, "", reason, ""));
         }
-        header_refusal(&self.headers, None, run, "")?;
+        if self.rows.op.is_none() {
+            self.rows.table = ReplacedTable::of(self.edit.tables(), run.line);
+        }
+        if self.rows.table.is_none() {
+            header_refusal(&self.headers, None, run, "")?;
+        }
         self.rows.op = Some(RowsOp::ReplaceRows);
-        self.push_rows(run, line, lookups, 0, totals)?;
+        let header = self.rows.table.map(|table| table.header);
+        self.push_rows(run, line, lookups, Start { after: 0, header }, totals)?;
         run.formulas = true;
         Ok(())
     }
 
     /// Pushes the rows of the line `line` to the writer of the sheet, which
-    /// is made when the first row is pushed; the first row must be after the
-    /// row `after`.
+    /// is made, from `start`, when the first row is pushed.
     fn push_rows(
         &mut self,
         run: &mut Run<'_>,
         line: &[u8],
         lookups: &Lookups<'_>,
-        after: u32,
+        start: Start,
         totals: &mut Totals,
     ) -> Result<(), Stop> {
         let maker = &self.maker;
@@ -260,7 +279,7 @@ impl<'s> ExistingSheet<'s> {
             totals.open_rows_sheet(run)?;
             Ok(maker.writer())
         };
-        batch(line, lookups, &mut self.rows.stream, after, open, run)
+        batch(line, lookups, &mut self.rows.stream, start, open, run)
     }
 }
 

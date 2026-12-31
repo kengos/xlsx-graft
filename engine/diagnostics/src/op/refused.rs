@@ -155,6 +155,7 @@ pub(crate) fn refused_message(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
         OpRefusal::TableHeader
+        | OpRefusal::TableArray
         | OpRefusal::AutoFilterTable
         | OpRefusal::TableNameInvalid
         | OpRefusal::TableNameTaken
@@ -175,6 +176,9 @@ fn table_message(reason: OpRefusal, hint: &Echo, max: OptionalNumber) -> String 
     match reason {
         OpRefusal::TableHeader => format!(
             "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
+        ),
+        OpRefusal::TableArray => format!(
+            "an array formula is in a column of the table `{hint}`, and Excel repairs a workbook that has one in a table"
         ),
         OpRefusal::AutoFilterTable => {
             format!(

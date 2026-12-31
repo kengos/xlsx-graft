@@ -33,7 +33,7 @@ pub(in crate::write) struct TableRange {
 
 impl TableRange {
     /// The refusal `reason` of the op, with the range `hint`.
-    fn refused(&self, reason: OpRefusal, hint: CellRange) -> Stop {
+    pub(in crate::write) fn refused(&self, reason: OpRefusal, hint: CellRange) -> Stop {
         Stop::refused(self.line, self.op, self.pointer, reason, &hint.to_string())
     }
 }

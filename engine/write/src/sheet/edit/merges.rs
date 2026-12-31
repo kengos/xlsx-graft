@@ -90,6 +90,13 @@ impl Merges {
         kept.chain(added).filter_map(|entry| entry.range)
     }
 
+    /// Compares the ranges of later calls with `range` for the table at the
+    /// position `index`.
+    pub(super) fn set_table(&mut self, index: usize, range: CellRange) {
+        let table = self.tables.get_mut(index);
+        table.into_iter().for_each(|table| *table = range);
+    }
+
     /// The `ref` of the first table of the sheet that shares a cell with
     /// `range`.
     pub(super) fn table_over(&self, range: CellRange) -> Option<CellRange> {

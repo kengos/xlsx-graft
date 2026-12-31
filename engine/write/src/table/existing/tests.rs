@@ -60,7 +60,7 @@ fn the_names_of_the_columns_are_read_with_their_escapes_undone() {
 }
 
 #[test]
-fn a_table_with_a_totals_row_or_with_rows_from_elsewhere_has_no_known_columns() {
+fn a_table_with_a_totals_row_rows_from_elsewhere_or_a_header_past_its_range_has_no_known_columns() {
     for (attributes, known) in [
         (r#"totalsRowCount="0""#, true),
         (r#"totalsRowShown="1""#, true),
@@ -71,6 +71,11 @@ fn a_table_with_a_totals_row_or_with_rows_from_elsewhere_has_no_known_columns() 
         (r#"tableType="queryTable""#, false),
         (r#"tableType="xml""#, false),
         (r#"totalsRowCount="1" tableType="xml""#, false),
+        // The range `A1:B3` has 3 rows.
+        (r#"headerRowCount="0""#, true),
+        (r#"headerRowCount="x""#, true),
+        (r#"headerRowCount="3""#, true),
+        (r#"headerRowCount="4""#, false),
     ] {
         let got = columns(attributes, COLUMNS);
         assert_eq!(got, names(&["a", "b"]).filter(|_| known), "{attributes}");

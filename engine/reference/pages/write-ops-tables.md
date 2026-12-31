@@ -8,7 +8,7 @@ tools: []
 
 Each of these ops names the sheet it writes to as `sheet`: one the session added with `addSheet`, or one the workbook had. A sheet that is not a worksheet (a chartsheet, a dialogsheet or a macro sheet) is `not_worksheet`.
 
-The range of a table the workbook had follows the rows `appendRows` writes right below it; `write-ops-content` says when. The range of a table an `addTable` op adds is the one its section below says.
+The range of a table the workbook had follows the rows `appendRows` writes right below it; `write-ops-content` says when. It is that of the new rows after `replaceRows`, when they hold the header of the table. The range of a table an `addTable` op adds is the one its section below says.
 
 This is a session that puts a filter on the rows it writes to one sheet, and makes a table of the rows it writes to another.
 
@@ -41,7 +41,7 @@ Puts the filter buttons of Excel on the first row of a range, or removes the fil
 - The op sets no filter condition. The conditions and the sort of the filter the workbook had are not kept, also when `range` is the range it had. The rows those conditions hid stay hidden, and so does the mark of the sheet that its rows are filtered (`filterMode` of `sheetPr`).
 - Excel keeps the range in a hidden defined name of the sheet too, `_xlnm._FilterDatabase`. The op sets that name, or removes it for `null`, when the op is applied: a later `renameSheet`, `moveSheet` or `deleteSheet` changes it as it changes every defined name, and a later `setDefinedName` or `removeDefinedName` for that name wins over the op.
 - The range does not grow: rows written below it later are not part of the filter.
-- The filter of a table is the table's own, and the op does not change it. A range that shares a cell with a table, one the workbook had or one an `addTable` op adds, is `auto_filter_table`. It is found when the workbook is saved, at the line of the last `autoFilter` op of the sheet; the range of an earlier one is not checked.
+- The filter of a table is the table's own, and the op does not change it. A range that shares a cell with a table, one the workbook had or one an `addTable` op adds, is `auto_filter_table` (a table that takes the rows of `replaceRows` is compared with the range it has after them). It is found when the workbook is saved, at the line of the last `autoFilter` op of the sheet; the range of an earlier one is not checked.
 - The op is accepted before and after `replaceRows`, and does not ask Excel to calculate the workbook when it is opened.
 - Faults: `required` (hint `range`), `wrong_type` (the hint is `a string or null`), `not_range`, `single_cell_range`, `unknown_key`.
 - An `autoFilter`, or the `sortState` of the sheet, that the worksheet has inside an `mc:AlternateContent` (markup that gives a choice of content to applications) cannot be replaced or removed: with a range and with `null`, the workbook is not written, and the diagnostic is `xml_schema_invalid` (`unexpected_element`, naming whichever of the two comes first inside one) at the worksheet part. `null` on a sheet that has no `autoFilter` changes nothing, also when it has such a `sortState`. The filter of a custom view is not the sheet's, and stays.

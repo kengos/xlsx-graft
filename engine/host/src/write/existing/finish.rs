@@ -22,13 +22,16 @@ impl ExistingSheet<'_> {
     /// to each cell, the ranges the `merge` ops with `clearValues` cleared, the
     /// rows written, the tables to add and the changes to the tables the
     /// worksheet has come with it. The rows are given first, because a table
-    /// without a `lastRow` ends at the last of them, and the tables that follow
-    /// the rows are looked for last, among all the ranges the sheet then holds.
+    /// without a `lastRow` ends at the last of them, then the table that gets
+    /// the rows of `replaceRows` has its range, which the ranges merged and the
+    /// filter are compared with, and the tables that follow the rows of
+    /// `appendRows` are looked for last, among all the ranges the sheet then
+    /// holds.
     ///
     /// # Errors
     ///
     /// See [`PendingFormats::resolve`], [`SheetRows::finish`], [`apart`],
-    /// [`HeldMerges::merge_into`], [`off_merges`], [`HeldFilter::set_in`] and
+    /// [`ReplacedTable::place`], [`HeldMerges::merge_into`], [`off_merges`], [`HeldFilter::set_in`] and
     /// [`off_filters`], in this order.
     pub(in super::super) fn finish<R: Read + Seek>(
         self,
@@ -37,10 +40,17 @@ impl ExistingSheet<'_> {
     ) -> Result<Finished, Stop> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
+        let replaced = self.rows.table;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         let tables = self.tables.placed(edit.last_row());
-        let given: Vec<TableRange> = tables.iter().map(TableRange::from).collect();
+        let mut given: Vec<TableRange> = tables.iter().map(TableRange::from).collect();
         apart(edit.tables().iter().map(|found| found.table), &given)?;
+        let mut changes = Vec::new();
+        if let Some((table, rows)) = replaced.zip(rows.as_ref()) {
+            let (range, change) = table.place(&mut edit, rows)?;
+            given.push(range);
+            changes = change;
+        }
         // The lines are for the refusal of a merged range that overlaps a table
         // added.
         let lines = if tables.is_empty() {
@@ -59,13 +69,13 @@ impl ExistingSheet<'_> {
         let filters = edit.auto_filter_ranges().iter();
         let filters = filters.map(|&range| Taken { range, line });
         off_filters(filters, &given)?;
-        let changes = appended(rows.as_ref()).map(|cells| {
-            follow(edit.tables(), cells, || {
+        if let Some(cells) = appended(rows.as_ref()) {
+            changes = follow(edit.tables(), cells, || {
                 let added = given.iter().map(|table| table.range);
                 let filters = edit.auto_filter_ranges().iter().copied();
                 added.chain(edit.merged_ranges()).chain(filters).collect()
-            })
-        });
+            });
+        }
         Ok(Finished {
             edit,
             part: self.part,
@@ -73,7 +83,7 @@ impl ExistingSheet<'_> {
             clears: self.clears,
             rows,
             tables,
-            changes: changes.unwrap_or_default(),
+            changes,
         })
     }
 }

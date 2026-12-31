@@ -165,10 +165,14 @@ impl SheetEdit {
     /// is not in the list.
     ///
     /// The caller that writes a value to a cell of a header, or replaces the
-    /// rows of a sheet that has a table with a header row, refuses it: Excel
-    /// repairs a workbook in which the header cell of a table holds a value
-    /// other than its column's name, and `set_cell`, `clear_merged_values` and
-    /// `replace_rows` do not refuse such a write.
+    /// rows of a sheet that has a table with a header row by rows that do not
+    /// hold the names of its columns there, refuses it: Excel repairs a
+    /// workbook in which the header cell of a table holds a value other than
+    /// its column's name, and `set_cell`, `clear_merged_values` and
+    /// `replace_rows` do not refuse such a write. When the rows of a table
+    /// change, the caller writes its part again with a
+    /// [`TableEdit`](crate::table::TableEdit), and gives its new range to
+    /// [`set_table_range`](Self::set_table_range).
     #[must_use]
     pub fn tables(&self) -> &[SheetTable] {
         &self.tables

@@ -3,7 +3,7 @@
 //! pushing a row is as a [`Stop`]: the refusals the sheet reports, and the
 //! engine's failure for any other error.
 
-use super::Stream;
+use super::{Start, Stream};
 use crate::rows::{Lookups, RowsReadError, read_with};
 use crate::write::op_run::{Cut, Run};
 use crate::write::rows_fault;
@@ -21,9 +21,7 @@ pub(in crate::write) const ROWS_KEYS: &[&str] = &["op", "sheet"];
 /// writer in `stream` as it is read, so the rows before the one that has a
 /// fault are written when the fault is found.
 ///
-/// `after` is the row the first row must be after when `stream` holds no
-/// writer: the last row of the sheet for `appendRows`, and 0 for a sheet the
-/// session added and for `replaceRows`.
+/// `start` is what a stream is made with when `stream` holds none.
 ///
 /// When `stream` holds no writer, the first row makes one with `open`, so a
 /// batch with no row makes none. `open` returns a `Stop` when the sheet may
@@ -39,14 +37,14 @@ pub(in super::super) fn batch<'s>(
     line: &[u8],
     lookups: &Lookups<'_>,
     stream: &mut Option<Stream<'s>>,
-    after: u32,
+    start: Start,
     open: &mut dyn FnMut(&Run<'_>) -> Result<RowsWriter<'s>, Stop>,
     run: &mut Run<'_>,
 ) -> Result<(), Stop> {
-    let last = stream.as_ref().map_or(after, Stream::last_row);
+    let last = stream.as_ref().map_or(start.after, Stream::last_row);
     let mut index = 0;
     let mut push = |row: &Row<'_>| -> Result<(), Pushed> {
-        let stream = Stream::opened(stream, after, || open(run)).map_err(Pushed::Stop)?;
+        let stream = Stream::opened(stream, start, || open(run)).map_err(Pushed::Stop)?;
         stream.push(row).map_err(Pushed::Write)?;
         let formula =
             |cell: &xlsx_graft_write::RowCell<'_>| matches!(cell.value, CellValue::Formula { .. });

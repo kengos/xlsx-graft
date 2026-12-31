@@ -1,7 +1,7 @@
 //! The header rows of a table on a worksheet the workbook had, end to end
 //! through the public functions: a `cell` op that writes a value to a cell of
-//! them and a `replaceRows` op for a sheet that has a table with a header row
-//! are `table_header`, and what is accepted (a `style` alone, the cells
+//! them and a `replaceRows` op whose rows do not hold them are `table_header`
+//! (the rows that do are in `follow_replace.rs`), and what is accepted (a `style` alone, the cells
 //! outside the header rows, a table with no header row, `appendRows` and
 //! `merge` with `clearValues`). Each refusal is compared by its code, its
 //! args, and the line and pointer of its location; one test of each kind of

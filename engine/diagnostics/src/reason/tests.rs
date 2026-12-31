@@ -255,7 +255,7 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""unprotect_on_added_sheet","metadata_unreadable","cell_in_formula","#,
             r#""rows_on_added_sheet","row_in_appended_rows","rows_replaced","rows_edited","table_header","#,
             r#""auto_filter_table","table_name_invalid","table_name_taken","table_overlap","#,
-            r#""table_merge","tables_too_many","table_columns_too_many"]"#
+            r#""table_merge","tables_too_many","table_columns_too_many","table_array"]"#
         ),
     );
 }

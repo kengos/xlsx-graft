@@ -3,19 +3,22 @@
 //! [`Maker`] that makes it when the first row or cell is given, and the
 //! [`Stream`] that writes the rows to it as the ops give them. A `cell` op
 //! writes its cell to the open row at once, so the stream holds the number of
-//! the row, the column of its last cell and the number of the first row
-//! written, and nothing else: the memory does not grow with the number of
-//! rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
+//! the row, the column of its last cell, the number of the first row written
+//! and the strings of one row when it is made to ([`HeaderNames`]), and nothing
+//! else: the memory does not grow with the number of rows or of cells. [`batch()`] reads the rows of a `rows`, `appendRows` or
 //! `replaceRows` op and pushes them to a stream.
 
 mod batch;
+mod header;
 
 use super::spools::Spools;
 use super::stop::Stop;
 use xlsx_graft_cell::{DateSystem, Written};
+use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::{Row, RowCell, RowsWriter, SpooledRows, WriteError};
 
 pub(super) use batch::batch;
+pub(super) use header::HeaderNames;
 // The keys of a `rows` op outside its batch, for the tests that compare them
 // with the JSON Schema of the ops.
 #[cfg(test)]
@@ -74,36 +77,58 @@ pub(super) struct Stream<'s> {
     /// The number of the first row pushed that the writer writes (it has a
     /// cell or a height); `None` while no such row has been pushed.
     first_row: Option<u32>,
+    /// The strings of the header row of a table, taken from the rows pushed.
+    header: Option<HeaderNames>,
+}
+
+/// What a [`Stream`] is made with.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Start {
+    /// The row the first row must be after: the last row of the sheet for
+    /// `appendRows`, and 0 for a sheet the session added and for
+    /// `replaceRows`.
+    pub(super) after: u32,
+    /// The cells of a row whose strings the stream keeps
+    /// ([`Stream::header`]).
+    pub(super) header: Option<CellRange>,
+}
+
+impl Start {
+    /// A start after the row `after`, with no header.
+    pub(super) fn after(after: u32) -> Self {
+        Self {
+            after,
+            header: None,
+        }
+    }
 }
 
 impl<'s> Stream<'s> {
-    /// A stream that writes with `writer`, which has no row. `after` is the
-    /// row the first row must be after: the last row of the sheet for
-    /// `appendRows`, and 0 for a sheet the session added and for
-    /// `replaceRows`.
-    pub(super) fn new(writer: RowsWriter<'s>, after: u32) -> Self {
+    /// A stream that writes with `writer`, which has no row, from `start`.
+    pub(super) fn new(writer: RowsWriter<'s>, start: Start) -> Self {
         Self {
             writer,
-            last_row: after,
+            last_row: start.after,
             open_column: None,
             first_row: None,
+            header: start.header.map(HeaderNames::of),
         }
     }
 
     /// The stream in `slot`, made with the writer `open` gives when the slot
-    /// holds none, after the row `after` (see [`new`](Self::new)).
+    /// holds none, from `start`.
     ///
     /// # Errors
     ///
     /// The `Stop` of `open`, which leaves the slot empty.
     pub(super) fn opened<'a>(
         slot: &'a mut Option<Self>,
-        after: u32,
+        start: Start,
         open: impl FnOnce() -> Result<RowsWriter<'s>, Stop>,
     ) -> Result<&'a mut Self, Stop> {
         let stream = match slot.take() {
             Some(stream) => stream,
-            None => Self::new(open()?, after),
+            None => Self::new(open()?, start),
         };
         Ok(slot.insert(stream))
     }
@@ -131,6 +156,12 @@ impl<'s> Stream<'s> {
         self.first_row
     }
 
+    /// The strings of the header the stream was made with, when a row was
+    /// pushed there.
+    pub(super) fn header(&self) -> Option<&HeaderNames> {
+        self.header.as_ref()
+    }
+
     /// The column of the last cell of the open row, when a row is open.
     pub(super) fn open_column(&self) -> Option<u16> {
         self.open_column
@@ -155,6 +186,9 @@ impl<'s> Stream<'s> {
             return Err(WriteError::RowOutOfOrder { row, last });
         }
         self.writer.push(row)?;
+        if let Some(header) = &mut self.header {
+            header.take(row);
+        }
         let written = !row.cells.is_empty() || row.height.is_some();
         if written && self.first_row.is_none() {
             self.first_row = Some(row.number);

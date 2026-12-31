@@ -46,10 +46,12 @@ impl SheetEdit {
     ///   part (`c:numCache`, `c:strCache`); Excel reads the cells again when
     ///   it opens the workbook.
     /// - A table of the sheet whose header cell is not the text of its
-    ///   `tableColumn`'s `name` is repaired by Excel: the caller reads
-    ///   [`tables`](Self::tables) and refuses the call
-    ///   when the sheet has a table with a header row, since the rows
-    ///   replace the header cells too.
+    ///   `tableColumn`'s `name` is repaired by Excel, and the range of a
+    ///   table stays as it was: the caller reads [`tables`](Self::tables) and
+    ///   refuses the call when the sheet has a table with a header row whose
+    ///   names `rows` does not hold in the header cells, which they replace
+    ///   too, and gives the part of the table the new range with a
+    ///   [`TableEdit`](crate::table::TableEdit).
     /// - `sharedStrings` is neither read nor written: the strings the part's
     ///   cells used stay in the table as unused `si` and the `count` of the
     ///   `sst` is as it was.

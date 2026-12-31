@@ -124,8 +124,8 @@ reasons! {
         /// `number_formats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
         /// A `merge` range overlaps a table of the sheet, one of the workbook
-        /// or one an `addTable` op added; `hint` is the table's range. Found
-        /// when the workbook is saved, or, for a `merge` with `clearValues`
+        /// (with the range it has after a `replaceRows` op) or one an `addTable`
+        /// op added; `hint` is the table's range. Found when the workbook is saved, or, for a `merge` with `clearValues`
         /// that overlaps a table of the workbook, when its op is applied.
         MergeTable => "merge_table",
         /// An `unmerge` range is not a range the sheet merges, with these
@@ -181,7 +181,9 @@ reasons! {
         /// A `cell` op that writes a value (any tag, `value: null` included)
         /// to a cell of the header rows of a table of a sheet the workbook
         /// had, or a `replaceRows` op for a sheet that has a table with a
-        /// header row, which replaces the header cells too; `hint` is the
+        /// header row, when it is not the one table of the sheet, its range
+        /// cannot change, or the rows do not hold the names of its columns in
+        /// its header row (found when the workbook is saved); `hint` is the
         /// `ref` of the table. Or a `cell` op that writes a value to a header
         /// cell of a table an `addTable` op added to such a sheet, or a `merge`
         /// op with `clearValues` that would clear one; `hint` is then the range
@@ -190,9 +192,9 @@ reasons! {
         /// The `range` of an `autoFilter` op shares a cell with a table of the
         /// sheet, which has a filter of its own; `hint` is the table's range.
         /// Or the table of an `addTable` op shares a cell with the auto filter
-        /// the sheet had in the workbook; `hint` is the filter's range. Found
-        /// when the workbook is saved, for the last `autoFilter` op of the
-        /// sheet.
+        /// the sheet had in the workbook, or the range a table has after a
+        /// `replaceRows` op does; `hint` is the filter's range. Found when the
+        /// workbook is saved, for the last `autoFilter` op of the sheet.
         AutoFilterTable => "auto_filter_table",
         /// The `name` of an `addTable` op is not a name a table may have; the
         /// rules, and so `hint`, are those of `defined_name_invalid` for a name
@@ -207,8 +209,9 @@ reasons! {
         /// session added, it is reported for the later op. Found when the
         /// workbook is saved.
         TableOverlap => "table_overlap",
-        /// The table of an `addTable` op shares a cell with a range the sheet
-        /// merged in the workbook; `hint` is the merged range. Found when the
+        /// The table of an `addTable` op, or the range a table has after a
+        /// `replaceRows` op, shares a cell with a range the sheet merged in the
+        /// workbook; `hint` is the merged range. Found when the
         /// workbook is saved. A range that a `merge` op merged is `merge_table`
         /// for the `merge` op.
         TableMerge => "table_merge",
@@ -218,5 +221,10 @@ reasons! {
         /// The tables the session adds would have more than `max` columns in
         /// all. The tables of a sheet that is deleted are not counted.
         TableColumnsTooMany => "table_columns_too_many",
+        /// A row of a `replaceRows` op has an array formula, or a formula that
+        /// spills, whose range is in a column of the table that gets the rows;
+        /// `hint` is the range the table would have. Found when the workbook is
+        /// saved.
+        TableArray => "table_array",
     }
 }
