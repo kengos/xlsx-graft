@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module XlsxGraft
-  # The errors the reports ({VerifyReport}, {ViewReport}, {WriteReport}) make
-  # from what the engine returned.
+  # The errors the reports ({VerifyReport}, {ViewReport}, {WriteReport},
+  # {EngineDiagnostics}) make from what the engine returned.
   #
   # @api private
   module ReportErrors
@@ -14,7 +14,8 @@ module XlsxGraft
         "the engine refused a call this gem built (status #{status}): a bug of the gem"
       end
 
-      # @param error [Hash, nil] the `error` of the engine's result
+      # @param error [Hash, nil] the `error` of an engine's JSON: a result's,
+      #   or a book's diagnostics'
       # @return [Diagnostic, nil] nil when the engine gave no error
       def failure(error)
         error && StatusDiagnostic.of(error.fetch("code"), error.fetch("message"))
