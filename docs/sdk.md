@@ -1622,7 +1622,7 @@ the sentence of the operating system it quotes is an `Echo`. `detail` is the
 same sentence with that text whole, its line feeds and control characters
 included, and is a string only when it says more than `message`:
 
-| `error.code` | What `message` quotes | `detail` when `message` cuts it |
+| `error.code` | What `message` quotes | `detail` when `message` says less |
 | --- | --- | --- |
 | `io` | a path (the workbook, the policy file), or what the operating system says | the whole sentence |
 | `io` | the name of a part, in the few sentences about a workbook the writer cannot write | `null` |
@@ -1632,9 +1632,13 @@ included, and is a string only when it says more than `message`:
 
 So a string in `detail` is the whole of the message, and a `null` says that
 `message` is whole or that what it cuts is the workbook's: a workbook is
-somebody else's, and decides how long its names are. `detail` is as long as the
-path or the name the caller gave. It is always valid Unicode: a byte of a path
-that is not UTF-8 is U+FFFD in it, and in `message`.
+somebody else's, and decides how long its names are. `detail` has no limit
+of its own: it is as long as the path, the name or the sentence of the
+operating system it quotes. It is always valid Unicode: a byte of the path of a
+workbook to read or of a policy file that is not UTF-8 is U+FFFD in it, and in
+`message`. The path in a sentence about the output of `write` is the one of the
+temporary file beside it, as the operating system's error writes it: in quotes,
+a line feed as `\n` and such a byte as `\xFF`, in both.
 
 The reason after a path or a sheet's name stays in `message` however long the
 path or the name is, as only the quoted text is cut. Of a sentence of the
@@ -1646,8 +1650,9 @@ The C ABI lends the two with `xlsx_graft_error_message` and
 `xlsx_graft_error_detail` when a call returns `XLSX_GRAFT_ERR_IO` (the length of
 the detail is 0 for a `null`), and the Node.js addon returns `message` and
 `detail` beside `status`. The text output of the CLI and of the MCP tools has
-`message` alone, but for `sheets` and `read` when the file cannot be opened,
-whose line on stderr has the path whole. An element of `diagnostics` has no
+`message` alone. `sheets` and `read` have no result when the file cannot be
+opened, in JSON either: a line on stderr says why, with the path whole, its
+line feeds too. An element of `diagnostics` has no
 `detail` of this kind: `args.detail` of some codes quotes the workbook, and is
 an `Echo`.
 

@@ -30,10 +30,10 @@ JSON (--format json) is one line, a contract:
                null} when the file cannot be opened, is not a regular file, or
                stopped being readable while it was read. detail is the whole
                message when message cuts the path or what the operating system
-               says, null otherwise. What is wrong inside the file (not a zip, a
-               part that cannot be read) is a diagnostic. parts is empty
-               when the package could not be opened (not a zip, say), and
-               when error is io
+               says or leaves out a control character of it, null otherwise.
+               What is wrong inside the file (not a zip, a part that cannot be
+               read) is a diagnostic. parts is empty when the package could not
+               be opened (not a zip, say), and when error is io
   diagnostics  every problem found, as every host prints them
   complete     false when a Relationships part was not read, or a
                relationship was not kept, that may have targeted a part

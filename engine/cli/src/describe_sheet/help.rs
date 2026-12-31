@@ -37,7 +37,8 @@ JSON (--format json) is one line, a contract:
                sheet_not_worksheet (a chartsheet, a dialog sheet or a macro
                sheet) and sheet_unreadable. detail is the whole message when
                message cuts the path, the name given with --sheet or what the
-               operating system says, null otherwise
+               operating system says or leaves out a control character of it,
+               null otherwise
   diagnostics  every problem found, as every host prints them
   sheet        {"index": N, "name": TEXT, "kind": KIND, "state": STATE} as
                sheets prints a sheet; null when no sheet was chosen, or when

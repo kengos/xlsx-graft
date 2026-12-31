@@ -49,7 +49,8 @@ The last line is the end:
                sheet_ambiguous (two sheets have the name),
                sheet_not_worksheet (a chartsheet, a dialog sheet or a macro
                sheet) and sheet_unreadable. detail is the whole message when
-               message cuts the name given with --sheet, null otherwise
+               message cuts the name given with --sheet or leaves out a control
+               character of it, null otherwise
   diagnostics  every problem found in the workbook, as every host prints
                them
 

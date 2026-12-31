@@ -41,6 +41,11 @@ fn a_name_of_the_workbook_is_quoted_short_and_is_never_in_the_detail() {
             assert_eq!(failure.detail, None);
         }
     }
+    let name = format!("/xl/\n{}", "a".repeat(300));
+    let whole = WriteError::PartMissing { name: name.clone() }.to_string();
+    let shown: String = whole.chars().filter(|c| *c != '\n').take(200).collect();
+    let failure = Failure::of_write(WriteError::PartMissing { name });
+    assert_eq!(failure.message, format!("{shown}…"));
 }
 
 #[test]

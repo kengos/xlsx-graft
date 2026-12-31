@@ -145,7 +145,9 @@
  *
  *    The result is {"ok": B, "error": null | {"code": C, "message": M,
  *    "detail": D}, "diagnostics": [...], ...} (D the whole message when M cuts
- *    it, or null) and then the keys of what the view shows;
+ *    the path, the name asked for or what the operating system says, or null:
+ *    M is whole, or what it cuts is a name of the workbook) and then the keys
+ *    of what the view shows;
  *    docs/sdk.md (Listing parts, Describing a sheet) gives them. Its keys
  *    and types are fixed; a new key may be added, so ignore keys you do not
  *    know.
@@ -273,7 +275,8 @@
  *    "counts": {...}, "carriedCounts": {...}, "error": null | {"code": "io",
  *    "message": M, "detail": D}, "diagnostics": [...], "carriedDiagnostics":
  *    [...], "stylesPart": null | {...}, "sheets": [...]}. D is the whole
- *    message when M cuts it, or null. Its keys and types are
+ *    message when M cuts a path or what the operating system says, or null: M
+ *    is whole, or what it cuts is a name of the workbook. Its keys and types are
  *    fixed; a new key may be added, so ignore keys you do not know. It
  *    returns XLSX_GRAFT_ERR_WRITE_PENDING only while the handle still takes
  *    ops; once the session has stopped it can be read without a finish.
@@ -505,8 +508,9 @@ int32_t xlsx_graft_error_message(const uint8_t **out_ptr, size_t *out_len);
  * text in less than the whole of it: *out_ptr points at its UTF-8 bytes,
  * *out_len holds their count. *out_len is 0 when the message is whole, when
  * the last such call returned XLSX_GRAFT_ERR_REQUEST_INVALID, and before any
- * such call. It can hold line feeds and control characters, and is as long as
- * the path the call was given.
+ * such call. It can hold line feeds and control characters (U+0000 too), and has
+ * no limit of its own: it is as long as the path or the sentence of the
+ * operating system it quotes.
  *
  * It is lent as the message is: NOT NUL-terminated, belonging to the library,
  * until the next call on this thread that returns XLSX_GRAFT_ERR_IO or
@@ -555,7 +559,9 @@ int32_t xlsx_graft_book_sheets(XlsxGraftBook *book,
  * {"has_errors": B, "error": E, "diagnostics": [...]}, as `xlsx-graft read`
  * says them in its end line: has_errors whether a diagnostic is an error;
  * error null, or the first failure, {"code": C, "message": M, "detail": D},
- * D the whole message when M cuts it, or null, and C a code of
+ * D the whole message when M cuts the name asked for or what the operating
+ * system says, or null (M is whole, or what it cuts is a name of the
+ * workbook), and C a code of
  * `read`'s `error` (workbook_unreadable, sheet_not_found, sheet_ambiguous,
  * sheet_not_worksheet, sheet_unreadable; workbook_unreadable from the
  * open on) or "io" (the host failed while reading rows); each diagnostic the object every host prints. A read that
