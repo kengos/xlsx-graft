@@ -41,8 +41,7 @@ module XlsxGraft
       def read(path)
         data = File.binread(path)
       rescue SystemCallError => e
-        # The system's words hold the path's bytes, whatever they are.
-        error = StatusDiagnostic.quoting("io", e.message.b) do |why|
+        error = StatusDiagnostic.quoting("io", e.message) do |why|
           "the file could not be read: #{why}"
         end
         Result.failure([], error:)

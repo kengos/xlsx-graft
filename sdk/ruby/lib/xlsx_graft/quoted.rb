@@ -31,7 +31,7 @@ module XlsxGraft
         string = text.to_s
         return string.dup.force_encoding(Encoding::UTF_8).scrub if binary?(string)
 
-        string.scrub.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
+        string.encode(Encoding::UTF_8, invalid: :replace, undef: :replace)
       rescue EncodingError
         string.b.force_encoding(Encoding::UTF_8).scrub
       end

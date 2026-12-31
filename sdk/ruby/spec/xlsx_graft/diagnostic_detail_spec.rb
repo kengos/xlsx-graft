@@ -54,23 +54,24 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
       expect(report.diagnostics.map(&:detail)).to eq([nil])
     end
 
-    # The `io` errors of an open: the C ABI's, and a result's of verify, tree
-    # and a write session.
+    # The `io` errors of an open: the C ABI's, and a result's of verify, the
+    # two views and a write session.
     def errors(path)
       [XlsxGraft::XlsxReader.open(path) { nil }.error,
        XlsxGraft::Verifier.new.verify(path).error,
        XlsxGraft::Viewer.new.tree(path).error,
+       XlsxGraft::Viewer.new.describe_sheet(path).error,
        XlsxGraft::Writer.new.open(path, "/nowhere/out.xlsx") { nil }.error]
     end
 
     def open_sentences(path)
-      ["#{path}: #{reason}"] + (["#{path} could not be opened: #{reason}"] * 3)
+      ["#{path}: #{reason}"] + (["#{path} could not be opened: #{reason}"] * 4)
     end
 
     it "has no detail for a path its message holds whole" do
       [missing(20), missing(200)].each do |path|
         expect(errors(path).map(&:message)).to eq(open_sentences(path))
-        expect(errors(path).map(&:detail)).to eq([nil] * 4)
+        expect(errors(path).map(&:detail)).to eq([nil] * 5)
       end
     end
 
@@ -93,14 +94,29 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
       [read.error, view.error]
     end
 
-    it "has the whole sentence for a long name of a sheet there is not" do
-      short = sheet_errors("Nope")
-      name = "n" * 201
-      long = sheet_errors(name)
-      expect(short.map(&:detail)).to eq([nil, nil])
-      expect(long.map(&:message))
-        .to eq(short.map { |e| e.message.sub("Nope", "#{"n" * 200}…") })
-      expect(long.map(&:detail)).to eq(short.map { |e| e.message.sub("Nope", name) })
+    def not_found(name)
+      "no sheet is named \"#{name}\""
+    end
+
+    it "has no detail for a short name of a sheet there is not" do
+      expect(sheet_errors("Nope")).to all(have_attributes(message: not_found("Nope"), detail: nil))
+    end
+
+    it "has the whole sentence for a name its message cuts or takes a line feed from" do
+      { "n" * 201 => "#{"n" * 200}…", "a\nb" => "ab" }.each do |name, shown|
+        expect(sheet_errors(name))
+          .to all(have_attributes(message: not_found(shown), detail: not_found(name)))
+      end
+    end
+
+    it "has the whole sentence for a long output in a directory there is not" do
+      directory = missing(201)
+      error = XlsxGraft::Writer.new.create("#{directory}/out.xlsx") { |b| b.add_sheet("S") }.error
+      prefix = "writing the zip failed: "
+      whole = "#{reason} at path \"#{directory}/.xlsx-graft-"
+      # The temporary file the engine could not make has a name of its own.
+      expect(error.detail).to match(/\A#{Regexp.escape(prefix + whole)}\w{6}"\z/)
+      expect(error.message).to eq("#{prefix}#{whole[0, 200]}…")
     end
 
     it "has the whole sentence of an open refused to a write session" do
@@ -172,6 +188,16 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
       )
     end
 
+    it "reads a path in another encoding as that encoding" do
+      path = "/no/表.xlsx"
+      expect(error_of(path.encode(Encoding::Windows_31J)))
+        .to have_attributes(message: sentence(path), detail: nil)
+      long = "/no/#{"表" * 201}.xlsx"
+      error = error_of(long.encode(Encoding::Windows_31J))
+      expect(error).to have_attributes(detail: end_with(" - #{long}"))
+      expect(error.message).to eq("the file could not be read: #{error.detail[28, 200]}...")
+    end
+
     it "keeps a byte that is no UTF-8 as U+FFFD in the detail" do
       expect(error_of("/nowhere/\xFF".b)).to have_attributes(
         message: sentence("/nowhere/ "), detail: sentence("/nowhere/\uFFFD")
@@ -222,6 +248,12 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
       expect { JSON.generate(error.to_h) }.not_to raise_error
     end
 
+    it "has U+FFFD for what a text in another encoding cannot say" do
+      text = "\x82\xA0\x82".b.force_encoding(Encoding::Shift_JIS)
+      expect(error_of("Z", text))
+        .to have_attributes(message: sentence("Z", " "), detail: sentence("Z", "あ\uFFFD"))
+    end
+
     it "keeps the printable ASCII of a text in an encoding Ruby cannot convert" do
       text = "a\xFF".b.force_encoding(Encoding::UTF_7)
       expect(error_of("Z", text))
@@ -232,13 +264,16 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
   describe "a text the engine wrote" do
     let(:long) { "a\n#{"x" * 300}" }
 
+    # The sentence of `prefix` for the error `long`.
+    def unreadable(prefix)
+      have_attributes(code: "diagnostics_unreadable",
+                      message: "#{prefix}a #{"x" * 198}...", detail: nil)
+    end
+
     it "is quoted when the gem cannot read a result, with no detail" do
       allow(JSON).to receive(:parse).and_raise(JSON::ParserError, long)
       error = XlsxGraft::VerifyReport.call(0, "").error
-      expect(error.message).to start_with("the engine's result could not be read: ")
-      expect(error.message).not_to include("\n")
-      expect(error.message.length).to eq("the engine's result could not be read: ".length + 203)
-      expect(error.detail).to be_nil
+      expect(error).to unreadable("the engine's result could not be read: ")
     end
 
     it "is quoted when the gem cannot read a book's diagnostics, with no detail" do
@@ -246,11 +281,12 @@ RSpec.describe XlsxGraft::Diagnostic, "#detail" do
       allow(XlsxGraft::Capi).to receive(:new).and_return(capi)
       allow(JSON).to receive(:parse).and_raise(JSON::ParserError, long)
       error = XlsxGraft::XlsxReader.open_bytes(bytes) { nil }.error
-      prefix = "the engine's diagnostics could not be read: "
-      expect(error.message).to start_with(prefix)
-      expect(error.message).not_to include("\n")
-      expect(error.message.length).to eq(prefix.length + 203)
-      expect(error.detail).to be_nil
+      expect(error).to unreadable("the engine's diagnostics could not be read: ")
+    end
+
+    it "is one a gem cannot read when its error has no detail key" do
+      json = '{"ok":false,"error":{"code":"io","message":"gone"},"diagnostics":[]}'
+      expect(XlsxGraft::VerifyReport.call(0, json).error.code).to eq("diagnostics_unreadable")
     end
   end
 

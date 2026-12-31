@@ -57,7 +57,7 @@ RSpec.describe XlsxGraft::Book do
     it "stops the sheet with unknown_value" do
       result, rows = read
       expect(result.error).to have_attributes(
-        code: "unknown_value", message: "row 1: the engine returned a value of kind 9"
+        code: "unknown_value", message: "row 1: the engine returned a value of kind 9", detail: nil
       )
       expect(rows).to eq([])
     end
