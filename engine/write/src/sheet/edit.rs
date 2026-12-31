@@ -111,7 +111,8 @@ use xlsx_graft_package::{Package, PartName};
 /// written, so a `t="s"` cell that is overwritten leaves its `<si>` in the
 /// table and the `count` of the `sst` as it was. The memory of the edit is in
 /// proportion to the number of the cells written, the lengths of their
-/// strings and the number of ranges cleared (a range is held as its corners);
+/// strings, the number of ranges cleared (a range is held as its corners) and
+/// the number of tables of the sheet (the names of their columns are not held);
 /// the appended rows and the rows that replace the part's rows are held
 /// deflated, in memory or in a spool, as the `RowsWriter` that made them held
 /// them.
@@ -151,8 +152,9 @@ pub struct SheetEdit {
 impl SheetEdit {
     /// Reads the worksheet `part` of `package` once, as a stream under
     /// `limits.xml`: the ranges it merges, whether it has frozen panes, a filter
-    /// or a protection, and the `ref` of each table its Relationships part
-    /// targets. Nothing is held of the cells, columns or rows.
+    /// or a protection, and the [`tables`](Self::tables) whose parts its
+    /// Relationships part targets. Nothing is held of the cells, columns or rows,
+    /// nor of the names of the columns of a table.
     ///
     /// A problem in the part is a diagnostic and `Ok(None)`: the part cannot
     /// be read (damaged, or past the XML limits), its XML is not well formed,

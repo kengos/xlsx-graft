@@ -39,10 +39,9 @@ pub struct TableHeader {
 
 /// The tables of the part at `index` of the package's parts, in the order of its
 /// relationships; a table whose `ref` is not a range (or is left out) is left
-/// out. The names of the columns are kept for the one table of a sheet. `None`
-/// when a table part cannot be read: it is too large or its zip entry is damaged
-/// (the package pushed the diagnostic) or its XML is not well formed (pushed by
-/// `read`, located at the table part).
+/// out. `None` when a table part cannot be read: it is too large or its zip entry
+/// is damaged (the package pushed the diagnostic) or its XML is not well formed
+/// (pushed by `read`, located at the table part).
 ///
 /// # Errors
 ///
@@ -65,15 +64,12 @@ pub(super) fn read<R: Read + Seek>(
             Target::External(_) => None,
         })
         .collect();
-    // The columns are put in order only for the one table of a sheet, so the
-    // names held do not grow with the tables.
-    let named = targets.len() == 1;
     let mut tables = Vec::new();
     for (target, part) in targets {
         let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
-        match ExistingTable::read(&part, &bytes, named, limits) {
+        match ExistingTable::read(&part, &bytes, limits) {
             Ok(table) => tables.extend(table),
             Err(diagnostic) => {
                 diagnostics.push(diagnostic, Location::default().with_part(part.as_str()));

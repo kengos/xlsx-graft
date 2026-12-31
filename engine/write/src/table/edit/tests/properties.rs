@@ -9,6 +9,7 @@ use super::{MC, NS, STRICT};
 use crate::PartRewriter;
 use crate::sheet::CellRange;
 use crate::table::edit::rewriter::TableRewriter;
+use crate::table::existing::scan;
 use crate::table::{ExistingTable, TableChange};
 use proptest::prelude::*;
 use xlsx_graft_package::PartName;
@@ -87,8 +88,17 @@ fn table() -> impl Strategy<Value = String> {
 
 fn read(xml: &str) -> Option<ExistingTable> {
     let part = PartName::parse("/xl/tables/table1.xml").unwrap();
-    let read = ExistingTable::read(&part, xml.as_bytes(), true, &XmlLimits::default());
+    let read = ExistingTable::read(&part, xml.as_bytes(), &XmlLimits::default());
     read.ok().flatten()
+}
+
+/// The names of the columns of the table `xml`, which can be read.
+fn names(xml: &str) -> Vec<String> {
+    let part = PartName::parse("/xl/tables/table1.xml").unwrap();
+    let mut names = Vec::new();
+    let named = |name: &str| names.push(name.to_owned());
+    scan(&part, xml.as_bytes(), &XmlLimits::default(), named).unwrap();
+    names
 }
 
 fn rewritten(xml: &str, change: TableChange) -> String {
@@ -138,20 +148,18 @@ proptest! {
             let expected = ExistingTable { range, insert_row: false, ..before.clone() };
             prop_assert_eq!(read(&extended), Some(expected), "{}", extended);
         }
-        let Some(names) = before.columns.clone() else {
+        if !before.reorderable {
             return Ok(());
-        };
-        let mut order: Vec<usize> = (0..names.len()).collect();
+        }
+        let old_names = names(&xml);
+        let mut order: Vec<usize> = (0..old_names.len()).collect();
         order.sort_by_key(|position| (seed[*position], *position));
         let change = TableChange::Replace { range, order: order.clone() };
         let replaced = rewritten(&xml, change);
-        let expected = ExistingTable {
-            range,
-            insert_row: false,
-            columns: Some(order.iter().map(|&position| names[position].clone()).collect()),
-            ..before
-        };
+        let expected = ExistingTable { range, insert_row: false, ..before };
         prop_assert_eq!(read(&replaced), Some(expected), "{}", replaced);
+        let moved: Vec<String> = order.iter().map(|&position| old_names[position].clone()).collect();
+        prop_assert_eq!(names(&replaced), moved, "{}", replaced);
         let (old, new) = (elements(&xml), elements(&replaced));
         let moved: Vec<usize> = order.iter().map(|&position| old[position]).collect();
         prop_assert_eq!(new, moved, "{}", replaced);

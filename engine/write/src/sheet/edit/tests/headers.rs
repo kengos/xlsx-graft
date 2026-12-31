@@ -165,33 +165,25 @@ fn a_table_with_no_header_row_still_refuses_a_merge_that_overlaps_its_ref() {
 }
 
 #[test]
-fn the_tables_of_the_sheet_have_their_parts_and_the_only_one_the_names_of_its_columns() {
+fn the_tables_of_the_sheet_have_their_parts_and_say_whether_their_columns_can_be_put_in_order() {
     let table = |range: &str| {
         let columns = r#"<tableColumns count="1"><tableColumn id="1" name="a"/></tableColumns>"#;
         format!(r#"<table xmlns="{NS}" ref="{range}">{columns}</table>"#)
     };
-    let tables = |tables: &[String]| {
-        let edit = with_tables(tables);
-        (edit.tables().iter())
-            .map(|table| {
-                let part = table.part.as_str().to_owned();
-                (part, table.range.to_string(), table.columns.clone())
-            })
-            .collect::<Vec<_>>()
-    };
-    let named = |n: usize, range: &str, columns| {
-        (
-            format!("/xl/tables/table{n}.xml"),
-            range.to_owned(),
-            columns,
-        )
-    };
-    let one = Some(vec!["a".to_owned()]);
-    assert_eq!(tables(&[table("B2:B5")]), [named(1, "B2:B5", one)]);
-    // The second is no table, but its part is there.
-    let three = [table("B2:B5"), table(""), table("A7:A8")];
-    let expected = [named(1, "B2:B5", None), named(3, "A7:A8", None)];
-    assert_eq!(tables(&three), expected);
+    // The second is no table, but its part is there; the third has two columns
+    // and one name.
+    let edit = with_tables(&[table("B2:B5"), table(""), table("A7:B8")]);
+    let found: Vec<(&str, String, bool)> = (edit.tables().iter())
+        .map(|table| {
+            let range = table.range.to_string();
+            (table.part.as_str(), range, table.reorderable)
+        })
+        .collect();
+    let expected = [
+        ("/xl/tables/table1.xml", "B2:B5".to_owned(), true),
+        ("/xl/tables/table3.xml", "A7:B8".to_owned(), false),
+    ];
+    assert_eq!(found, expected);
 }
 
 #[test]

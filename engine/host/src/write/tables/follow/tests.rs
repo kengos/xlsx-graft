@@ -22,7 +22,7 @@ fn table(text: &str) -> ExistingTable {
         of_cells: true,
         insert_row: false,
         extendable: true,
-        columns: None,
+        reorderable: false,
     }
 }
 

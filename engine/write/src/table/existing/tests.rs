@@ -1,8 +1,9 @@
 //! What a table part says of its table, and which changes it takes: the
 //! attributes of the root, the names of the columns, and each form of markup
-//! compatibility element around or inside an element that a change rewrites.
+//! compatibility element around or inside an element that a change rewrites; and
+//! that what is kept of it does not grow with the part.
 
-use super::ExistingTable;
+use super::{ExistingTable, scan};
 use crate::sheet::CellRange;
 use xlsx_graft_package::PartName;
 use xlsx_graft_xml::XmlLimits;
@@ -16,16 +17,15 @@ fn name() -> PartName {
     PartName::parse("/xl/tables/table1.xml").unwrap()
 }
 
-fn read(xml: &str, named: bool) -> Option<ExistingTable> {
-    ExistingTable::read(&name(), xml.as_bytes(), named, &XmlLimits::default()).unwrap()
+fn read(xml: &str) -> Option<ExistingTable> {
+    ExistingTable::read(&name(), xml.as_bytes(), &XmlLimits::default()).unwrap()
 }
 
 /// The table of the root attributes `attributes` and the children `body`.
 fn table(attributes: &str, body: &str) -> Option<ExistingTable> {
-    read(
-        &format!(r#"<table xmlns="{NS}" {MC} {attributes}>{body}</table>"#),
-        true,
-    )
+    read(&format!(
+        r#"<table xmlns="{NS}" {MC} {attributes}>{body}</table>"#
+    ))
 }
 
 /// A table over `A1:B3` that takes every change.
@@ -38,8 +38,28 @@ fn plain() -> ExistingTable {
         of_cells: true,
         insert_row: false,
         extendable: true,
-        columns: Some(vec!["a".to_owned(), "b".to_owned()]),
+        reorderable: true,
     }
+}
+
+#[test]
+fn what_is_kept_of_a_table_does_not_grow_with_its_part_but_for_the_name_of_the_part() {
+    // The tables are held for every sheet an op names, with no limit on the
+    // session: a field that can grow needs one, so a new field fails here.
+    let ExistingTable {
+        part,
+        range,
+        header_rows,
+        has_totals,
+        of_cells,
+        insert_row,
+        extendable,
+        reorderable,
+    } = plain();
+    let _: PartName = part;
+    let _: CellRange = range;
+    let _: u32 = header_rows;
+    let _: [bool; 5] = [has_totals, of_cells, insert_row, extendable, reorderable];
 }
 
 #[test]
@@ -107,10 +127,10 @@ fn the_attributes_of_the_root_say_what_the_table_is() {
 fn a_root_that_is_no_table_or_has_no_range_is_no_table() {
     assert_eq!(table("", COLUMNS), None);
     assert_eq!(table(r#"ref="A""#, COLUMNS), None);
-    assert_eq!(read(r#"<table xmlns="urn:x" ref="A1:B3"/>"#, true), None);
+    assert_eq!(read(r#"<table xmlns="urn:x" ref="A1:B3"/>"#), None);
     let inner = format!(r#"<other xmlns="{NS}"><table ref="A1:B3">{COLUMNS}</table></other>"#);
-    assert_eq!(read(&inner, true), None);
-    let cut = ExistingTable::read(&name(), b"<table", true, &XmlLimits::default());
+    assert_eq!(read(&inner), None);
+    let cut = ExistingTable::read(&name(), b"<table", &XmlLimits::default());
     assert!(cut.is_err());
 }
 
@@ -120,13 +140,22 @@ fn a_strict_part_and_a_root_with_a_prefix_are_read() {
     let xml = format!(
         r#"<x:table xmlns:x="{STRICT}" ref="A1:B3"><x:autoFilter ref="A1:B3"/>{body}</x:table>"#
     );
-    assert_eq!(read(&xml, true), Some(plain()));
+    assert_eq!(read(&xml), Some(plain()));
 }
 
-/// The names of the columns of the table of `width` columns with the children
-/// `body`.
-fn columns(range: &str, body: &str) -> Option<Vec<String>> {
-    table(&format!(r#"ref="{range}""#), body).unwrap().columns
+/// Whether the columns of the table over `range` with the children `body` can be
+/// put in another order, and the names the scan gives.
+fn columns(range: &str, body: &str) -> (bool, Vec<String>) {
+    let xml = format!(r#"<table xmlns="{NS}" ref="{range}">{body}</table>"#);
+    let mut names = Vec::new();
+    let named = |name: &str| names.push(name.to_owned());
+    let table = scan(&name(), xml.as_bytes(), &XmlLimits::default(), named);
+    (table.unwrap().unwrap().reorderable, names)
+}
+
+fn found(reorderable: bool, names: &[&str]) -> (bool, Vec<String>) {
+    let names = names.iter().map(|&name| name.to_owned());
+    (reorderable, names.collect())
 }
 
 fn list(columns: &str) -> String {
@@ -136,27 +165,21 @@ fn list(columns: &str) -> String {
 #[test]
 fn the_names_are_unescaped_and_one_for_each_column_of_the_range() {
     let two = r#"<!--c--><tableColumn name="a_x000a_&lt;"><q/><tableColumn name="z"/></tableColumn> <other name="y"/><tableColumn name=""/>"#;
-    assert_eq!(
-        columns("C2:D3", &list(two)),
-        Some(vec!["a\n<".to_owned(), String::new()])
-    );
+    assert_eq!(columns("C2:D3", &list(two)), found(true, &["a\n<", ""]));
     for range in ["C2:C3", "C2:E3"] {
-        assert_eq!(columns(range, &list(two)), None, "{range}");
+        assert!(!columns(range, &list(two)).0, "{range}");
     }
-    // A column with no name, and a list that is not a child of the root.
-    assert_eq!(
-        columns(
-            "A1:B2",
-            &list(r#"<tableColumn name="a"/><tableColumn id="2"/>"#)
-        ),
-        None
-    );
-    assert_eq!(
-        columns("A1:B2", &format!("<extLst>{COLUMNS}</extLst>")),
-        None
-    );
-    // Excel gives a column a name of at most 255 UTF-16 code units, counted with
-    // the escapes undone; the last of these is a surrogate pair past them.
+    // A column with no name, also one more than the range has, and a list that is
+    // not a child of the root.
+    let unnamed = list(r#"<tableColumn name="a"/><tableColumn id="2"/>"#);
+    assert_eq!(columns("A1:B2", &unnamed), found(false, &["a"]));
+    assert_eq!(columns("A1:A2", &unnamed), found(false, &["a"]));
+    let deeper = format!("<extLst>{COLUMNS}</extLst>");
+    assert_eq!(columns("A1:B2", &deeper), found(false, &[]));
+}
+
+#[test]
+fn a_name_is_at_most_255_utf_16_code_units_with_its_escapes_undone() {
     let named = |name: &str| {
         let body = list(&format!(
             r#"<tableColumn name="{name}"/><tableColumn name="b"/>"#
@@ -165,24 +188,19 @@ fn the_names_are_unescaped_and_one_for_each_column_of_the_range() {
     };
     let long = format!("{}\n", "a".repeat(254));
     let written = format!("{}_x000a_", "a".repeat(254));
-    assert_eq!(named(&written), Some(vec![long, "b".to_owned()]));
-    assert_eq!(named(&"a".repeat(256)), None);
-    assert_eq!(named(&format!("{}\u{1f600}", "a".repeat(254))), None);
-    // Two tables of a sheet do not keep their names.
-    let xml = format!(r#"<table xmlns="{NS}" ref="A1:B3">{COLUMNS}</table>"#);
-    let unnamed = ExistingTable {
-        columns: None,
-        ..plain()
-    };
-    assert_eq!(read(&xml, false), Some(unnamed));
+    assert_eq!(named(&written), found(true, &[&long, "b"]));
+    assert_eq!(named(&"a".repeat(256)), found(false, &["b"]));
+    // A surrogate pair is two code units.
+    let pair = format!("{}\u{1f600}", "a".repeat(254));
+    assert_eq!(named(&pair), found(false, &["b"]));
 }
 
 #[test]
 fn a_table_has_at_most_the_columns_of_a_sheet() {
     let many = |count: usize| list(&r#"<tableColumn name="a"/>"#.repeat(count));
-    let all = columns("A1:XFD2", &many(16_384)).unwrap();
-    assert_eq!(all.len(), 16_384);
-    assert_eq!(columns("A1:XFD2", &many(16_385)), None);
+    for (count, expected) in [(16_383, false), (16_384, true), (16_385, false)] {
+        assert_eq!(columns("A1:XFD2", &many(count)).0, expected, "{count}");
+    }
 }
 
 fn alternate(content: &str) -> String {
@@ -195,7 +213,7 @@ fn alternate(content: &str) -> String {
 /// its columns another order.
 fn takes(body: &str) -> (bool, bool) {
     let table = table(r#"ref="A1:B3""#, body).unwrap();
-    (table.extendable, table.columns.is_some())
+    (table.extendable, table.reorderable)
 }
 
 #[test]

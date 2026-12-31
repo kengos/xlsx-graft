@@ -6,7 +6,9 @@
 use super::rows::RowsWritten;
 use crate::write::report::RowsOp;
 use crate::write::stop::Stop;
+use crate::write::styles_part::Open;
 use crate::write::tables::{ChangedTables, PlacedTable, followed, replaceable, replaced};
+use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::table::TableEdit;
@@ -48,18 +50,20 @@ pub(super) struct ReplacedTable {
 /// The table of the sheet of `edit` whose rows `rows` replaced, which `edit` is
 /// given the new range of; `None` when they were not replaced or the sheet has
 /// no table with a header row (one that cannot take other rows was refused when
-/// the op was applied).
+/// the op was applied). The part of the table is read again in `open`, for the
+/// names of its columns.
 ///
 /// # Errors
 ///
 /// `table_header`, with the range the table had, when its part is in `changed`:
 /// the rows of another sheet changed the table, so its columns are no longer those
 /// that this sheet read; then those of [`replaced`]. All are at the line of the
-/// first `replaceRows` op.
-pub(super) fn replace_table(
+/// first `replaceRows` op. `Stop::Failed` when reading the package fails.
+pub(super) fn replace_table<R: Read + Seek>(
     edit: &mut SheetEdit,
     rows: Option<&RowsWritten>,
     changed: &ChangedTables,
+    open: &mut Open<'_, R>,
 ) -> Result<Option<ReplacedTable>, Stop> {
     let rows = rows.filter(|rows| rows.op == RowsOp::ReplaceRows);
     let Some((rows, table)) = rows.zip(replaceable(edit.tables())) else {
@@ -72,8 +76,9 @@ pub(super) fn replace_table(
     if changed.has(&table.part) {
         return Err(refused((OpRefusal::TableHeader, table.range)));
     }
-    let (range, table_edit) =
-        replaced(table, &rows.header, rows.cells.as_ref()).map_err(refused)?;
+    let limits = &open.limits.xml;
+    let order = table.column_order(open.package, &rows.header, limits, open.diagnostics)?;
+    let (range, table_edit) = replaced(table, order, rows.cells.as_ref()).map_err(refused)?;
     // The table is the only one of the sheet.
     edit.set_table_range(0, range);
     Ok(Some(ReplacedTable {

@@ -72,7 +72,7 @@ fn a_part_with_no_buttons_and_no_style_is_strict_and_escapes_its_names() {
 
 /// The package of the sheet `A` and the parts `tables` (the number of the
 /// part and its XML), `rels` being the Relationships part of the worksheet.
-fn package(tables: &[(u32, &str)], rels: &str) -> Package<Cursor<Vec<u8>>> {
+pub(super) fn package(tables: &[(u32, &str)], rels: &str) -> Package<Cursor<Vec<u8>>> {
     let overrides: String = (tables.iter())
         .map(|(n, _)| {
             format!(

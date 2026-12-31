@@ -41,13 +41,14 @@ pub enum TableChange {
     /// removed, since the rows they hid or sorted are gone; what a
     /// `filterColumn` says of the button of its column (`hiddenButton`,
     /// `showButton`) is kept, at the new position of the column. `insertRow` is
-    /// removed. For a table whose
-    /// [`columns`](super::ExistingTable::columns) are known.
+    /// removed. For a table that is
+    /// [`reorderable`](super::ExistingTable::reorderable).
     Replace {
         /// The new `ref`.
         range: CellRange,
         /// For each column of `range`, from the left, the position the column
-        /// had, from 0: each position once.
+        /// had, from 0: each position once, as
+        /// [`column_order`](super::ExistingTable::column_order) gives them.
         order: Vec<usize>,
     },
 }

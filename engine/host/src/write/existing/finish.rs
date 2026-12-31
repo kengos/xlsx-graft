@@ -64,7 +64,7 @@ impl ExistingSheet<'_> {
         self.formats.resolve(&mut edit, styles, open)?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         // The ranges to merge are compared with the new range of the table.
-        let replaced = replace_table(&mut edit, rows.as_ref(), changed)?;
+        let replaced = replace_table(&mut edit, rows.as_ref(), changed, open)?;
         let merges = self.merges.given();
         let edit = self.merges.merge_into(edit)?;
         let tables = self.tables.placed(edit.last_row());

@@ -3,10 +3,11 @@
 //! rows and its columns in the order of the new header, each with its id. The
 //! refusals are in `replacing_refused.rs`.
 
-use super::existing_cells::{BOLD, calc_pr, entry};
+use super::existing_cells::{BOLD, STYLES, calc_pr, entry, workbook_with};
 use super::existing_headers::workbook_of;
-use super::existing_rows::{FULL_CALC, NS, op, part, replace, sheet_1};
+use super::existing_rows::{FULL_CALC, NS, R, op, part, replace, sheet_1};
 use super::following::{FIRST, after, sheet, table, table_after};
+use crate::support::{rel_of, rels, zip, zip_entry, zip_names};
 
 /// `replaceRows` with the header `header` and `count` rows of numbers.
 fn replaced(header: [&str; 3], count: usize) -> String {
@@ -49,6 +50,59 @@ fn the_table_covers_the_new_rows_and_its_columns_keep_their_ids_by_name() {
         row(3)
     );
     assert!(sheet_1(&bytes).contains(&sheet), "{}", sheet_1(&bytes));
+}
+
+/// A workbook of `count` sheets `S1`, `S2` and so on, three rows each, each with
+/// the table of its number over `A1:C3`.
+fn sheets_with_a_table(count: usize) -> Vec<u8> {
+    let names: Vec<String> = (1..=count).map(|n| format!("S{n}")).collect();
+    let rows = sheet(3, "");
+    let sheets: Vec<(&str, &str)> = (names.iter())
+        .map(|name| (name.as_str(), rows.as_str()))
+        .collect();
+    let plain = workbook_with(&sheets, Some(STYLES), ("", false));
+    let overrides: String = (1..=count)
+        .map(|n| {
+            format!(r#"<Override PartName="/xl/tables/table{n}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml"/>"#)
+        })
+        .collect();
+    let mut entries: Vec<(String, String)> = (zip_names(&plain).into_iter())
+        .map(|name| {
+            let text = zip_entry(&plain, &name).unwrap();
+            let text = text.replace("</Types>", &format!("{overrides}</Types>"));
+            (name, text)
+        })
+        .collect();
+    for n in 1..=count {
+        let target = format!("../tables/table{n}.xml");
+        let related = rels(&rel_of("rId1", &format!("{R}/table"), &target));
+        entries.push((format!("xl/worksheets/_rels/sheet{n}.xml.rels"), related));
+        entries.push((format!("xl/tables/table{n}.xml"), table(n, "A1:C3", "")));
+    }
+    let entries: Vec<(&str, &str)> = (entries.iter())
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    zip(&entries)
+}
+
+#[test]
+fn the_rows_of_one_sheet_are_replaced_after_ops_for_many_others_that_have_a_table() {
+    let mut lines: Vec<String> = (1..40)
+        .map(|n| op("cell", &format!("S{n}"), r#","at":"E1","value":5"#))
+        .collect();
+    let rows = r#","rows":[{"cells":["c3","c1","c2"]},{"cells":[1,2,3]},{"cells":[1,2,3]}]"#;
+    lines.push(op("replaceRows", "S40", rows));
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    let bytes = after(&lines, &sheets_with_a_table(40));
+    let last = expected("A1:C3", [3, 1, 2]).replace(
+        r#"id="1" name="T1" displayName="T1""#,
+        r#"id="40" name="T40" displayName="T40""#,
+    );
+    assert_eq!(entry(&bytes, "xl/tables/table40.xml"), last);
+    for n in [1, 39] {
+        let part = entry(&bytes, &format!("xl/tables/table{n}.xml"));
+        assert_eq!(part, table(n, "A1:C3", ""), "{n}");
+    }
 }
 
 #[test]

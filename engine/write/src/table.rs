@@ -17,7 +17,8 @@
 //! the columns, which the caller writes too: Excel repairs a workbook in
 //! which one holds another value.
 //!
-//! - **`table/existing.rs`**: what a table part the workbook had says.
+//! - **`table/existing.rs`**: what a table part the workbook had says, and in
+//!   `existing/order.rs` the order a header row puts its columns in.
 //! - **`table/child.rs`**: the elements of it that an edit rewrites, and how far.
 //! - **`table/edit.rs`**: the changes to it.
 //! - **`table/part.rs`**: the XML of a table part added.
