@@ -195,18 +195,18 @@ impl<'r> StructureEdit<'r> {
         self.state.move_sheet(name, to)
     }
 
-    /// Sets the defined name `name`, scoped to the sheet `scope` (the
-    /// workbook when `None`), to `formula`, a formula with no leading `=`. A
-    /// built-in name is written as ECMA-376-1:2016 §18.2.5 spells it
-    /// (`_xlnm.Print_Area`). A definition of the same name in the same
-    /// scope, letter case aside and the `_xHHHH_` escapes of the file undone,
-    /// is replaced where it is, its other attributes kept: the last one when
-    /// the scope has several, which is the one Excel keeps. A name is
-    /// refused when it equals the name of a table of the opened workbook, a
-    /// deleted sheet's included. `_xlnm._FilterDatabase` is written with
-    /// `hidden="1"`, as Excel writes it. A name whose `localSheetId` names no sheet of the opened
-    /// workbook is not replaced by the same name set for a sheet, even when
-    /// the sheet is at that position now: the name is added beside it.
+    /// Sets the defined name `name`, scoped to the sheet `scope` (the workbook
+    /// when `None`), to `formula`, a formula with no leading `=`. A built-in
+    /// name is written as ECMA-376-1:2016 §18.2.5 spells it
+    /// (`_xlnm.Print_Area`). A definition of the same name in the same scope,
+    /// letter case aside and the `_xHHHH_` escapes of the file undone, is
+    /// replaced where it is, its other attributes kept: the last one when the
+    /// scope has several, which is the one Excel keeps. A name is refused when
+    /// it equals the name of a table of the opened workbook, a deleted sheet's
+    /// included. `_xlnm._FilterDatabase` is written with `hidden="1"`, as Excel
+    /// writes it. A name whose `localSheetId` names no sheet of the opened
+    /// workbook is not replaced by the same name set for a sheet, even when the
+    /// sheet is at that position now: the name is added beside it.
     ///
     /// # Errors
     ///

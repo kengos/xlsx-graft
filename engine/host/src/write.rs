@@ -67,10 +67,10 @@
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter` and
 //! `protectSheet` write to a sheet the session added with `addSheet`; `cell`,
-//! `merge`, `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`,
-//! `autoFilter`, `protectSheet`, `unprotectSheet`, `appendRows` and
-//! `replaceRows` change a sheet the workbook had. Each op and the faults it gives are described in the file
-//! that applies it:
+//! `merge`, `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
+//! `protectSheet`, `unprotectSheet`, `appendRows` and `replaceRows` change a
+//! sheet the workbook had. Each op and the faults it gives are described in the
+//! file that applies it:
 //!
 //! - which ops write to which sheet, and the refusals of an op for the wrong
 //!   kind of sheet: `engine/host/src/write/added.rs`

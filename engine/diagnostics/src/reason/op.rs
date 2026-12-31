@@ -90,8 +90,8 @@ reasons! {
         SingleCellRange => "single_cell_range",
         /// The `at` of a `cell` op is not a cell reference such as `B3`.
         NotCellReference => "not_cell_reference",
-        /// The `range` of a `merge`, `unmerge` or `autoFilter` op is not a range of cells such as
-        /// `A1:B2`.
+        /// The `range` of a `merge`, `unmerge` or `autoFilter` op is not a
+        /// range of cells such as `A1:B2`.
         NotRange => "not_range",
         /// The `columns` of a `columnWidth` op is not a column or a range of
         /// columns such as `B` or `B:D`.

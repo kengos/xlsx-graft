@@ -1,9 +1,9 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
-//! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `protection`,
-//! `auto_filter`, `dimension`), the kinds the part lacks
-//! written where `ChildPlacer` says, and every other byte as it was.
+//! root child that a call changed written by its concern (`merges`, `columns`,
+//! `rows`, `cells`, `panes`, `protection`, `auto_filter`, `dimension`), the
+//! kinds the part lacks written where `ChildPlacer` says, and every other byte
+//! as it was.
 
 mod rewriter;
 
@@ -83,11 +83,11 @@ impl SheetEdit {
     /// `set_auto_filter(None)` on a sheet with no `autoFilter`. A `merge` or an
     /// `unmerge` that returned `Ok` always changes the part, and so does a
     /// `set_column_width` or a `set_row_height` (even to the value the part
-    /// has: the `col` and `row` elements of the part are not held, so a
-    /// width or a height that is already there is not known). A
-    /// `replace_rows` that returned `Ok` always changes the part too, also
-    /// with rows that write nothing (an empty `sheetData` is written, or none for
-    /// a part that has none).
+    /// has: the `col` and `row` elements of the part are not held, so a width
+    /// or a height that is already there is not known). A `replace_rows` that
+    /// returned `Ok` always changes the part too, also with rows that write
+    /// nothing (an empty `sheetData` is written, or none for a part that has
+    /// none).
     ///
     /// The part is read once as it is when the edit is written, and written
     /// with the elements the calls changed, in the order of the schema
@@ -143,18 +143,18 @@ impl SheetEdit {
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
-    /// `autoFilter`, `sortState` (with `autoFilter`) or `dimension`, only the ones this edit changes: `dimension` when a cell
-    /// is written, the appended rows have a cell or the rows are replaced) is
-    /// out of the schema's order (it comes after the place its kind was written), is wrapped in
+    /// `autoFilter`, `sortState` (with `autoFilter`) or `dimension`, only the
+    /// ones this edit changes: `dimension` when a cell is written, the appended
+    /// rows have a cell or the rows are replaced) is out of the schema's order
+    /// (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent`, or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `autoFilter`, `sortState`, `dimension`; see
-    /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
-    /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
-    /// offset of the element or of the wrapper in the part it reads), so
-    /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
-    /// zip and returns `Ok(None)`. An element of a kind no call changed passes
-    /// through wherever it is.
+    /// `autoFilter`, `sortState`, `dimension`; see `WorksheetChild::repeats`):
+    /// the rewriter returns [`WriteError::Invalid`] (`xml_schema_invalid`,
+    /// `unexpected_element`, naming the kind, at the offset of the element or
+    /// of the wrapper in the part it reads), so [`PackageEdit::finish`] pushes
+    /// the diagnostic at the part, writes no zip and returns `Ok(None)`. An
+    /// element of a kind no call changed passes through wherever it is.
     ///
     /// Of an `mc:AlternateContent`, the first element of its first
     /// `mc:Choice` says what it wraps. An `autoFilter` is found in every

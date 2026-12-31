@@ -1,17 +1,17 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
-//! and unmerge cells, set column widths and row heights, freeze panes,
-//! protect the sheet, set its auto filter, write the value and the format of cells, clear the
-//! values a merged range hides, append rows at the end of the sheet, and
-//! replace the rows of the sheet.
+//! and unmerge cells, set column widths and row heights, freeze panes, protect
+//! the sheet, set its auto filter, write the value and the format of cells,
+//! clear the values a merged range hides, append rows at the end of the sheet,
+//! and replace the rows of the sheet.
 //!
 //! `open` reads the part once (`edit/open.rs`) and the tables of the sheet
-//! (`edit/tables.rs`); each call checks its arguments against what was read
-//! and the calls before, and changes nothing when it returns an error; `apply`
-//! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that
-//! streams the part and writes what the calls changed, each kind of element by its
+//! (`edit/tables.rs`); each call checks its arguments against what was read and
+//! the calls before, and changes nothing when it returns an error; `apply`
+//! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that streams
+//! the part and writes what the calls changed, each kind of element by its
 //! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `protection`,
-//! `auto_filter`, and `dimension`, widened to hold the cells written), and every other byte as
-//! it was. An `mc:AlternateContent` is looked ahead to know
+//! `auto_filter`, and `dimension`, widened to hold the cells written), and
+//! every other byte as it was. An `mc:AlternateContent` is looked ahead to know
 //! the kind it wraps (`edit/wrapped.rs`). Call `StructureEdit::apply` before
 //! `SheetEdit::apply` ([`SheetEdit::apply`] says why).
 //!
@@ -79,10 +79,10 @@ use xlsx_graft_package::{Package, PartName};
 /// A part whose edited element (a kind a call changes) is out of the schema's
 /// order, wrapped in `mc:AlternateContent`, or a second element of a kind that
 /// does not repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-/// `autoFilter`, `sortState`, and `dimension` when a cell is written: it is read to be widened) cannot be
-/// edited: `apply` passes `PackageEdit::replace` a rewriter that
-/// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
-/// writes nothing ([`apply`](Self::apply) says more).
+/// `autoFilter`, `sortState`, and `dimension` when a cell is written: it is
+/// read to be widened) cannot be edited: `apply` passes `PackageEdit::replace`
+/// a rewriter that refuses it, so `finish` reports an `xml_schema_invalid` at
+/// the part and writes nothing ([`apply`](Self::apply) says more).
 ///
 /// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
 /// `clear_merged_values` clears and the rows `append_rows` appends are applied
@@ -130,8 +130,9 @@ pub struct SheetEdit {
 impl SheetEdit {
     /// Reads the worksheet `part` of `package` once, as a stream under
     /// `limits.xml`: the ranges it merges, whether it has frozen panes, a
-    /// protection or an auto filter, and the `ref` of each table its Relationships part
-    /// targets. Nothing is held of the cells, columns or rows.
+    /// protection or an auto filter, and the `ref` of each table its
+    /// Relationships part targets. Nothing is held of the cells, columns or
+    /// rows.
     ///
     /// A problem in the part is a diagnostic and `Ok(None)`: the part cannot
     /// be read (damaged, or past the XML limits), its XML is not well formed,

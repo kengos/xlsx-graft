@@ -61,7 +61,8 @@ impl SheetEdit {
     /// and is refused after the replacement. The calls outside `sheetData`
     /// ([`merge`](Self::merge), [`unmerge`](Self::unmerge),
     /// [`set_column_width`](Self::set_column_width),
-    /// [`freeze_panes`](Self::freeze_panes), [`protect`](Self::protect),
+    /// [`freeze_panes`](Self::freeze_panes),
+    /// [`set_auto_filter`](Self::set_auto_filter), [`protect`](Self::protect),
     /// [`unprotect`](Self::unprotect)) are accepted. A call is refused with
     /// [`SheetError::RowsReplaced`] before its arguments are checked.
     ///

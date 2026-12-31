@@ -18,21 +18,19 @@
 //!   and [`PasswordHash`] are made by `new` (or `sha512`), which refuses what
 //!   Excel cannot hold with a [`SheetError`], so any value `new` returned can
 //!   be written without another check.
-//! - **The elements**: each type that is an element writes it with `write`
-//!   (or `write_sheet_views`) as raw bytes to a `&mut dyn Write`, with the
-//!   root's prefix and `:` (or `""`) before each element name; numbers are
-//!   written as a cell's value is ([`xlsx_graft_cell::number_text`]), cell
-//!   references as [`CellRef`](xlsx_graft_cell::CellRef) writes them. An
-//!   element with nothing in it (no merged cells, no column widths) is not
-//!   written. An `autoFilter` is its range alone (`auto_filter.rs`). Tests
-//!   that read the written XML back (verify, read) belong to
-//!   the pull requests that call these writers.
+//! - **The elements**: each type that is an element writes it with `write` (or
+//!   `write_sheet_views`) as raw bytes to a `&mut dyn Write`, with the root's
+//!   prefix and `:` (or `""`) before each element name; numbers are written as
+//!   a cell's value is ([`xlsx_graft_cell::number_text`]), cell references as
+//!   [`CellRef`](xlsx_graft_cell::CellRef) writes them. An element with nothing
+//!   in it (no merged cells, no column widths) is not written. An `autoFilter`
+//!   is its range alone (`auto_filter.rs`). Tests that read the written XML
+//!   back (verify, read) belong to the pull requests that call these writers.
 //!
-//! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads
-//!   a worksheet part once, checks each call (merge and unmerge cells, set
-//!   column widths and row heights, freeze panes, protect, set the auto
-//!   filter) against what it
-//!   read and the calls before, and writes the changes as one
+//! - **Editing a worksheet in a package** (`edit.rs`): a [`SheetEdit`] reads a
+//!   worksheet part once, checks each call (merge and unmerge cells, set column
+//!   widths and row heights, freeze panes, protect, set the auto filter)
+//!   against what it read and the calls before, and writes the changes as one
 //!   [`PartRewriter`](crate::PartRewriter) given to
 //!   [`PackageEdit::replace`](crate::PackageEdit::replace): it streams the
 //!   part, writes the elements a call changed with the writers above, places
@@ -44,10 +42,10 @@
 //! - **A new worksheet** (`new.rs`, `dimension.rs`): a [`NewWorksheet`] is the
 //!   [`PartWriter`](crate::PartWriter) of a sheet added with
 //!   [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
-//!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
-//!   `dimension` made from the extent of their cells, and the values of
-//!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`,
-//!   `SheetProtection` and the range of the auto filter, each at the place [`ChildPlacer`] gives it.
+//!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a `dimension`
+//!   made from the extent of their cells, and the values of `SheetFormat`,
+//!   `Columns`, `FrozenPanes`, `MergedCells`, `SheetProtection` and the range
+//!   of the auto filter, each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!

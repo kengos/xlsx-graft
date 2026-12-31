@@ -1,6 +1,6 @@
 //! [`Layout`]: what the ops of a sheet the session added say of its merged
-//! cells, column widths, frozen panes, auto filter and protection, held until the sheet is
-//! finished and written into its [`NewWorksheet`].
+//! cells, column widths, frozen panes, auto filter and protection, held until
+//! the sheet is finished and written into its [`NewWorksheet`].
 //!
 //! - `merge` merges the `range` (`A1:B2`; one cell is `single_cell_range`).
 //!   The sheets of a session hold at most 262,144 ranges in all (the most one
@@ -39,7 +39,8 @@ use xlsx_graft_write::sheet::{
     SheetProtection,
 };
 
-/// The merged ranges, widths, panes, auto filter and protection of a sheet added.
+/// The merged ranges, widths, panes, auto filter and protection of a sheet
+/// added.
 #[derive(Default)]
 pub(super) struct Layout {
     /// The ranges to merge, each with the line of the op that gave it.

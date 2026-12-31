@@ -104,26 +104,26 @@
 //! `xlsx-graft-fixtures-gen ops <fixtures-dir> <dir>` is the eleventh command
 //! (`make fixtures:ops`): it writes workbooks with the write sessions of
 //! `xlsx-graft-host`, whose ops are NDJSON files of `src/ops/`:
-//! `ops-create.xlsx` (`create`, `addSheet` `Sheet1` and `save` with created
-//! and modified dates, a workbook of one empty sheet with a
-//! `docProps/core.xml`), `ops-create-font.xlsx` (the same with the font Yu
-//! Gothic 11 and the row height 20), `ops-sheets.xlsx` (`create`, the sheet
-//! ops and a `style` declaration), `ops-rows.xlsx` (`create`, two sheets added,
-//! three `style` declarations, a `rows` op, three `cell` ops, a `merge`, two
-//! `columnWidth` ops, a `freezePanes` and a `protectSheet` with a password),
-//! `ops-filter.xlsx` (`create`, three sheets with rows, `autoFilter` ops and
-//! a rename and a move of a sheet that has a filter) and, for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open`
-//! and `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
-//! added first, a defined name set and the sheet made active, and `save`) and
-//! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
-//! styles, and `save`) and `<stem>-layout.<ext>` (`open`, then on its first
-//! worksheet a `merge`, an `unmerge`, two `columnWidth` ops, three `rowHeight`
-//! ops, a `freezePanes` and a `protectSheet` with a password, and `save`) and
-//! `<stem>-cells.<ext>` (`open`, two `style` declarations, then on its first
-//! worksheet `cell` ops: a style alone on each of `A1:C3`, and in `AA2000` to
-//! `AF2000` a value, a value with a style, two styles on one cell, a replaced
-//! format, `null` and a formula, and `save`), to see whether Excel opens what
-//! the sessions write.
+//! `ops-create.xlsx` (`create`, `addSheet` `Sheet1` and `save` with created and
+//! modified dates, a workbook of one empty sheet with a `docProps/core.xml`),
+//! `ops-create-font.xlsx` (the same with the font Yu Gothic 11 and the row
+//! height 20), `ops-sheets.xlsx` (`create`, the sheet ops and a `style`
+//! declaration), `ops-rows.xlsx` (`create`, two sheets added, three `style`
+//! declarations, a `rows` op, three `cell` ops, a `merge`, two `columnWidth`
+//! ops, a `freezePanes` and a `protectSheet` with a password),
+//! `ops-filter.xlsx` (`create`, three sheets with rows, `autoFilter` ops and a
+//! rename and a move of a sheet that has a filter) and, for each workbook of
+//! `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and `save` with the modified
+//! date), `<stem>-sheets.<ext>` (`open`, a sheet added first, a defined name
+//! set and the sheet made active, and `save`) and `<stem>-rows.<ext>` (`open`,
+//! a sheet added first with rows that use two styles, and `save`) and
+//! `<stem>-layout.<ext>` (`open`, then on its first worksheet a `merge`, an
+//! `unmerge`, two `columnWidth` ops, three `rowHeight` ops, a `freezePanes` and
+//! a `protectSheet` with a password, and `save`) and `<stem>-cells.<ext>`
+//! (`open`, two `style` declarations, then on its first worksheet `cell` ops: a
+//! style alone on each of `A1:C3`, and in `AA2000` to `AF2000` a value, a value
+//! with a style, two styles on one cell, a replaced format, `null` and a
+//! formula, and `save`), to see whether Excel opens what the sessions write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` is the twelfth command
 //! (`make bench:memory` runs it): it writes the NDJSON of a write session
