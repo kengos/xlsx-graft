@@ -61,7 +61,7 @@ use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit, SheetError};
 
 pub(super) use accepted::{ExistingOp, accepted};
-pub(super) use cells::overlay_of;
+pub(super) use cells::{Writer, overlay_of};
 pub(super) use finish::Finished;
 
 /// A worksheet of the workbook that the session changes.
@@ -74,9 +74,9 @@ pub(super) struct ExistingSheet<'s> {
     /// The cell formats the `cell` ops laid over the formats of the part, to
     /// resolve when the session saves.
     formats: PendingFormats,
-    /// The line of the last `cell` op that wrote a value to each cell, for the
-    /// refusal of a value for a cell a formula owns.
-    lines: BTreeMap<CellRef, u64>,
+    /// The last op that wrote a value to each cell, for the refusal of a value
+    /// for a cell a formula owns.
+    writers: BTreeMap<CellRef, Writer>,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
     /// The range of the last `autoFilter` op, to compare with the tables of
@@ -118,7 +118,7 @@ impl<'s> ExistingSheet<'s> {
             part,
             system,
             formats: PendingFormats::default(),
-            lines: BTreeMap::new(),
+            writers: BTreeMap::new(),
             merges: HeldMerges::default(),
             filter: None,
             widths: ColumnRuns::default(),

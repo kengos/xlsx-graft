@@ -67,6 +67,13 @@ use xlsx_graft_diagnostics::{OpReason, OpRefusal};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::sheet::{CellValueReason, SheetError};
 
+/// An op that wrote a value to a cell: its line and its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in super::super) struct Writer {
+    pub(in super::super) line: u64,
+    pub(in super::super) op: &'static str,
+}
+
 /// The style the `cell` op `op` lays over its cell's format: the one its
 /// `style` names when an op declared it and the op does not replace the
 /// format. `None` for every other op.
@@ -150,7 +157,11 @@ impl ExistingSheet<'_> {
                     place: op.at,
                 });
             }
-            self.lines.insert(op.at, run.line);
+            let writer = Writer {
+                line: run.line,
+                op: "cell",
+            };
+            self.writers.insert(op.at, writer);
             run.formulas = true;
         } else if let Some(format) = replacement {
             engine(self.edit.set_cell_style(op.at, format))?;

@@ -3,7 +3,7 @@
 //! tables and its rows given to the edit.
 
 use super::rows::RowsWritten;
-use super::{ExistingSheet, auto_filter};
+use super::{ExistingSheet, Writer, auto_filter};
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
@@ -18,8 +18,8 @@ pub(in super::super) struct Finished {
     pub(in super::super) edit: SheetEdit,
     /// The worksheet part of the edit.
     pub(in super::super) part: PartName,
-    /// The line of the last op that wrote a value to each cell.
-    pub(in super::super) lines: BTreeMap<CellRef, u64>,
+    /// The last op that wrote a value to each cell.
+    pub(in super::super) writers: BTreeMap<CellRef, Writer>,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     pub(in super::super) clears: Vec<(CellRange, u64)>,
@@ -31,7 +31,7 @@ pub(in super::super) struct Finished {
 impl ExistingSheet<'_> {
     /// The edit with the cell formats resolved, the ranges held merged and the
     /// rows of `appendRows` and `replaceRows` given to it, when the session
-    /// saves: the part, the line of the last op that wrote a value to each
+    /// saves: the part, the last op that wrote a value to each
     /// cell, the ranges the `merge` ops with `clearValues` cleared and the
     /// rows written come with it.
     ///
@@ -54,7 +54,7 @@ impl ExistingSheet<'_> {
         Ok(Finished {
             edit,
             part: self.part,
-            lines: self.lines,
+            writers: self.writers,
             clears: self.clears,
             rows,
         })

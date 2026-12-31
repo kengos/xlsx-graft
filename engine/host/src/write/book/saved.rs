@@ -1,7 +1,7 @@
 //! [`Book::saved`]: what is left of the workbook when the session saves it,
 //! as the [`Edits`] to apply to its package and the sheets it has.
 
-use super::super::existing::Finished;
+use super::super::existing::{Finished, Writer};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
@@ -48,8 +48,8 @@ pub(in super::super) struct Edits<R> {
 /// What the ops wrote to a worksheet the workbook had, to find the line and
 /// the op a `cell_in_formula` refusal is reported at.
 pub(in super::super) struct Written {
-    /// The line of the last `cell` op that wrote a value to each cell.
-    pub(in super::super) cells: BTreeMap<CellRef, u64>,
+    /// The last op that wrote a value to each cell.
+    pub(in super::super) cells: BTreeMap<CellRef, Writer>,
     /// The ranges the `merge` ops with `clearValues` cleared, each with the
     /// line of its op.
     pub(in super::super) clears: Vec<(CellRange, u64)>,
@@ -109,7 +109,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
-            let (cells, clears) = (finished.lines, finished.clears);
+            let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
                 finished
@@ -173,7 +173,7 @@ impl<R: Read + Seek> Book<'_, R> {
 /// `replaceRows` op (also one that gave no row). A format, a height, a
 /// merged range, a width, a pane and a protection are not values.
 fn wrote_values(finished: &Finished) -> bool {
-    !finished.lines.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
+    !finished.writers.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
 }
 
 /// The names of the sheets of a workbook no sheet op changed. The findings of
