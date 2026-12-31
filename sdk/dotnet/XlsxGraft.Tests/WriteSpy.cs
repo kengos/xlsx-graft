@@ -63,6 +63,8 @@ internal sealed class SpyCall : WriteCall
     }
 
     internal override string ErrorMessage() => MakeStatus is null ? base.ErrorMessage() : "no thread";
+
+    internal override string? ErrorDetail() => MakeStatus is null ? base.ErrorDetail() : "no thread, the whole of it";
 }
 
 /// <summary>Makes the <see cref="Writer"/> of a test.</summary>

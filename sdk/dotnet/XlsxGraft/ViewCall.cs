@@ -61,7 +61,7 @@ internal unsafe class ViewCall
     /// <param name="options">The options JSON as UTF-8 bytes.</param>
     /// <returns>
     /// The status; the view's JSON when it is OK; the engine's message when
-    /// it is REQUEST_INVALID (<see langword="null"/> when it cannot be read).
+    /// it is REQUEST_INVALID (empty when it cannot be read).
     /// </returns>
     internal virtual (int Status, byte[]? Json, string? Message) SheetPath(byte[] path, byte[] options) =>
         Made(sheetPath, path, options);
@@ -91,7 +91,7 @@ internal unsafe class ViewCall
             return status switch
             {
                 StatusDiagnostic.Ok => Lent(handle),
-                StatusDiagnostic.RequestInvalid => (status, null, Message()),
+                StatusDiagnostic.RequestInvalid => (status, null, Capi.FailureText(errorMessage)),
                 _ => (status, null, null),
             };
         }
@@ -113,14 +113,5 @@ internal unsafe class ViewCall
         return status == StatusDiagnostic.Ok
             ? (status, new ReadOnlySpan<byte>(address, checked((int)length)).ToArray(), null)
             : (status, null, null);
-    }
-
-    // Why the call that returned REQUEST_INVALID failed; null when
-    // xlsx_graft_error_message does not return OK.
-    private string? Message()
-    {
-        byte* address = null;
-        nuint length = 0;
-        return errorMessage(&address, &length) == StatusDiagnostic.Ok ? Capi.Text(address, length) : null;
     }
 }

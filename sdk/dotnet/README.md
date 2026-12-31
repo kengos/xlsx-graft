@@ -77,6 +77,33 @@ foreach (var d in result.Diagnostics)
 A workbook's dates and times are wall-clock times with no zone, and are
 given as such: no time zone is applied.
 
+## Messages and their `Detail`
+
+A `Diagnostic`'s `Message` is one short line. When it quotes a path, a sheet
+name you gave or the operating system's words and cuts the text or takes a
+character from it, `Detail` is the same message with the text whole, line feeds
+and control characters included; otherwise `Detail` is `null`. So
+`Detail ?? Message` is all there is to show:
+
+```csharp
+if (result.Error is { } error)
+{
+    // As JSON (System.Text.Json), which escapes a line feed and what a terminal would act on.
+    Console.Error.WriteLine($"{error.Code}: {JsonSerializer.Serialize(error.Detail ?? error.Message)}");
+}
+```
+
+Log `Message`: it is one line. `Detail` keeps line feeds and control
+characters, and the diagnostic's `ToString()` holds it too, so escape them
+before you write them to a log or a terminal.
+
+`Detail` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes. It is always valid Unicode. What a
+message quotes from the workbook stays cut, with no `Detail`, and so does the
+reason a result could not be read (`diagnostics_unreadable`). The diagnostics
+of `result.Diagnostics` have none (`detail` in `Args` of some codes is another
+thing, the workbook's words).
+
 ## Verifying a workbook
 
 ```csharp

@@ -18,14 +18,20 @@ public sealed class BookTests
     public void A_panic_reading_a_row_fails_with_panic_reading_no_diagnostics()
     {
         // The engine refuses every call after a panic.
-        var capi = new FakeCapi { RowsNextWith = _ => (2, 0, IntPtr.Zero, 0), BookDiagnosticsWith = _ => (2, []) };
+        var capi = new FakeCapi
+        {
+            RowsNextWith = _ => (2, 0, IntPtr.Zero, 0),
+            BookDiagnosticsWith = _ => (2, []),
+            ErrorMessageWith = () => "old",
+            ErrorDetailWith = () => "old, whole",
+        };
 
         var (result, rows) = Read(capi);
 
         Assert.Empty(rows);
         Assert.False(result.Success);
         Assert.Empty(result.Diagnostics);
-        Assert.Equal("panic", result.Error?.Code);
+        Assert.Equal(StatusDiagnostic.Of("panic", "the engine panicked; the call did not complete"), result.Error);
     }
 
     [Fact]
@@ -96,12 +102,29 @@ public sealed class BookTests
     }
 
     [Fact]
+    public void Diagnostics_that_cannot_be_lent_for_an_io_failure_have_the_engines_detail()
+    {
+        var capi = new FakeCapi
+        {
+            BookDiagnosticsWith = _ => (StatusDiagnostic.IO, []),
+            ErrorMessageWith = () => "cut",
+            ErrorDetailWith = () => "whole",
+        };
+
+        var (result, _) = Read(capi);
+
+        Assert.Equal(StatusDiagnostic.Of("io", "cut") with { Detail = "whole" }, result.Error);
+    }
+
+    [Fact]
     public void A_panic_freeing_a_rows_handle_fails_with_panic()
     {
-        var (result, rows) = Read(new FakeCapi { RowsCloseWith = _ => 2 });
+        var capi = new FakeCapi { RowsCloseWith = _ => 2, ErrorMessageWith = () => "old", ErrorDetailWith = () => "old, whole" };
+
+        var (result, rows) = Read(capi);
 
         Assert.Equal([1, 2], rows);
-        Assert.Equal("panic", result.Error?.Code);
+        Assert.Equal(StatusDiagnostic.Of("panic", "the engine panicked; the call did not complete"), result.Error);
     }
 
     [Fact]
@@ -331,6 +354,10 @@ public sealed class BookTests
             return status;
         }
 
+        internal Func<string?>? ErrorDetailWith { get; set; }
+
         internal override string ErrorMessage() => ErrorMessageWith?.Invoke() ?? base.ErrorMessage();
+
+        internal override string? ErrorDetail() => ErrorDetailWith is null ? base.ErrorDetail() : ErrorDetailWith();
     }
 }
