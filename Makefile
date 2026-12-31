@@ -285,7 +285,11 @@
 #                               columnWidth, freezePanes and protectSheet ops
 #                               on one of them), ops-filter.xlsx (create, three
 #                               sheets with rows, autoFilter ops, and a rename
-#                               and a move of a sheet that has a filter), and
+#                               and a move of a sheet that has a filter),
+#                               ops-tables.xlsx (create, two sheets with
+#                               rows, three addTable ops, a merge, an
+#                               autoFilter, and a rename of a sheet that has
+#                               tables), and
 #                               for each workbook of fixtures/
 #                               <stem>-opened.<ext> (open and save with a new
 #                               modified date),

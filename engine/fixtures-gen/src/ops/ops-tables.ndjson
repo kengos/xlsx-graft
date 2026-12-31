@@ -1,0 +1,14 @@
+{"op":"create"}
+{"op":"addSheet","name":"Sales"}
+{"op":"addSheet","name":"Costs"}
+{"op":"style","name":"Money","numberFormat":"#,##0"}
+{"op":"addTable","sheet":"Sales","name":"Sales2026","at":"B3","columns":["Region","Amount & tax","It's [#1]"]}
+{"op":"rows","sheet":"Sales","rows":[{"cells":[null,"East",120,"a"]},{"cells":[null,"West",95,"b"]},{"cells":[null,"North",80,"c"]}]}
+{"op":"addTable","sheet":"Costs","name":"Rent","at":"A1","columns":["Month","Cost"],"lastRow":3,"tableStyle":"TableStyleLight9"}
+{"op":"addTable","sheet":"Costs","name":"Power","at":"D1","columns":["Month","Cost"],"lastRow":3,"tableStyle":null,"filterButtons":false}
+{"op":"cell","sheet":"Costs","at":"G1","string":"Note"}
+{"op":"rows","sheet":"Costs","rows":[{"cells":["Jan",{"number":900,"style":"Money"},null,"Jan",70,null,"x"]},{"cells":["Feb",{"number":910,"style":"Money"},null,"Feb",65,null,"y"]},{"row":5,"cells":["Total",{"formula":"SUM(Rent[Cost])","result":1810}]}]}
+{"op":"merge","sheet":"Costs","range":"A7:B7"}
+{"op":"autoFilter","sheet":"Costs","range":"G1:G3"}
+{"op":"renameSheet","sheet":"Costs","name":"It's costs"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

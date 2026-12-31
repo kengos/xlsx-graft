@@ -112,7 +112,9 @@
 //! declarations, a `rows` op, three `cell` ops, a `merge`, two `columnWidth`
 //! ops, a `freezePanes` and a `protectSheet` with a password),
 //! `ops-filter.xlsx` (`create`, three sheets with rows, `autoFilter` ops and a
-//! rename and a move of a sheet that has a filter) and, for each workbook of
+//! rename and a move of a sheet that has a filter), `ops-tables.xlsx`
+//! (`create`, two sheets, three `addTable` ops, rows, a `merge`, an
+//! `autoFilter` and a rename of a sheet that has tables) and, for each workbook of
 //! `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and `save` with the modified
 //! date), `<stem>-sheets.<ext>` (`open`, a sheet added first, a defined name
 //! set and the sheet made active, and `save`) and `<stem>-rows.<ext>` (`open`,

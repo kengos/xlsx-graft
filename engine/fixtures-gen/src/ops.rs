@@ -40,6 +40,14 @@
 //!   `null` removes), a `renameSheet` of `Sales` to `It's sales` and a
 //!   `moveSheet` of it to position 1, and `save` with the dates: the sheets
 //!   `It's sales` and `Report` have filter buttons, and `Plain` has none.
+//! - `ops-tables.xlsx` (`ops-tables.ndjson`): `create`, `addSheet` of `Sales`
+//!   and `Costs`, a `style` declaration, an `addTable` op on `Sales` without
+//!   `lastRow` (its table ends at the last row of the `rows` op after it; two
+//!   names of columns hold characters that XML or a formula escapes), two
+//!   `addTable` ops side by side on `Costs` with a `lastRow` (one with another
+//!   table style, one with no style and no filter buttons), rows with a formula that names a table
+//!   (`SUM(Rent[Cost])`), a `merge` and an `autoFilter` outside the tables, a
+//!   `renameSheet` of `Costs` to `It's costs`, and `save` with the dates.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -126,7 +134,7 @@ use xlsx_graft_package::{Limits, Package};
 use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 6] = [
+const CREATED: [(&str, &str); 7] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -136,6 +144,7 @@ const CREATED: [(&str, &str); 6] = [
     ("ops-rows.xlsx", include_str!("ops/ops-rows.ndjson")),
     ("ops-formulas.xlsx", include_str!("ops/ops-formulas.ndjson")),
     ("ops-filter.xlsx", include_str!("ops/ops-filter.ndjson")),
+    ("ops-tables.xlsx", include_str!("ops/ops-tables.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes

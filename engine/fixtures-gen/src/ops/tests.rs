@@ -74,7 +74,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
     assert_eq!(lines[5], to.join("ops-filter.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 6 + 7 * sources.len() + 2);
+    assert_eq!(lines[6], to.join("ops-tables.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 7 + 7 * sources.len() + 2);
     assert_eq!(
         lines[lines.len() - 2],
         to.join("chart-replace.xlsx").to_str().unwrap()
@@ -151,6 +152,42 @@ fn the_filter_workbook_has_two_filters_and_their_defined_names_after_the_rename_
             None
         ]
     );
+}
+
+/// The table part `xl/tables/table<n>.xml` of the workbook at `path`, from its
+/// `id` on, when there is one.
+fn table(path: &Path, n: usize) -> Option<String> {
+    let part = entry(path, &format!("xl/tables/table{n}.xml"))?;
+    let (_, table) = part.split_once(" id=")?;
+    Some(format!("id={table}"))
+}
+
+#[test]
+fn the_tables_workbook_has_a_table_that_ends_with_its_rows_and_two_that_end_where_their_ops_say() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-tables.xlsx");
+    let sales = concat!(
+        r#"id="1" name="Sales2026" displayName="Sales2026" ref="B3:D6" totalsRowShown="0">"#,
+        r#"<autoFilter ref="B3:D6"/><tableColumns count="3"><tableColumn id="1" name="Region"/>"#,
+        r#"<tableColumn id="2" name="Amount &amp; tax"/><tableColumn id="3" name="It's [#1]"/></tableColumns>"#,
+        r#"<tableStyleInfo name="TableStyleMedium2" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>"#,
+    );
+    let rent = concat!(
+        r#"id="2" name="Rent" displayName="Rent" ref="A1:B3" totalsRowShown="0">"#,
+        r#"<autoFilter ref="A1:B3"/><tableColumns count="2"><tableColumn id="1" name="Month"/>"#,
+        r#"<tableColumn id="2" name="Cost"/></tableColumns>"#,
+        r#"<tableStyleInfo name="TableStyleLight9" showFirstColumn="0" showLastColumn="0" showRowStripes="1" showColumnStripes="0"/></table>"#,
+    );
+    let power = concat!(
+        r#"id="3" name="Power" displayName="Power" ref="D1:E3" totalsRowShown="0">"#,
+        r#"<tableColumns count="2"><tableColumn id="1" name="Month"/>"#,
+        r#"<tableColumn id="2" name="Cost"/></tableColumns></table>"#,
+    );
+    assert_eq!(table(&path, 1).as_deref(), Some(sales));
+    assert_eq!(table(&path, 2).as_deref(), Some(rent));
+    assert_eq!(table(&path, 3).as_deref(), Some(power));
+    assert_eq!(table(&path, 4), None);
 }
 
 #[test]

@@ -138,7 +138,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `rows` op in each, `autoFilter` ops (two on `Report`, the second in place of
   the first, one on `Sales`, and one on `Plain` that a `null` removes), a
   `renameSheet` of `Sales` to `It's sales`, a `moveSheet` of it to position 1
-  and `save` with created and modified dates), and
+  and `save` with created and modified dates), `ops-tables.xlsx` (`create`,
+  `addSheet` of `Sales` and `Costs`, a `style` declaration, an `addTable` op on
+  `Sales` without `lastRow` and two on `Costs` with one, the second with no
+  style and no filter buttons, a `rows` op in each, one with a formula that
+  names a table, a `cell` op, a `merge`, an `autoFilter`, a `renameSheet` of
+  `Costs` to `It's costs` and `save` with created and modified dates), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
