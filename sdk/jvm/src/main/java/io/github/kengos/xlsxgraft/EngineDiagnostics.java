@@ -26,13 +26,8 @@ final class EngineDiagnostics {
     Map<String, Object> report = object(Json.parse(json), "the diagnostics");
     Object error = member(report, "error");
     List<Diagnostic> diagnostics = diagnostics(report);
-    Map<String, Object> failure = error == null ? null : object(error, "error");
     return new Report(
-        of(Boolean.class, member(report, "has_errors"), "has_errors"),
-        failure == null
-            ? null
-            : StatusDiagnostic.error(text(failure, "code"), text(failure, "message")),
-        diagnostics);
+        of(Boolean.class, member(report, "has_errors"), "has_errors"), failure(error), diagnostics);
   }
 
   /**
@@ -66,7 +61,7 @@ final class EngineDiagnostics {
         member(record, "fix"));
   }
 
-  /** The result's {@code error} (io) that {@code error} holds, or null when it has none. */
+  /** The {@code error} of a result, or of a book's diagnostics; null when it has none. */
   static Diagnostic failure(Object error) throws Json.UnreadableException {
     if (error == null) {
       return null;
