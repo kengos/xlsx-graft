@@ -113,8 +113,7 @@ impl NewWorksheet {
 
     /// Writes the child of the kind `due` names, with no prefix. `due` is
     /// one of the kinds [`kinds`](Self::kinds) lists, so the value of that
-    /// kind is set. The `_` arm writes `sheetProtection`, the one kind of
-    /// `kinds` that no other arm matches.
+    /// kind is set. Any other kind writes nothing.
     fn write_due(&self, out: &mut dyn Write, due: Due) -> Result<(), WriteError> {
         match due.child {
             WorksheetChild::Dimension => {
@@ -128,7 +127,10 @@ impl NewWorksheet {
                 (self.panes.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, "")?;
             }
             WorksheetChild::MergeCells => self.merges.iter().try_for_each(|v| v.write(out, ""))?,
-            _ => (self.protection.iter()).try_for_each(|v| v.write(out, ""))?,
+            WorksheetChild::SheetProtection => {
+                (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
+            }
+            _ => {}
         }
         Ok(())
     }
