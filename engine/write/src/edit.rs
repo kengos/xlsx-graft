@@ -7,7 +7,7 @@
 //! is free, a relationship's source is known) and keep the changes; nothing
 //! is read from a part or written until `finish` (`edit/finish.rs`), which
 //! plans the output from them (`edit/plan.rs`). A new relationship gets its
-//! `Id` and `Target` when `add` is called (`edit/link.rs`). `finish` rewrites the
+//! `Id` and `Target` when `add` is called (`edit/link.rs`, `edit/ids.rs`). `finish` rewrites the
 //! content types stream (`edit/content_types.rs`) and each Relationships
 //! part the edit changes (`edit/relationships.rs`), both with the same walk
 //! over the children of the root (`edit/children.rs`). The rewriters given for
@@ -17,6 +17,7 @@
 mod children;
 mod content_types;
 mod finish;
+mod ids;
 mod link;
 mod names;
 mod plan;
@@ -26,6 +27,7 @@ pub use link::{Link, LinkSource};
 
 use crate::error::WriteError;
 use crate::part::{PartRewriter, PartWriter};
+use ids::LinkIds;
 use link::Pending;
 use names::{Names, Origin};
 use std::collections::BTreeMap;
@@ -67,6 +69,8 @@ pub struct PackageEdit<'r, R> {
     added: Vec<Added<'r>>,
     /// The relationships to add, in the order of the calls.
     links: Vec<Pending>,
+    /// The `Id`s the sources of the links have.
+    ids: LinkIds,
     /// The part names the written package will hold, and which changed.
     names: Names,
 }
@@ -82,6 +86,7 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
             replaced: BTreeMap::new(),
             added: Vec::new(),
             links: Vec::new(),
+            ids: LinkIds::default(),
         }
     }
 
@@ -209,6 +214,9 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
         }
         self.names.occupy(taking)?;
         let id = pending.as_ref().map(|pending| pending.id.clone());
+        if let Some(pending) = &pending {
+            self.ids.take(&pending.source, &pending.id);
+        }
         self.links.extend(pending);
         self.added.push(Added {
             name,

@@ -4,9 +4,8 @@
 
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
-use std::collections::BTreeSet;
 use std::io::{Read, Seek};
-use xlsx_graft_package::{PartName, Relationship};
+use xlsx_graft_package::{Part, PartName};
 use xlsx_graft_xml::is_xml_char;
 
 /// Where a relationship is declared: in the package's own relationships
@@ -50,16 +49,6 @@ impl LinkSource {
         }
     }
 
-    /// Whether this is the same source as `other`: the same part, by the key
-    /// of its name.
-    pub(super) fn is(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Package, Self::Package) => true,
-            (Self::Part(a), Self::Part(b)) => a.key() == b.key(),
-            _ => false,
-        }
-    }
-
     /// The folders the source's relative references start from: the part
     /// name's segments but the last; none for the package.
     fn folders(&self) -> Vec<&str> {
@@ -73,15 +62,22 @@ impl LinkSource {
 impl<R: Read + Seek> PackageEdit<'_, R> {
     /// The relationship `link` to the part `target`, with the `Id` and
     /// `Target` it gets.
-    pub(super) fn pending(&self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
+    pub(super) fn pending(&mut self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
         let Link { source, rel_type } = link;
         // `XmlRewriter::write` writes the type into XML and does not check its
         // characters.
         if !rel_type.chars().all(is_xml_char) {
             return Err(WriteError::RelationshipTypeInvalid { rel_type });
         }
-        let (source, existing) = self.link_source(source)?;
-        let id = self.free_id(&source, existing);
+        let source = self.link_source(source)?;
+        // A part added by an earlier call has no relationships in the package.
+        let existing = match &source {
+            LinkSource::Package => self.package.relationships(),
+            LinkSource::Part(name) => {
+                (self.package.part_named(name)).map_or(&[][..], Part::relationships)
+            }
+        };
+        let id = self.ids.free(&source, existing);
         let target = relative(&source, target);
         Ok(Pending {
             source,
@@ -92,25 +88,20 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
     }
 
     /// `source` as the package, or the call that added it, spells it, so one
-    /// part is one source whatever the letter case the caller wrote, and the
-    /// relationships it has in the package, once it is known to be there with
-    /// all of them known. A part added by an earlier call has none there.
-    fn link_source(&self, source: LinkSource) -> Result<(LinkSource, &[Relationship]), WriteError> {
-        let (source, known, existing) = match source {
-            LinkSource::Package => (
-                LinkSource::Package,
-                self.package.relationships_known(),
-                self.package.relationships(),
-            ),
+    /// part is one source whatever the letter case the caller wrote, once it is
+    /// known to be there with all of its relationships known.
+    fn link_source(&self, source: LinkSource) -> Result<LinkSource, WriteError> {
+        let (source, known) = match source {
+            LinkSource::Package => (LinkSource::Package, self.package.relationships_known()),
             LinkSource::Part(name) => {
                 // A Relationships part has no relationships (§6.5.2.1).
                 reserved(&name)?;
                 if let Some(added) = self.added_part(&name) {
-                    (LinkSource::Part(added.clone()), true, &[][..])
+                    (LinkSource::Part(added.clone()), true)
                 } else {
                     let part = self.live_part(&name)?;
                     let source = LinkSource::Part(part.name().clone());
-                    (source, part.relationships_known(), part.relationships())
+                    (source, part.relationships_known())
                 }
             }
         };
@@ -121,23 +112,7 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             };
             return Err(WriteError::RelationshipsUnknown { name });
         }
-        Ok((source, existing))
-    }
-
-    /// The `Id` of a new relationship of `source`, which has `existing`:
-    /// `rId` and the least number that none of them has, nor any added by an
-    /// earlier call.
-    fn free_id(&self, source: &LinkSource, existing: &[Relationship]) -> String {
-        let added = self.links.iter().filter(|link| link.source.is(source));
-        let taken: BTreeSet<&str> = (existing.iter())
-            .map(Relationship::id)
-            .chain(added.map(|link| link.id.as_str()))
-            .collect();
-        // Each `Id` taken rules out at most one number, so one of these is free.
-        (1..=taken.len().saturating_add(1))
-            .map(|number| format!("rId{number}"))
-            .find(|id| !taken.contains(id.as_str()))
-            .unwrap_or_default()
+        Ok(source)
     }
 }
 

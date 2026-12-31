@@ -63,6 +63,19 @@ fn the_id_is_the_least_rid_number_no_relationship_of_the_source_has() {
 }
 
 #[test]
+fn an_add_that_is_refused_takes_no_id() {
+    let mut edit = edit_with("");
+    let mut add = |name: &str| {
+        let from = link(LinkSource::Part(part("/xl/workbook.xml")));
+        let writer = Box::new(Text("<x/>"));
+        edit.add(part(name), media("application/xml"), writer, from)
+    };
+    assert_eq!(add("/a.xml").unwrap().as_deref(), Some("rId1"));
+    assert!(add("/A.xml").is_err());
+    assert_eq!(add("/b.xml").unwrap().as_deref(), Some("rId2"));
+}
+
+#[test]
 fn each_source_numbers_its_own_ids() {
     let mut edit = edit_with("");
     let id = |edit: &mut PackageEdit<'_, Cursor<Vec<u8>>>, name: &str, source: LinkSource| {
