@@ -150,9 +150,9 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     /// the package already, since that part would be its relationships;
     /// `name` of the error is then that Relationships part's name.
     ///
-    /// For `link`: [`WriteError::PartMissing`] when its source part is not
-    /// in the package or was removed, [`WriteError::PartReserved`] when its
-    /// source is a Relationships part,
+    /// For `link`: [`WriteError::PartMissing`] when its source part is
+    /// neither in the package nor added by an earlier call, or was removed,
+    /// [`WriteError::PartReserved`] when its source is a Relationships part,
     /// [`WriteError::RelationshipTypeInvalid`] when its `rel_type` has a
     /// character XML does not allow, and
     /// [`WriteError::RelationshipsUnknown`] when the relationships of its

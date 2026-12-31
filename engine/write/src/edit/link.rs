@@ -2,6 +2,7 @@
 //! its `Id` and `Target`, and the name of the Relationships part that
 //! holds it.
 
+use super::names::Origin;
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
 use std::collections::HashSet;
@@ -15,7 +16,8 @@ use xlsx_graft_xml::is_xml_char;
 pub enum LinkSource {
     /// The package itself (`/_rels/.rels`).
     Package,
-    /// The part of this name, which the package must have.
+    /// The part of this name, which the package must have or an earlier call
+    /// of [`PackageEdit::add`] must have added.
     Part(PartName),
 }
 
@@ -71,8 +73,8 @@ impl LinkSource {
 
 impl<R: Read + Seek> PackageEdit<'_, R> {
     /// The relationship `link` to the part `target`, with the `Id` and
-    /// `Target` it gets, once its source is known to be in the package with
-    /// all its relationships known.
+    /// `Target` it gets, once its source is known to be a part of the package
+    /// with all its relationships known, or a part added.
     pub(super) fn pending(&self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
         let Link { source, rel_type } = link;
         // `XmlRewriter::write` writes the type into XML and does not check its
@@ -91,9 +93,10 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
         })
     }
 
-    /// The source `source` of a link, with the part's name as the package
-    /// spells it (so one part is one source whatever the letter case the
-    /// caller wrote), and the relationships it has in the package.
+    /// The source `source` of a link, with the part's name as the package or
+    /// the `add` call that added it spells it (so one part is one source
+    /// whatever the letter case the caller wrote), and the relationships it
+    /// has in the package: none for a part added.
     ///
     /// # Errors
     ///
@@ -110,6 +113,11 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             LinkSource::Part(name) => {
                 // A Relationships part has no relationships (§6.5.2.1).
                 reserved(&name)?;
+                if let Some(Origin::Added(index)) = self.names.get(&name)
+                    && let Some(added) = self.added.get(*index)
+                {
+                    return Ok((LinkSource::Part(added.name.clone()), &[]));
+                }
                 let part = self.live_part(&name)?;
                 let source = LinkSource::Part(part.name().clone());
                 (source, part.relationships_known(), part.relationships())
