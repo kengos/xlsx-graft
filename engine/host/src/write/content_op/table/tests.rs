@@ -131,6 +131,14 @@ fn each_key_that_is_not_valid_is_a_fault_at_its_place() {
             is(WrongType, "/lastRow", "an integer"),
         ),
         (
+            json!({"lastRow": 4.5}),
+            is(WrongType, "/lastRow", "an integer"),
+        ),
+        (
+            json!({"lastRow": -4}),
+            is(WrongType, "/lastRow", "an integer"),
+        ),
+        (
             json!({"lastRow": null}),
             is(WrongType, "/lastRow", "an integer"),
         ),
