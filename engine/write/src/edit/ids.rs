@@ -31,13 +31,12 @@ impl LinkIds {
             taken: existing.iter().map(|held| held.id().to_owned()).collect(),
             next: 1,
         });
-        loop {
-            let id = format!("rId{}", ids.next);
-            if !ids.taken.contains(&id) {
-                return id;
-            }
-            ids.next += 1;
-        }
+        // Each `Id` taken rules out at most one number, so one of these is free.
+        let last = ids.next.saturating_add(ids.taken.len());
+        let id = |number: usize| format!("rId{number}");
+        let free = (ids.next..=last).find(|&number| !ids.taken.contains(&id(number)));
+        ids.next = free.unwrap_or(last);
+        id(ids.next)
     }
 
     /// Takes `id`, which [`free`](Self::free) gave for `source`.
