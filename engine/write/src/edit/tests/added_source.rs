@@ -107,9 +107,35 @@ fn a_source_that_is_neither_in_the_package_nor_added_before_is_missing() {
         add(&mut edit, "/a.xml", Some("/xl/worksheets/sheet1.xml")),
         "/xl/worksheets/sheet1.xml",
     );
-    // Nothing changed: the names refused are free, and only the removal is
-    // written.
+    // Nothing changed: the names refused are free, and only the removal and
+    // the parts added after it are written.
     add(&mut edit, "/xl/later.xml", None).unwrap();
     let id = add(&mut edit, "/a.xml", Some("/xl/later.xml")).unwrap();
     assert_eq!(id.as_deref(), Some("rId1"));
+    let all = contents(&written_zip(edit));
+    let names: Vec<&str> = all.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "[Content_Types].xml",
+            "_rels/.rels",
+            "docProps/app.xml",
+            "xl/workbook.xml",
+            "xl/_rels/workbook.xml.rels",
+            "xl/later.xml",
+            "a.xml",
+            "xl/_rels/later.xml.rels",
+        ]
+    );
+    let rels = format!(
+        concat!(
+            "{decl}",
+            r#"<Relationships xmlns="{ns}">"#,
+            r#"<Relationship Id="rId1" Type="urn:t" Target="../a.xml"/>"#,
+            "</Relationships>"
+        ),
+        decl = DECLARATION,
+        ns = RELS_NS
+    );
+    assert_eq!(all.last().unwrap().1, rels);
 }

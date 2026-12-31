@@ -136,6 +136,20 @@ fn a_part_is_not_given_a_relationships_part_that_the_package_holds_with_no_sourc
 }
 
 #[test]
+fn a_part_named_like_the_rels_folder_of_a_link_from_a_part_added_is_refused_in_any_letter_case() {
+    let mut edit = edit();
+    add(&mut edit, "/new/Part.xml", None).unwrap();
+    // The Relationships part is spelled as the part was added, not as the
+    // link's source is.
+    exists(
+        add(&mut edit, "/new/_rels", Some("/NEW/PART.XML")),
+        "/new/_rels/Part.xml.rels",
+    );
+    // The call that failed took nothing.
+    add(&mut edit, "/new/_rels", None).unwrap();
+}
+
+#[test]
 fn a_link_from_a_relationships_part_is_refused() {
     let mut edit = edit();
     let source = "/xl/_rels/workbook.xml.rels";
@@ -290,25 +304,66 @@ fn inputs() -> Vec<Input> {
     ]
 }
 
-/// A call: the name to add, the source of its link, the parts removed first.
-type Call = (&'static str, Option<&'static str>, Vec<&'static str>);
+/// A call: the name to add, the source of its link, the parts removed first,
+/// and the part then added, with no link, before the call.
+type Call = (
+    &'static str,
+    Option<&'static str>,
+    Vec<&'static str>,
+    Option<&'static str>,
+);
 
 fn calls() -> Vec<Call> {
     let sheet = "/xl/worksheets/sheet1.xml";
     vec![
-        ("/xl/new.xml", None, vec![]),
-        ("/xl/new.xml", Some("/docProps/app.xml"), vec![]),
-        ("/xl/dup.xml", None, vec![]),
-        ("/xl/dup.xml/c.xml", None, vec![]),
-        ("/xl", None, vec![]),
-        ("/xl/ghost.xml", None, vec![]),
-        ("/docProps/_rels", None, vec![]),
-        ("/docProps/_rels", Some("/DOCPROPS/APP.XML"), vec![]),
-        ("/xl/workbook.xml/extra.xml", None, vec![]),
-        ("/xl/a.xml", Some("/xl/workbook.xml"), vec![]),
-        ("/xl/worksheets/sheet1.xml/x.xml", None, vec![sheet]),
-        ("/xl/worksheets/_rels", None, vec![sheet]),
-        ("/xl/worksheets", Some("/xl/workbook.xml"), vec![sheet]),
+        ("/xl/new.xml", None, vec![], None),
+        ("/xl/new.xml", Some("/docProps/app.xml"), vec![], None),
+        ("/xl/dup.xml", None, vec![], None),
+        ("/xl/dup.xml/c.xml", None, vec![], None),
+        ("/xl", None, vec![], None),
+        ("/xl/ghost.xml", None, vec![], None),
+        ("/docProps/_rels", None, vec![], None),
+        ("/docProps/_rels", Some("/DOCPROPS/APP.XML"), vec![], None),
+        ("/xl/workbook.xml/extra.xml", None, vec![], None),
+        ("/xl/a.xml", Some("/xl/workbook.xml"), vec![], None),
+        ("/xl/worksheets/sheet1.xml/x.xml", None, vec![sheet], None),
+        ("/xl/worksheets/_rels", None, vec![sheet], None),
+        (
+            "/xl/worksheets",
+            Some("/xl/workbook.xml"),
+            vec![sheet],
+            None,
+        ),
+        (
+            "/xl/tables/t.xml",
+            Some("/xl/new.xml"),
+            vec![],
+            Some("/xl/new.xml"),
+        ),
+        (
+            "/xl/tables/t.xml",
+            Some("/XL/NEW.XML"),
+            vec![],
+            Some("/xl/new.xml"),
+        ),
+        (
+            "/xl/new.xml/x.xml",
+            Some("/xl/new.xml"),
+            vec![],
+            Some("/xl/new.xml"),
+        ),
+        (
+            "/new/_rels",
+            Some("/NEW/PART.XML"),
+            vec![],
+            Some("/new/Part.xml"),
+        ),
+        (
+            "/xl/tables/t.xml",
+            Some("/xl/new.xml"),
+            vec![sheet],
+            Some("/xl/new.xml"),
+        ),
     ]
 }
 
@@ -325,10 +380,12 @@ fn an_edit_that_takes_a_name_is_refused_or_writes_no_more_of_any_diagnostic_than
         let mut all = entries();
         change(&mut all);
         let before = counted(&reread(&zip(&all)));
-        for (name, source, removed) in calls() {
+        for (name, source, removed, first) in calls() {
             let mut edit = PackageEdit::new(open_loose(zip(&all)));
-            let case =
-                format!("{kind}: add {name} linked from {source:?} after removing {removed:?}");
+            let case = format!(
+                "{kind}: add {name} linked from {source:?} after removing {removed:?} \
+                 and adding {first:?}"
+            );
             // Removing a part is refused only from an input with a
             // Relationships part the package could not read whole.
             let removal: Result<(), WriteError> =
@@ -342,6 +399,9 @@ fn an_edit_that_takes_a_name_is_refused_or_writes_no_more_of_any_diagnostic_than
                 continue;
             }
             assert!(removable || removed.is_empty(), "{case}");
+            if let Some(first) = first {
+                add(&mut edit, first, None).unwrap();
+            }
             // A name is refused for the names it takes, never for another reason.
             if let Err(error) = add(&mut edit, name, source) {
                 assert!(
@@ -363,8 +423,9 @@ fn an_edit_that_takes_a_name_is_refused_or_writes_no_more_of_any_diagnostic_than
             let mut after = counted(&reread(&bytes));
             // A part added with no link is unreferenced: that notice, at the part
             // added, is the one diagnostic the input could not have had.
-            if source.is_none() {
-                after.remove(&format!("part_unreferenced {name}"));
+            let unlinked = source.is_none().then_some(name);
+            for part in unlinked.into_iter().chain(first) {
+                after.remove(&format!("part_unreferenced {part}"));
             }
             for (line, count) in &after {
                 let had = before.get(line).copied().unwrap_or(0);

@@ -27,13 +27,14 @@ impl PartWriter for Table {
     }
 }
 
-/// Applies the calls of `act`: the added sheets the report names, each as
-/// (name, part name), and the edit of the package they were applied to.
+/// The added sheets the report names, each as (name, part name), and the edit
+/// they were applied to.
 type Applied = (
     Vec<(String, String)>,
     PackageEdit<'static, std::io::Cursor<Vec<u8>>>,
 );
 
+/// Applies the calls of `act`.
 fn applied(act: impl FnOnce(&mut StructureEdit<'static>)) -> Applied {
     let mut package = package();
     let mut diagnostics = Diagnostics::new();
