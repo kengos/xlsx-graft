@@ -16,10 +16,10 @@
 //! order they were found, each as [`Record`] writes it (its `origin` is
 //! outside the contract); `counts` counts the ones listed, not the ones
 //! dropped (`diagnostics_truncated` says how many). `error` is `null`, or
-//! `{"code": "io", "message": ...}` when the engine could not open or read
-//! the package: the only thing it holds, as everything the workbook shows
-//! is a diagnostic. `ok` is false then, and `diagnostics` hold what was found
-//! before the failure.
+//! `{"code": "io", "message": ..., "detail": ...}` when the engine could not
+//! open or read the package: the only thing it holds, as everything the
+//! workbook shows is a diagnostic ([`Failure`] says what `detail` is). `ok` is
+//! false then, and `diagnostics` hold what was found before the failure.
 
 use crate::failure::Failure;
 use crate::walk::{KeyPath, Reporter};

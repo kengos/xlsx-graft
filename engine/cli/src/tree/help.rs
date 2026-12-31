@@ -26,9 +26,11 @@ JSON (--format json) is one line, a contract:
  "relationshipsKnown": BOOL, "relationships": [REL, ...], "parts": [PART, ...]}
 
   ok           error is null, and no diagnostic is an error
-  error        null, or {"code": "io", "message": TEXT} when the file cannot
-               be opened, is not a regular file, or stopped being readable
-               while it was read. What is wrong inside the file (not a zip, a
+  error        null, or {"code": "io", "message": TEXT, "detail": TEXT or
+               null} when the file cannot be opened, is not a regular file, or
+               stopped being readable while it was read. detail is the whole
+               message when message cuts the path or what the operating system
+               says, null otherwise. What is wrong inside the file (not a zip, a
                part that cannot be read) is a diagnostic. parts is empty
                when the package could not be opened (not a zip, say), and
                when error is io

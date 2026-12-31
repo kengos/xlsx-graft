@@ -23,6 +23,10 @@
 //! and their types are the contract; a key may be added, never renamed or
 //! retyped.
 //!
+//! - `error` is `null`, or the [`Failure`](crate::Failure) that kept the sheet
+//!   from being read to its end: its `message` quotes the name asked for or the
+//!   path as an [`Echo`], and its `detail` has the whole sentence when that cut
+//!   it.
 //! - `sheet` is the sheet that was read: `index` in the workbook's list,
 //!   its `name` as an [`Echo`], its `kind` (`worksheet`, `chartsheet`,
 //!   `dialogsheet`, `macrosheet`, or `unknown` when its part is not known)

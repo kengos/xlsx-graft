@@ -30,7 +30,7 @@ These are all JSON-RPC errors (`-32602`, invalid params) for a request of MCP 20
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `ok` | boolean | `true` when `error` is `null` and no diagnostic is an error. An error among the dropped diagnostics (see `diagnostics_truncated`) also makes `ok` false. |
-| `error` | object or `null` | `null`, or `{"code": ..., "message": ...}`; see below. |
+| `error` | object or `null` | `null`, or `{"code": ..., "message": ..., "detail": ...}`; see below. |
 | `diagnostics` | array | Every problem found, in the order found. Each has `code`, `severity`, `message`, `args`, `location`, `decidedBy` and `fix`. The pages `diagnostics-*` explain each code. |
 | `sheet` | object or `null` | The sheet that was read: `index` (in the workbook's list), `name`, `kind` (`worksheet`, `chartsheet`, `dialogsheet`, `macrosheet`, or `unknown` when its part is not known) and `state` (`visible`, `hidden` or `veryHidden`). It is `null` when no sheet was chosen: the workbook could not be read, no sheet is the one asked for, two sheets have the name asked for, or the file could not be opened or read before a sheet was chosen (`error.code` is `io`). When an `io` error occurs while the rows of the chosen sheet are read, `sheet` is set. |
 | `dimension` | string or `null` | The sheet's `dimension` as written, which writers do not all keep right and which is not checked to be a range; `null` when the sheet has none. |
@@ -68,6 +68,8 @@ A date, a time or a datetime is the workbook's wall-clock time, with no time zon
 | `sheet_ambiguous` | Two sheets have the name asked for. |
 | `sheet_not_worksheet` | The sheet is a chartsheet, a dialog sheet or a macro sheet. |
 | `sheet_unreadable` | The sheet has no part known, or one that cannot be read; the diagnostics say why. |
+
+`error.message` is one short line. `error.detail` is a string or `null`: the whole message when `message` cuts the path, the name asked for or what the operating system says, or leaves out a line feed or another control character of it. It is `null` when `message` is whole, and when what `message` cuts is a name of the workbook.
 
 The keys and their types are a contract: a key may be added and none is renamed or retyped. The result has no version key.
 

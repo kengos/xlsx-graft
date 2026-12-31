@@ -23,8 +23,10 @@ JSON (--format json) is one line, a contract:
                --fail-on. With "warn" a warning, such as a --best-effort
                version the workbook does not work in, makes ok false
   counts       how many of each severity diagnostics lists
-  error        null, or {"code": "io", "message": TEXT} when the workbook or
-               the policy file cannot be opened or read
+  error        null, or {"code": "io", "message": TEXT, "detail": TEXT or
+               null} when the workbook or the policy file cannot be opened or
+               read. detail is the whole message when message cuts the path or
+               what the operating system says, null otherwise
   diagnostics  every problem found, as every host prints them. Each fault of the
                policy or the rules is a diagnostic (policy_invalid,
                rules_invalid, target_invalid); every fault is listed in one

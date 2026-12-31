@@ -25,7 +25,7 @@ A key other than `path`, or a call with no string `path`, is a JSON-RPC error (`
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `ok` | boolean | `true` when `error` is `null` and no diagnostic is an error. An error among the dropped diagnostics (see `diagnostics_truncated`) also makes `ok` false. A warning or a notice does not change it. |
-| `error` | object or `null` | `null`, or `{"code": "io", "message": ...}` when the workbook could not be opened, is not a regular file, or stopped being readable while it was read. What is wrong inside the file (not a zip, a part that cannot be read) is a diagnostic, not an `error`. |
+| `error` | object or `null` | `null`, or `{"code": "io", "message": ..., "detail": ...}` when the workbook could not be opened, is not a regular file, or stopped being readable while it was read. What is wrong inside the file (not a zip, a part that cannot be read) is a diagnostic, not an `error`. `error.detail` is a string or `null`: the whole message when `message`, which is one short line, cuts the path or what the operating system says or leaves out a control character of it. |
 | `diagnostics` | array | Every problem found, in the order found. Each has `code`, `severity`, `message`, `args`, `location`, `decidedBy` and `fix`. The pages `diagnostics-*` explain each code. |
 | `complete` | boolean | `false` when a Relationships part was not read, or a relationship was not kept, that may have targeted a part. |
 | `relationshipsKnown` | boolean | `false` when the package's own relationships may include one that is not listed. |

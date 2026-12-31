@@ -382,8 +382,8 @@ The header gives the whole contract; this is the shape an SDK builds on.
   engine could read, a workbook or not; the book's diagnostics
   (`xlsx_graft_book_diagnostics`, read after the rows) say what it found:
   `{"has_errors": B, "error": E, "diagnostics": [...]}`, as `read`'s end
-  line says them. `error` is the book's first failure, `{"code", "message"}`
-  in `read`'s words, or null: a sheet refused (an unreadable workbook
+  line says them. `error` is the book's first failure,
+  `{"code", "message", "detail"}` in `read`'s words, or null: a sheet refused (an unreadable workbook
   from the open on), or `io` when the host failed while reading rows. A
   refused sheet stays the error when another is read after, so an SDK
   looks a sheet up in the list rather than by trying to open it. A read that a problem in the sheet stopped has no `error`, and an
@@ -401,8 +401,10 @@ The header gives the whole contract; this is the shape an SDK builds on.
   `XLSX_GRAFT_ERR_IO` is the host failing (the file would not open or
   read, a temporary file would not write), as `read`'s exit 1 without an
   end line is; `xlsx_graft_error_message` says why, on the thread that
-  made the call. Read it before anything that could block: a JVM virtual
-  thread that blocks (on a `java.util.concurrent` lock since Java 21, on a
+  made the call, and `xlsx_graft_error_detail` has the whole of it when the
+  message is cut (no bytes otherwise; see
+  [The `detail` of an error](#the-detail-of-an-error)). Read both before
+  anything that could block: a JVM virtual thread that blocks (on a `java.util.concurrent` lock since Java 21, on a
   monitor since Java 24) may come back on another operating system thread.
 
 ### Verifying through the C ABI
@@ -428,10 +430,12 @@ JSON as `value`.
   host returns: `{ok, failOn, counts, error, diagnostics}`.
 - **Statuses are few.** `XLSX_GRAFT_OK` is returned whenever the engine tried
   to verify. A file that cannot be opened or read is `OK` too, with the
-  result's `error` (`{"code": "io", "message": ...}`) and `ok: false`, and so
+  result's `error` (`{"code": "io", "message": ..., "detail": ...}`) and
+  `ok: false`, and so
   is a fault of the policy or the rules, which is a diagnostic
   (`policy_invalid`, `rules_invalid`, `target_invalid`) with the workbook not
-  opened. `xlsx_graft_error_message` is not used. `XLSX_GRAFT_ERR_INVALID_ARG`
+  opened. `xlsx_graft_error_message` and `xlsx_graft_error_detail` are not
+  used. `XLSX_GRAFT_ERR_INVALID_ARG`
   is a fault of the code that built the call, so an SDK raises it as a bug of
   its own: a path that is not UTF-8 (read that file and verify its bytes), or
   `options` that is not a JSON object of `policy` and `rules` only or is
@@ -466,9 +470,10 @@ in chunks; `xlsx_graft_write_finish` ends the ops and waits for the session;
 `xlsx_graft_write_workbook` the workbook of a session in memory, and
 `xlsx_graft_write_close` frees the handle. The Node.js addon's `Write`
 (`Write.path(input, output, options)` and `Write.bytes(buffer, options)`) has
-the getters `status` and `message` of the start, `send(chunk)`, which returns
-the C ABI's status as a number, `finish()`, which finishes the session, copies
-out and closes the handle and returns `{status, message, result, workbook}`,
+the getters `status`, `message` and `detail` of the start, `send(chunk)`, which
+returns the C ABI's status as a number, `finish()`, which finishes the session, copies
+out and closes the handle and returns
+`{status, message, detail, result, workbook}`,
 and `close()`.
 
 - **The order of calls:** make the handle (a path or bytes), `send` each chunk
@@ -511,8 +516,8 @@ and `close()`.
 - **Making a handle that takes ops starts a thread of the library's** (a handle
   made already stopped by a policy that is not valid starts none), which runs the
   session. When it cannot be started the call returns `XLSX_GRAFT_ERR_IO` and
-  writes no handle; `xlsx_graft_error_message` says why, on the thread that
-  made the call. No other call starts a thread.
+  writes no handle; `xlsx_graft_error_message` and `xlsx_graft_error_detail`
+  say why, on the thread that made the call. No other call starts a thread.
 - **A panic of the session's thread** makes the next `send` or `finish` return
   `XLSX_GRAFT_ERR_PANIC`, and then every call on the handle but its close
   does; the close frees the handle all the same.
@@ -535,9 +540,10 @@ handle. The Node.js addon's `treePath(path, options)`,
 `treeBytes(buffer, options)`, `describeSheetPath(path, options)` and
 `describeSheetBytes(buffer, options)` make, copy and close the handle inside
 the call, take `options` as JSON text (a string: JS `null` is not accepted,
-the text `null` is), and return `{status, value, message}` with the result's
-JSON as `value`. `message` is the reason on `XLSX_GRAFT_ERR_REQUEST_INVALID`,
-and absent on every other status of these four functions.
+the text `null` is), and return `{status, value, message, detail}` with the
+result's JSON as `value`. `message` is the reason on `XLSX_GRAFT_ERR_REQUEST_INVALID`,
+and absent on every other status of these four functions; `detail` is always
+absent, as such a message is whole.
 
 - **One function: call, copy the result, close, parse**, as for a verify
   handle. The view handle holds nothing but the JSON, so an SDK never makes
@@ -788,7 +794,7 @@ gives the whole contract. An SDK lists a book's sheets with it, as an SDK
 over the C ABI calls `xlsx_graft_book_sheets`.
 
 - **The object** is `{"ok": BOOL, "sheets": [SHEET, ...], "error":
-  {"code": "workbook_unreadable", "message": TEXT} | null,
+  {"code": "workbook_unreadable", "message": TEXT, "detail": null} | null,
   "diagnostics": [...]}`. A `SHEET` is `{"index": N, "name": NAME, "kind":
   KIND, "state": STATE}`: the index `read --sheet-index` takes, `kind` one
   of `worksheet`, `chartsheet`, `dialogsheet`, `macrosheet` and `unknown`
@@ -833,7 +839,8 @@ reads it a line at a time, so it never holds the sheet.
   millisecond; giving it a time zone is the SDK's to decide.
 - **The end** is the last line, the one without `row`:
   `{"ok": BOOL, "sheet": {"index": N, "name": NAME} | null, "rows": N,
-  "error": {"code": CODE, "message": TEXT} | null, "diagnostics": [...]}`.
+  "error": {"code": CODE, "message": TEXT, "detail": TEXT | null} | null,
+  "diagnostics": [...]}`.
   `ok` is false when `error` is set (`workbook_unreadable`,
   `sheet_not_found`, `sheet_ambiguous`, `sheet_not_worksheet`,
   `sheet_unreadable`) or a diagnostic is an error. `sheet` is null only
@@ -876,7 +883,8 @@ verifies with it, as an SDK over the C ABI calls `xlsx_graft_verify_path`.
   after the run) or the path it was given.
 - **The object** is `{"ok": BOOL, "failOn": "error"|"warn", "counts":
   {"error": N, "warn": N, "notice": N}, "error": {"code": "io", "message":
-  TEXT} | null, "diagnostics": [...]}`, the one the C ABI returns. `error`
+  TEXT, "detail": TEXT | null} | null, "diagnostics": [...]}`, the one the C ABI
+  returns. `error`
   is only the host failing to read a file (the workbook, or the policy
   file); everything the workbook shows, and every fault of the policy and the
   rules (`policy_invalid`, `rules_invalid`, `target_invalid`), is a
@@ -952,7 +960,8 @@ server return too.
 - **The object** is `{"ok", "error", "diagnostics", "complete",
   "relationshipsKnown", "relationships", "parts"}`. `ok` is true when `error`
   is null and no diagnostic is an error. `error` is null, or `{"code": "io",
-  "message": TEXT}` when the file cannot be opened, is not a regular file, or
+  "message": TEXT, "detail": TEXT | null}` when the file cannot be opened, is
+  not a regular file, or
   stopped being readable while it was read; what is wrong inside the file
   (not a zip, a part that cannot be read) is a diagnostic. `parts` is empty
   when the package could not be opened (not a zip, say), and when `error` is
@@ -982,7 +991,8 @@ the whole contract, which the C ABI, the SDKs and the MCP server return too.
   argument, `--name=value`, and the path after `--`.
 - **The object** is `{"ok", "error", "diagnostics", "sheet", "dimension",
   "used", "shown", "truncated", "complete", "rows", "merges"}`. `error` is
-  null, or `{"code": CODE, "message": TEXT}`, CODE one of `io` (the file
+  null, or `{"code": CODE, "message": TEXT, "detail": TEXT | null}`, CODE one of
+  `io` (the file
   cannot be opened, is not a regular file, stopped being readable while it was
   read, or the temporary file for a large shared strings table cannot be
   written), `workbook_unreadable`, `sheet_not_found`, `sheet_ambiguous`,
@@ -1584,11 +1594,11 @@ The rule does not cover:
   CLI in the message that says it cannot be loaded or run: whoever reads it
   needs all of it, and its line breaks stay;
 - the name of a type;
-- the message of a result's `Diagnostic`. The engine keeps the names, keys and
-  values it quotes short, but the message of an `io` error holds the path as the
-  caller gave it, whole and with its line breaks. One an SDK makes holds its
-  text, such as a path, as it is, but for the CLI's output, which is quoted as
-  above;
+- the message of a result's `Diagnostic`. The engine keeps the names, keys,
+  values, paths and sentences of the operating system it quotes short, and has
+  the whole of a cut message in [`detail`](#the-detail-of-an-error).
+  One an SDK makes holds its text, such as a path, as it is, but for the CLI's
+  output, which is quoted as above;
 - a message of the engine's that refuses a value, such as a `range` of
   `describe-sheet` or a key of a policy: the engine keeps each value short, and
   a second cut would take off the reason after it. The message about a policy
@@ -1602,6 +1612,44 @@ characters, the characters that set the direction of text, line and paragraph
 separators and tag characters, keeps the rest (U+200D too), and marks a cut with
 `…`. A message here is one sentence, and removing a line feed would join the
 words at either side of it.
+
+### The `detail` of an error
+
+The `error` of every result of the engine is
+`{"code": CODE, "message": TEXT, "detail": TEXT | null}`, with all three keys
+always there. `message` is one short line for a person: the path, the name or
+the sentence of the operating system it quotes is an `Echo`. `detail` is the
+same sentence with that text whole, its line feeds and control characters
+included, and is a string only when it says more than `message`:
+
+| `error.code` | What `message` quotes | `detail` when `message` cuts it |
+| --- | --- | --- |
+| `io` | a path (the workbook, the policy file), or what the operating system says | the whole sentence |
+| `io` | the name of a part, in the few sentences about a workbook the writer cannot write | `null` |
+| `sheet_not_found`, `sheet_ambiguous` | the name asked for | the whole sentence |
+| `sheet_not_worksheet`, `sheet_unreadable` | the name the workbook gives the sheet | `null` |
+| `workbook_unreadable`, and `sheet_not_found` of an index | nothing | |
+
+So a string in `detail` is the whole of the message, and a `null` says that
+`message` is whole or that what it cuts is the workbook's: a workbook is
+somebody else's, and decides how long its names are. `detail` is as long as the
+path or the name the caller gave. It is always valid Unicode: a byte of a path
+that is not UTF-8 is U+FFFD in it, and in `message`.
+
+The reason after a path or a sheet's name stays in `message` however long the
+path or the name is, as only the quoted text is cut. Of a sentence of the
+operating system over 200 characters the end is in `detail` alone. A sentence
+with the name of a part is cut as a whole, so a long name can take the reason
+off it.
+
+The C ABI lends the two with `xlsx_graft_error_message` and
+`xlsx_graft_error_detail` when a call returns `XLSX_GRAFT_ERR_IO` (the length of
+the detail is 0 for a `null`), and the Node.js addon returns `message` and
+`detail` beside `status`. The text output of the CLI and of the MCP tools has
+`message` alone, but for `sheets` and `read` when the file cannot be opened,
+whose line on stderr has the path whole. An element of `diagnostics` has no
+`detail` of this kind: `args.detail` of some codes quotes the workbook, and is
+an `Echo`.
 
 ## Writing in an SDK
 

@@ -90,7 +90,8 @@
  *
  *    The result is {"ok": B, "failOn": "error" | "warn", "counts":
  *    {"error": N, "warn": N, "notice": N}, "error": null | {"code": "io",
- *    "message": M}, "diagnostics": [...]}. Its keys and types are fixed;
+ *    "message": M, "detail": D}, "diagnostics": [...]}. D is the whole
+ *    message when M cuts it, or null. Its keys and types are fixed;
  *    a new key may be added, so ignore keys you do not know. XLSX_GRAFT_OK
  *    is returned whenever the engine tried to verify: a file that cannot be
  *    opened or read is the result's `error` (not XLSX_GRAFT_ERR_IO), and a
@@ -104,8 +105,8 @@
  *    larger one as its caller's fault, not as its own bug).
  *
  *    None of these functions writes a message for
- *    xlsx_graft_error_message: one from an earlier call on the same thread
- *    stays as it was.
+ *    xlsx_graft_error_message or a detail for xlsx_graft_error_detail: those
+ *    from an earlier call on the same thread stay as they were.
  *
  *    A verify handle does not change once it is made. Call, copy the result
  *    out, close, then parse, all in one function of yours: do not keep the
@@ -142,8 +143,9 @@
  *    The limits a workbook is read under are the CLI's defaults; no policy
  *    is taken.
  *
- *    The result is {"ok": B, "error": null | {"code": C, "message": M},
- *    "diagnostics": [...], ...} and then the keys of what the view shows;
+ *    The result is {"ok": B, "error": null | {"code": C, "message": M,
+ *    "detail": D}, "diagnostics": [...], ...} (D the whole message when M cuts
+ *    it, or null) and then the keys of what the view shows;
  *    docs/sdk.md (Listing parts, Describing a sheet) gives them. Its keys
  *    and types are fixed; a new key may be added, so ignore keys you do not
  *    know.
@@ -269,8 +271,9 @@
  *    xlsx_graft_write_result lends the result's JSON, the same object
  *    `xlsx-graft write --format json` prints: {"ok": B, "failOn": "error" | "warn",
  *    "counts": {...}, "carriedCounts": {...}, "error": null | {"code": "io",
- *    "message": M}, "diagnostics": [...], "carriedDiagnostics": [...],
- *    "stylesPart": null | {...}, "sheets": [...]}. Its keys and types are
+ *    "message": M, "detail": D}, "diagnostics": [...], "carriedDiagnostics":
+ *    [...], "stylesPart": null | {...}, "sheets": [...]}. D is the whole
+ *    message when M cuts it, or null. Its keys and types are
  *    fixed; a new key may be added, so ignore keys you do not know. It
  *    returns XLSX_GRAFT_ERR_WRITE_PENDING only while the handle still takes
  *    ops; once the session has stopped it can be read without a finish.
@@ -305,7 +308,8 @@
  *
  *    The functions that take no handle (xlsx_graft_version,
  *    xlsx_graft_book_open_path, xlsx_graft_book_open_bytes,
- *    xlsx_graft_error_message, xlsx_graft_verify_path,
+ *    xlsx_graft_error_message, xlsx_graft_error_detail,
+ *    xlsx_graft_verify_path,
  *    xlsx_graft_verify_bytes, xlsx_graft_policy_check,
  *    xlsx_graft_tree_path, xlsx_graft_tree_bytes,
  *    xlsx_graft_describe_sheet_path, xlsx_graft_describe_sheet_bytes) may
@@ -330,9 +334,9 @@
  *    lock your program takes for that book, or not at all (report the
  *    handle as leaked instead).
  *
- *    xlsx_graft_error_message is per thread: it says why the last call on
- *    the calling thread failed with XLSX_GRAFT_ERR_IO or
- *    XLSX_GRAFT_ERR_REQUEST_INVALID.
+ *    xlsx_graft_error_message is per thread, and so is
+ *    xlsx_graft_error_detail: they say why the last call on the calling thread
+ *    failed with XLSX_GRAFT_ERR_IO or XLSX_GRAFT_ERR_REQUEST_INVALID.
  *
  *    A caught panic still runs Rust's process-wide panic hook, which by
  *    default prints a message to stderr.
@@ -359,7 +363,8 @@ extern "C" {
  * of them. */
 #define XLSX_GRAFT_ERR_PANIC 2
 /* The host failed, not the workbook: a file could not be opened, read or
- * written. xlsx_graft_error_message says why. */
+ * written. xlsx_graft_error_message says why in one short line, and
+ * xlsx_graft_error_detail has the whole of it when that line is cut. */
 #define XLSX_GRAFT_ERR_IO 3
 /* A string argument is not UTF-8. */
 #define XLSX_GRAFT_ERR_INVALID_ARG 4
@@ -501,7 +506,7 @@ int32_t xlsx_graft_error_message(const uint8_t **out_ptr, size_t *out_len);
  * *out_len holds their count. *out_len is 0 when the message is whole, when
  * the last such call returned XLSX_GRAFT_ERR_REQUEST_INVALID, and before any
  * such call. It can hold line feeds and control characters, and is as long as
- * the path the call was given. A byte that is not UTF-8 is U+FFFD.
+ * the path the call was given.
  *
  * It is lent as the message is: NOT NUL-terminated, belonging to the library,
  * until the next call on this thread that returns XLSX_GRAFT_ERR_IO or
@@ -549,7 +554,8 @@ int32_t xlsx_graft_book_sheets(XlsxGraftBook *book,
  * UTF-8 JSON (NOT NUL-terminated):
  * {"has_errors": B, "error": E, "diagnostics": [...]}, as `xlsx-graft read`
  * says them in its end line: has_errors whether a diagnostic is an error;
- * error null, or the first failure, {"code": C, "message": M}, C a code of
+ * error null, or the first failure, {"code": C, "message": M, "detail": D},
+ * D the whole message when M cuts it, or null, and C a code of
  * `read`'s `error` (workbook_unreadable, sheet_not_found, sheet_ambiguous,
  * sheet_not_worksheet, sheet_unreadable; workbook_unreadable from the
  * open on) or "io" (the host failed while reading rows); each diagnostic the object every host prints. A read that

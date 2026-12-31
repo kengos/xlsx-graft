@@ -30,9 +30,11 @@ JSON (--format json) is one line, a contract:
   failOn       "error" or "warn": the stricter of the policy's failOn and the
                rules of the first op
   counts       how many of each severity diagnostics lists
-  error        null, or {"code": "io", "message": TEXT} when INPUT, the policy
-               file, the output or the ops on the standard input cannot be
-               opened, read or written
+  error        null, or {"code": "io", "message": TEXT, "detail": TEXT or
+               null} when INPUT, the policy file, the output or the ops on the
+               standard input cannot be opened, read or written. detail is the
+               whole message when message cuts a path or what the operating
+               system says, null otherwise
   diagnostics  every problem found, as every host prints them: the faults of
                the policy (policy_invalid), of an op (op_invalid, op_refused)
                and of the rules of the first op (rules_invalid, target_invalid),
