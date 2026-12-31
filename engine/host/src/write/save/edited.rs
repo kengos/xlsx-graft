@@ -83,7 +83,12 @@ pub(super) fn edited<R: Read + Seek>(
 }
 
 /// Applies the sheet ops `structure` holds to `edit` and adds the parts of
-/// `tables`, when an op opened the structure; an `addTable` op does.
+/// `tables`, when an op opened the structure.
+///
+/// # Errors
+///
+/// The error of the sheet ops, then what [`add_tables`] says; an `io` failure
+/// for a table when no op opened the structure, which an `addTable` op does.
 fn apply_structure<R: Read + Seek>(
     structure: Option<StructureEdit<'static>>,
     tables: Vec<TableToAdd>,
@@ -91,7 +96,12 @@ fn apply_structure<R: Read + Seek>(
     edit: &mut PackageEdit<'static, R>,
 ) -> Result<(), Stop> {
     let Some(structure) = structure else {
-        return Ok(());
+        return tables.first().map_or(Ok(()), |table| {
+            let name = &table.placed.table.name;
+            Err(Stop::io(format!(
+                "the structure of the workbook of table {name} is missing"
+            )))
+        });
     };
     let parts = structure.table_parts();
     let report = structure.apply(edit)?;

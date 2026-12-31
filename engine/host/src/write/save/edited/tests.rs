@@ -462,3 +462,15 @@ fn a_table_whose_sheet_the_save_does_not_have_is_a_failure() {
         assert_eq!(failure.message, "the sheet of table Sales is missing");
     }
 }
+
+#[test]
+fn a_table_to_add_when_no_op_opened_the_structure_of_the_workbook_is_a_failure() {
+    let part = PartName::parse(PART).unwrap();
+    let mut edits = edits(false);
+    edits.structure = None;
+    edits.tables = vec![table_of(Home::Existing { part, edit: 0 })];
+    assert_eq!(
+        failure_of(edits),
+        Failure::io("the structure of the workbook of table Sales is missing".to_owned())
+    );
+}
