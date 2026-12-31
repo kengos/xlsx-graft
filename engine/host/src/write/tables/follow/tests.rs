@@ -166,9 +166,17 @@ fn the_other_ranges_of_a_sheet_are_not_read_when_no_table_would_follow() {
         insert_row: true,
         columns: Some(Vec::new()),
     };
+    let tables = [table];
     assert_eq!(
-        follow(&[table], &cells, || panic!("the ranges were read")),
+        follow(&tables, &cells, || panic!("the ranges were read")),
         []
+    );
+    // The last row with a cell is the last row of the table, which has it
+    // already.
+    let cells = written(&[(3, vec![(1, None)])]).unwrap();
+    assert_eq!(
+        follow(&tables, &cells, || panic!("the ranges were read")),
+        [(tables[0].part.clone(), TableChange::InsertRow)]
     );
     assert!(written(&[(1, Vec::new())]).is_none());
 }

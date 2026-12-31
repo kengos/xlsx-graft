@@ -118,8 +118,9 @@ fn below(held: CellRange, grown: CellRange) -> CellRange {
 }
 
 /// Whether `rows` has a cell in a column of `table` and a row in its range. The
-/// two are not looked for in the same row: a table that has them in different
-/// rows is written as one with an empty row, which Excel opens.
+/// two are not looked for in the same row, so a table that has them in different
+/// rows is no longer marked as empty while the row in its range has no cell in
+/// its columns.
 fn filled(table: &SheetTable, rows: &RowCells) -> bool {
     let (first, last) = (table.table.first(), table.table.last());
     rows.rows.0 <= last.row()
