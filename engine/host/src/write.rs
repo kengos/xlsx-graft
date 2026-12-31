@@ -65,10 +65,10 @@
 //!
 //! # The ops that write the content of a sheet
 //!
-//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet`
-//! write to a sheet the session added with `addSheet`; `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet`,
-//! `unprotectSheet`, `appendRows` and `replaceRows` change a sheet the
+//! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter` and
+//! `protectSheet` write to a sheet the session added with `addSheet`; `cell`,
+//! `merge`, `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
+//! `protectSheet`, `unprotectSheet`, `appendRows` and `replaceRows` change a sheet the
 //! workbook had. Each op and the faults it gives are described in the file
 //! that applies it:
 //!
@@ -80,10 +80,10 @@
 //!   `engine/host/src/write/existing/rows.rs`
 //! - `rows` and `cell`, and the memory a sheet takes:
 //!   `engine/host/src/write/added/cells.rs`
-//! - `merge`, `columnWidth`, `freezePanes` and `protectSheet` on a sheet the
-//!   session added: `engine/host/src/write/added/layout.rs`
+//! - `merge`, `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet` on
+//!   a sheet the session added: `engine/host/src/write/added/layout.rs`
 //! - `unmerge`, `rowHeight` and `unprotectSheet`, and `merge`, `columnWidth`,
-//!   `freezePanes` and `protectSheet` on a sheet the workbook had:
+//!   `freezePanes`, `autoFilter` and `protectSheet` on a sheet the workbook had:
 //!   `engine/host/src/write/existing.rs`
 //! - `cell` on a sheet the workbook had (a value, a cell format laid over the
 //!   cell's own or replacing it, and the refusal of a value for a cell a

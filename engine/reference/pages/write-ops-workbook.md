@@ -6,7 +6,7 @@ tools: []
 
 # Write ops for the sheets, defined names and styles of a workbook
 
-These ops change the workbook as a whole and not the content of one sheet. Which ops there are, and the session they apply to, is in the table of `write-ops`; the ops that write the content of a sheet are in `write-ops-content`. Positions are counted from 1. A sheet is named as the workbook names it, letter case aside. A sheet the session adds is written with the ops of `write-ops-content`, and the sheets of the result (`sheets`) list the sheets the workbook has.
+These ops change the workbook as a whole and not the content of one sheet. Which ops there are, and the session they apply to, is in the table of `write-ops`; the ops that write the content of a sheet are in `write-ops-content`, and the ops for tables and filters in `write-ops-tables`. Positions are counted from 1. A sheet is named as the workbook names it, letter case aside. A sheet the session adds is written with the ops of `write-ops-content`, and the sheets of the result (`sheets`) list the sheets the workbook has.
 
 In a created workbook, the first `addSheet` replaces the built-in sheet and may give no position but 1.
 
@@ -91,6 +91,7 @@ Sets a defined name to a formula, replacing the one of the same name and scope.
 | `formula` | string, required | The formula, written without a leading `=`. Any length up to the most bytes a line may take |
 | `scope` | string | The sheet the name is scoped to. The workbook when left out |
 
+- `_xlnm._FilterDatabase`, the name of the range of a sheet's filter, is written hidden, as Excel writes it. Setting it does not change the filter of the sheet: use `autoFilter` (page `write-ops-tables`).
 - Faults: `required`, `wrong_type`, `unknown_key`, and the refusals `defined_name_invalid` (the hint is the first rule the name breaks: `character`, `xml`, `too_long`, `reference`, `boolean`, `reserved_prefix` or `builtin_scope`), `defined_name_table` (a table has that name), `defined_names_too_many`, `formula_leading_equals`, `formula_malformed`, `formula_sheet_missing` (the hint is the sheet's name as the formula writes it) and `sheet_missing` (the pointer is `/scope`).
 
 ## removeDefinedName

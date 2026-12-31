@@ -226,7 +226,7 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     );
     assert_eq!(
         said(SingleCellRange, ""),
-        "the range covers one cell, and a merged range covers more than one"
+        "the range covers one cell, and the op takes a range of more than one"
     );
     assert_eq!(
         said(NotCellReference, ""),
@@ -387,6 +387,10 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
     assert_eq!(
         refused(TableHeader, "A1:C5"),
         "the op would write to the header rows of the table `A1:C5`, and Excel repairs a table whose header cell is not the name of its column"
+    );
+    assert_eq!(
+        refused(AutoFilterTable, "A1:C5"),
+        "the range overlaps the table `A1:C5`, and the filter of a sheet and a table share no cell"
     );
 }
 

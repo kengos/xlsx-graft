@@ -36,6 +36,12 @@ type Column = NonNullable<NonNullable<Parameters<WriteSession['rows']>[2]>['colu
 type Allow = NonNullable<ProtectOptions['allow']>;
 type Union<T> = Record<Extract<T, string>, true>;
 
+/**
+ * The ops of the Schema that have no method yet: a caller sends them with
+ * `rawOp`. An op here that is given a method fails a test, so it is taken out.
+ */
+const WITHOUT_METHOD = ['autoFilter'];
+
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const def = (name: string): Def => schema.$defs[name] as Def;
 const keysOf = (name: string): string[] => sorted(Object.keys(def(name).properties));
@@ -273,11 +279,11 @@ describe('the keys of the types', () => {
 });
 
 describe('the methods of a write session', () => {
-  it('include one named after each op the writer does not send itself', () => {
+  it('include one named after each op the writer does not send itself, but for those with none yet', () => {
     const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
     const without = ops.filter((op) => !(op in Session.prototype));
-    expect(ops).toHaveLength(20);
-    expect(without).toEqual([]);
+    expect(ops).toHaveLength(21);
+    expect(without).toEqual(WITHOUT_METHOD);
   });
 });
 
@@ -349,8 +355,9 @@ describe('the line a method sends', () => {
     expect([sent.op, sorted(keys)]).toEqual([op, keysOf(`${name}Op`)]);
   });
 
-  it('is checked for every op the writer does not send itself', () => {
-    const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
+  it('is checked for every op that has a method', () => {
+    const others = ['create', 'open', 'save', ...WITHOUT_METHOD];
+    const ops = schema.properties.op.enum.filter((op) => !others.includes(op));
     expect(sorted(calls.map(([op]) => op))).toEqual(sorted(ops));
   });
 });

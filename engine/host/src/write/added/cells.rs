@@ -44,7 +44,7 @@
 //! `/sheet`. A `rows` op with no row writes no row, so the sheet it names is
 //! not counted. Once the limit is reached, a sheet that holds rows is still given
 //! more rows, and every sheet, with rows or not, is still given `merge`,
-//! `columnWidth`, `freezePanes` and `protectSheet`.
+//! `columnWidth`, `freezePanes`, `autoFilter` and `protectSheet`.
 
 use super::AddedSheet;
 use crate::rows::Lookups;

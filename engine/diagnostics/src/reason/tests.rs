@@ -252,7 +252,8 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""style_items_too_many","merge_table","merge_missing","not_worksheet","#,
             r#""row_heights_too_many","unmerge_on_added_sheet","row_height_on_added_sheet","#,
             r#""unprotect_on_added_sheet","metadata_unreadable","cell_in_formula","#,
-            r#""rows_on_added_sheet","row_in_appended_rows","rows_replaced","rows_edited","table_header"]"#
+            r#""rows_on_added_sheet","row_in_appended_rows","rows_replaced","rows_edited","table_header","#,
+            r#""auto_filter_table"]"#
         ),
     );
 }

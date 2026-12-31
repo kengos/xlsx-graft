@@ -96,6 +96,18 @@ pub(super) fn of(error: StructureError, op: &SheetOp) -> Refusal {
     }
 }
 
+/// The `Stop` for the engine's error `error` on the defined name of the filter
+/// that the `autoFilter` op of line `line` sets.
+pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
+    match error {
+        StructureError::DefinedNamesTooMany => {
+            Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, "autoFilter")
+        }
+        // The op was applied to the sheet, so the workbook has it.
+        other => Stop::io(other.to_string()),
+    }
+}
+
 /// The rule of a sheet name, as the `hint` says it.
 fn sheet_fault(fault: SheetNameFault) -> &'static str {
     match fault {

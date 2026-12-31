@@ -178,5 +178,10 @@ reasons! {
         /// header row, which replaces the header cells too; `hint` is the
         /// `ref` of the table.
         TableHeader => "table_header",
+        /// The `range` of an `autoFilter` op shares a cell with a table of the
+        /// sheet, whose filter is its own; `hint` is the table's `ref`. Found
+        /// when the workbook is saved, for the last `autoFilter` op of the
+        /// sheet.
+        AutoFilterTable => "auto_filter_table",
     }
 }

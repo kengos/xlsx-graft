@@ -78,7 +78,7 @@ pub(crate) fn invalid_message(
             "the op has an integer past 2^53 in absolute value, which a number cell cannot hold exactly",
         ),
         OpReason::SingleCellRange => {
-            String::from("the range covers one cell, and a merged range covers more than one")
+            String::from("the range covers one cell, and the op takes a range of more than one")
         }
         OpReason::NotCellReference => {
             String::from("the op has a value that is not a cell reference such as `B3`")
@@ -274,6 +274,9 @@ pub(crate) fn refused_message(
         ),
         OpRefusal::TableHeader => format!(
             "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
+        ),
+        OpRefusal::AutoFilterTable => format!(
+            "the range overlaps the table `{hint}`, and the filter of a sheet and a table share no cell"
         ),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"

@@ -1,7 +1,7 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `protectSheet` and `unprotectSheet` ops
-//! change.
+//! `rowHeight`, `freezePanes`, `autoFilter`, `protectSheet` and
+//! `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
 //! and each op other than `appendRows`, `replaceRows` and a `merge` without
@@ -9,7 +9,8 @@
 //! removes the merged range `range`, a range the part merges (or one an earlier
 //! `merge` op gave), `columnWidth` and `rowHeight` set or remove a width or a
 //! height (the `height` of a `row` is in points, 0 to 409, or `null` for none),
-//! `freezePanes` and `protectSheet` replace the panes and the protection, and
+//! `freezePanes` and `protectSheet` replace the panes and the protection,
+//! `autoFilter` replaces or removes the filter (`auto_filter.rs`), and
 //! `unprotectSheet` removes the protection. The `merge` ops without
 //! `clearValues` are held, each with the line of its op, and given to the edit
 //! together when the session saves, so that the ranges are checked in
@@ -31,6 +32,7 @@
 //! sheets the session writes rows to.
 
 mod accepted;
+mod auto_filter;
 mod cells;
 mod formats;
 mod headers;
@@ -38,6 +40,7 @@ mod layout;
 mod merges;
 mod rows;
 
+use self::auto_filter::HeldFilter;
 use self::formats::PendingFormats;
 use self::merges::HeldMerges;
 use self::rows::{RowsWritten, SheetRows};
@@ -76,6 +79,9 @@ pub(super) struct ExistingSheet<'s> {
     lines: BTreeMap<CellRef, u64>,
     /// The ranges to merge when the session saves.
     merges: HeldMerges,
+    /// The range of the last `autoFilter` op, to compare with the tables of
+    /// the sheet when the session saves.
+    filter: HeldFilter,
     /// The columns an op gave a width, or no width, as runs: held to count
     /// them.
     widths: ColumnRuns<Option<f64>>,
@@ -114,6 +120,7 @@ impl<'s> ExistingSheet<'s> {
             formats: PendingFormats::default(),
             lines: BTreeMap::new(),
             merges: HeldMerges::default(),
+            filter: None,
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
             maker,
@@ -175,6 +182,10 @@ impl<'s> ExistingSheet<'s> {
             }
             ExistingOp::RowHeight { row, height } => self.row_height(run, row, height, totals),
             ExistingOp::Freeze(panes) => self.freeze(panes),
+            ExistingOp::AutoFilter(range) => {
+                self.auto_filter(run, range);
+                Ok(())
+            }
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -239,7 +250,8 @@ impl<'s> ExistingSheet<'s> {
     ///
     /// # Errors
     ///
-    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`] and
+    /// See [`PendingFormats::resolve`], [`HeldMerges::merge_into`],
+    /// [`auto_filter::check`] and
     /// [`SheetRows::finish`].
     pub(super) fn finish<R: Read + Seek>(
         self,
@@ -249,6 +261,7 @@ impl<'s> ExistingSheet<'s> {
         let mut edit = self.edit;
         self.formats.resolve(&mut edit, styles, open)?;
         let mut edit = self.merges.merge_into(edit)?;
+        auto_filter::check(self.filter, edit.table_ranges())?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         Ok(Finished {
             edit,

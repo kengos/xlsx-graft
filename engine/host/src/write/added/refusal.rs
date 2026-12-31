@@ -18,6 +18,8 @@ pub(in super::super) enum AddedOp {
     ColumnWidth(u16, u16, f64),
     /// `freezePanes`.
     Freeze(FrozenPanes),
+    /// `autoFilter`: the range, or no filter.
+    AutoFilter(Option<CellRange>),
     /// `protectSheet`.
     Protect(SheetProtection),
 }
@@ -52,6 +54,7 @@ pub(in super::super) fn accepted(
             width: Some(width),
         } => Ok(AddedOp::ColumnWidth(first, last, width)),
         ContentOp::Freeze(panes) => Ok(AddedOp::Freeze(panes)),
+        ContentOp::AutoFilter(range) => Ok(AddedOp::AutoFilter(range)),
         ContentOp::Protect(protection) => Ok(AddedOp::Protect(protection)),
     }
 }
