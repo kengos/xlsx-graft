@@ -3,8 +3,11 @@
 //! the sheet, and says which cells are the header of one; [`PlacedTable`] is a
 //! table with its range. `tables/overlaps.rs` refuses a table that shares a
 //! cell with another table, a merged range or the filter of the sheet, once
-//! the ranges are known.
+//! the ranges are known. [`WrittenCells`] is what the rows written to a sheet say
+//! to the tables the workbook had: `tables/follow.rs` says which of them cover the
+//! rows appended.
 
+mod follow;
 mod overlaps;
 
 use super::content_op::TableOp;
@@ -12,7 +15,9 @@ use std::collections::BTreeMap;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::table::NewTable;
+use xlsx_graft_write::{ColumnSet, SpooledRows};
 
+pub(super) use follow::followed;
 pub(super) use overlaps::Around;
 
 /// The tables the ops added to a sheet, in the order of the ops.
@@ -31,6 +36,29 @@ pub(super) struct PlacedTable {
     /// The line of its op.
     pub(super) line: u64,
     pub(super) table: NewTable,
+}
+
+/// Where the cells of the rows written to a sheet are.
+pub(super) struct WrittenCells {
+    /// The first and the last row with a cell, one with a format alone included.
+    pub(super) rows: (u32, u32),
+    /// The columns with a cell.
+    pub(super) columns: ColumnSet,
+    /// The columns that the range of an array formula, or the cell of a formula
+    /// that spills, is in.
+    pub(super) arrays: ColumnSet,
+}
+
+impl WrittenCells {
+    /// The cells of `rows`; `None` when no row has one.
+    pub(super) fn of(rows: &SpooledRows) -> Option<Self> {
+        let (first, last) = rows.cells()?;
+        Some(Self {
+            rows: (first.row(), last.row()),
+            columns: rows.cell_columns().clone(),
+            arrays: rows.array_columns().clone(),
+        })
+    }
 }
 
 impl HeldTables {

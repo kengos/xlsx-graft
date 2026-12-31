@@ -61,6 +61,7 @@ use crate::write::op_run::Run;
 use crate::write::report::RowsOp;
 use crate::write::row_stream::{Maker, Stream, batch};
 use crate::write::stop::{Extra, Stop};
+use crate::write::tables::WrittenCells;
 use crate::write::totals::Totals;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::SpooledRows;
@@ -81,6 +82,8 @@ pub(super) struct SheetRows<'s> {
 pub(in super::super) struct RowsWritten {
     pub(in super::super) op: RowsOp,
     pub(in super::super) rows: Option<(u32, u32)>,
+    /// Where their cells are, `None` for no cell.
+    pub(super) cells: Option<WrittenCells>,
 }
 
 impl SheetRows<'_> {
@@ -163,12 +166,13 @@ impl SheetRows<'_> {
             (_, given) => given,
         };
         let rows = spooled.as_ref().and_then(SpooledRows::rows);
+        let cells = spooled.as_ref().and_then(WrittenCells::of);
         match (op, spooled) {
             (RowsOp::AppendRows, Some(spooled)) => engine(edit.append_rows(spooled))?,
             (RowsOp::ReplaceRows, Some(spooled)) => engine(edit.replace_rows(spooled))?,
             (_, None) => {}
         }
-        Ok(Some(RowsWritten { op, rows }))
+        Ok(Some(RowsWritten { op, rows, cells }))
     }
 }
 

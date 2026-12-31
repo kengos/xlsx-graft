@@ -40,8 +40,16 @@ fn table_part(number: usize, range: &str, attributes: &str) -> String {
 /// pivot cache definitions `caches` (the relationships of the workbook part
 /// target them).
 pub(super) fn workbook(body: &str, tables: &[(&str, &str)], caches: &[&str]) -> Vec<u8> {
+    let tables: Vec<String> = (tables.iter().zip(1..))
+        .map(|((range, attributes), number)| table_part(number, range, attributes))
+        .collect();
+    workbook_of(&part(body), &tables, caches)
+}
+
+/// As [`workbook`], with `ledger` as the whole part of the sheet `Ledger` and
+/// each of `tables` as a whole table part.
+pub(super) fn workbook_of(ledger: &str, tables: &[String], caches: &[&str]) -> Vec<u8> {
     let kind = |name: &str| format!("{R}/{name}");
-    let ledger = part(body);
     let notes = part(r#"<sheetData><row r="1"><c r="A1"><v>9</v></c></row></sheetData>"#);
     let book = format!(
         r#"<workbook xmlns="{NS}" xmlns:r="{R}"><sheets><sheet name="Ledger" sheetId="1" r:id="rId1"/><sheet name="Notes" sheetId="2" r:id="rId2"/></sheets></workbook>"#
@@ -51,14 +59,11 @@ pub(super) fn workbook(body: &str, tables: &[(&str, &str)], caches: &[&str]) -> 
     book_rels += &rel_of("rIdS", &kind("styles"), "styles.xml");
     let mut sheet_rels = String::new();
     let mut tables_xml = Vec::new();
-    for (index, (range, attributes)) in tables.iter().enumerate() {
+    for (index, table) in tables.iter().enumerate() {
         let number = index + 1;
         let target = format!("../tables/table{number}.xml");
         sheet_rels += &rel_of(&format!("rIdT{number}"), &kind("table"), &target);
-        tables_xml.push((
-            format!("xl/tables/table{number}.xml"),
-            table_part(number, range, attributes),
-        ));
+        tables_xml.push((format!("xl/tables/table{number}.xml"), table.clone()));
     }
     let mut cache_parts = Vec::new();
     for (index, text) in caches.iter().enumerate() {
@@ -95,7 +100,7 @@ pub(super) fn workbook(body: &str, tables: &[(&str, &str)], caches: &[&str]) -> 
         ("xl/workbook.xml", book.as_str()),
         ("xl/_rels/workbook.xml.rels", book_rels.as_str()),
         ("xl/styles.xml", STYLES),
-        ("xl/worksheets/sheet1.xml", ledger.as_str()),
+        ("xl/worksheets/sheet1.xml", ledger),
         ("xl/worksheets/sheet2.xml", notes.as_str()),
     ];
     if !tables.is_empty() {

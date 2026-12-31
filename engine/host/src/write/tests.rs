@@ -20,6 +20,7 @@ mod existing_clear;
 mod existing_headers;
 mod existing_pivot;
 mod existing_rows;
+mod following;
 mod formulas;
 mod layout;
 mod number_properties;

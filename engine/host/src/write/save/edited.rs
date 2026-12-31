@@ -3,7 +3,8 @@
 //! package is given to the edit), the sheet ops are applied, the parts of the
 //! tables that `addTable` ops added are added, then the edits of
 //! the worksheets the workbook had (the sheet ops first, as the engine's
-//! `SheetEdit::apply` asks), the cached values of the formulas of the
+//! `SheetEdit::apply` asks), then the changes to the parts of the tables the
+//! workbook had, the cached values of the formulas of the
 //! worksheets that are to have them removed are removed (after the worksheet
 //! edits, which hold the same parts), the cell formats the ops used are written into the
 //! styles part, the pivot cache definitions whose data is on a worksheet that
@@ -25,6 +26,7 @@ use xlsx_graft_write::metadata::DynamicArray;
 use xlsx_graft_write::pivot::PivotRefresh;
 use xlsx_graft_write::sheet::{CachedValues, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
+use xlsx_graft_write::table::TableEdit;
 use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 
 /// The package edit that `edits`, the cell formats of `styles` and the dates
@@ -35,10 +37,12 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
 /// for its pivot cache definitions, the sheet ops, the parts of the tables
-/// added, the worksheet edits, the removal of the cached values, the styles
+/// added, the worksheet edits, the changes to the parts of the tables the
+/// workbook had, the removal of the cached values, the styles
 /// part, the pivot cache definitions or the metadata part. When more than one step fails, the error returned is
 /// that of the first in this order: the reading of the workbook, the sheet
-/// ops, the parts of the tables added, the worksheet edits, the cached values,
+/// ops, the parts of the tables added, the worksheet edits, the parts of the
+/// tables the workbook had, the cached values,
 /// the styles part, the pivot cache definitions, the metadata, the dates. A workbook that
 /// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
 /// the diagnostic of the reading is not reported, in the same way as the
@@ -56,6 +60,7 @@ pub(super) fn edited<R: Read + Seek>(
         structure,
         tables,
         mut sheet_edits,
+        table_edits,
         cached,
         refreshed,
         arrays,
@@ -65,6 +70,7 @@ pub(super) fn edited<R: Read + Seek>(
     let failed = apply_structure(structure, tables, &mut sheet_edits, &mut edit)
         .err()
         .or_else(|| apply_sheets(sheet_edits, &mut edit).err())
+        .or_else(|| apply_tables(table_edits, &mut edit, limits).err())
         .or_else(|| apply_cached(&cached, &mut edit, limits).err())
         .or_else(|| styles.write(&mut edit).err())
         .or_else(|| apply_pivots(pivots, &mut edit, &refreshed).err())
@@ -125,6 +131,17 @@ fn apply_sheets<R: Read + Seek>(
     sheet_edits
         .into_iter()
         .try_for_each(|sheet_edit| sheet_edit.apply(edit))
+}
+
+/// Applies the changes `table_edits` to the parts of the tables the workbook had
+/// to `edit`, after the sheet ops. The part of a table on a sheet that an op
+/// deleted has none.
+fn apply_tables<R: Read + Seek>(
+    table_edits: Vec<TableEdit>,
+    edit: &mut PackageEdit<'static, R>,
+    limits: &WriteLimits,
+) -> Result<(), WriteError> {
+    (table_edits.into_iter()).try_for_each(|table_edit| table_edit.apply(edit, limits))
 }
 
 /// Has `edit` remove the cached values of the formulas of the worksheets

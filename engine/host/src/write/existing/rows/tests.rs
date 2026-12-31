@@ -185,7 +185,7 @@ fn a_sheet_that_is_finished_gives_its_rows_to_its_edit_and_says_which_op_wrote_t
     let mut appended = sheet();
     let rows = r#"[{"cells":[1]},{"row":4,"cells":[1,2]}]"#;
     apply(&mut appended, append(rows), (2, "appendRows"), &mut totals).unwrap();
-    let RowsWritten { op, rows } = finished(appended).unwrap().rows.unwrap();
+    let RowsWritten { op, rows, .. } = finished(appended).unwrap().rows.unwrap();
     assert_eq!((op, rows), (RowsOp::AppendRows, Some((1, 4))));
     let mut replaced = sheet();
     let rows = r#"[{"row":2,"cells":[1]}]"#;
@@ -196,11 +196,11 @@ fn a_sheet_that_is_finished_gives_its_rows_to_its_edit_and_says_which_op_wrote_t
         &mut totals,
     )
     .unwrap();
-    let RowsWritten { op, rows } = finished(replaced).unwrap().rows.unwrap();
+    let RowsWritten { op, rows, .. } = finished(replaced).unwrap().rows.unwrap();
     assert_eq!((op, rows), (RowsOp::ReplaceRows, Some((2, 2))));
     let mut emptied = sheet();
     apply(&mut emptied, replace("[]"), (2, "replaceRows"), &mut totals).unwrap();
-    let RowsWritten { op, rows } = finished(emptied).unwrap().rows.unwrap();
+    let RowsWritten { op, rows, .. } = finished(emptied).unwrap().rows.unwrap();
     assert_eq!((op, rows), (RowsOp::ReplaceRows, None));
 }
 
