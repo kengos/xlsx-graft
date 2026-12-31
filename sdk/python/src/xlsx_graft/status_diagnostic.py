@@ -10,6 +10,9 @@ engine/capi/include/xlsx_graft.h.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
+from xlsx_graft import quoted
 from xlsx_graft.diagnostic import Diagnostic
 
 OK = 0
@@ -37,19 +40,33 @@ CODES = {
 # the session's result says why it ended.
 
 
-def call(status: int, message: str | None = None) -> Diagnostic:
+def call(status: int, message: str | None = None, detail: str | None = None) -> Diagnostic:
     """The diagnostic for ``status``, the status a C ABI function returned.
 
     ``message`` is what to say in place of the status's own message, for one
-    that knows more (why the host failed).
+    that knows more (why the host failed), and ``detail`` the whole of it
+    when it is cut (empty, as the engine lends it, is none).
     """
     unknown = f"the engine returned status {status}, which this package does not know"
     code, default = CODES.get(status, ("unknown_status", unknown))
-    return of(code, message or default)
+    return of(code, message or default, detail or None)
 
 
-def of(code: str, message: str) -> Diagnostic:
+def of(code: str, message: str, detail: str | None = None) -> Diagnostic:
     """An ``"error"`` diagnostic of the package's own, not from the engine's
     diagnostics.
     """
-    return Diagnostic(code=code, severity="error", message=message)
+    return Diagnostic(code=code, severity="error", message=message, detail=detail)
+
+
+def quoting(code: str, text: str, say: Callable[[str], str]) -> Diagnostic:
+    """As :func:`of`, the message being ``say`` of ``text`` quoted
+    (:func:`xlsx_graft.quoted.of`), and the detail ``say`` of the whole
+    ``text`` when that says more, a lone surrogate in it being U+FFFD.
+    """
+    message = say(quoted.of(text))
+    whole = say(text)
+    if whole == message:
+        return of(code, message)
+    detail = whole.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+    return of(code, message, detail)

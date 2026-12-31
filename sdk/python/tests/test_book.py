@@ -108,6 +108,7 @@ def test_diagnostics_that_cannot_be_lent_fail_with_io_saying_why(
 ) -> None:
     replace(monkeypatch, "book_diagnostics", 3, "")
     replace(monkeypatch, "error_message", "the disk is full")
+    replace(monkeypatch, "error_detail", "")
     result, rows = read()
     assert rows == [1, 2]
     assert result.error is not None

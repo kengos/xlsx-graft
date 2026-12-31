@@ -45,6 +45,7 @@ SIGNATURES: dict[str, tuple[Any, ...]] = {
     "write_workbook": (HANDLE, OUT_BYTES, OUT_SIZE),
     "write_close": (HANDLE,),
     "error_message": (OUT_BYTES, OUT_SIZE),
+    "error_detail": (OUT_BYTES, OUT_SIZE),
 }
 
 
@@ -121,9 +122,19 @@ class WriteCall:
         the thread that made the failing call, before any other call on that
         thread.
         """
+        return self._thread_text("error_message")
+
+    def error_detail(self) -> str:
+        """The whole of what :meth:`error_message` says, empty when that
+        message is whole. Call it as :meth:`error_message`.
+        """
+        return self._thread_text("error_detail")
+
+    # Copies out a text the library keeps for the calling thread.
+    def _thread_text(self, name: str) -> str:
         address = BYTES()
         length = SIZE()
-        status = self._call("error_message", ctypes.byref(address), ctypes.byref(length))
+        status = self._call(name, ctypes.byref(address), ctypes.byref(length))
         return capi.text(address, length.value) if status == status_diagnostic.OK else ""
 
     def _call(self, name: str, *args: Any) -> int:

@@ -6,7 +6,7 @@ import ctypes
 import threading
 from typing import TYPE_CHECKING
 
-from xlsx_graft import cell_values, engine_diagnostics, status_diagnostic
+from xlsx_graft import cell_values, engine_diagnostics, quoted, status_diagnostic
 from xlsx_graft.errors import ClosedError
 from xlsx_graft.result import Result
 from xlsx_graft.row import Row, SheetInfo
@@ -243,8 +243,10 @@ class Book:
         """
         if status == status_diagnostic.OK:
             return
-        message = self._capi.error_message() if status == status_diagnostic.IO else None
-        self._fail_with(status_diagnostic.call(status, message))
+        message, detail = None, None
+        if status == status_diagnostic.IO:
+            message, detail = self._capi.error_message(), self._capi.error_detail()
+        self._fail_with(status_diagnostic.call(status, message, detail))
 
     def _fail_with(self, diagnostic: Diagnostic) -> None:
         if self._failure is None:
@@ -261,7 +263,7 @@ class Book:
                 return engine_diagnostics.UNREAD
             return engine_diagnostics.call(text)
         except engine_diagnostics.UNREADABLE as error:
-            message = f"the engine's diagnostics could not be read: {error}"
+            message = f"the engine's diagnostics could not be read: {quoted.of(str(error))}"
             self._fail_with(status_diagnostic.of("diagnostics_unreadable", message))
             return engine_diagnostics.UNREAD
 
