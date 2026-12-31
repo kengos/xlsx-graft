@@ -167,7 +167,11 @@ impl<'r> StructureEdit<'r> {
             let rewriter = WorkbookRewriter { plan, limits };
             edit.replace(&snapshot.workbook_name, Box::new(rewriter))?;
         }
-        Ok(StructureReport::new(found.kept, found.omitted, added_sheets))
+        Ok(StructureReport::new(
+            found.kept,
+            found.omitted,
+            added_sheets,
+        ))
     }
 }
 

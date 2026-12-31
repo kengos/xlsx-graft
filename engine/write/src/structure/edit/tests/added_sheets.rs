@@ -13,9 +13,8 @@ fn package() -> Package<std::io::Cursor<Vec<u8>>> {
     let workbook = format!(
         r#"<workbook xmlns="{NS}" xmlns:r="{R}"><sheets><sheet name="Alpha" sheetId="1" r:id="rId1"/></sheets></workbook>"#
     );
-    let rels = format!(
-        r#"<Relationship Id="rId1" Type="{R}/worksheet" Target="worksheets/sheet1.xml"/>"#
-    );
+    let rels =
+        format!(r#"<Relationship Id="rId1" Type="{R}/worksheet" Target="worksheets/sheet1.xml"/>"#);
     package_raw(&workbook, &rels, 1, &[], "")
 }
 
@@ -114,9 +113,7 @@ fn a_part_can_be_added_with_a_link_from_the_part_the_report_names() {
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"{R}/table\" Target=\"../tables/table1.xml\"/></Relationships>"
     );
     assert_eq!(
-        output
-            .part("/xl/worksheets/_rels/sheet2.xml.rels")
-            .unwrap(),
+        output.part("/xl/worksheets/_rels/sheet2.xml.rels").unwrap(),
         rels
     );
 }

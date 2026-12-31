@@ -95,10 +95,7 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
     /// part is one source whatever the letter case the caller wrote, and the
     /// relationships it has in the package, once it is known to be there with
     /// all of them known. A part added by an earlier call has none there.
-    fn link_source(
-        &self,
-        source: LinkSource,
-    ) -> Result<(LinkSource, &[Relationship]), WriteError> {
+    fn link_source(&self, source: LinkSource) -> Result<(LinkSource, &[Relationship]), WriteError> {
         let (source, known, existing) = match source {
             LinkSource::Package => (
                 LinkSource::Package,

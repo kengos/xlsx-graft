@@ -2,9 +2,7 @@
 //! the Relationships part made for it, the `Id`s it takes, and the sources
 //! refused.
 
-use super::{
-    DECLARATION, RELS_NS, Text, contents, edit, found, media, part, reread, written_zip,
-};
+use super::{DECLARATION, RELS_NS, Text, contents, edit, found, media, part, reread, written_zip};
 use crate::{Link, LinkSource, PackageEdit, WriteError};
 use std::io::Cursor;
 
