@@ -137,7 +137,14 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `ops-auto-filter.xlsx` (`create`, `addSheet` of `Sales 2026` and `Plain`, a
   `rows` op and an `autoFilter` in each, a `freezePanes` in the first, a
   `renameSheet` of `Plain` after its filter, and `save` with created and
-  modified dates; the defined names of the ranges of the filters are hidden), and
+  modified dates; the defined names of the ranges of the filters are hidden),
+  `ops-add-table.xlsx` (`create`, `addSheet` of `Report`, an `addTable` of a
+  table `Sales` whose rows a `rows` op writes after it, a `renameSheet` to
+  `Sales 2026`, `addSheet` of `Side by side` with two `addTable` ops next to
+  each other, one with a dark style, no filter buttons and a header that needs
+  `_xHHHH_` escapes, one with a `lastRow` and no style, an `autoFilter` beside
+  them, a `cell` op of a formula that names the table `Sales`, and `save` with
+  created and modified dates), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
@@ -160,7 +167,10 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `null` and a formula, and `save` with a new modified date) and `<stem>-append.<ext>` (`open`, then on
   its first worksheet a `cell` op in `AA1000` and one in `AB1001`, a `merge` of
   `AA1000:AB1001` that clears values, two `appendRows` ops whose rows leave
-  out `row`, and `save` with a new modified date) and `chart-replace.xlsx`
+  out `row`, and `save` with a new modified date) and `<stem>-table.<ext>`
+  (`open`, then on its first worksheet an `addTable` of a table `Added_Table`
+  at `AA1000` without a `lastRow`, `cell` ops in `AA1001` and `AB1001`, the row
+  below its header, and `save` with a new modified date) and `chart-replace.xlsx`
   (`chart.xlsx`: `open`, a `replaceRows` op on its first worksheet and `save`
   with a new modified date) and `pivot-ops.xlsx` (`pivot.xlsx`: `open`, a
   `style` declaration, a `cell` op of a number in each of `B2` to `B5` of its

@@ -40,6 +40,21 @@
 //!   of `Plain` to `Renamed` after its filter, and `save` with the dates: each
 //!   sheet has filter buttons, and the workbook the hidden defined name of the
 //!   range of each.
+//! - `ops-add-table.xlsx` (`ops-add-table.ndjson`): `create`, `addSheet` of
+//!   `Report` and `Side by side`, in `Report` an `addTable` with no `lastRow`
+//!   and a `rows` op of its rows after it, in `Side by side` two `addTable`
+//!   ops in one row (one of the style `TableStyleDark11` with no filter
+//!   buttons and an escape in the name of a column, one with no style and a
+//!   `lastRow` that leaves out the last row), a `rows` op of the rows of both
+//!   and an `autoFilter` beside them, a `cell` op of a formula that names the
+//!   first table (`SUM(Sales[Amount])`), a `renameSheet` of `Report`, and
+//!   `save` with the dates: three tables.
+//! - `<stem>-table.<ext>` (`ops-table-opened.ndjson`) for each workbook of the
+//!   fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in the
+//!   session stands for its name) an `addTable` in `AA1000:AB1001` whose
+//!   columns are `Item` and `Amount`, a `cell` op in each cell below its header,
+//!   and `save` with the modified date: the worksheet, which may have tables,
+//!   gets one more.
 //! - `<stem>-opened.<ext>` (`ops-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open` and `save` with the modified date
 //!   2026-11-30T12:00:00Z, so the workbook is copied with only its modified
@@ -126,7 +141,7 @@ use xlsx_graft_package::{Limits, Package};
 use xlsx_graft_read::{ReadLimits, SheetKind, Workbook, WorkbookPart};
 
 /// The workbooks made by `create`, and the session each is written by.
-const CREATED: [(&str, &str); 6] = [
+const CREATED: [(&str, &str); 7] = [
     ("ops-create.xlsx", include_str!("ops/ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -139,6 +154,10 @@ const CREATED: [(&str, &str); 6] = [
         "ops-auto-filter.xlsx",
         include_str!("ops/ops-auto-filter.ndjson"),
     ),
+    (
+        "ops-add-table.xlsx",
+        include_str!("ops/ops-add-table.ndjson"),
+    ),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes
@@ -146,9 +165,10 @@ const CREATED: [(&str, &str); 6] = [
 /// sheet and a defined name first, one that adds a sheet with rows, one
 /// that changes the layout of its first worksheet, one that adds a sheet
 /// of formulas for targets that include an application other than Excel, one
-/// that writes cells and cell formats on its first worksheet, and one
-/// that clears merged values and appends rows on its first worksheet.
-const OPENED: [(&str, &str); 7] = [
+/// that writes cells and cell formats on its first worksheet, one
+/// that clears merged values and appends rows on its first worksheet, and one
+/// that adds a table to its first worksheet.
+const OPENED: [(&str, &str); 8] = [
     ("opened", include_str!("ops/ops-opened.ndjson")),
     ("sheets", include_str!("ops/ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops/ops-rows-opened.ndjson")),
@@ -156,6 +176,7 @@ const OPENED: [(&str, &str); 7] = [
     ("formulas", include_str!("ops/ops-formulas-opened.ndjson")),
     ("cells", include_str!("ops/ops-cells-opened.ndjson")),
     ("append", include_str!("ops/ops-append-opened.ndjson")),
+    ("table", include_str!("ops/ops-table-opened.ndjson")),
 ];
 
 /// The workbooks of the fixtures folder that one session opens, each with the

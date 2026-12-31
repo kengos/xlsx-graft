@@ -285,7 +285,10 @@
 #                               columnWidth, freezePanes and protectSheet ops
 #                               on one of them), ops-auto-filter.xlsx (create,
 #                               two sheets of rows with an autoFilter on
-#                               each, one renamed), and for each workbook of
+#                               each, one renamed), ops-add-table.xlsx
+#                               (create, three tables on two sheets, one
+#                               whose rows are written after it, and a
+#                               formula that names it), and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
 #                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at
@@ -303,7 +306,9 @@
 #                               values and of formulas, and save),
 #                               <stem>-append.<ext> (open, cell ops, a merge
 #                               that clears values, two appendRows ops, and
-#                               save), chart-replace.xlsx (chart.xlsx:
+#                               save), <stem>-table.<ext> (open, an addTable on
+#                               its first worksheet, the cells below its
+#                               header, and save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
 #                               worksheet, and save) and pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in

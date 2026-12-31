@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
+fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -74,7 +74,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
     assert_eq!(lines[5], to.join("ops-auto-filter.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 6 + 7 * sources.len() + 2);
+    assert_eq!(lines[6], to.join("ops-add-table.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 7 + 8 * sources.len() + 2);
     assert_eq!(
         lines[lines.len() - 2],
         to.join("chart-replace.xlsx").to_str().unwrap()
@@ -100,6 +101,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert!(to.join("macro-cells.xlsm").is_file());
     assert!(to.join("table-append.xlsx").is_file());
     assert!(to.join("macro-append.xlsm").is_file());
+    assert!(to.join("table-table.xlsx").is_file());
+    assert!(to.join("macro-table.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
     assert!(to.join("pivot-ops.xlsx").is_file());
 }
@@ -287,6 +290,53 @@ fn the_auto_filter_workbook_has_the_filter_of_each_sheet_and_the_hidden_name_of_
         )),
         "{workbook}"
     );
+}
+
+/// The `displayName`, the `ref` and the number of columns of the table part
+/// `number` of the workbook at `path`.
+fn table(path: &Path, number: u8) -> (String, String, String) {
+    let xml = entry(path, &format!("xl/tables/table{number}.xml")).unwrap();
+    let value = |key: &str| {
+        let (_, rest) = xml.split_once(&format!(" {key}=\"")).unwrap();
+        rest.split_once('"').unwrap().0.to_owned()
+    };
+    (value("displayName"), value("ref"), value("count"))
+}
+
+fn expected((name, range, columns): (&str, &str, &str)) -> (String, String, String) {
+    (name.to_owned(), range.to_owned(), columns.to_owned())
+}
+
+#[test]
+fn the_table_workbook_has_a_table_over_its_rows_and_two_side_by_side() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-add-table.xlsx");
+    for (number, of) in [
+        (1, ("Sales", "A1:B4", "2")),
+        (2, ("Dark", "A1:B5", "2")),
+        (3, ("Plain", "D1:D3", "1")),
+    ] {
+        assert_eq!(table(&path, number), expected(of));
+    }
+    let sheet = entry(&path, "xl/worksheets/sheet3.xml").unwrap();
+    let parts =
+        r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#;
+    assert!(sheet.contains(parts), "{sheet}");
+}
+
+#[test]
+fn an_opened_workbook_gets_one_more_table_on_its_first_worksheet() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    // The one table of the workbook is the part and the `id` 1.
+    let path = dir.path().join("table-table.xlsx");
+    assert_eq!(
+        table(&path, 2),
+        expected(("Added_Table", "AA1000:AB1001", "2"))
+    );
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains(r#"<tableParts count="2">"#), "{sheet}");
 }
 
 #[test]

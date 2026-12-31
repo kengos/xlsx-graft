@@ -1,0 +1,12 @@
+{"op":"create"}
+{"op":"addSheet","name":"Report"}
+{"op":"addSheet","name":"Side by side"}
+{"op":"addTable","sheet":"Report","name":"Sales","at":"A1","columns":["Item","Amount"]}
+{"op":"rows","sheet":"Report","rows":[{"cells":["Apple",120]},{"cells":["Pear",80]},{"cells":["Plum",45]}]}
+{"op":"addTable","sheet":"Side by side","name":"Dark","at":"A1","columns":["Name_x000a_","Count"],"tableStyle":"TableStyleDark11","filterButtons":false}
+{"op":"addTable","sheet":"Side by side","name":"Plain","at":"D1","columns":["Only"],"lastRow":3,"tableStyle":null}
+{"op":"rows","sheet":"Side by side","rows":[{"cells":["a",1,null,"x",null,"F",1]},{"cells":["b",2,null,"y",null,"g",2]},{"cells":["c",3,null,"below"]}]}
+{"op":"autoFilter","sheet":"Side by side","range":"F2:G3"}
+{"op":"cell","sheet":"Side by side","at":"I5","formula":"SUM(Sales[Amount])","result":245}
+{"op":"renameSheet","sheet":"Report","name":"Sales 2026"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

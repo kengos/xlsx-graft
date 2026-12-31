@@ -112,8 +112,11 @@
 //! three `style` declarations, a `rows` op, three `cell` ops, a `merge`, two
 //! `columnWidth` ops, a `freezePanes` and a `protectSheet` with a password),
 //! `ops-auto-filter.xlsx` (`create`, two sheets of rows added, an `autoFilter`
-//! on each, one of the sheets renamed after it, and `save`) and, for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open`
-//! and `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
+//! on each, one of the sheets renamed after it, and `save`), `ops-add-table.xlsx`
+//! (`create`, a table whose rows are written after it, two tables side by side
+//! on a second sheet, a formula that names the first table, and `save`) and,
+//! for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and
+//! `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
 //! added first, a defined name set and the sheet made active, and `save`) and
 //! `<stem>-rows.<ext>` (`open`, a sheet added first with rows that use two
 //! styles, and `save`) and `<stem>-layout.<ext>` (`open`, then on its first
@@ -122,7 +125,9 @@
 //! `<stem>-cells.<ext>` (`open`, two `style` declarations, then on its first
 //! worksheet `cell` ops: a style alone on each of `A1:C3`, and in `AA2000` to
 //! `AF2000` a value, a value with a style, two styles on one cell, a replaced
-//! format, `null` and a formula, and `save`), to see whether Excel opens what
+//! format, `null` and a formula, and `save`) and `<stem>-table.<ext>` (`open`,
+//! an `addTable` in `AA1000:AB1001` of its first worksheet, the cells below its
+//! header and `save`), to see whether Excel opens what
 //! the sessions write.
 //!
 //! `xlsx-graft-fixtures-gen ops-worst <dir>` is the twelfth command
