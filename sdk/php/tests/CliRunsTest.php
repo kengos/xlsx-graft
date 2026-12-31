@@ -48,7 +48,7 @@ final class CliRunsTest extends TestCase
     public function testAnEndLineIsTheResult(): void
     {
         $diagnostic = '{"code":"x_y","severity":"warning","message":"m","args":{"n":1},"location":{"part":"/p"},"decidedBy":{"rule":{"id":"r"}},"fix":null,"origin":"o"}';
-        $end = '{"ok":false,"sheet":null,"rows":0,"error":{"code":"sheet_not_found","message":"no sheet"},"diagnostics":['.$diagnostic.']}';
+        $end = '{"ok":false,"sheet":null,"rows":0,"error":{"code":"sheet_not_found","message":"no sheet","detail":null},"diagnostics":['.$diagnostic.']}';
         $result = $this->read(self::lines('{"row":2,"cells":[{"type":"number","value":3}]}', $end).'exit 1');
 
         self::assertEquals(Result::failure(

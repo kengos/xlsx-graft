@@ -6,7 +6,8 @@ namespace XlsxGraft;
 
 /**
  * How a message quotes text this package did not write: on one line, without
- * control characters, and no longer than {@see self::LIMIT}.
+ * control characters, and no longer than {@see self::LIMIT}. The detail of a
+ * diagnostic has the whole of it ({@see self::whole()}).
  *
  * @internal
  */
@@ -19,6 +20,16 @@ final class Quoted
     public static function of(string $text): string
     {
         return self::cut(self::oneLine($text));
+    }
+
+    /**
+     * All of `$text` as valid UTF-8, the bytes that are none U+FFFD. PHP writes
+     * that character for them in HTML; mb_scrub() writes the one the
+     * application set (mb_substitute_character()), `?` when it set none.
+     */
+    public static function whole(string $text): string
+    {
+        return htmlspecialchars_decode(htmlspecialchars($text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8'), ENT_NOQUOTES);
     }
 
     /**

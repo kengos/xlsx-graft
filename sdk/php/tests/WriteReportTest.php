@@ -58,7 +58,7 @@ final class WriteReportTest extends TestCase
     {
         self::assertSameValue(
             Result::failure([], new Diagnostic('io', 'gone'), new WriteOutput(null, [], null, [], null)),
-            WriteReport::read($status, null, '{"ok":false,"error":{"code":"io","message":"gone"},"diagnostics":[],'.self::NOTHING_WRITTEN.'}', '', $workbook, self::noStop(...)),
+            WriteReport::read($status, null, '{"ok":false,"error":{"code":"io","message":"gone","detail":null},"diagnostics":[],'.self::NOTHING_WRITTEN.'}', '', $workbook, self::noStop(...)),
         );
     }
 
