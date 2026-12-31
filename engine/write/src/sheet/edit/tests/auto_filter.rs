@@ -73,6 +73,14 @@ fn removing_the_filter_of_a_sheet_with_none_copies_the_part() {
 }
 
 #[test]
+fn a_call_that_is_not_for_the_filter_keeps_it_with_its_sort() {
+    let xml = |last: &str| sheet(&format!("<sheetData/>{OLD}{SORT}{last}"));
+    let got = text(&xml(""), |edit| edit.merge(r("F1:G1")).unwrap());
+    let merged = r#"<mergeCells count="1"><mergeCell ref="F1:G1"/></mergeCells>"#;
+    assert_eq!(got, xml(merged));
+}
+
+#[test]
 fn the_last_call_overrides_the_earlier_ones() {
     let xml = |filter: &str| sheet(&format!("<sheetData/>{filter}"));
     let got = text(&xml(OLD), |edit| {

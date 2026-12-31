@@ -66,7 +66,7 @@ impl SheetEdit {
                 WorksheetChild::SheetViews,
             ),
             (self.filter.changed(), WorksheetChild::AutoFilter),
-            (self.filter.removes_sort(), WorksheetChild::SortState),
+            (self.filter.changed(), WorksheetChild::SortState),
             (self.protection.changed(), WorksheetChild::SheetProtection),
         ];
         (kinds.into_iter())

@@ -11,20 +11,14 @@ use std::io::{self, Write};
 pub(super) struct FilterEdit {
     /// Whether the part has an `autoFilter`.
     has: bool,
-    /// Whether the part has a `sortState`.
-    has_sort: bool,
     /// The last call: `Some(Some(_))` for `set_auto_filter`, `Some(None)` for
     /// `remove_auto_filter`.
     request: Option<Option<AutoFilter>>,
 }
 
 impl FilterEdit {
-    pub(super) fn new(has: bool, has_sort: bool) -> Self {
-        Self {
-            has,
-            has_sort,
-            request: None,
-        }
+    pub(super) fn new(has: bool) -> Self {
+        Self { has, request: None }
     }
 
     /// Whether the call changes the part: `set_auto_filter` does,
@@ -34,11 +28,6 @@ impl FilterEdit {
             None => false,
             Some(request) => request.is_some() || self.has,
         }
-    }
-
-    /// Whether the call leaves out a `sortState` of the part.
-    pub(super) fn removes_sort(&self) -> bool {
-        self.has_sort && self.changed()
     }
 
     /// Writes the `autoFilter` of `set_auto_filter`, nothing for
