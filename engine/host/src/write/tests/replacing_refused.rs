@@ -111,6 +111,14 @@ fn rows_whose_header_is_not_the_names_of_the_columns_are_refused_at_the_first_op
 }
 
 #[test]
+fn a_header_in_the_last_row_of_a_sheet_is_refused_because_no_row_is_below_it() {
+    let tables = [table(1, "A1048576:C1048576", "")];
+    let header = replace(r#"[{"row":1048576,"cells":["c1","c2","c3"]}]"#);
+    let got = found_with(&sheet(5, ""), &tables, &[&header]);
+    assert_eq!(got, at_op("table_header", "A1048576:C1048576", 2));
+}
+
+#[test]
 fn a_fault_of_a_later_op_comes_before_the_header() {
     let merge = op("merge", "None", r#","range":"A1:B1""#);
     let got = found(&sheet(5, ""), &[&replace("[]"), &merge]);

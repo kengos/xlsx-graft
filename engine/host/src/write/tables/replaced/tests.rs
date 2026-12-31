@@ -110,7 +110,12 @@ fn a_header_that_gives_no_order_is_refused_with_the_range_the_table_had() {
     // Before the array formula.
     let three = table("B3:D9");
     assert_eq!(outcome(&three, None, Some(20), &[2]), refused("B3:D9"));
-    // No row of a sheet is below the header.
+    // No row of a sheet is below the header; one is below the row before it.
+    let before = table("A1048575:A1048576");
+    for last in [Some(1_048_575), Some(1_048_576)] {
+        let got = outcome(&before, Some(&[0]), last, &[]);
+        assert_eq!(got, Ok(("A1048575:A1048576".to_owned(), vec![0])));
+    }
     let last = table("A1048576:A1048576");
     assert_eq!(
         outcome(&last, Some(&[0]), Some(1_048_576), &[]),

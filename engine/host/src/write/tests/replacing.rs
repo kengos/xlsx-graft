@@ -121,6 +121,19 @@ fn the_range_grows_and_shrinks_to_the_last_row_with_a_cell() {
 }
 
 #[test]
+fn a_header_in_the_row_before_the_last_of_a_sheet_takes_the_last_row() {
+    let before = table(1, "A1048575:C1048576", "");
+    let header = r#"[{"row":1048575,"cells":["c1","c2","c3"]}"#;
+    for rows in [
+        format!("{header}]"),
+        format!(r#"{header},{{"cells":[1]}}]"#),
+    ] {
+        let got = table_after(&sheet(5, ""), &before, &[&replace(&rows)]);
+        assert_eq!(got, expected("A1048575:C1048576", [1, 2, 3]), "{rows}");
+    }
+}
+
+#[test]
 fn a_header_given_by_a_later_op_is_that_of_the_table() {
     let before = table(1, "B3:D5", "");
     let title = replace(r#"[{"cells":["A title"]}]"#);

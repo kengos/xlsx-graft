@@ -17,6 +17,8 @@ fn filter(name: &str, range: &str) -> String {
 
 /// A workbook of one empty worksheet named `name`.
 fn named(name: &str) -> Vec<u8> {
+    // As the workbook part writes them.
+    let name = &name.replace('\t', "&#9;").replace('\u{1}', "_x0001_");
     workbook_with(&[(name, &sheet("<sheetData/>"))], None, ("", false))
 }
 
@@ -71,6 +73,8 @@ fn a_range_on_a_sheet_whose_name_breaks_only_another_rule_is_written() {
         ("", "''"),
         ("'x'", "'''x'''"),
         ("a|b!c", "'a|b!c'"),
+        ("a\tb", "'a\tb'"),
+        ("\u{1}", "'_x0001_'"),
     ] {
         let lines = [OPEN, &filter(name, r#""A1:B2""#), SAVE];
         let (_, bytes) = written(&lines, Some(&named(name)));
