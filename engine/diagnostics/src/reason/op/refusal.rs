@@ -124,8 +124,9 @@ reasons! {
         /// `number_formats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
         /// A `merge` range overlaps a table of the sheet, one of the workbook
-        /// or one an `addTable` op added; `hint` is the table's range. Found when the workbook is saved, or, for a `merge` with
-        /// `clearValues`, when its op is applied.
+        /// or one an `addTable` op added; `hint` is the table's range. Found
+        /// when the workbook is saved, or, for a `merge` with `clearValues`
+        /// that overlaps a table of the workbook, when its op is applied.
         MergeTable => "merge_table",
         /// An `unmerge` range is not a range the sheet merges, with these
         /// corners: not one of the workbook's, and not one an earlier `merge`

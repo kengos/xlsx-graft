@@ -15,8 +15,9 @@
 //! the edit together when the session saves, so that the ranges are checked in
 //! `O((n + k) log 16,384)` and not one at a time: a range that overlaps a range
 //! the sheet holds is then `merge_overlap` (hint: that range), and one that
-//! overlaps a table of the sheet `merge_table` (hint: the table's `ref`), at
-//! the line of its op. A `cell` op writes a cell's value and format as
+//! overlaps a table the workbook had `merge_table` (hint: the table's `ref`),
+//! at the line of its op. The overlaps with the tables added are looked for
+//! after them (`finish.rs`). A `cell` op writes a cell's value and format as
 //! `cells.rs` says, and the cell formats it lays over the part's are held in
 //! `formats.rs` until the session saves. A `merge` op with `clearValues` merges
 //! its range and clears the values of the range's cells other than its top-left

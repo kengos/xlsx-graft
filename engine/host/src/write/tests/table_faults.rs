@@ -376,6 +376,52 @@ fn a_merged_range_that_overlaps_a_table_added_is_refused_at_its_op_or_at_the_tab
 }
 
 #[test]
+fn an_overlap_with_a_table_added_is_reported_after_the_overlaps_of_merged_ranges() {
+    let merge = |sheet: &str, range: &str| {
+        format!(r#"{{"op":"merge","sheet":"{sheet}","range":"{range}"}}"#)
+    };
+    // The table at `G1`, and two merged ranges that overlap before a third that
+    // overlaps the table.
+    let on = |sheet: &str| {
+        let ranges = ["M4:N4", "M4:O5", "G1:H1"].map(|range| merge(sheet, range));
+        (add(sheet, "T", "G1", &["a", "b"], ""), ranges)
+    };
+    let (table, [one, two, three]) = on("Report");
+    let expected = refused("merge_overlap", "merge", "M4:N4", 5, "/range");
+    let lines = [CREATE, ADD, &table, &one, &two, &three, SAVE];
+    assert_eq!(found_in(&lines, None), expected);
+    let (table, [one, two, three]) = on("Data");
+    let expected = refused("merge_overlap", "merge", "M4:N4", 4, "/range");
+    let lines = [OPEN, &table, &one, &two, &three, SAVE];
+    assert_eq!(found(&lines), expected);
+    // A table the workbook had, `J10:K12`, is before both.
+    let lines = [
+        OPEN,
+        &table,
+        &one,
+        &two,
+        &three,
+        &merge("Data", "K12:L12"),
+        SAVE,
+    ];
+    let expected = refused("merge_table", "merge", "J10:K12", 6, "/range");
+    assert_eq!(found(&lines), expected);
+}
+
+#[test]
+fn a_merge_that_clears_values_and_overlaps_a_table_added_is_refused_at_the_save() {
+    let table = add("Data", "T", "G1", &["a"], "");
+    // `G1`, the cell of the header, is the one that the merge keeps.
+    let merge = on_data("merge", r#","range":"G1:G2","clearValues":true"#);
+    let expected = refused("merge_table", "merge", "G1:G2", 3, "/range");
+    assert_eq!(found(&[OPEN, &table, &merge, SAVE]), expected);
+    // The fault of a later op is therefore reported before it.
+    let later = r#"{"op":"merge","sheet":"Nope","range":"A1:B2"}"#;
+    let expected = refused("sheet_missing", "merge", "", 4, "/sheet");
+    assert_eq!(found(&[OPEN, &table, &merge, later, SAVE]), expected);
+}
+
+#[test]
 fn an_auto_filter_that_overlaps_a_table_added_is_refused_at_its_op_or_at_the_table() {
     let filter = |sheet: &str, range: &str| {
         format!(r#"{{"op":"autoFilter","sheet":"{sheet}","range":{range}}}"#)
