@@ -6,7 +6,7 @@
 use super::existing_cells::{BOLD, STYLES, calc_pr, entry, workbook_with};
 use super::existing_headers::workbook_of;
 use super::existing_rows::{FULL_CALC, NS, R, op, part, replace, sheet_1};
-use super::following::{FIRST, after, sheet, table, table_after};
+use super::following::{FIRST, after, no_range, sheet, table, table_after};
 use crate::support::{rel_of, rels, zip, zip_entry, zip_names};
 
 /// `replaceRows` with the header `header` and `count` rows of numbers.
@@ -179,6 +179,14 @@ fn a_sheet_whose_tables_have_no_header_row_is_replaced_and_its_tables_stay() {
                 *table
             );
         }
+    }
+}
+
+#[test]
+fn a_sheet_whose_only_table_gives_no_range_is_replaced_and_its_table_stays() {
+    for table in no_range(1) {
+        let rows = replaced(["x", "y", "z"], 1);
+        assert_eq!(table_after(&sheet(3, ""), &table, &[&rows]), table);
     }
 }
 

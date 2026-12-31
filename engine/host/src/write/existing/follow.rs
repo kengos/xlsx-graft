@@ -16,8 +16,8 @@ use xlsx_graft_write::table::TableEdit;
 /// The changes to the parts of the tables that cover the rows `rows` appended to
 /// the sheet of `edit`, to which the tables `added` are added. None when the
 /// worksheet keeps a filter, a merged range or a row where the edit does not see
-/// it: what a table would grow over is not known. A table whose part is in
-/// `changed` is left as the sheet before this one made it.
+/// it, or has a table part that gives no range: what a table would grow over is
+/// not known. A table whose part is in `changed` is left as the sheet before this one made it.
 pub(super) fn following(
     edit: &SheetEdit,
     rows: Option<&RowsWritten>,

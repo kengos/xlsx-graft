@@ -228,7 +228,7 @@ impl SheetEdit {
             limits: *limits,
             merges: Merges::new(
                 scan.merges,
-                tables.iter().map(|table| table.range).collect(),
+                tables.ranged.iter().map(|table| table.range).collect(),
             ),
             columns: ColumnOps::new(scan.cols),
             rows: RowOps::default(),
@@ -240,8 +240,9 @@ impl SheetEdit {
             wrapped: scan.wrapped,
             appended: None,
             replaced: None,
-            headers: tables::headers(&tables),
-            tables,
+            headers: tables::headers(&tables.ranged),
+            tables: tables.ranged,
+            all_tables_ranged: tables.all_ranged,
             part_last_row: scan.last_row,
         }))
     }

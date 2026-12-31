@@ -6,7 +6,7 @@
 use super::existing_cells::{MODIFIED, OPEN};
 use super::existing_headers::workbook_of;
 use super::existing_rows::{op, refusal, refused, replace};
-use super::following::{sheet, table};
+use super::following::{no_range, sheet, table};
 use serde_json::{Value, json};
 
 const HEADER: &str = r#"[{"cells":["c1","c2","c3"]},{"cells":[1,2,3]},{"cells":[1,2,3]}]"#;
@@ -52,6 +52,19 @@ fn a_table_that_cannot_take_other_rows_is_refused_when_the_op_is_read() {
     ] {
         let got = found_with(&sheet(5, ""), &tables, &lines);
         assert_eq!(got, at_op("table_header", "A1:C5", 2), "{tables:?}");
+    }
+}
+
+#[test]
+fn a_table_beside_a_part_that_gives_no_range_is_refused_when_the_op_is_read() {
+    let lines = [replace(HEADER), op("merge", "None", r#","range":"A1:B1""#)];
+    let lines = [lines[0].as_str(), &lines[1]];
+    for other in no_range(2) {
+        let plain = table(1, "A1:C5", "");
+        for tables in [[plain.clone(), other.clone()], [other, plain]] {
+            let got = found_with(&sheet(5, ""), &tables, &lines);
+            assert_eq!(got, at_op("table_header", "A1:C5", 2), "{tables:?}");
+        }
     }
 }
 

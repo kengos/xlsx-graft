@@ -143,6 +143,8 @@ pub struct SheetEdit {
     replaced: Option<SpooledRows>,
     /// The tables of the sheet.
     tables: Vec<ExistingTable>,
+    /// Whether every table part of the sheet gave a range, and so is in `tables`.
+    all_tables_ranged: bool,
     /// Those that have a header row.
     headers: Vec<TableHeader>,
     /// The greatest `r` of the part's rows, 0 for none.

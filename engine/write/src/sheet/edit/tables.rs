@@ -37,11 +37,18 @@ pub struct TableHeader {
     pub header: CellRange,
 }
 
-/// The tables of the part at `index` of the package's parts, in the order of its
-/// relationships; a table whose `ref` is not a range (or is left out) is left
-/// out. `None` when a table part cannot be read: it is too large or its zip entry
-/// is damaged (the package pushed the diagnostic) or its XML is not well formed
-/// (pushed by `read`, located at the table part).
+/// The tables of a sheet.
+pub(super) struct SheetTables {
+    /// Those whose `ref` is a range, in the order of the sheet's relationships.
+    pub(super) ranged: Vec<ExistingTable>,
+    /// Whether every table part gave a range: `false` when `ranged` leaves one out.
+    pub(super) all_ranged: bool,
+}
+
+/// The tables of the part at `index` of the package's parts. `None` when
+/// a table part cannot be read: it is too large or its zip entry is damaged (the
+/// package pushed the diagnostic) or its XML is not well formed (pushed by `read`,
+/// located at the table part).
 ///
 /// # Errors
 ///
@@ -51,7 +58,7 @@ pub(super) fn read<R: Read + Seek>(
     index: usize,
     limits: &XmlLimits,
     diagnostics: &mut Diagnostics,
-) -> Result<Option<Vec<ExistingTable>>, WriteError> {
+) -> Result<Option<SheetTables>, WriteError> {
     let relationships =
         (package.parts().get(index).into_iter()).flat_map(|part| part.relationships());
     let targets: Vec<(usize, PartName)> = relationships
@@ -64,13 +71,19 @@ pub(super) fn read<R: Read + Seek>(
             Target::External(_) => None,
         })
         .collect();
-    let mut tables = Vec::new();
+    let mut tables = SheetTables {
+        ranged: Vec::new(),
+        all_ranged: true,
+    };
     for (target, part) in targets {
         let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
         match ExistingTable::read(&part, &bytes, limits) {
-            Ok(table) => tables.extend(table),
+            Ok(table) => {
+                tables.all_ranged &= table.is_some();
+                tables.ranged.extend(table);
+            }
             Err(diagnostic) => {
                 diagnostics.push(diagnostic, Location::default().with_part(part.as_str()));
                 return Ok(None);

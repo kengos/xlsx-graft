@@ -158,9 +158,10 @@ impl SheetEdit {
     /// Whether what a table that is given another range is compared with is all
     /// known: `false` for a part that has an `mc:AlternateContent` around its
     /// `autoFilter`, or around or inside its `mergeCells` or `sheetData`
-    /// ([`veiled`](Self::veiled)).
+    /// ([`veiled`](Self::veiled)), and for a sheet that has a table part whose
+    /// `ref` is left out or is not a range.
     #[must_use]
     pub fn table_neighbors_known(&self) -> bool {
-        self.veiled(&BESIDE_ROWS).is_none()
+        self.all_tables_ranged && self.veiled(&BESIDE_ROWS).is_none()
     }
 }

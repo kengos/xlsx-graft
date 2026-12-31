@@ -201,3 +201,22 @@ fn a_merge_is_compared_with_the_range_a_table_is_given() {
     };
     assert_eq!(error, expected);
 }
+
+#[test]
+fn what_a_table_grows_beside_is_known_when_each_table_part_gives_a_range() {
+    let (good, other) = (table(r#"ref="A1:B2""#), table(r#"ref="D1:E2""#));
+    for tables in [vec![], vec![good.clone()], vec![good.clone(), other]] {
+        assert!(with_tables(&tables).table_neighbors_known(), "{tables:?}");
+    }
+    for attributes in ["", r#"ref="zz""#, r#"ref="$H$1:$H$3""#] {
+        let bad = table(attributes);
+        for tables in [
+            vec![bad.clone()],
+            vec![good.clone(), bad.clone()],
+            vec![bad, good.clone()],
+        ] {
+            let edit = with_tables(&tables);
+            assert!(!edit.table_neighbors_known(), "{tables:?}");
+        }
+    }
+}

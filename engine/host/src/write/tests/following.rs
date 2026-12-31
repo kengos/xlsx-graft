@@ -27,6 +27,13 @@ pub(super) fn table(number: usize, range: &str, attributes: &str) -> String {
     )
 }
 
+/// The table part `number` with no `ref`, and with one that is not a range.
+pub(super) fn no_range(number: usize) -> [String; 3] {
+    let given = |range: &str| table(number, range, "");
+    let left_out = given("H1:H3").replacen(r#" ref="H1:H3""#, "", 1);
+    [left_out, given("zz"), given("$H$1:$H$3")]
+}
+
 /// The part `before` with the range `range` as the `ref` of the table and of
 /// its filter.
 fn grown(before: &str, from: &str, to: &str) -> String {
@@ -235,6 +242,17 @@ fn each_condition_that_does_not_hold_leaves_the_part_as_it_is() {
         };
         let before = table(1, range, attributes);
         assert_eq!(table_after(&ledger, &before, &lines), before, "{name}");
+    }
+}
+
+#[test]
+fn a_table_beside_a_part_that_gives_no_range_stays_as_it_is() {
+    let before = table(1, "A1:C3", "");
+    for other in no_range(2) {
+        let tables = [before.clone(), other];
+        let bytes = after(&[&rows(1)], &workbook_of(&sheet(3, ""), &tables, &[]));
+        let got = [FIRST, "xl/tables/table2.xml"].map(|part| entry(&bytes, part));
+        assert_eq!(got, tables);
     }
 }
 

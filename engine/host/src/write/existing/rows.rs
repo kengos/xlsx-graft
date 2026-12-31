@@ -190,9 +190,9 @@ impl<'s> ExistingSheet<'s> {
     /// `rows_edited` after an op that changed the rows; `table_header` for a
     /// sheet that has a table with a header row and whose tables are not the one
     /// that can take other rows ([`replaceable`]), or that keeps a filter, a
-    /// merged range or a row where the edit does not see it, since the rows
-    /// replace the header cells too; `row_out_of_order` for
-    /// a row not after the row before it or, for the first row of a later
+    /// merged range or a row where the edit does not see it, or has a table part
+    /// that gives no range, since the rows replace the header cells too;
+    /// `row_out_of_order` for a row not after the row before it or, for the first row of a later
     /// `replaceRows`, the last row of the `replaceRows` op before it; and
     /// `op_invalid`, `date_out_of_range` and `sheets_with_rows_too_many` as
     /// [`append_rows`](Self::append_rows) gives them.
