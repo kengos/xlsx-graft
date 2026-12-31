@@ -6,10 +6,9 @@
 // Every input is a byte[] of the caller's own, which JNA passes through JNI for the call (JNI may
 // copy or pin it).
 //
-// xlsx_graft_error_message says why the call that made no handle failed with XLSX_GRAFT_ERR_IO. It
-// is read in the same method, right after that call, because the message belongs to the operating
-// system thread and a virtual thread that blocks may come back on another one (see ViewCall). So
-// the function is resolved beforehand and the memory it writes to is allocated before the call.
+// xlsx_graft_error_message says why the call that made no handle failed with XLSX_GRAFT_ERR_IO,
+// and xlsx_graft_error_detail has the whole of it: both are read in the same method, right after
+// that call (FailureReason, made before the call).
 //
 // A WriteCall holds nothing that changes, so any thread may use one at once. A write handle takes
 // one call at a time: WriteHandle holds a lock for that.
@@ -17,8 +16,6 @@
 package io.github.kengos.xlsxgraft;
 
 import com.sun.jna.Function;
-import com.sun.jna.Memory;
-import com.sun.jna.Native;
 import com.sun.jna.Pointer;
 import com.sun.jna.ptr.PointerByReference;
 
@@ -35,10 +32,12 @@ final class WriteCall {
     "xlsx_graft_write_workbook",
     "xlsx_graft_write_close",
     "xlsx_graft_error_message",
+    "xlsx_graft_error_detail",
   };
 
   private final XlsxGraftLibrary api;
   private final Function errorMessage;
+  private final Function errorDetail;
 
   /**
    * The write functions {@code library} exports.
@@ -49,12 +48,17 @@ final class WriteCall {
     library.require(FUNCTIONS);
     this.api = library.api();
     this.errorMessage = library.function("xlsx_graft_error_message");
+    this.errorDetail = library.function("xlsx_graft_error_detail");
   }
 
-  /** The functions of {@code api} and {@code errorMessage}, for a test that gives a Proxy. */
-  WriteCall(XlsxGraftLibrary api, Function errorMessage) {
+  /**
+   * The functions of {@code api}, {@code errorMessage} and {@code errorDetail}, for a test that
+   * gives a Proxy.
+   */
+  WriteCall(XlsxGraftLibrary api, Function errorMessage, Function errorDetail) {
     this.api = api;
     this.errorMessage = errorMessage;
+    this.errorDetail = errorDetail;
   }
 
   /**
@@ -123,18 +127,13 @@ final class WriteCall {
   }
 
   private Started started(Maker maker) {
-    Memory messageOut = new Memory(Native.POINTER_SIZE + Native.SIZE_T_SIZE);
-    Pointer length = messageOut.share(Native.POINTER_SIZE);
+    FailureReason why = new FailureReason(errorMessage, errorDetail);
     int status = maker.make();
     if (status != StatusDiagnostic.IO) {
-      return new Started(status, null);
+      return new Started(status, null, null);
     }
-    int read = errorMessage.invokeInt(new Object[] {messageOut, length});
-    return new Started(
-        status,
-        read == StatusDiagnostic.OK
-            ? Capi.text(messageOut.getPointer(0), Capi.sizeT(length, 0))
-            : null);
+    why.read();
+    return new Started(status, why.message(), why.detail());
   }
 
   private static Lent lent(int status, PointerByReference address, SizeTByReference length) {
@@ -153,9 +152,13 @@ final class WriteCall {
     /** The engine's message for IO; null when it could not be read, or for any other status. */
     final String message;
 
-    Started(int status, String message) {
+    /** The whole of a message that is cut, else null. */
+    final String detail;
+
+    Started(int status, String message, String detail) {
       this.status = status;
       this.message = message;
+      this.detail = detail;
     }
   }
 

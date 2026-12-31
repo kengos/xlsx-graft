@@ -9,7 +9,7 @@ import inspect
 import os
 from typing import TYPE_CHECKING, Any, cast
 
-from xlsx_graft import report_errors, session_lines, status_diagnostic, write_report
+from xlsx_graft import quoted, report_errors, session_lines, status_diagnostic, write_report
 from xlsx_graft.errors import Error
 from xlsx_graft.library import Library
 from xlsx_graft.policy import camelized, checked, rules
@@ -261,14 +261,13 @@ class Writer:
         finally:
             handle.close()
 
-    # The engine did not make the handle. Read the host's reason at once:
-    # error_message is kept per thread, and the next failing call on the same
-    # thread replaces it.
+    # The engine did not make the handle. Read the host's reason at once: it is
+    # kept per thread, and the next failing call on the same thread replaces
+    # it.
     def _refused(self, status: int) -> Result[WriteOutput]:
         if status == status_diagnostic.INVALID_ARG:
             raise Error(report_errors.bug(status))
-        message = self._call.error_message() if status == status_diagnostic.IO else None
-        return Result.failure((), status_diagnostic.call(status, message))
+        return Result.failure((), status_diagnostic.of_call(status, self._call))
 
 
 def _callable(build: object) -> None:
@@ -307,6 +306,7 @@ def _utf8(path: StrOrBytesPath, what: str) -> bytes:
     try:
         encoded.decode("utf-8")
     except UnicodeDecodeError:
-        message = f"{what}: {path!r} is not UTF-8, which the engine needs for a path"
+        shown = quoted.of(repr(path))
+        message = f"{what}: {shown} is not UTF-8, which the engine needs for a path"
         raise ValueError(message) from None
     return encoded

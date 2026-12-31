@@ -99,7 +99,8 @@ pub(crate) const PAGES: &[PageSource] = &[
     schema!(
         "write-ops-schema",
         title = "JSON Schema of the ops of a write session",
-        summary = "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json."
+        summary = "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-tables, and the cells of rows in rows-json."
     ),
+    page!("write-ops-tables"),
     page!("write-ops-workbook"),
 ];

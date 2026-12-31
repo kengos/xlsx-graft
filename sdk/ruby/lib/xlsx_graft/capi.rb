@@ -17,6 +17,8 @@ module XlsxGraft
   #
   # Thread safety is the caller's: nothing here locks.
   class Capi
+    include FailureReason
+
     VOIDP = Fiddle::TYPE_VOIDP
     SIZE_T = Fiddle::TYPE_SIZE_T
 
@@ -30,7 +32,8 @@ module XlsxGraft
       rows_open_name: [VOIDP, VOIDP, SIZE_T, VOIDP],
       rows_next: [VOIDP, VOIDP, VOIDP, VOIDP],
       rows_close: [VOIDP],
-      error_message: [VOIDP, VOIDP]
+      error_message: [VOIDP, VOIDP],
+      error_detail: [VOIDP, VOIDP]
     }.freeze
 
     # XlsxGraftSheet: name, name_len, kind, state (24 bytes on a 64-bit
@@ -137,17 +140,6 @@ module XlsxGraft
     # @return [Integer] the status
     def rows_close(rows)
       @functions.fetch(:rows_close).call(rows)
-    end
-
-    # Why the last call on this thread that returned XLSX_GRAFT_ERR_IO
-    # failed: the operating system's thread, so call it right after the
-    # call that failed (under Ruby's M:N threads a Ruby thread may move
-    # between them across calls).
-    #
-    # @return [String]
-    def error_message
-      _status, address, length = lent(:error_message)
-      Capi.text(address, length)
     end
 
     private

@@ -80,12 +80,18 @@ module XlsxGraft
       def zone(timezone)
         Time.new(2000, in: timezone)
       rescue TypeError, NoMethodError => e
-        raise ArgumentError, "timezone: #{timezone.inspect} is no zone Time takes (#{e.message})"
+        raise ArgumentError, "timezone: #{Quoted.of(timezone.inspect)} is no zone Time takes " \
+                             "(#{Quoted.of(e.message)})"
+      rescue ArgumentError => e
+        # Time's own error quotes what it takes as a String as it is; a timezone
+        # object's error is the caller's, and passes unchanged.
+        raise unless String.try_convert(timezone)
+
+        raise ArgumentError, Quoted.of(e.message)
       end
 
       def refused(capi, status)
-        message = capi.error_message if status == StatusDiagnostic::IO
-        Result.failure([], error: StatusDiagnostic.call(status, message:))
+        Result.failure([], error: StatusDiagnostic.from(status, capi))
       end
     end
   end

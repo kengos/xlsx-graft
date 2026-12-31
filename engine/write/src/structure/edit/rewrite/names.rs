@@ -8,21 +8,27 @@ use crate::WriteError;
 use xlsx_graft_xml::events::{BytesEnd, BytesStart, BytesText, Event};
 
 /// A defined name to write: the `name` and the text as ST_Xstring values
-/// (their `_xHHHH_` escapes made), and its `localSheetId`.
+/// (their `_xHHHH_` escapes made), its `localSheetId` and whether it is
+/// written with `hidden="1"`.
 pub(super) struct NameOut {
     pub(super) name: String,
     pub(super) local: Option<u32>,
+    pub(super) hidden: bool,
     pub(super) text: String,
 }
 
 /// `start` with `out`'s name and `localSheetId` (left out when `out` has
-/// none), the other attributes as they are.
+/// none), and `hidden="1"` when `out` is hidden, the other attributes as they
+/// are.
 pub(super) fn rebuild(start: &BytesStart<'_>, out: &NameOut) -> BytesStart<'static> {
     let local = out.local.map(|local| local.to_string());
-    let set = [
+    let mut set = vec![
         ("name", Some(out.name.as_str())),
         ("localSheetId", local.as_deref()),
     ];
+    if out.hidden {
+        set.push(("hidden", Some("1")));
+    }
     with_attributes(start, &set)
 }
 

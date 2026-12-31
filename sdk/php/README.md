@@ -48,6 +48,12 @@ foreach ($result->diagnostics as $d) {
 - The book and its rows are closed when the callback returns, however it
   returns. Using them after throws a `ClosedException`. An exception your
   callback throws is yours: it comes out of `open`, the book closed first.
+- A process forked in the callback may call `sheets()` and `rows()` itself. It
+  cannot go on with rows that the process it was forked from began to read: the
+  next one throws a `ClosedException`. The same holds for a call during whose
+  wait for the CLI a signal handler forks. End the forked process with `exit()`.
+  With `openBytes`, wait for it in the callback: the temporary file is removed
+  when the callback of the process that called `openBytes` returns.
 - `$result->value` is the callback's value on success only. To keep the
   rows read before a problem stopped the reading, collect them in a
   variable outside the callback.
@@ -92,6 +98,39 @@ as a day and 2 to the reader.
 There is no timeout: stop taking rows to stop a read, which ends the CLI.
 PHP's `max_execution_time` does not count the time spent waiting for the
 CLI, except on Windows.
+
+## Messages and their `detail`
+
+A `Diagnostic`'s `message` is one short line. When it quotes a path, a sheet
+name you gave, a time zone's name, the operating system's words or the CLI's
+stderr and cuts the text or takes a character from it, `detail` is the same
+message with the text whole, line feeds and control characters included;
+otherwise `detail` is `null`. So `$d->detail ?? $d->message` is all there is to
+show:
+
+```php
+if ($result->error !== null) {
+    // As JSON, so that a line feed or a control character in it is written as an escape.
+    $said = json_encode($result->error->detail ?? $result->error->message, JSON_UNESCAPED_SLASHES);
+    fwrite(STDERR, "{$result->error->code}: {$said}\n");
+}
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+- `detail` is always valid UTF-8, and as long as what you passed or, for
+  `exit_status`, what the CLI wrote to stderr.
+- A file that `XlsxReader::open` cannot open is an `exit_status`: with a long
+  path, the reason may be in `detail` alone. So it is for a temporary file that
+  cannot be written (`io`) in a folder with a long path.
+- What a message quotes from the workbook or from the CLI's output stays cut,
+  with no `detail` (`sheet_not_worksheet`, `unknown_value`, and
+  `invalid_output`, output this package cannot read).
+- The engine's diagnostics in `$result->diagnostics` have none. The `detail` in
+  the `args` of some is another thing: a text of the workbook, cut short.
+  `XlsxGraft::version()` has its failure in `diagnostics` rather than in
+  `error`, and that one is this package's own, so it can have a `detail`.
 
 ## Verifying a workbook
 
@@ -373,6 +412,12 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   read is an `io` error, and `$build` **is** called all the same, unlike the
   callback of `XlsxReader::open`: the session reads the workbook itself.
 - A session used after `$build` ended throws a `ClosedException`.
+- Only the process that made a session uses it. A process forked in `$build`
+  cannot: each method throws a `ClosedException` there, and so does the writer's
+  call when `$build` returns. End it with `exit()` in `$build`. The call of the
+  parent waits until it has left `$build`. The same holds for a process that a
+  signal handler forks at any time before the CLI has saved, also once `$build`
+  has returned: end it with `exit()` in the handler.
 - There is no timeout: PHP's `max_execution_time` does not count the time spent
   waiting for the CLI, except on Windows.
 - The policy, and the workbooks of `createBytes` and `openBytes`, are written to
@@ -387,8 +432,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets may be left out; give it by
-  name:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets may be left out; give it by name:
 
   ```text
   addSheet($name, [position:])                 cell($sheet, $at, $value, [style:, replaceFormat:])
@@ -417,8 +462,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `true` gives the cell the format of the style alone, not laid over its own.
 - The string keys of an array may be snake_case or camelCase (`wrap_text` or
   `wrapText`); two of one array that are the same in camelCase throw an
-  `InvalidArgumentException`. An op that has no method is written with `rawOp`,
-  an array with the engine's names as they are: it renames no key. It refuses
+  `InvalidArgumentException`. An op that has no method, such as `addTable`
+  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
+  written with `rawOp`, an array with the engine's names as they are: it renames no key. It refuses
   the op `save` with an `InvalidArgumentException` and sends nothing of it: the
   writer saves when `build` returns.
 - For an argument that may be left out, `null` is the same as leaving it out,
@@ -665,9 +711,11 @@ callback throws, is:
 - `CliNotFoundException`: a CLI that is missing or cannot be run, a PHP that
   cannot start one included (`proc_open` disabled, or no temporary file for its
   stderr).
-- `ClosedException`: a book or a write session used after its callback, and a
-  write session that an exception of a signal handler interrupted.
-- `DateInvalidTimeZoneException`, PHP's own: a `timezone` PHP does not know.
+- `ClosedException`: a book or a write session used after its callback, a write
+  session that an exception of a signal handler interrupted, and a write session
+  or a read used in a process forked from the one that began it.
+- `DateInvalidTimeZoneException`, PHP's own class: a `timezone` PHP does not
+  know. `getPrevious()` is the exception PHP threw, with its whole message.
 - `InvalidArgumentException`:
   - a `CalendarDate` or a `TimeOfDay` made with a part outside its range
   - a negative sheet index

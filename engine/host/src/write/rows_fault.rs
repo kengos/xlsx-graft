@@ -94,6 +94,7 @@ fn formula_reason(error: &FormulaError) -> (OpReason, String) {
             String::from("SINGLE"),
         ),
         FormulaError::TooLong { .. } => (OpReason::FormulaTooLong, String::new()),
+        FormulaError::Empty => (OpReason::FormulaMalformed, String::new()),
         // `Malformed`, and any reason `FormulaError` gets later that has no
         // reason of its own here.
         _ => (OpReason::FormulaMalformed, String::new()),

@@ -84,6 +84,34 @@ for (Diagnostic d : result.diagnostics()) {
 A workbook's dates and times are wall-clock times with no zone, and are
 given as such: no time zone is applied.
 
+## Messages and their `detail`
+
+A `message()` that quotes a path, a sheet name you gave or the operating
+system's words quotes it short, on one line. When that cuts the text or takes a
+character from it, `detail()` is the same message with the text whole, line
+feeds and control characters included; otherwise `detail()` is null. So this is
+all there is to show:
+
+```java
+Diagnostic error = result.error();
+if (error != null) {
+  String whole = error.detail() != null ? error.detail() : error.message();
+  // A line feed and what a terminal would act on are written as "?".
+  System.err.println(error.code() + ": " + whole.replaceAll("\\p{C}", "?"));
+}
+```
+
+Log `message()`: it is one line. `detail()` keeps line feeds and control
+characters, so escape it before you write it to a log or a terminal. The
+diagnostic's `toString()` has the message alone.
+
+`detail()` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes. It is always valid Unicode, with no
+unpaired surrogate. What a message quotes from the workbook stays cut, with no
+`detail()`, and so does the reason a result could not be read
+(`diagnostics_unreadable`). The diagnostics of `result.diagnostics()` have none
+(`args().get("detail")` of some codes is another thing, the workbook's words).
+
 ## Verifying a workbook
 
 ```java
@@ -416,7 +444,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets may be left out:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets may be left out:
 
   ```text
   addSheet(name, [position])                 cell(sheet, at, value, [style], [replaceFormat])
@@ -437,8 +466,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
   [write-ops-content](../../engine/reference/pages/write-ops-content.md)
   describe each op. `styleCell` is a `cell` op without a value. An op that has
-  no method is written with `rawOp(Map<String, ?>)`, with the engine's names as
-  they are.
+  no method, such as `addTable`
+  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)),
+  is written with `rawOp(Map<String, ?>)`, with the engine's names as they are.
 - `null` for an argument in brackets, and for `rows` or `columns` of
   `freezePanes`, is as if it were left out. `null` for another argument is sent
   as `null`: `columnWidth("Data", "B", null)` removes the width of a column of a

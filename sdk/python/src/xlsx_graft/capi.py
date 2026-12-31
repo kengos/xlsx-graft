@@ -86,6 +86,7 @@ SIGNATURES: dict[str, tuple[Any, ...]] = {
     ),
     "rows_close": (HANDLE,),
     "error_message": (OUT_BYTES, OUT_SIZE),
+    "error_detail": (OUT_BYTES, OUT_SIZE),
 }
 
 
@@ -169,6 +170,13 @@ class Capi:
         """
         _status, message = self._lent("error_message")
         return message
+
+    def error_detail(self) -> str:
+        """The whole of what :meth:`error_message` says, empty when that
+        message is whole. Call it as :meth:`error_message`.
+        """
+        _status, detail = self._lent("error_detail")
+        return detail
 
     def _call(self, name: str, *args: Any) -> int:
         status: int = self._functions[name](*args)

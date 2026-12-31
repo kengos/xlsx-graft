@@ -1,12 +1,14 @@
 # frozen_string_literal: true
 
 require_relative "xlsx_graft/version"
+require_relative "xlsx_graft/quoted"
 require_relative "xlsx_graft/errors"
 require_relative "xlsx_graft/diagnostic"
 require_relative "xlsx_graft/result"
 require_relative "xlsx_graft/status_diagnostic"
 require_relative "xlsx_graft/library"
 require_relative "xlsx_graft/version_call"
+require_relative "xlsx_graft/failure_reason"
 require_relative "xlsx_graft/capi"
 require_relative "xlsx_graft/capi/input"
 require_relative "xlsx_graft/time_of_day"

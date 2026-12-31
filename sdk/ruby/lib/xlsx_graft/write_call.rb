@@ -16,6 +16,8 @@ module XlsxGraft
   #
   # @api private
   class WriteCall
+    include FailureReason
+
     VOIDP = Fiddle::TYPE_VOIDP
     SIZE_T = Fiddle::TYPE_SIZE_T
 
@@ -27,7 +29,8 @@ module XlsxGraft
       write_result: [VOIDP, VOIDP, VOIDP],
       write_workbook: [VOIDP, VOIDP, VOIDP],
       write_close: [VOIDP],
-      error_message: [VOIDP, VOIDP]
+      error_message: [VOIDP, VOIDP],
+      error_detail: [VOIDP, VOIDP]
     }.freeze
 
     # @param library [Library]
@@ -94,19 +97,6 @@ module XlsxGraft
     # @return [Integer] the status
     def close(handle)
       @functions.fetch(:write_close).call(handle)
-    end
-
-    # Why the last call on this thread that returned XLSX_GRAFT_ERR_IO
-    # failed; read right after that call, as for {Capi#error_message}.
-    #
-    # @return [String]
-    def error_message
-      out_ptr = Capi.slot
-      out_len = Capi.slot
-      status = @functions.fetch(:error_message).call(out_ptr, out_len)
-      return +"" unless status == StatusDiagnostic::OK
-
-      Capi.text(Capi.address(out_ptr), Capi.address(out_len))
     end
 
     private

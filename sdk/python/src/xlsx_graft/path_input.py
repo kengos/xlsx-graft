@@ -42,6 +42,9 @@ def _read(path: bytes, run: Callable[[str, bytes], Result[T]]) -> Result[T]:
     try:
         data = Path(os.fsdecode(path)).read_bytes()
     except OSError as error:
-        message = f"the file could not be read: {error}"
-        return Result.failure((), status_diagnostic.of("io", message))
+        # The text of an OSError writes the file's name as its repr.
+        failed = status_diagnostic.quoting(
+            "io", str(error), lambda text: f"the file could not be read: {text}"
+        )
+        return Result.failure((), failed)
     return run("bytes", data)

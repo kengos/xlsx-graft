@@ -6,12 +6,12 @@ use super::{Done, Feed, Sent};
 use crate::status::{XLSX_GRAFT_ERR_IO, XLSX_GRAFT_ERR_PANIC};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use xlsx_graft_host::{FailOn, WriteReport};
+use xlsx_graft_host::{FailOn, Failure, WriteReport};
 
 /// A session that ends with `text` as the message of its failure.
 fn done(text: String) -> Done {
     Done {
-        report: WriteReport::io_failure(text, FailOn::Error),
+        report: WriteReport::io_failure(Failure::io(text), FailOn::Error),
         workbook: Some(vec![1]),
     }
 }

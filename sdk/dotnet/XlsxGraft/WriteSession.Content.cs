@@ -41,7 +41,7 @@ public sealed partial class WriteSession
     public void Cell(string sheet, string at, object? value, string? style = null, bool? replaceFormat = null) =>
         OpLine.Send(handle, "cell", writer =>
         {
-            if (value is JsonObject cell && Array.Find(CellOpKeys, cell.ContainsKey) is { } key)
+            if (value is JsonObject cell && OpJson.FirstKey(cell, CellOpKeys) is { } key)
             {
                 throw new ArgumentException($"the cell JsonObject has the key {key}, which the cell op sets");
             }

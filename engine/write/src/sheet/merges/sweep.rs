@@ -19,9 +19,13 @@ pub(crate) fn first_overlap(
     Some((all().nth(later)?, all().nth(earlier)?))
 }
 
-/// The positions of the pair [`first_overlap`] finds, as `(later, earlier)`
-/// in `held` followed by `given`; `later` is always a position of `given`,
-/// and of two ranges of `given` the one later in the list.
+/// The positions of two ranges that share a cell, as `(later, earlier)` in
+/// `held` followed by `given`; `later` is always a position of `given`, and of
+/// two ranges of `given` the one later in the list. `None` when no range of
+/// `given` shares a cell with another of `given` or with one of `held`; two
+/// ranges of `held` are not compared. The pair is the first found from the
+/// top row of the sheet down, in O((n + k) log 16,384) for the n ranges of
+/// `held` and the k of `given`, and at once when `given` is empty.
 ///
 /// The ranges are taken by top row, then left column, then position, down
 /// the sheet. A range of `held` looks for a range of `given` in a tree of
@@ -35,7 +39,11 @@ pub(crate) fn first_overlap(
 /// tree of `given` shares a cell with another, and a range of `held` is
 /// written to the tree of `held` whether it overlaps a range of `held` or
 /// not.
-pub(crate) fn overlap_indices(held: &[CellRange], given: &[CellRange]) -> Option<(usize, usize)> {
+#[must_use]
+pub fn overlap_indices(held: &[CellRange], given: &[CellRange]) -> Option<(usize, usize)> {
+    if given.is_empty() {
+        return None;
+    }
     let all: Vec<CellRange> = held.iter().chain(given).copied().collect();
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by_key(|&i| (all[i].first().row(), all[i].first().column(), i));

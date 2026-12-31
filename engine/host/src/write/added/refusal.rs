@@ -1,7 +1,7 @@
 //! [`AddedOp`]: the content ops a sheet the session added takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp};
+use crate::write::content_op::{CellOp, ContentOp, TableOp};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -18,6 +18,10 @@ pub(in super::super) enum AddedOp {
     ColumnWidth(u16, u16, f64),
     /// `freezePanes`.
     Freeze(FrozenPanes),
+    /// `autoFilter`: the range, or no filter.
+    AutoFilter(Option<CellRange>),
+    /// `addTable`.
+    AddTable(TableOp),
     /// `protectSheet`.
     Protect(SheetProtection),
 }
@@ -52,6 +56,8 @@ pub(in super::super) fn accepted(
             width: Some(width),
         } => Ok(AddedOp::ColumnWidth(first, last, width)),
         ContentOp::Freeze(panes) => Ok(AddedOp::Freeze(panes)),
+        ContentOp::AutoFilter(range) => Ok(AddedOp::AutoFilter(range)),
+        ContentOp::AddTable(table) => Ok(AddedOp::AddTable(table)),
         ContentOp::Protect(protection) => Ok(AddedOp::Protect(protection)),
     }
 }

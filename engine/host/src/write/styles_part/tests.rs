@@ -2,7 +2,7 @@
 //! that has none, and each way opening it is refused or ends the session.
 
 use super::{Open, StylesPart, content_type, io_failure, item};
-use crate::support::{main_rels, package, rel_of, rels};
+use crate::support::{assert_said_at_length, long_error, main_rels, package, rel_of, rels};
 use crate::write::stop::{Refused, Stop};
 use xlsx_graft_diagnostics::{Diagnostics, Limit, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PackageError};
@@ -161,6 +161,10 @@ fn an_error_of_the_styles_part_other_than_the_list_limits_is_the_engines_failure
     };
     let stop = open.style_stop(StyleError::NoCellFormat { base: 3 }, None);
     assert!(matches!(stop, Stop::Failed(_)));
+    let Stop::Failed(failure) = open.style_stop(StyleError::Io(long_error()), None) else {
+        panic!("not failed");
+    };
+    assert_said_at_length(&failure, "reading or writing the styles part failed: ");
 }
 
 #[test]
@@ -197,8 +201,10 @@ fn the_built_in_part_that_cannot_be_read_under_the_limits_ends_the_session() {
 
 #[test]
 fn a_package_read_error_is_an_engine_failure_and_the_new_styles_part_is_a_styles_content_type() {
-    let error = PackageError::Io(std::io::Error::other("it failed"));
-    assert!(matches!(io_failure(error), Stop::Failed(_)));
+    let Stop::Failed(failure) = io_failure(PackageError::Io(long_error())) else {
+        panic!("not failed");
+    };
+    assert_said_at_length(&failure, "reading the package failed: ");
     assert!(content_type().unwrap().as_str().ends_with("styles+xml"));
 }
 

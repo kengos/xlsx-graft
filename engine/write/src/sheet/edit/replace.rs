@@ -47,9 +47,10 @@ impl SheetEdit {
     ///   it opens the workbook.
     /// - A table of the sheet whose header cell is not the text of its
     ///   `tableColumn`'s `name` is repaired by Excel: the caller reads
-    ///   [`table_headers`](Self::table_headers) and refuses the call
-    ///   when the sheet has a table with a header row, since the rows
-    ///   replace the header cells too.
+    ///   [`table_headers`](Self::table_headers) and refuses the rows
+    ///   when one of them is not in the rows, which replace the header cells
+    ///   too. The range of a table is not changed either: the caller gives it the
+    ///   one of the rows with a [`TableEdit`](crate::table::TableEdit).
     /// - `sharedStrings` is neither read nor written: the strings the part's
     ///   cells used stay in the table as unused `si` and the `count` of the
     ///   `sst` is as it was.
@@ -61,8 +62,10 @@ impl SheetEdit {
     /// and is refused after the replacement. The calls outside `sheetData`
     /// ([`merge`](Self::merge), [`unmerge`](Self::unmerge),
     /// [`set_column_width`](Self::set_column_width),
-    /// [`freeze_panes`](Self::freeze_panes), [`protect`](Self::protect),
-    /// [`unprotect`](Self::unprotect)) are accepted. A call is refused with
+    /// [`freeze_panes`](Self::freeze_panes),
+    /// [`set_auto_filter`](Self::set_auto_filter),
+    /// [`remove_auto_filter`](Self::remove_auto_filter),
+    /// [`protect`](Self::protect), [`unprotect`](Self::unprotect)) are accepted. A call is refused with
     /// [`SheetError::RowsReplaced`] before its arguments are checked.
     ///
     /// When a row of `rows` has a height (`Row::height`) and the part has no

@@ -62,6 +62,30 @@ object (`TZInfo::Timezone.get("Asia/Tokyo")`) instead. A date-time the
 object's rules cannot place, as one daylight saving skips, stops the read
 with `datetime_unrepresentable`.
 
+## Messages and their `detail`
+
+The `message` of `result.error` is one short line. When it quotes a path, a sheet
+name you gave, a timezone object or the operating system's words and cuts the
+text or takes a character from it, `detail` is the same message with the text
+whole, line feeds and control characters included; otherwise `detail` is nil.
+So `detail || message` is the fullest there is:
+
+```ruby
+if result.error
+  # inspect escapes what a terminal would act on.
+  warn "#{result.error.code}: #{(result.error.detail || result.error.message).inspect}"
+end
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+`detail` is as long as what you passed, and always valid UTF-8. What a message
+quotes from the workbook stays cut, with no `detail`; the diagnostics of
+`result.diagnostics` have none (`args["detail"]` of some codes is another
+thing, the workbook's words). Nor has a result the gem could not read
+(`diagnostics_unreadable`).
+
 ## Verifying a workbook
 
 ```ruby
@@ -206,21 +230,22 @@ and keeps the cell's value, in this example the formula in B4.
   a session. The book has no `save` or `close`, and a book used after its
   block ended raises `XlsxGraft::ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
-  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
-  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
-  `protect_sheet` and `unprotect_sheet`. A value the op needs is a
-  positional argument, in the order of the op's table in the reference
-  pages `write-ops-workbook` and `write-ops-content`
-  (`xlsx-graft reference <page>`); a key it may leave out is a keyword.
-  A keyword left out or nil is not sent, and a positional nil is sent as
-  `null` (`column_width("Data", "B", nil)` removes the width). The keys of
-  a Hash such as `font:` or `allow:` may be snake_case or camelCase. A
-  method returns nil. The gem does not check the content of a value (only
-  an `XlsxGraft::TimeOfDay` checks its parts, when it is made); the engine
-  does, and stops the session for one it does not take. An op that has no method is written with
-  `raw_op(hash)`, with the engine's names as they are.
+  `protect_sheet` and `unprotect_sheet`. A value the op needs is a positional
+  argument, in the order of the op's table in the reference pages
+  `write-ops-workbook` and `write-ops-content` (`xlsx-graft reference <page>`);
+  a key it may leave out is a keyword. A keyword left out or nil is not sent,
+  and a positional nil is sent as `null` (`column_width("Data", "B", nil)`
+  removes the width). The keys of a Hash such as `font:` or `allow:` may be
+  snake_case or camelCase. A method returns nil. The gem does not check the
+  content of a value (only an `XlsxGraft::TimeOfDay` checks its parts, when it
+  is made); the engine does, and stops the session for one it does not take. An
+  op that has no method, such as `addTable`, is written with `raw_op(hash)`,
+  with the engine's names as they are.
 - `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
   read one at a time, each row an Array of cells, or a Hash
   `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of

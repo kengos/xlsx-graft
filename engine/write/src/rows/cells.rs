@@ -95,6 +95,7 @@ impl RowsWriter<'_> {
         let first_written = self.written.map_or(row, |(first, _)| first);
         self.written = Some((first_written, row));
         self.extent = Some(Extent::with_row(self.extent, row, cell.column, cell.column));
+        self.columns.add(cell);
         if written == Written::Truncated {
             self.truncated = self.truncated.saturating_add(1);
             self.cut.push(cell.column);

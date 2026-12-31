@@ -1,7 +1,7 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
-//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `protectSheet` and
-//! `unprotectSheet`. Each names its `sheet`.
+//! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
+//! `addTable`, `protectSheet` and `unprotectSheet`. Each names its `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
 //! whole: the keys the op does not take are reported first, the first in byte
@@ -21,6 +21,7 @@
 mod cell;
 mod layout;
 mod protect;
+mod table;
 
 use super::fields::{Object, OpFault};
 use super::op::Raw;
@@ -31,6 +32,7 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+pub(super) use table::TableOp;
 // The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
 // that compare them with the JSON Schema of the ops.
 #[cfg(test)]
@@ -52,6 +54,21 @@ pub(in crate::write) const ROW_HEIGHT_KEYS: &[&str] = &["op", "sheet", "row", "h
 
 /// The keys a `freezePanes` op takes.
 pub(in crate::write) const FREEZE_PANES_KEYS: &[&str] = &["op", "sheet", "rows", "columns"];
+
+/// The keys an `autoFilter` op takes.
+pub(in crate::write) const AUTO_FILTER_KEYS: &[&str] = &["op", "sheet", "range"];
+
+/// The keys an `addTable` op takes.
+pub(in crate::write) const ADD_TABLE_KEYS: &[&str] = &[
+    "op",
+    "sheet",
+    "name",
+    "at",
+    "columns",
+    "lastRow",
+    "tableStyle",
+    "filterButtons",
+];
 
 /// The keys an `unprotectSheet` op takes.
 pub(in crate::write) const UNPROTECT_SHEET_KEYS: &[&str] = &["op", "sheet"];
@@ -112,6 +129,11 @@ pub(super) enum ContentOp {
     RowHeight { row: u32, height: Option<f64> },
     /// `freezePanes`.
     Freeze(FrozenPanes),
+    /// `autoFilter`: the range of the filter, or no filter (`None`, written
+    /// `null`).
+    AutoFilter(Option<CellRange>),
+    /// `addTable`.
+    AddTable(TableOp),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -135,6 +157,8 @@ pub(super) fn read(
         "columnWidth" => keyed(&raw.value, COLUMN_WIDTH_KEYS, layout::width)?,
         "rowHeight" => keyed(&raw.value, ROW_HEIGHT_KEYS, layout::row_height)?,
         "freezePanes" => keyed(&raw.value, FREEZE_PANES_KEYS, layout::freeze)?,
+        "autoFilter" => keyed(&raw.value, AUTO_FILTER_KEYS, layout::auto_filter)?,
+        "addTable" => keyed(&raw.value, ADD_TABLE_KEYS, table::add)?,
         "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)

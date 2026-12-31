@@ -14,7 +14,7 @@ fn range(text: &str) -> CellRange {
 
 fn widths(layout: Layout) -> Vec<(u16, u16, f64)> {
     let mut sheet = NewWorksheet::new(false);
-    layout.apply(&mut sheet).ok().unwrap();
+    layout.apply(&mut sheet, &[]).ok().unwrap();
     let columns = sheet.columns.unwrap();
     (columns.widths().iter())
         .map(|width| (width.first(), width.last(), width.width()))
@@ -103,7 +103,7 @@ fn a_width_that_replaces_all_the_columns_many_times_takes_one_run_each_time() {
 #[test]
 fn a_layout_with_no_width_no_merge_and_nothing_else_writes_nothing() {
     let mut sheet = NewWorksheet::new(false);
-    assert!(Layout::default().apply(&mut sheet).is_ok());
+    assert!(Layout::default().apply(&mut sheet, &[]).is_ok());
     assert!(sheet.columns.is_none() && sheet.merges.is_none());
     assert!(sheet.panes.is_none() && sheet.protection.is_none());
 }
@@ -120,7 +120,7 @@ fn the_panes_and_the_protection_of_the_last_op_are_written() {
         ..SheetProtection::default()
     });
     let mut sheet = NewWorksheet::new(false);
-    assert!(layout.apply(&mut sheet).is_ok());
+    assert!(layout.apply(&mut sheet, &[]).is_ok());
     assert_eq!(sheet.panes, Some(FrozenPanes::new(2, 3).unwrap()));
     assert_eq!(sheet.protection.unwrap().password, Some(hash));
 }
@@ -133,7 +133,7 @@ fn merged_ranges_of_the_most_a_sheet_holds_ranges_are_written_and_counted() {
     }
     assert_eq!(layout.merge_count(), 262_144);
     let mut sheet = NewWorksheet::new(false);
-    assert!(layout.apply(&mut sheet).is_ok());
+    assert!(layout.apply(&mut sheet, &[]).is_ok());
     assert_eq!(sheet.merges.unwrap().ranges().len(), 262_144);
 }
 
@@ -144,7 +144,7 @@ fn the_overlap_the_engine_finds_first_is_refused_at_the_line_of_the_later_range_
         layout.merge(range(text), line);
     }
     let mut sheet = NewWorksheet::new(false);
-    let Err(Stop::Refused(refused)) = layout.apply(&mut sheet) else {
+    let Err(Stop::Refused(refused)) = layout.apply(&mut sheet, &[]) else {
         panic!("not refused");
     };
     assert_eq!(refused.reason, OpRefusal::MergeOverlap);
@@ -165,7 +165,7 @@ fn the_same_range_twice_overlaps_at_the_second() {
         layout.merge(range(text), line);
     }
     let mut sheet = NewWorksheet::new(false);
-    let Err(Stop::Refused(refused)) = layout.apply(&mut sheet) else {
+    let Err(Stop::Refused(refused)) = layout.apply(&mut sheet, &[]) else {
         panic!("not refused");
     };
     assert_eq!(refused.line, 4);

@@ -3,9 +3,10 @@
 //! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 
 use super::dimension::write_dimension;
+use super::table_parts::{IdPrefix, write_table_parts};
 use super::{
-    ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat, SheetProtection,
-    WorksheetChild,
+    AutoFilter, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
+    SheetProtection, WorksheetChild,
 };
 use crate::structure::{MAIN, RELATIONSHIPS, flavor};
 use crate::{PartWriter, SpooledRows, WriteError};
@@ -72,13 +73,20 @@ pub struct NewWorksheet {
     pub panes: Option<FrozenPanes>,
     /// The `mergeCells`.
     pub merges: Option<MergedCells>,
+    /// The `autoFilter`.
+    pub auto_filter: Option<AutoFilter>,
     /// The `sheetProtection`.
     pub protection: Option<SheetProtection>,
+    /// The relationships of the sheet to the parts of its tables, by their
+    /// `Id`s, which [`TableParts::add`](crate::table::TableParts::add)
+    /// returned: the `tablePart`s of the `tableParts`. None are written for
+    /// an empty list.
+    pub table_parts: Vec<String>,
 }
 
 impl NewWorksheet {
     /// A worksheet in the Strict namespaces when `strict`, with every other
-    /// field `None`.
+    /// field `None` or empty.
     #[must_use]
     pub fn new(strict: bool) -> Self {
         Self {
@@ -88,7 +96,9 @@ impl NewWorksheet {
             columns: None,
             panes: None,
             merges: None,
+            auto_filter: None,
             protection: None,
+            table_parts: Vec::new(),
         }
     }
 
@@ -103,9 +113,11 @@ impl NewWorksheet {
             self.columns.as_ref().map(|_| WorksheetChild::Cols),
             Some(WorksheetChild::SheetViews),
             self.merges.as_ref().map(|_| WorksheetChild::MergeCells),
+            self.auto_filter.map(|_| WorksheetChild::AutoFilter),
             self.protection
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
+            (self.table_parts.first()).map(|_| WorksheetChild::TableParts),
         ]
         .into_iter()
         .flatten()
@@ -113,8 +125,7 @@ impl NewWorksheet {
 
     /// Writes the child of the kind `due` names, with no prefix. `due` is
     /// one of the kinds [`kinds`](Self::kinds) lists, so the value of that
-    /// kind is set. The `_` arm writes `sheetProtection`, the one kind of
-    /// `kinds` that no other arm matches.
+    /// kind is set. Any other kind writes nothing.
     fn write_due(&self, out: &mut dyn Write, due: Due) -> Result<(), WriteError> {
         match due.child {
             WorksheetChild::Dimension => {
@@ -128,7 +139,16 @@ impl NewWorksheet {
                 (self.panes.unwrap_or(FrozenPanes::NONE)).write_sheet_views(out, "")?;
             }
             WorksheetChild::MergeCells => self.merges.iter().try_for_each(|v| v.write(out, ""))?,
-            _ => (self.protection.iter()).try_for_each(|v| v.write(out, ""))?,
+            WorksheetChild::AutoFilter => {
+                self.auto_filter.iter().try_for_each(|v| v.write(out, ""))?;
+            }
+            WorksheetChild::SheetProtection => {
+                (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
+            }
+            WorksheetChild::TableParts => {
+                write_table_parts(out, "", &IdPrefix::declared(), &self.table_parts)?;
+            }
+            _ => {}
         }
         Ok(())
     }

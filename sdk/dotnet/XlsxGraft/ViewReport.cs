@@ -16,7 +16,7 @@ internal static class ViewReport
     /// <typeparam name="T">The <see cref="Tree"/> or the <see cref="Grid"/> the view shows.</typeparam>
     /// <param name="status">The status.</param>
     /// <param name="json">The view's JSON as UTF-8 bytes, meaningful when the status is OK.</param>
-    /// <param name="message">The engine's message, meaningful when the status is REQUEST_INVALID; <see langword="null"/> when it could not be read.</param>
+    /// <param name="message">The engine's message, meaningful when the status is REQUEST_INVALID; empty or <see langword="null"/> when it could not be read.</param>
     /// <param name="content">Reads the keys of what the view shows into its value.</param>
     /// <returns>
     /// A success when the view's <c>ok</c> is true; else a failure with the

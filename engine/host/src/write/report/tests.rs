@@ -1,7 +1,7 @@
 //! `WriteReport`: when a session is `ok`, and the JSON it is written as.
 
-use super::{RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
-use crate::report::{Counts, FailOn, Failure, Report};
+use super::{Failure, RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
+use crate::report::{Counts, FailOn, Report};
 use crate::save::Saved;
 use xlsx_graft_diagnostics::{
     Diagnostic, Diagnostics, Echo, Location, OpReason, OptionalNumber, TargetApp, TargetFallback,
@@ -234,14 +234,14 @@ fn a_verified_result_is_ok_only_when_the_session_findings_stay_under_fail_on_the
 #[test]
 fn a_report_of_an_input_whose_findings_could_not_be_computed_is_the_result_with_empty_carried_lists()
  {
-    let report = Report::io_failure(String::from("it failed"), FailOn::Warn);
+    let report = Report::io_failure(Failure::io(String::from("it failed")), FailOn::Warn);
     let report = WriteReport::from_report(report);
     assert_eq!(
         report.to_json().unwrap(),
         concat!(
             r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
-            r#""error":{"code":"io","message":"it failed"},"diagnostics":[],"#,
+            r#""error":{"code":"io","message":"it failed","detail":null},"diagnostics":[],"#,
             r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#
         )
     );
@@ -249,13 +249,13 @@ fn a_report_of_an_input_whose_findings_could_not_be_computed_is_the_result_with_
 
 #[test]
 fn a_session_that_could_not_start_for_a_file_its_host_could_not_read_is_an_io_error() {
-    let report = WriteReport::io_failure(String::from("it failed"), FailOn::Warn);
+    let report = WriteReport::io_failure(Failure::io(String::from("it failed")), FailOn::Warn);
     assert_eq!(
         report.to_json().unwrap(),
         concat!(
             r#"{"ok":false,"failOn":"warn","counts":{"error":0,"warn":0,"notice":0},"#,
             r#""carriedCounts":{"error":0,"warn":0,"notice":0},"#,
-            r#""error":{"code":"io","message":"it failed"},"diagnostics":[],"#,
+            r#""error":{"code":"io","message":"it failed","detail":null},"diagnostics":[],"#,
             r#""carriedDiagnostics":[],"stylesPart":null,"sheets":[]}"#
         )
     );

@@ -13,7 +13,7 @@ export interface Spy {
   finished: number;
   closed: number;
   /** Returned in place of a session, as the addon does for one it could not make. */
-  refused: { status: number; message?: string } | null;
+  refused: { status: number; message?: string; detail?: string } | null;
   /** Thrown by the next `send`, after the engine took its chunk. */
   thrownAfterSend: Error | null;
   /** Every line sent, across the chunks, each with its line break. */
@@ -50,6 +50,7 @@ export function spyOnWrite(): Spy {
     return {
       status: write.status,
       message: write.message ?? null,
+      detail: write.detail ?? null,
       send(chunk) {
         spy.chunks.push(chunk.toString('utf8'));
         const status = write.send(chunk);

@@ -56,7 +56,7 @@ internal static class PolicyJson
         }
         catch (Exception error) when (error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException)
         {
-            throw new ArgumentException($"the policy cannot be written as JSON: {error.Message}", nameof(policy), error);
+            throw new ArgumentException($"the policy cannot be written as JSON: {Quoted.Of(error.Message)}", nameof(policy), error);
         }
     }
 }

@@ -26,7 +26,7 @@ final class BookCore
     private array $runs = [];
 
     /** A file of this book's own, removed when it closes. */
-    private ?string $temporary = null;
+    private ?TemporaryFile $temporary = null;
 
     /** The first thing that stopped a call short. */
     private ?Diagnostic $error = null;
@@ -59,7 +59,8 @@ final class BookCore
     {
         return UserHandlers::aside(function () use ($data, $dir): ?Diagnostic {
             try {
-                $this->temporary = $this->path = TemporaryFile::write($dir, '.xlsx', $data);
+                $this->temporary = TemporaryFile::write($dir, '.xlsx', $data);
+                $this->path = $this->temporary->path;
             } catch (\RuntimeException $e) {
                 return CliDiagnostic::notWritten('the workbook', $e);
             }
@@ -114,6 +115,8 @@ final class BookCore
      * it stopped short, which the result says. A run read to its end is kept
      * until {@see self::closeRows()} or {@see self::close()}, which end its CLI
      * when an exception of a signal handler leaves the wait for it.
+     *
+     * @throws ClosedException once the book is closed, and in a process forked from the one that started `$run`
      */
     public function nextRow(ReadRun $run): ?Row
     {
@@ -163,9 +166,7 @@ final class BookCore
                 $run->stop();
             }
             $this->runs = [];
-            if ($this->temporary !== null) {
-                TemporaryFile::remove($this->temporary);
-            }
+            $this->temporary?->remove();
         });
     }
 

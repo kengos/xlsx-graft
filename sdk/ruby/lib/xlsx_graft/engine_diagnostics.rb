@@ -19,7 +19,7 @@ module XlsxGraft
         error = report.fetch("error")
         Report.new(
           has_errors: report.fetch("has_errors"),
-          error: error && StatusDiagnostic.of(error.fetch("code"), error.fetch("message")),
+          error: ReportErrors.failure(error),
           diagnostics: report.fetch("diagnostics").map { |record| diagnostic(record) }.freeze
         )
       end

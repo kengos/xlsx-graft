@@ -688,7 +688,7 @@ func TestAValueNoRowTakesIsAnErrorThatNamesTheRowAndTheCell(t *testing.T) {
 		`Rows("Sales"): columns[1].type: ` + utf8: func(s *WriteSession) error {
 			return s.Rows("Sales", notRead(t), RowsOptions{Columns: []Column{{}, {Type: new("\xff")}}})
 		},
-		`Rows(""): sheet: ` + utf8: func(s *WriteSession) error { return s.Rows("\xff", notRead(t), none) },
+		`Rows(" "): sheet: ` + utf8: func(s *WriteSession) error { return s.Rows("\xff", notRead(t), none) },
 		`Rows("Sales"): the rows are nil: give RowsOf[[]any]() for none`: func(s *WriteSession) error {
 			return s.Rows("Sales", nil, none)
 		},

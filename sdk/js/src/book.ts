@@ -1,6 +1,7 @@
 /** A workbook open to read, and its sheets. */
 
 import type { BookCore } from './bookCore.js';
+import * as quoted from './quoted.js';
 import type { Row, SheetInfo } from './values.js';
 
 /** The largest index the addon takes (a u32). */
@@ -53,7 +54,7 @@ export class Book {
         throw new RangeError(`a sheet index is an integer from 0 to ${MAX_INDEX}, not ${which}`);
       }
     } else if (typeof which !== 'string') {
-      throw new TypeError(`a sheet is a name or an index from 0, not ${String(which)}`);
+      throw new TypeError(`a sheet is a name or an index from 0, not ${quoted.of(String(which))}`);
     }
     return new Sheet(this.#core, which);
   }

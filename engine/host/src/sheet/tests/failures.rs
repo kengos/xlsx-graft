@@ -7,7 +7,7 @@ use super::{
 };
 use crate::policy::limits::HostLimits;
 use crate::sheet::{describe_sheet, describe_sheet_bytes, describe_sheet_path};
-use crate::support::{FIXTURES, json};
+use crate::support::{FIXTURES, assert_said_at_length, json, long_error};
 use serde_json::{Value, json};
 use std::io::{self, Cursor};
 use std::path::Path;
@@ -20,6 +20,15 @@ struct Refusing;
 impl SpoolFactory for Refusing {
     fn create(&mut self) -> io::Result<Box<dyn Spool>> {
         Err(io::Error::other("no room for a spool"))
+    }
+}
+
+/// A factory that cannot make a spool, and says why at length.
+struct RefusingAtLength;
+
+impl SpoolFactory for RefusingAtLength {
+    fn create(&mut self) -> io::Result<Box<dyn Spool>> {
+        Err(long_error())
     }
 }
 
@@ -279,4 +288,16 @@ fn the_merged_fixture_as_text() {
         "16 cells, 0 errors, 0 warnings, 0 notices — ok\n",
     );
     assert_eq!(crate::sheet::GridText(&view).to_string(), expected);
+}
+
+#[test]
+fn a_spool_that_fails_at_length_has_it_whole_in_the_detail() {
+    let bytes = with_strings(r#"<row r="1"><c r="A1" t="s"><v>0</v></c></row>"#);
+    let request = asking(None, None, None);
+    let view = view_with(&bytes, &request, &spilling(), &mut RefusingAtLength);
+    let before = xlsx_graft_spool::SpoolError::Io(io::Error::other("")).to_string();
+    assert_said_at_length(
+        &view.error.unwrap(),
+        &format!("the shared strings could not be moved to a temporary file: {before}"),
+    );
 }

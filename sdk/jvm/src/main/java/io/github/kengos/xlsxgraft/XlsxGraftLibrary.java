@@ -66,8 +66,8 @@
 // No String crosses the boundary: JNA reads a String as a NUL-terminated C
 // string in the platform's charset, and the engine's strings are neither. A
 // size_t is a SizeT, never a long, which is 64 bits on every platform.
-// xlsx_graft_error_message is called as a Function, not through this
-// interface: Capi says why.
+// xlsx_graft_error_message and xlsx_graft_error_detail are called as
+// Functions, not through this interface: FailureReason says why.
 
 package io.github.kengos.xlsxgraft;
 

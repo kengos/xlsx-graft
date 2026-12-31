@@ -120,6 +120,7 @@ describe('new Diagnostic', () => {
       code: 'io',
       severity: 'error',
       message: 'the disk is full',
+      detail: null,
       args: {},
       location: {},
       decidedBy: null,
@@ -133,6 +134,34 @@ describe('new Diagnostic', () => {
     ['no argument', [], 'undefined'],
   ])('refuses %s', (_, args, kind) => {
     expect(thrown(make(...args))).toEqual(['TypeError', `\`fields\` is ${kind}, not an object`]);
+  });
+
+  it.each<[unknown, string | null]>([
+    ['the whole\nof it', 'the whole\nof it'],
+    ['', ''],
+    [null, null],
+    [undefined, null],
+  ])('holds the `detail` %j as %j', (detail, held) => {
+    expect(make({ ...REQUIRED, detail })().detail).toBe(held);
+  });
+
+  it.each<[unknown, string]>([
+    [5, 'a number'],
+    [0, 'a number'],
+    [false, 'a boolean'],
+    [['d'], 'an array'],
+    [{}, 'an object'],
+  ])('refuses a `detail` that is neither a string nor null: %j', (detail, kind) => {
+    expect(thrown(make({ ...REQUIRED, detail }))).toEqual([
+      'TypeError',
+      `\`detail\` is ${kind}, not a string or null`,
+    ]);
+  });
+
+  it('copies the `detail` of a diagnostic that is given as its fields', () => {
+    const original = new Diagnostic({ ...REQUIRED, detail: 'whole' });
+
+    expect(new Diagnostic(original).detail).toBe('whole');
   });
 
   it('takes a severity this package does not know', () => {

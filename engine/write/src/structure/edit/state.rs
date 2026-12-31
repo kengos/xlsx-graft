@@ -10,6 +10,7 @@
 //! they are made; `apply` only writes it out.
 
 use super::change::{Change, SheetIds};
+use super::table_names::TableNames;
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
 use std::collections::BTreeSet;
@@ -98,6 +99,9 @@ pub(super) struct NameEntry {
     pub(super) origin: Option<usize>,
     /// Whether a replacement changed how the name is spelled.
     pub(super) name_changed: bool,
+    /// Whether the edit writes the name with `hidden="1"`. `false` leaves the
+    /// `hidden` the definedName it came from has.
+    pub(super) hidden: bool,
     /// The sheet of the first delete that left a prefix of its sheet in
     /// the formula as written, because the prefix has no operand
     /// (`KeptReason::UnknownOperand`).
@@ -149,9 +153,8 @@ pub(super) struct State<'r> {
     pub(super) removed_names: BTreeSet<usize>,
     /// The workbook views, in order.
     pub(super) views: Vec<ViewEntry>,
-    /// The names of the tables and their display names, their `_xHHHH_`
-    /// escapes undone, which no defined name may have.
-    pub(super) tables: Vec<String>,
+    /// The names of the tables, which no defined name may have.
+    pub(super) tables: TableNames,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
     /// Whether `recalculate_on_load` was called.
@@ -198,6 +201,7 @@ impl State<'_> {
                 text: Text::Original(name.text().to_owned()),
                 origin: Some(index),
                 name_changed: false,
+                hidden: false,
                 unresolved: None,
             })
             .collect();
@@ -211,11 +215,7 @@ impl State<'_> {
                 }
             })
             .collect();
-        let tables = (book.tables().iter())
-            .flat_map(|table| [table.name(), table.display_name()])
-            .flatten()
-            .map(unescaped)
-            .collect();
+        let tables = TableNames::new(book.tables());
         Self {
             sheets,
             deleted: Vec::new(),

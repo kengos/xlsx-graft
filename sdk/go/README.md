@@ -34,7 +34,7 @@ if err != nil {
 	log.Fatal(err)
 }
 if result.Error != nil {
-	fmt.Fprintf(os.Stderr, "%s: %s\n", result.Error.Code, result.Error.Message)
+	fmt.Fprintf(os.Stderr, "%s: %q\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
 }
 for _, d := range result.Diagnostics {
 	fmt.Fprintf(os.Stderr, "%s %s: %s\n", d.Severity, d.Code, d.Message)
@@ -106,6 +106,36 @@ so does an elapsed time beyond a `time.Duration`'s 292 years. A date alone
 and a time of day are not `time.Time`s, which would put them at a midnight
 or on a day the workbook never gave; each prints in its ISO 8601 form
 (`2024-01-31`, `18:00:00.000`).
+
+## Messages and their `Detail`
+
+A `Diagnostic`'s `Message` is one short line. When it quotes a path, a sheet
+name you gave, a location's name, the operating system's words or the CLI's
+stderr and cuts the text or takes a character from it, `Detail` is the same
+message with the text whole, line feeds and control characters included;
+otherwise `Detail` is `""`. So `cmp.Or(d.Detail, d.Message)` is all there is to
+show:
+
+```go
+if result.Error != nil {
+	// %q escapes a line feed and what a terminal would act on.
+	fmt.Fprintf(os.Stderr, "%s: %q\n", result.Error.Code, cmp.Or(result.Error.Detail, result.Error.Message))
+}
+```
+
+Log `Message`: it is one line. `Detail` keeps line feeds and control characters,
+and `%v` of a `Diagnostic` prints it too, so escape them before you write them to
+a log or a terminal.
+
+`Detail` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes or, for `exit_status`, what the CLI wrote
+to stderr. It is always valid UTF-8. A file that `Open` cannot open is an
+`exit_status`: with a long path, the reason can be in `Detail` alone, as it can
+for a temporary file that cannot be written (`io`). What a message quotes from
+the workbook or from the CLI's output (`invalid_output`, `unknown_value`) stays
+cut, with no `Detail`. The engine's own diagnostics in `result.Diagnostics` have
+none (`Args["detail"]` of some codes is another thing, the workbook's words); the
+one a failed `Version` puts there is this package's own, and can have one.
 
 ## The engine's version
 
@@ -717,8 +747,10 @@ func splitOrders(ctx context.Context, writer *xlsxgraft.Writer, output string, f
 
 `RawOp` writes an op as the engine's reference describes it
 ([workbook](../../engine/reference/pages/write-ops-workbook.md),
-[content](../../engine/reference/pages/write-ops-content.md)). This runs the ops
-of a JSON file:
+[content](../../engine/reference/pages/write-ops-content.md),
+[tables and filters](../../engine/reference/pages/write-ops-tables.md)). An op
+that has no method yet (`addTable` and `autoFilter`) is written with it. This
+runs the ops of a JSON file:
 
 ```go
 // runOps writes the ops that input holds, JSON objects one after the other.

@@ -4,7 +4,7 @@
 use super::{VerifyArgs, fail_on, outcome, rules};
 use crate::{Cli, Command, Outcome};
 use serde_json::json;
-use xlsx_graft_host::{FailOn, Report};
+use xlsx_graft_host::{FailOn, Failure, Report};
 
 fn args(arguments: &[&str]) -> VerifyArgs {
     let cli = Cli::try_parse_args(
@@ -56,9 +56,9 @@ fn the_fail_on_of_an_unread_policy_is_the_callers() {
 
 #[test]
 fn the_exit_is_1_for_a_file_not_read_2_for_a_fault_of_the_policy_or_the_rules() {
-    let io = Report::io_failure("m".to_owned(), FailOn::Error);
+    let io = Report::io_failure(Failure::io("m".to_owned()), FailOn::Error);
     assert_eq!(outcome(&io, true), Outcome::Failure);
-    let not_ok = Report::io_failure("m".to_owned(), FailOn::Error);
+    let not_ok = Report::io_failure(Failure::io("m".to_owned()), FailOn::Error);
     let refused = Report {
         error: None,
         ..not_ok

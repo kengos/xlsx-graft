@@ -4,16 +4,16 @@
 use super::collect::Collector;
 use super::request::{Selection, SheetRequest};
 use super::{Grid, GridSheet, Span, Truncated};
+use crate::failure::Failure;
 use crate::open::open_regular;
 use crate::policy::limits::HostLimits;
-use crate::report::Failure;
 use crate::view::View;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
 use xlsx_graft_diagnostics::{Diagnostics, Echo};
 use xlsx_graft_package::PackageError;
 use xlsx_graft_read::{Book, ReadError, Refusal, Row, SheetChoice, SheetRows};
-use xlsx_graft_spool::{SpoolFactory, TempFiles};
+use xlsx_graft_spool::{SpoolError, SpoolFactory, TempFiles};
 
 /// The cells of the sheet `request` asks for, in the workbook `reader`
 /// holds, under `limits`.
@@ -135,35 +135,18 @@ fn read_rows<R: Read + Seek>(
 
 /// The view of a run that `refusal` stopped, with `grid` as far as it got.
 fn stopped(grid: Grid, diagnostics: Diagnostics, refusal: Refusal) -> View<Grid> {
-    View::finished(grid, diagnostics, Some(refused(refusal)))
-}
-
-/// The failure a [`Refusal`] is. Its names are the workbook's or the
-/// caller's, and the message goes back to the caller (the MCP server returns
-/// it), so each is written as an [`Echo`] writes it first.
-fn refused(refusal: Refusal) -> Failure {
-    let echoed = |name: String| Echo::new(&name).as_str().to_owned();
-    let refusal = match refusal {
-        Refusal::NoSuchName(name) => Refusal::NoSuchName(echoed(name)),
-        Refusal::Duplicate(name) => Refusal::Duplicate(echoed(name)),
-        Refusal::NotWorksheet { name, kind } => Refusal::NotWorksheet {
-            name: echoed(name),
-            kind,
-        },
-        Refusal::SheetUnreadable(name) => Refusal::SheetUnreadable(echoed(name)),
-        other => other,
-    };
-    Failure::new(refusal.code(), refusal.to_string())
+    View::finished(grid, diagnostics, Some(refusal.into()))
 }
 
 /// The `io` failure of the host that `error` is.
 fn failed(error: ReadError) -> Failure {
     match error {
-        ReadError::Package(PackageError::Io(error)) => {
-            Failure::io(format!("the package could not be read: {error}"))
-        }
-        ReadError::Spool(error) => Failure::io(format!(
-            "the shared strings could not be moved to a temporary file: {error}"
-        )),
+        ReadError::Package(PackageError::Io(error)) => Failure::io_error(&error, |error| {
+            format!("the package could not be read: {error}")
+        }),
+        ReadError::Spool(SpoolError::Io(error)) => Failure::io_error(&error, |error| {
+            let error = SpoolError::Io(error);
+            format!("the shared strings could not be moved to a temporary file: {error}")
+        }),
     }
 }

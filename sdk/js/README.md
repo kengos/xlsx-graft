@@ -4,6 +4,29 @@ Node.js bindings for [xlsx-graft](https://github.com/kengos/xlsx-graft), an
 engine that reads, verifies, creates and edits xlsx workbooks. The engine is a
 Node.js addon (`xlsx_graft.node`) that links its C ABI in.
 
+## Messages and `detail`
+
+The `message` of a diagnostic, such as `result.error.message`, is one short
+line. Where it quotes a path, a sheet name you gave, an error of the system or
+of Node.js, or the name of a time zone in less than the whole of it, the
+diagnostic's `detail` is the same sentence whole, line breaks and control
+characters included. Otherwise `detail` is `null`, so this is the fullest there is:
+
+```js
+// As JSON, which escapes a line break and what a terminal would act on.
+if (result.error) console.error(JSON.stringify(result.error.detail ?? result.error.message));
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+`detail` is as long as what it quotes, so bound it before you put it where
+length matters. A name that comes from the workbook is never in it, and it is
+`null` for a value of a type the package does not know and for a result that
+cannot be read. It is always well-formed Unicode. A diagnostic of
+`result.diagnostics` has none (`args.detail` of some codes is another thing: a
+text of the workbook, cut short).
+
 ## Reading a sheet's rows
 
 ```js
@@ -383,8 +406,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets, and each key in braces, is
-  optional:
+  package sends itself, and `addTable` and `autoFilter`, which have none yet and
+  are written with `rawOp`. An argument in brackets, and each key in braces, is optional:
 
   ```text
   addSheet(name, [{ position }])               cell(sheet, at, value, [{ style, replaceFormat }])
@@ -410,8 +433,9 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   when it opens the workbook. `columns` of `columnWidth` is `'B'` or `'B:D'` and
   its `width` is in characters; a `height` is in points. `styleCell` is a `cell`
   op without a value. A `replaceFormat` of `true` gives the cell the format of
-  the style alone, not laid over its own. An op that has no method is written
-  with `rawOp`, an object with the engine's names as they are.
+  the style alone, not laid over its own. An op that has no method, such as
+  `addTable` ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
+  written with `rawOp`, an object with the engine's names as they are.
 - A key in braces above, or of the options of `style` and `protectSheet`, that
   is `null` or `undefined` is as if it were left out, and a key the method does
   not have throws a `TypeError`. A key inside a value (of `font`, of a column,
@@ -644,10 +668,11 @@ a call made wrongly (a `TypeError` or a `RangeError`):
   not a plain object, a key that is not an option, a policy that is not a plain
   object
 - in `new Diagnostic`: a key that a diagnostic does not have, a `code`,
-  `severity` or `message` that is not a string, an `args`, `location`,
-  `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
-  or that holds a value JSON does not have, NaN, an infinity, an object with an
-  enumerable key that is a symbol or an object that contains itself
+  `severity` or `message` that is not a string, a `detail` that is neither a
+  string nor `null`, an `args`, `location`, `decidedBy` or `fix` that is not a
+  plain object (the last two may be `null`) or that holds a value JSON does not
+  have, NaN, an infinity, an object with an enumerable key that is a symbol or
+  an object that contains itself
 - in `new CalendarDate`, `new TimeOfDay` and `new CellError`: a part that is not a
   number, a number that no date or time has there, a `text` that is not a string
 - in reading: no callback, one that returns a promise, options that are not a

@@ -6,8 +6,8 @@
 //! ([`escape`]) and then as XML ([`xml_text`]), in that order, as the text
 //! of a string cell is. A formula's length is not checked here: the
 //! caller's `prepare` of xlsx-graft-write checks it against
-//! `MAX_FORMULA_UNITS`. An empty formula is refused nowhere and is written as
-//! `<f></f>`.
+//! `MAX_FORMULA_UNITS`. An empty formula is not refused here (`prepare`
+//! refuses it) and is written as `<f></f>`.
 
 use super::Written;
 use super::encoded::Body;

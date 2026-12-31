@@ -2,14 +2,10 @@
 //! their names as the workbook compares them (letter case aside), and kept
 //! under the name a `renameSheet` gave.
 
-use super::super::added::AddedSheet;
+use super::super::added::{AddedSheet, Finished};
 use super::super::stop::Stop;
 use super::super::totals::Totals;
 use std::collections::BTreeMap;
-
-/// The first and last row written to each sheet added, by the sheet's name in
-/// lower case; `None` for a sheet that has no row.
-pub(in super::super) type Rows = BTreeMap<String, Option<(u32, u32)>>;
 
 /// The sheets added, by name in lower case.
 #[derive(Default)]
@@ -48,14 +44,12 @@ impl<'s> AddedSheets<'s> {
         removed.iter().for_each(|sheet| totals.remove(sheet.held()));
     }
 
-    /// Finishes each sheet, as the session saves.
+    /// Finishes each sheet, as the session saves, in the order of their names.
     ///
     /// # Errors
     ///
     /// The `Stop` of the first sheet, in the order of their names, that fails.
-    pub(in super::super) fn finish(self) -> Result<Rows, Stop> {
-        (self.by_name.into_iter())
-            .map(|(name, sheet)| Ok((name, sheet.finish()?)))
-            .collect()
+    pub(in super::super) fn finish(self) -> Result<Vec<Finished>, Stop> {
+        self.by_name.into_values().map(AddedSheet::finish).collect()
     }
 }

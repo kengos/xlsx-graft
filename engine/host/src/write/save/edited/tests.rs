@@ -1,8 +1,8 @@
 //! `edited`: which error a save returns when more than one step fails.
 
 use super::edited;
-use crate::report::Failure;
-use crate::write::book::Edits;
+use crate::failure::Failure;
+use crate::write::book::{Edits, SheetTable, TablePlace};
 use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
@@ -16,8 +16,9 @@ use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
-use xlsx_graft_write::sheet::SheetEdit;
+use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
+use xlsx_graft_write::table::{NewTable, TableChange, TableEdit};
 
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -108,7 +109,9 @@ fn edits(deleted: bool) -> Edits<Cursor<Vec<u8>>> {
     Edits {
         package,
         structure: Some(structure),
+        tables: Vec::new(),
         sheet_edits: vec![sheet],
+        table_edits: Vec::new(),
         cached: Vec::new(),
         refreshed: Vec::new(),
         arrays: None,
@@ -202,6 +205,53 @@ fn the_failure_to_remove_cached_values_comes_before_the_failure_of_the_metadata_
         failure_of(edits),
         Failure::io("the package has no part /xl/worksheets/missing.xml".to_owned())
     );
+}
+
+#[test]
+fn the_failure_to_change_a_table_comes_after_that_of_a_worksheet_and_before_the_cached_values() {
+    let missing = |name: &str| PartName::parse(name).unwrap();
+    let with_table = |deleted: bool| {
+        let mut edits = edits(deleted);
+        edits.table_edits = vec![TableEdit {
+            part: missing("/xl/tables/missing.xml"),
+            change: TableChange::FillInsertRow,
+        }];
+        edits.cached = vec![missing("/xl/worksheets/missing.xml")];
+        failure_of(edits)
+    };
+    let failure = |name: &str| Failure::io(format!("the package has no part {name}"));
+    assert_eq!(with_table(false), failure("/xl/tables/missing.xml"));
+    assert_eq!(with_table(true), failure(PART));
+}
+
+/// A table to add to the first of the worksheet edits, the one of `PART`.
+fn table_to_add() -> SheetTable {
+    SheetTable {
+        line: 3,
+        place: TablePlace::Existing(0, PartName::parse(PART).unwrap()),
+        table: NewTable {
+            name: "Sales".to_owned(),
+            range: CellRange::parse("A1:A2").unwrap(),
+            columns: vec!["Item".to_owned()],
+            style: None,
+            filter_buttons: false,
+        },
+    }
+}
+
+#[test]
+fn a_table_to_add_with_no_structure_edit_is_a_failure_before_that_of_a_worksheet() {
+    for deleted in [false, true] {
+        let mut edits = edits(deleted);
+        edits.tables = vec![table_to_add()];
+        edits.structure = None;
+        assert_eq!(
+            failure_of(edits),
+            Failure::io(
+                "a table cannot be added: no op opened the structure of the workbook".to_owned()
+            )
+        );
+    }
 }
 
 #[test]
@@ -356,7 +406,9 @@ fn poisoned_edits(written: bool, poison: impl FnOnce(&[u8]) -> (u64, u64)) -> Ed
     Edits {
         package: package.unwrap().unwrap(),
         structure: None,
+        tables: Vec::new(),
         sheet_edits: Vec::new(),
+        table_edits: Vec::new(),
         cached: Vec::new(),
         refreshed,
         arrays: None,

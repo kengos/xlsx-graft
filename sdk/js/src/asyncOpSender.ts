@@ -7,6 +7,7 @@
 import type { RowsOptions } from './contentOps.js';
 import * as opJson from './opJson.js';
 import { OpSender } from './opSender.js';
+import * as quoted from './quoted.js';
 import * as rowsOp from './rowsOp.js';
 import { RowsOpLines } from './rowsOpLines.js';
 
@@ -128,7 +129,9 @@ export class AsyncOpSender extends OpSender {
 }
 
 // How a message names `sheet`: an object or an array by its kind, any other value
-// as JSON, so that nothing of the caller's object is read again.
+// as JSON that goes through {@link quoted.of}. Nothing of the caller's object is
+// read again.
 function named(sheet: unknown): string {
-  return typeof sheet === 'object' ? opJson.kind(sheet) : JSON.stringify(sheet);
+  // JSON.stringify leaves U+2028 and the format characters as they are.
+  return typeof sheet === 'object' ? opJson.kind(sheet) : quoted.of(JSON.stringify(sheet));
 }

@@ -206,7 +206,7 @@ class TestPolicy:
         self, engine_library: str, monkeypatch: pytest.MonkeyPatch
     ) -> None:
         def policy(_self: Any, _policy: bytes) -> tuple[int, bytes]:
-            error = '{"code":"io","message":"gone"}'
+            error = '{"code":"io","message":"gone","detail":null}'
             record = (
                 '{"code":"policy_invalid","severity":"error","message":"bad","args":{},'
                 '"location":{},"decidedBy":null,"fix":null}'

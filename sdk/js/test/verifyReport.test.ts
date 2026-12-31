@@ -43,7 +43,7 @@ describe('verifyReport.call', () => {
   });
 
   it('fails with the error and the diagnostics when ok is true and error is not null', () => {
-    const error = { code: 'io', message: 'm' };
+    const error = { code: 'io', message: 'm', detail: null };
     const result = verifyReport.call(json({ error, diagnostics: [RECORD] }));
     expect(result).toEqual(
       Result.failure([new Diagnostic(RECORD)], new Diagnostic({ ...error, severity: 'error' })),
@@ -58,7 +58,7 @@ describe('verifyReport.call', () => {
   });
 
   it('fails with the error the engine gave', () => {
-    const error = { code: 'io', message: 'no such file' };
+    const error = { code: 'io', message: 'no such file', detail: null };
     const result = verifyReport.call(json({ ok: false, error }));
     expect(result.failed).toBe(true);
     expect(result.error).toEqual(new Diagnostic({ ...error, severity: 'error' }));

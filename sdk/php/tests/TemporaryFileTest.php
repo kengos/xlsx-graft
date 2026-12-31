@@ -29,19 +29,19 @@ final class TemporaryFileTest extends TestCase
 
     public function testWritesTheDataToAFileInADirectoryOnlyTheUserMayEnter(): void
     {
-        $path = TemporaryFile::write($this->dir, '.json', 'data');
+        $file = TemporaryFile::write($this->dir, '.json', 'data');
 
-        self::assertMatchesRegularExpression('#^'.preg_quote($this->dir, '#').'/xlsx-graft-[0-9a-f]{16}/xlsx-graft\.json$#', $path);
-        self::assertSame('data', file_get_contents($path));
-        self::assertSame(0o700, fileperms(dirname($path)) & 0o777);
-        TemporaryFile::remove($path);
+        self::assertMatchesRegularExpression('#^'.preg_quote($this->dir, '#').'/xlsx-graft-[0-9a-f]{16}/xlsx-graft\.json$#', $file->path);
+        self::assertSame('data', file_get_contents($file->path));
+        self::assertSame(0o700, fileperms(dirname($file->path)) & 0o777);
+        $file->remove();
     }
 
     public function testRemoveDeletesTheFileAndTheDirectoryAndASecondRemoveRaisesNoWarning(): void
     {
-        $path = TemporaryFile::write($this->dir, '.json', 'data');
-        TemporaryFile::remove($path);
-        TemporaryFile::remove($path);
+        $file = TemporaryFile::write($this->dir, '.json', 'data');
+        $file->remove();
+        $file->remove();
 
         self::assertSame([], glob("{$this->dir}/*"));
     }
@@ -93,8 +93,8 @@ final class TemporaryFileTest extends TestCase
         $before = umask(0o022);
         RecordingStream::register(null);
         try {
-            $path = TemporaryFile::write(RecordingStream::SCHEME.'://dir', '.json', 'data');
-            TemporaryFile::remove($path);
+            $file = TemporaryFile::write(RecordingStream::SCHEME.'://dir', '.json', 'data');
+            $file->remove();
         } finally {
             RecordingStream::unregister();
             $after = umask($before);

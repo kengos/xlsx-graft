@@ -202,7 +202,11 @@ class WriteHandleTest {
                   ((PointerByReference) args[args.length - 1]).setValue(new Pointer(8));
                   return 2;
                 });
-    WriteCall call = new WriteCall(api, WriteSpy.LIBRARY.function("xlsx_graft_error_message"));
+    WriteCall call =
+        new WriteCall(
+            api,
+            WriteSpy.LIBRARY.function("xlsx_graft_error_message"),
+            WriteSpy.LIBRARY.function("xlsx_graft_error_detail"));
 
     try (WriteHandle handle = new WriteHandle(call, CREATE)) {
       WriteCall.Started path = handle.startPath(new byte[0], utf8("/a"), OPTIONS);

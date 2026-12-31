@@ -19,12 +19,25 @@ namespace XlsxGraft;
  * killed by a signal from one that exited: `proc_close` returns the signal's
  * number as if it were a status.
  *
+ * Only the process that started the CLI uses the run: its pipes, its files and
+ * its end. In a process forked from it, {@see self::check()} throws, and
+ * {@see self::kill()} does nothing. {@see self::running()} does not ask which
+ * process calls it: {@see WriteRun}, its one caller elsewhere, asks after it.
+ *
  * @internal
  */
 final class CliChild
 {
     /** @var array{int, int|null, string}|null what {@see self::wait()} returns, once the CLI has ended */
     private ?array $ended = null;
+
+    /**
+     * The exit status and the signal of {@see self::wait()}, once the CLI was
+     * seen to have ended. Kept then, as proc_get_status() tells the signal once.
+     *
+     * @var array{int, int|null}|null
+     */
+    private ?array $exit = null;
 
     /**
      * @param resource $process
@@ -37,6 +50,7 @@ final class CliChild
         public readonly mixed $stdin,
         public readonly mixed $stdout,
         private $stderr,
+        private readonly OwnProcess $owner,
     ) {}
 
     /**
@@ -55,6 +69,7 @@ final class CliChild
         // throw sits on its condition's line and a test runs it in a child PHP
         // that disables the function.
         function_exists('proc_open') || throw new CliNotFoundException('this PHP cannot run the CLI: proc_open() is disabled (disable_functions)');
+        $owner = new OwnProcess(OwnProcess::READ);
         $stderr = self::temporaryFile('stderr');
         $file = $stdoutToFile ? self::temporaryFile('stdout') : null;
         $pipes = [];
@@ -67,7 +82,32 @@ final class CliChild
             throw new CliNotFoundException(Cli::installHint("{$cli} could not be run ({$why})"));
         }
 
-        return new self($process, $pipes[0], $file ?? $pipes[1], $stderr);
+        return new self($process, $pipes[0], $file ?? $pipes[1], $stderr, $owner);
+    }
+
+    /** Whether the process that runs this started the CLI. */
+    public function isOwn(): bool
+    {
+        return $this->owner->isCurrent();
+    }
+
+    /** @throws ClosedException in a process forked from the one that started the CLI */
+    public function check(): void
+    {
+        $this->owner->check();
+    }
+
+    /**
+     * Runs the signal handlers of the application that wait, as
+     * {@see UserHandlers::dispatch()} does. One of them may fork, and the forked
+     * process goes on from there, so the process is checked after it.
+     *
+     * @throws ClosedException as {@see self::check()} does
+     */
+    public function dispatch(): void
+    {
+        UserHandlers::dispatch();
+        $this->check();
     }
 
     /**
@@ -86,24 +126,39 @@ final class CliChild
      *
      * @return array{int, int|null, string} the exit status (-1 when killed by a signal or when it could not be read), the
      *                                      signal that killed it, and stderr
+     *
+     * @throws ClosedException as {@see self::check()} does, with nothing closed or read
      */
     public function wait(bool $handlersRun = false): array
     {
+        $this->check();
         is_resource($this->stdin) && fclose($this->stdin);
         if ($this->ended === null) {
             // stdout closes before the CLI exits, so its status may not be in yet.
-            while (($state = proc_get_status($this->process))['running']) {
+            while (($exit = $this->poll()) === null) {
                 usleep(1000);
-                $handlersRun && UserHandlers::dispatch();
+                $handlersRun && $this->dispatch();
             }
             rewind($this->stderr);
             // Kept before the process and the file are freed, as neither can be read after that.
-            $this->ended = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null, (string) stream_get_contents($this->stderr)];
+            $this->ended = [...$exit, (string) stream_get_contents($this->stderr)];
         }
         is_resource($this->process) && proc_close($this->process);
         is_resource($this->stderr) && fclose($this->stderr);
 
         return $this->ended;
+    }
+
+    /**
+     * Whether the CLI still runs, for a caller that waits outside
+     * {@see UserHandlers::aside()}. It reads nothing that the CLI wrote and
+     * frees nothing, which {@see self::wait()} does.
+     *
+     * @phpstan-impure
+     */
+    public function running(): bool
+    {
+        return $this->poll() === null;
     }
 
     /**
@@ -114,14 +169,28 @@ final class CliChild
      * proc_get_status() says that the CLI runs, so never to another process
      * that got its id. Where proc_terminate() is disabled, this waits for the
      * CLI to end by itself. When the CLI is a script that runs the engine
-     * without `exec`, the script is killed and the engine goes on.
+     * without `exec`, the script is killed and the engine goes on. Does nothing
+     * in a process forked from the one that started the CLI.
      */
     public function kill(): void
     {
-        if ($this->ended === null && function_exists('proc_terminate') && proc_get_status($this->process)['running']) {
-            proc_terminate($this->process, 9);
+        if ($this->isOwn()) {
+            if ($this->ended === null && function_exists('proc_terminate') && $this->running()) {
+                proc_terminate($this->process, 9);
+            }
+            $this->wait();
         }
-        $this->wait();
+    }
+
+    /** @return array{int, int|null}|null the exit status and the signal, or null while the CLI runs */
+    private function poll(): ?array
+    {
+        if ($this->exit === null) {
+            $state = proc_get_status($this->process);
+            $state['running'] || $this->exit = [$state['exitcode'], $state['signaled'] ? $state['termsig'] : null];
+        }
+
+        return $this->exit;
     }
 
     /**

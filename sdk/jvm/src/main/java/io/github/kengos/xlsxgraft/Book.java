@@ -291,8 +291,9 @@ public final class Book implements AutoCloseable {
     if (status == StatusDiagnostic.OK) {
       return;
     }
-    String message = status == StatusDiagnostic.IO ? capi.reason() : null;
-    failWith(StatusDiagnostic.of(status, message));
+    boolean io = status == StatusDiagnostic.IO;
+    failWith(
+        StatusDiagnostic.of(status, io ? capi.reason() : null, io ? capi.reasonDetail() : null));
   }
 
   private void failWith(Diagnostic diagnostic) {
@@ -317,7 +318,7 @@ public final class Book implements AutoCloseable {
       failWith(
           StatusDiagnostic.error(
               "diagnostics_unreadable",
-              "the engine's diagnostics could not be read: " + error.getMessage()));
+              "the engine's diagnostics could not be read: " + Quoted.of(error.getMessage())));
       return EngineDiagnostics.UNREAD;
     }
   }

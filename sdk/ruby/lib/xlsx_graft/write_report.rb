@@ -41,7 +41,7 @@ module XlsxGraft
         Result.failure(diagnostics, error: ReportErrors.failure(report.fetch("error")),
                                     value: output)
       rescue JSON::ParserError, KeyError, TypeError, NoMethodError => e
-        ReportErrors.unreadable("the engine's result could not be read: #{e.message}")
+        ReportErrors.unreadable(e.message)
       end
 
       def output(report, workbook, stop)

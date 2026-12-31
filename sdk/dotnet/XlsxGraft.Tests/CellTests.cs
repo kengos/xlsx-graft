@@ -125,7 +125,7 @@ public sealed class CellTests
         var error = Assert.Throws<ArgumentException>(() => JsonLine.Of(writer => CellJson.Write(writer, cell)));
 
         Assert.Equal(
-            "the value cannot be written as JSON: .NET number values such as positive and negative infinity cannot be written as valid JSON. To make it work when using 'JsonSerializer', consider specifying 'JsonNumberHandling.AllowNamedFloatingPointLiterals' (see https://learn.microsoft.com/dotnet/api/system.text.json.serialization.jsonnumberhandling).",
+            "the value cannot be written as JSON: .NET number values such as positive and negative infinity cannot be written as valid JSON. To make it work when using 'JsonSerializer', consider specifying 'JsonNumberHandling.AllowNamedFloatingPointL...",
             error.Message);
     }
 }

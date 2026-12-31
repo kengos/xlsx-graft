@@ -18,19 +18,19 @@ fn parse(text: &str, salt: u8) -> Result<Option<Content>, OpFault> {
     }
 }
 
-fn content(text: &str) -> Content {
+pub(super) fn content(text: &str) -> Content {
     parse(text, 0).unwrap().unwrap()
 }
 
 /// The reason, the place and the hint of the fault of the op `text`.
-fn fault(text: &str) -> (OpReason, String, String) {
+pub(super) fn fault(text: &str) -> (OpReason, String, String) {
     let Err(fault) = parse(text, 0) else {
         panic!("no fault: {text}");
     };
     (fault.reason, fault.pointer.unwrap_or_default(), fault.hint)
 }
 
-fn is(reason: OpReason, pointer: &str, hint: &str) -> (OpReason, String, String) {
+pub(super) fn is(reason: OpReason, pointer: &str, hint: &str) -> (OpReason, String, String) {
     (reason, pointer.to_owned(), hint.to_owned())
 }
 

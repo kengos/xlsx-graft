@@ -116,6 +116,9 @@ func reportOf(f *fields, o object) report {
 	if raw, found := o["error"]; !found || !isNull(raw) {
 		refused := get[object](f, o, "error")
 		d := problem(get[string](f, refused, "code"), get[string](f, refused, "message"))
+		if detail := nullable[string](f, refused, "detail"); detail != nil {
+			d.Detail = *detail
+		}
 		r.refused = &d
 	}
 	records, raws := objects(f, o, "diagnostics")

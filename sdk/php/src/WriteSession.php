@@ -41,6 +41,11 @@ namespace XlsxGraft;
  *
  * A signal handler must not write ops: one written while the package holds or
  * sends an op throws a {@see ClosedException} with no previous exception.
+ *
+ * Only the process that made the session uses it. In a process forked while the
+ * session is open, by `build` or by a signal handler, each method throws a
+ * {@see ClosedException}, and so does the writer's call: end that process with
+ * exit(), in `build` or in the handler.
  */
 final class WriteSession
 {
@@ -333,8 +338,8 @@ final class WriteSession
      *
      * @throws \InvalidArgumentException for the op `save`, a value that is not one of those above, NAN, INF, a
      *                                   string or a key that is not UTF-8, and arrays nested more than 512 deep
-     * @throws ClosedException once `build` has ended, once the session was interrupted, and in a signal handler
-     *                         that runs while the package holds or sends an op
+     * @throws ClosedException once `build` has ended, once the session was interrupted, in a signal handler that
+     *                         runs while the package holds or sends an op, and in a process forked while the session is open
      */
     public function rawOp(array $op): void
     {
@@ -364,7 +369,7 @@ final class WriteSession
      * runs while the package holds or sends an op, it sends nothing and returns
      * the answer known so far.
      *
-     * @throws ClosedException once `build` has ended
+     * @throws ClosedException once `build` has ended, and in a process forked while the session is open
      */
     public function stopped(): bool
     {

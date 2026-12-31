@@ -129,6 +129,7 @@ fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_or_pro
         op("unmerge", "Ledger", r#","range":"D5:E6""#),
         op("columnWidth", "Ledger", r#","columns":"B","width":12"#),
         op("freezePanes", "Ledger", r#","rows":1"#),
+        op("autoFilter", "Ledger", r#","range":"G1:H9""#),
         op("protectSheet", "Ledger", ""),
         op("unprotectSheet", "Ledger", ""),
     ];

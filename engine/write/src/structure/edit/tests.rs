@@ -6,16 +6,20 @@
 //! views point after a delete, `apply` what `apply` does to the parts of the
 //! package, `date_system` the date system of the workbook opened,
 //! `sheet_part` the part and kind of a sheet,
+//! `table_names` the names taken for the tables added,
 //! `parts` the formulas of the other parts it rewrites and the
 //! report it returns, `recalc` what `recalculate_on_load` writes and removes,
-//! `application` what `set_application` writes to the app part, and `rewrite`
+//! `application` what `set_application` writes to the app part, `added_sheets`
+//! the sheets added that the report names, and `rewrite`
 //! the workbook part it writes.
 
+mod added_sheets;
 mod application;
 mod apply;
 mod change;
 mod cleanup;
 mod date_system;
+mod filter_name;
 mod formula;
 mod limits;
 mod names;
@@ -27,6 +31,7 @@ mod rewrite;
 mod sharing;
 mod sheet_part;
 mod sheets;
+mod table_names;
 mod tabs;
 mod views;
 mod visibility;

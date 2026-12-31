@@ -161,12 +161,12 @@ module XlsxGraft
     def refused(status)
       raise Error, ReportErrors.bug(status) if status == StatusDiagnostic::INVALID_ARG
 
-      message = @call.error_message if status == StatusDiagnostic::IO
-      Result.failure([], error: StatusDiagnostic.call(status, message:))
+      Result.failure([], error: StatusDiagnostic.from(status, @call))
     end
 
     def utf8(path)
-      PathInput.utf8(File.path(path)) || raise(ArgumentError, "#{path.inspect} is not UTF-8")
+      PathInput.utf8(File.path(path)) ||
+        raise(ArgumentError, "#{Quoted.of(path.inspect)} is not UTF-8")
     end
   end
 end

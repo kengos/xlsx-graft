@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use XlsxGraft\ClosedException;
 use XlsxGraft\OpSender;
+use XlsxGraft\OwnProcess;
 use XlsxGraft\Tests\Support\Refusal;
 use XlsxGraft\Tests\Support\Rows;
 use XlsxGraft\Tests\Support\WriteCli;
@@ -373,7 +374,7 @@ final class WriteSessionRowChunksTest extends TestCase
     /** A session over a stream that takes what `$takes` returns, whose lines may take `$limit` bytes. */
     private static function session(\Closure $takes, int $limit): WriteSession
     {
-        return new WriteSession(new OpSender(new WriteHandle(new WritePipe(WrittenStream::open($takes), $limit), 'first'), $limit));
+        return new WriteSession(new OpSender(new WriteHandle(new WritePipe(WrittenStream::open($takes), $limit, new OwnProcess(OwnProcess::WRITE_SESSION)), 'first'), $limit));
     }
 
     private static function thrown(callable $call): ?\Throwable

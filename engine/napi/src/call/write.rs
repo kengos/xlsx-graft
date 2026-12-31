@@ -7,7 +7,7 @@
 //! close is refused rather than undefined behaviour. `XLSX_GRAFT_ERR_PANIC`
 //! is passed through like any status.
 
-use super::{message, owned, read};
+use super::{Reason, owned, read, reason};
 use xlsx_graft_capi::{
     XLSX_GRAFT_OK, XlsxGraftWrite, xlsx_graft_write_bytes, xlsx_graft_write_close,
     xlsx_graft_write_finish, xlsx_graft_write_path, xlsx_graft_write_result, xlsx_graft_write_send,
@@ -28,6 +28,8 @@ pub struct Write {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
 }
 
 /// What finishing a session came to, copied out.
@@ -37,6 +39,8 @@ pub struct Finished {
     pub status: i32,
     /// Why the host failed, when `status` is `XLSX_GRAFT_ERR_IO`.
     pub message: Option<String>,
+    /// The whole of what `message` says, when `message` says less.
+    pub detail: Option<String>,
     /// The result's JSON, present only when `status` is `XLSX_GRAFT_OK`.
     pub result: Option<String>,
     /// The workbook of a session in memory that is ok.
@@ -84,10 +88,12 @@ impl Write {
     /// The write a start with `status` made: it owns `handle` only when the
     /// status is `XLSX_GRAFT_OK`.
     fn started(status: i32, handle: *mut XlsxGraftWrite) -> Self {
+        let Reason { message, detail } = reason(status);
         Self {
             handle: owned(status, handle),
             status,
-            message: message(status),
+            message,
+            detail,
         }
     }
 
@@ -106,15 +112,20 @@ impl Write {
             Ok((result, workbook)) => Finished {
                 status: XLSX_GRAFT_OK,
                 message: None,
+                detail: None,
                 result: Some(result),
                 workbook,
             },
-            Err(status) => Finished {
-                status,
-                message: message(status),
-                result: None,
-                workbook: None,
-            },
+            Err(status) => {
+                let Reason { message, detail } = reason(status);
+                Finished {
+                    status,
+                    message,
+                    detail,
+                    result: None,
+                    workbook: None,
+                }
+            }
         };
         self.close();
         finished

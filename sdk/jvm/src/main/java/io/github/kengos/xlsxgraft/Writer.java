@@ -290,7 +290,7 @@ public final class Writer {
     try (WriteHandle handle = new WriteHandle(call, first)) {
       WriteCall.Started started = start.on(handle);
       if (started.status != StatusDiagnostic.OK) {
-        return WriteReport.notStarted(started.status, started.message);
+        return WriteReport.notStarted(started.status, started.message, started.detail);
       }
       build.write(new WriteSession(handle, lineBytes));
       finished = handle.finish(save);

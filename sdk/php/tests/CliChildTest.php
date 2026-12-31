@@ -11,7 +11,9 @@ use XlsxGraft\Tests\Support\Engine;
 
 /**
  * CliChild::wait(): it closes the standard input that the caller left open, and
- * it can be called again. CliChild::kill(): it ends a CLI that still runs.
+ * it can be called again. CliChild::running(): wait() still returns the signal
+ * and stderr after it. CliChild::kill(): it ends a CLI that still runs. In a
+ * process forked from the one that started the CLI, wait() throws.
  */
 final class CliChildTest extends TestCase
 {
@@ -45,6 +47,20 @@ final class CliChildTest extends TestCase
         self::assertSame([-1, 9, ''], $child->wait());
     }
 
+    public function testRunningTellsWhetherTheCliHasEndedAndWaitReturnsTheSameAfterIt(): void
+    {
+        $child = CliChild::start(Engine::fakeCli($this->dir, 'cat; echo oops >&2; kill -9 $$'), [], true);
+        self::assertTrue($child->running());
+
+        fclose($child->stdin);
+        while ($child->running()) {
+            usleep(1000);
+        }
+        self::assertFalse($child->running());
+        self::assertSame([-1, 9, "oops\n"], $child->wait());
+        self::assertFalse($child->running());
+    }
+
     public function testKillEndsACliThatRunsAndDoesNothingOnceItHasEnded(): void
     {
         $sleeps = CliChild::start(Engine::fakeCli($this->dir, 'exec sleep 10'), [], true);
@@ -68,5 +84,22 @@ final class CliChildTest extends TestCase
             PHP, [Engine::fakeCli($this->dir, 'sleep 0.3; exit 4')], 'proc_terminate');
 
         self::assertSame([0, '[4,null,""]', ''], [$status, $stdout, $stderr]);
+    }
+
+    public function testWaitInAForkedProcessThrowsAndTheRunStaysTheOneOfItsParent(): void
+    {
+        $cli = Engine::fakeCli($this->dir, 'cat; echo oops >&2; exit 4');
+        [$status, $stdout, $stderr] = ChildPhp::run($this->dir, <<<'PHP'
+            $child = XlsxGraft\CliChild::start($argv[1], [], true);
+            $forked = pcntl_fork();
+            $forked === 0 || pcntl_waitpid($forked, $ended);
+            try {
+                echo json_encode($child->wait()), "\n";
+            } catch (XlsxGraft\ClosedException) {
+                echo json_encode(['closed', is_resource($child->stdin)]), "\n";
+            }
+            PHP, [$cli]);
+
+        self::assertSame([0, "[\"closed\",true]\n[4,null,\"oops\\n\"]\n", ''], [$status, $stdout, $stderr]);
     }
 }

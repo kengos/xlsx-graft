@@ -48,10 +48,14 @@ export function diagnostic(record: JsonObject): Diagnostic {
 }
 
 /**
- * The `error` of `report`: null, or an object with a code and a message. Throws
- * a TypeError for a value that is not one.
+ * The `error` of `report`: null, or an object with a code, a message and a
+ * detail that is a string or null. Throws a TypeError for a value that is not
+ * one.
  */
 export function failure(report: JsonObject): Diagnostic | null {
   const error = orNull(report, 'error', object);
-  return error && statusDiagnostic.of(text(error, 'code'), text(error, 'message'));
+  return (
+    error &&
+    statusDiagnostic.of(text(error, 'code'), text(error, 'message'), orNull(error, 'detail', text))
+  );
 }

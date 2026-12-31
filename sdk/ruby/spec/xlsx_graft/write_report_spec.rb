@@ -150,7 +150,7 @@ RSpec.describe XlsxGraft::WriteReport do
   end
 
   it "fails with the engine's error and an empty WriteOutput when the engine says it is not ok" do
-    json = failed_json("", error: %({"code":"io","message":"disk full"}))
+    json = failed_json("", error: %({"code":"io","message":"disk full","detail":null}))
     result = described_class.call(0, json, nil, handle)
     expect(result).to have_attributes(success?: false, diagnostics: [],
                                       error: have_attributes(code: "io", message: "disk full"))

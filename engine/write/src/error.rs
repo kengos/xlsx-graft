@@ -60,8 +60,9 @@ pub enum WriteError {
         /// The length of the name in bytes.
         length: usize,
     },
-    /// A part the call names is not in the package: the part to replace or
-    /// remove, or the source of a link. The caller made a mistake.
+    /// A part the call names is not there: the part to replace or remove is
+    /// not in the package, or the source of a link is neither in the package
+    /// nor added by an earlier call. The caller made a mistake.
     #[error("the package has no part {name}")]
     PartMissing {
         /// The part name as the caller gave it.
@@ -82,9 +83,10 @@ pub enum WriteError {
     )]
     PartExists {
         /// The name refused. For a Relationships part a link would make, it
-        /// is built from the spelling the package has of the link's source;
-        /// for the Relationships part of the part added, from the spelling the
-        /// caller gave the part; for the part itself, as the caller gave it.
+        /// is built from the spelling of the link's source that the package
+        /// has, or that the part was added with; for the Relationships part of
+        /// the part added, from the spelling the caller gave the part; for the
+        /// part itself, as the caller gave it.
         name: String,
     },
     /// The call names a Relationships part, which is written by the edit

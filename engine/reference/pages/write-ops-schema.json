@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "xlsx-graft://reference/write-ops-schema",
   "title": "JSON Schema of the ops of a write session",
-  "description": "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json.",
+  "description": "The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-tables, and the cells of rows in rows-json.",
   "type": "object",
   "required": [
     "op"
@@ -12,7 +12,9 @@
       "enum": [
         "activateSheet",
         "addSheet",
+        "addTable",
         "appendRows",
+        "autoFilter",
         "cell",
         "columnWidth",
         "create",
@@ -350,6 +352,36 @@
       },
       "then": {
         "$ref": "#/$defs/freezePanesOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "addTable"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/addTableOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "autoFilter"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/autoFilterOp"
       }
     },
     {
@@ -929,6 +961,89 @@
         }
       }
     },
+    "addTableOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "name",
+        "at",
+        "columns"
+      ],
+      "properties": {
+        "op": {
+          "const": "addTable"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "name": {
+          "description": "The name of the table: one that no table and no defined name of the workbook has, letter case aside, under the rules of a defined name.",
+          "type": "string",
+          "minLength": 1
+        },
+        "at": {
+          "description": "The top-left cell of the table, in its header row, such as A1.",
+          "type": "string"
+        },
+        "columns": {
+          "description": "The names of the columns, from the left, which the op writes to the header row: no two the same, letter case aside, and none with a control character. An op holds at most 1,024 values, so a table has at most 1,019 columns.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1019,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "lastRow": {
+          "description": "The last row of the table, below the header row; the last row the sheet has when the workbook is saved when left out.",
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 1048576
+        },
+        "tableStyle": {
+          "description": "The name of a table style built into Excel, or null for no style; TableStyleMedium2 when left out.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^TableStyle(Light([1-9]|1[0-9]|2[01])|Medium([1-9]|1[0-9]|2[0-8])|Dark([1-9]|1[01]))$"
+        },
+        "filterButtons": {
+          "description": "Whether the header cells have filter buttons; true when left out.",
+          "type": "boolean"
+        }
+      }
+    },
+    "autoFilterOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "autoFilter"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "The range of the filter, from the row of the headers to the last row, of more than one cell, such as A1:D10; null removes the filter.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
     "protectSheetOp": {
       "type": "object",
       "additionalProperties": false,
@@ -1477,7 +1592,8 @@
         },
         "formula": {
           "description": "A formula, written without the =. result and array go only with it.",
-          "type": "string"
+          "type": "string",
+          "minLength": 1
         },
         "result": {
           "description": "The value the formula was last calculated to.",

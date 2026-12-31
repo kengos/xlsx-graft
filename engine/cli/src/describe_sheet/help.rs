@@ -28,13 +28,17 @@ JSON (--format json) is one line, a contract:
  "merges": [RANGE, ...]}
 
   ok           error is null, and no diagnostic is an error
-  error        null, or {"code": CODE, "message": TEXT}, CODE one of io (the
-               file cannot be opened, is not a regular file, stopped being
-               readable while it was read, or the temporary file for a large
-               shared strings table cannot be written), workbook_unreadable,
-               sheet_not_found, sheet_ambiguous (two sheets have the name),
+  error        null, or {"code": CODE, "message": TEXT, "detail": TEXT or
+               null}, CODE one of io (the file cannot be opened, is not a
+               regular file, stopped being readable while it was read, or the
+               temporary file for a large shared strings table cannot be
+               written), workbook_unreadable, sheet_not_found,
+               sheet_ambiguous (two sheets have the name),
                sheet_not_worksheet (a chartsheet, a dialog sheet or a macro
-               sheet) and sheet_unreadable
+               sheet) and sheet_unreadable. detail is the whole message when
+               message cuts the path, the name given with --sheet or what the
+               operating system says or leaves out a control character of it,
+               null otherwise
   diagnostics  every problem found, as every host prints them
   sheet        {"index": N, "name": TEXT, "kind": KIND, "state": STATE} as
                sheets prints a sheet; null when no sheet was chosen, or when

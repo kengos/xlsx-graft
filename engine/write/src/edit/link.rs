@@ -5,7 +5,7 @@
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
 use std::io::{Read, Seek};
-use xlsx_graft_package::PartName;
+use xlsx_graft_package::{Part, PartName};
 use xlsx_graft_xml::is_xml_char;
 
 /// Where a relationship is declared: in the package's own relationships
@@ -14,7 +14,8 @@ use xlsx_graft_xml::is_xml_char;
 pub enum LinkSource {
     /// The package itself (`/_rels/.rels`).
     Package,
-    /// The part of this name, which the package must have.
+    /// The part of this name, which the package must have or an earlier
+    /// [`PackageEdit::add`] of the edit must have added.
     Part(PartName),
 }
 
@@ -48,16 +49,6 @@ impl LinkSource {
         }
     }
 
-    /// Whether this is the same source as `other`: the same part, by the key
-    /// of its name.
-    pub(super) fn is(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Self::Package, Self::Package) => true,
-            (Self::Part(a), Self::Part(b)) => a.key() == b.key(),
-            _ => false,
-        }
-    }
-
     /// The folders the source's relative references start from: the part
     /// name's segments but the last; none for the package.
     fn folders(&self) -> Vec<&str> {
@@ -70,29 +61,48 @@ impl LinkSource {
 
 impl<R: Read + Seek> PackageEdit<'_, R> {
     /// The relationship `link` to the part `target`, with the `Id` and
-    /// `Target` it gets, once its source is known to be in the package with
-    /// all its relationships known.
-    pub(super) fn pending(&self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
+    /// `Target` it gets.
+    pub(super) fn pending(&mut self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
         let Link { source, rel_type } = link;
         // `XmlRewriter::write` writes the type into XML and does not check its
         // characters.
         if !rel_type.chars().all(is_xml_char) {
             return Err(WriteError::RelationshipTypeInvalid { rel_type });
         }
-        // The source is kept as the package spells the part's name, so one
-        // part is one source whatever the letter case the caller wrote.
-        let (source, known, existing) = match source {
-            LinkSource::Package => (
-                LinkSource::Package,
-                self.package.relationships_known(),
-                self.package.relationships(),
-            ),
+        let source = self.link_source(source)?;
+        // A part added by an earlier call has no relationships in the package.
+        let existing = match &source {
+            LinkSource::Package => self.package.relationships(),
+            LinkSource::Part(name) => {
+                (self.package.part_named(name)).map_or(&[][..], Part::relationships)
+            }
+        };
+        let id = self.ids.free(&source, existing);
+        let target = relative(&source, target);
+        Ok(Pending {
+            source,
+            id,
+            rel_type,
+            target,
+        })
+    }
+
+    /// `source` as the package, or the call that added it, spells it, so one
+    /// part is one source whatever the letter case the caller wrote, once it is
+    /// known to be there with all of its relationships known.
+    fn link_source(&self, source: LinkSource) -> Result<LinkSource, WriteError> {
+        let (source, known) = match source {
+            LinkSource::Package => (LinkSource::Package, self.package.relationships_known()),
             LinkSource::Part(name) => {
                 // A Relationships part has no relationships (§6.5.2.1).
                 reserved(&name)?;
-                let part = self.live_part(&name)?;
-                let source = LinkSource::Part(part.name().clone());
-                (source, part.relationships_known(), part.relationships())
+                if let Some(added) = self.added_part(&name) {
+                    (LinkSource::Part(added.clone()), true)
+                } else {
+                    let part = self.live_part(&name)?;
+                    let source = LinkSource::Part(part.name().clone());
+                    (source, part.relationships_known())
+                }
             }
         };
         if !known {
@@ -102,27 +112,7 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             };
             return Err(WriteError::RelationshipsUnknown { name });
         }
-        // The `Id`s taken number at most the relationships of the source plus
-        // the links added so far. The search runs through one number more than
-        // that, so it always finds a number whose `Id` is free.
-        let numbers = (existing.len().saturating_add(self.links.len()) as u64).saturating_add(1);
-        let id = (1..=numbers)
-            .map(|number| format!("rId{number}"))
-            .find(|id| {
-                let earlier = self
-                    .links
-                    .iter()
-                    .any(|l| l.source.is(&source) && l.id == *id);
-                !earlier && !existing.iter().any(|relationship| relationship.id() == id)
-            })
-            .unwrap_or_default();
-        let target = relative(&source, target);
-        Ok(Pending {
-            source,
-            id,
-            rel_type,
-            target,
-        })
+        Ok(source)
     }
 }
 

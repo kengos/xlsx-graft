@@ -57,12 +57,13 @@ pub struct BookView {
     pub(super) first_sheet: Option<u32>,
 }
 
-/// A table part, with the names it is written with.
+/// A table part, with the names and the `id` it is written with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Table {
     pub(super) part: usize,
     pub(super) name: Option<String>,
     pub(super) display_name: Option<String>,
+    pub(super) id: Option<u32>,
 }
 
 impl Sheet {
@@ -166,5 +167,11 @@ impl Table {
     #[must_use]
     pub fn display_name(&self) -> Option<&str> {
         self.display_name.as_deref()
+    }
+
+    /// Its `id`, `None` when not written or not a number of 32 bits.
+    #[must_use]
+    pub fn id(&self) -> Option<u32> {
+        self.id
     }
 }

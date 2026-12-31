@@ -32,10 +32,14 @@ internal static class EngineDiagnostics
             [.. report.GetProperty("diagnostics").EnumerateArray().Select(Of)]);
     }
 
-    /// <summary>The diagnostic of an engine <c>error</c> object, <c>{"code": C, "message": M}</c>.</summary>
+    /// <summary>The diagnostic of an engine <c>error</c> object, <c>{"code": C, "message": M, "detail": D}</c>.</summary>
     /// <exception cref="Exception">One that <see cref="Unreadable"/> names, for JSON not of that shape.</exception>
     internal static Diagnostic Failure(JsonElement error) =>
-        StatusDiagnostic.Of(Text(error, "code"), Text(error, "message"));
+        StatusDiagnostic.Of(Text(error, "code"), Text(error, "message")) with
+        {
+            // A string or null; another kind throws.
+            Detail = error.GetProperty("detail").GetString(),
+        };
 
     /// <summary>The diagnostic of one record of a <c>diagnostics</c> array.</summary>
     /// <exception cref="Exception">One that <see cref="Unreadable"/> names, for JSON not of that shape.</exception>

@@ -1,25 +1,18 @@
 //! The `ref` of each table of a sheet, and the header rows of each table that
-//! has them: the root `table` of each table part the sheet's Relationships
-//! part targets (ECMA-376-1:2016 §18.5.1.2). `merge` refuses a range that
-//! overlaps a `ref`, and [`TableHeader`] gives the caller the header cells, to
-//! which the caller refuses to write a value.
+//! has them, from each table part the sheet's Relationships part targets, which
+//! `table/existing.rs` reads. `merge` refuses a range that
+//! overlaps a `ref`, `SheetEdit::table_ranges` gives the `ref`s to the caller
+//! that sets a filter, and [`TableHeader`] gives the caller the header cells,
+//! to which the caller refuses to write a value.
 
-use super::name::is_main;
-use super::tag::attribute;
 use crate::error::WriteError;
 use crate::sheet::CellRange;
+use crate::table::{ExistingTable, is_table};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
-use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Location};
-use xlsx_graft_package::{Package, Target};
-use xlsx_graft_xml::events::Event;
-use xlsx_graft_xml::{XmlLimits, XmlReader};
-
-/// The relationship types of a table part, Transitional and Strict.
-const TABLE_TYPES: [&str; 2] = [
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/table",
-    "http://purl.oclc.org/ooxml/officeDocument/relationships/table",
-];
+use xlsx_graft_diagnostics::{Diagnostics, Location};
+use xlsx_graft_package::{Package, PartName, Target};
+use xlsx_graft_xml::XmlLimits;
 
 /// A table of a sheet that has a header row: its `ref` and the cells of its
 /// header rows.
@@ -38,19 +31,18 @@ pub struct TableHeader {
     pub header: CellRange,
 }
 
-/// What the tables of a sheet give: the `ref` of each, and the header rows of
-/// each that has them.
-pub(super) struct Tables {
-    pub(super) refs: Vec<CellRange>,
-    pub(super) headers: Vec<TableHeader>,
+/// The tables of a sheet.
+pub(super) struct SheetTables {
+    /// Those whose `ref` is a range, in the order of the sheet's relationships.
+    pub(super) ranged: Vec<ExistingTable>,
+    /// Whether every table part gave a range: `false` when `ranged` leaves one out.
+    pub(super) all_ranged: bool,
 }
 
-/// The `ref`s of the tables of the part at `index` of the package's parts,
-/// in the order of its relationships, and the header rows of those that have
-/// them; a table whose `ref` is not a range (or is left out) is left out of
-/// both. `None` when a table part cannot be read: it is too large or its
-/// zip entry is damaged (the package pushed the diagnostic) or its XML is not
-/// well formed (pushed by `read`, located at the table part).
+/// The tables of the part at `index` of the package's parts. `None` when
+/// a table part cannot be read: it is too large or its zip entry is damaged (the
+/// package pushed the diagnostic) or its XML is not well formed (pushed by `read`,
+/// located at the table part).
 ///
 /// # Errors
 ///
@@ -60,41 +52,49 @@ pub(super) fn read<R: Read + Seek>(
     index: usize,
     limits: &XmlLimits,
     diagnostics: &mut Diagnostics,
-) -> Result<Option<Tables>, WriteError> {
+) -> Result<Option<SheetTables>, WriteError> {
     let relationships =
         (package.parts().get(index).into_iter()).flat_map(|part| part.relationships());
-    let targets: Vec<usize> = relationships
-        .filter(|relationship| TABLE_TYPES.contains(&relationship.rel_type()))
+    let targets: Vec<(usize, PartName)> = relationships
+        .filter(|relationship| is_table(relationship))
         .filter_map(|relationship| match relationship.target() {
-            Target::Internal(target) => Some(*target),
+            Target::Internal(target) => {
+                let part = package.parts().get(*target)?;
+                Some((*target, part.name().clone()))
+            }
             Target::External(_) => None,
         })
         .collect();
-    let mut tables = Tables {
-        refs: Vec::new(),
-        headers: Vec::new(),
+    let mut tables = SheetTables {
+        ranged: Vec::new(),
+        all_ranged: true,
     };
-    for target in targets {
+    for (target, part) in targets {
         let Some(bytes) = package.read_xml_part(target, limits.max_bytes, diagnostics)? else {
             return Ok(None);
         };
-        match table_ref(&bytes, limits) {
-            Ok(Some((table, rows))) => {
-                tables.refs.push(table);
-                tables
-                    .headers
-                    .extend(header_of(table, rows).map(|header| TableHeader { table, header }));
+        match ExistingTable::read(&part, &bytes, limits) {
+            Ok(table) => {
+                tables.all_ranged &= table.is_some();
+                tables.ranged.extend(table);
             }
-            Ok(None) => {}
             Err(diagnostic) => {
-                let name = (package.parts().get(target)).map(|part| part.name().as_str());
-                let location = Location::default().with_part(name.unwrap_or_default());
-                diagnostics.push(diagnostic, location);
+                diagnostics.push(diagnostic, Location::default().with_part(part.as_str()));
                 return Ok(None);
             }
         }
     }
     Ok(Some(tables))
+}
+
+/// The header rows of each of `tables` that has them.
+pub(super) fn headers(tables: &[ExistingTable]) -> Vec<TableHeader> {
+    let header = |table: &ExistingTable| {
+        let header = header_of(table.range, table.header_rows)?;
+        let table = table.range;
+        Some(TableHeader { table, header })
+    };
+    tables.iter().filter_map(header).collect()
 }
 
 /// The first `rows` rows of `table`, over its columns, as the header rows;
@@ -104,31 +104,4 @@ fn header_of(table: CellRange, rows: u32) -> Option<CellRange> {
     let last_row = (first.row().saturating_add(rows.checked_sub(1)?)).min(table.last().row());
     let end = CellRef::new(table.last().column(), last_row);
     end.map(|end| CellRange::new(first, end))
-}
-
-/// The `ref` of the root of the table part `bytes`, read to its end, and its
-/// `headerRowCount`: 1 when it is left out or is not a number of rows (a
-/// value that is not a non-negative integer that fits 32 bits); 1 makes the
-/// caller refuse a value written to the first row of the `ref`.
-fn table_ref(bytes: &[u8], limits: &XmlLimits) -> Result<Option<(CellRange, u32)>, Diagnostic> {
-    let mut reader = XmlReader::open(bytes, limits)?;
-    let mut buf = Vec::new();
-    let mut root = None;
-    let mut first = true;
-    loop {
-        match reader.read_event_into(&mut buf)? {
-            Event::Start(start) | Event::Empty(start) => {
-                if first && is_main(&reader.resolve_element(start.name()), "table") {
-                    let rows = attribute(&start, "headerRowCount")
-                        .and_then(|text| text.trim().parse::<u32>().ok());
-                    root = attribute(&start, "ref")
-                        .and_then(|text| CellRange::parse(text.trim()).ok())
-                        .map(|table| (table, rows.unwrap_or(1)));
-                }
-                first = false;
-            }
-            Event::Eof => return Ok(root),
-            _ => {}
-        }
-    }
 }

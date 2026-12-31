@@ -87,6 +87,7 @@ def test_a_value_of_a_kind_newer_than_the_package_stops_the_sheet_with_unknown_v
     assert result.error.message == (
         "row 1: the engine returned a value of kind 9, which this package does not know"
     )
+    assert result.error.detail is None
 
 
 def test_a_stop_of_the_packages_before_a_refused_sheet_is_kept_as_the_error(
@@ -108,6 +109,7 @@ def test_diagnostics_that_cannot_be_lent_fail_with_io_saying_why(
 ) -> None:
     replace(monkeypatch, "book_diagnostics", 3, "")
     replace(monkeypatch, "error_message", "the disk is full")
+    replace(monkeypatch, "error_detail", "")
     result, rows = read()
     assert rows == [1, 2]
     assert result.error is not None

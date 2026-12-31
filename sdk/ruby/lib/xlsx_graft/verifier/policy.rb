@@ -60,7 +60,8 @@ module XlsxGraft
         def json(value)
           JSON.generate(value)
         rescue JSON::GeneratorError, JSON::NestingError => e
-          raise ArgumentError, "the policy or the rules cannot be written as JSON: #{e.message}"
+          raise ArgumentError, "the policy or the rules cannot be written as JSON: " \
+                               "#{Quoted.of(e.message)}"
         end
 
         # Recurses as deep as the caller's Hashes and Arrays nest, with no

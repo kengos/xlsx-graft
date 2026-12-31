@@ -5,6 +5,8 @@
 use super::apply::Rw;
 use super::wrapped::Held;
 use crate::error::WriteError;
+use std::io::{BufRead, Write};
+use xlsx_graft_xml::XmlRewriter;
 use xlsx_graft_xml::events::{BytesStart, Event};
 
 /// Reads events until `depth` elements are closed, writing them when `keep`.
@@ -12,7 +14,11 @@ use xlsx_graft_xml::events::{BytesStart, Event};
 /// # Errors
 ///
 /// The error of the reader or the writer.
-pub(super) fn through(rw: &mut Rw<'_>, mut depth: usize, keep: bool) -> Result<(), WriteError> {
+pub(crate) fn through<R: BufRead, W: Write>(
+    rw: &mut XmlRewriter<R, W>,
+    mut depth: usize,
+    keep: bool,
+) -> Result<(), WriteError> {
     let mut buf = Vec::new();
     while depth > 0
         && let Some(event) = rw.next(&mut buf)?

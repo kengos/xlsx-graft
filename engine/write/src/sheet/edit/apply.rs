@@ -1,12 +1,14 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `protection`, `dimension`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `table_parts`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
 
 use super::SheetEdit;
+use super::refuse::refuse;
+use super::wrapped::{BESIDE_TABLE, FILTER};
 use crate::error::WriteError;
 use crate::sheet::WorksheetChild;
 use crate::{PackageEdit, SpooledRows};
@@ -28,7 +30,9 @@ impl SheetEdit {
             || self.has_appended()
             || self.replaced.is_some()
             || self.panes.changed()
+            || self.filter.changed()
             || self.protection.changed()
+            || self.table_parts.changed()
     }
 
     /// Whether `apply` adds a `sheetViews` because a height is set and the
@@ -64,16 +68,36 @@ impl SheetEdit {
                 self.panes.changed() || self.adds_views(),
                 WorksheetChild::SheetViews,
             ),
+            (self.filter.changed(), WorksheetChild::AutoFilter),
+            (self.filter.changed(), WorksheetChild::SortState),
             (self.protection.changed(), WorksheetChild::SheetProtection),
+            (self.table_parts.changed(), WorksheetChild::TableParts),
         ];
         (kinds.into_iter())
             .filter_map(|(wanted, kind)| wanted.then_some(kind))
             .collect()
     }
 
+    /// Refuses the part when a kind the calls depend on is veiled
+    /// ([`veiled`](Self::veiled)), at the first one in the order of the part:
+    /// the kinds of [`FILTER`] for a filter that changes, those of
+    /// [`BESIDE_TABLE`] for a table added. The rewriter asks before it writes.
+    fn refuse_veiled(&self) -> Result<(), WriteError> {
+        let asked = [
+            (self.filter.changed(), &FILTER[..]),
+            (self.table_parts.changed(), &BESIDE_TABLE[..]),
+        ];
+        let kinds: Vec<WorksheetChild> = (asked.into_iter().filter(|(asks, _)| *asks))
+            .flat_map(|(_, kinds)| kinds.iter().copied())
+            .collect();
+        let veiled = self.veiled(&kinds);
+        veiled.map_or(Ok(()), |found| Err(refuse(found.offset, found.kind)))
+    }
+
     /// Hands `edit` a rewriter that makes the changes the calls recorded, or
     /// nothing when no call changes the part: when no call was made, or the
-    /// only calls were `unprotect` on a sheet with no `sheetProtection` and
+    /// only calls were `unprotect` on a sheet with no `sheetProtection`,
+    /// `remove_auto_filter` on a sheet with no `autoFilter` and
     /// `freeze_panes(0, 0)` on a sheet with no `pane`. A `merge` or an
     /// `unmerge` that returned `Ok` always changes the part, and so does a
     /// `set_column_width` or a `set_row_height` (even to the value the part
@@ -136,19 +160,30 @@ impl SheetEdit {
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
-    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection` or
+    /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
+    /// `tableParts`, `autoFilter` with the `sortState` beside it or
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
     /// is written, the appended rows have a cell or the rows are replaced) is
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
-    /// `mc:AlternateContent`, or is a second element of a kind that does not
+    /// `mc:AlternateContent` (only the first element of the first `mc:Choice`
+    /// is looked at), or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `dimension`; see
+    /// `tableParts`, `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads), so
     /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
     /// zip and returns `Ok(None)`. An element of a kind no call changed passes
     /// through wherever it is.
+    ///
+    /// Before anything is written, the part is refused in the same way when an
+    /// `mc:AlternateContent` hides an element of a kind the calls depend on, in
+    /// any place ([`veiled`](Self::veiled)): one around the `autoFilter` or the
+    /// `sortState` when the filter is set, or removed from a sheet that has one;
+    /// one around the `autoFilter`, or around or inside the `tableParts`, the
+    /// `mergeCells` or the `sheetData`, when a table is added. The offset is
+    /// that of the outermost `mc:AlternateContent` in the part that was
+    /// opened. The calls that write the other kinds do not ask this.
     ///
     /// # Call `StructureEdit::apply` first
     ///

@@ -10,15 +10,13 @@
 
 mod help;
 
-use crate::{CliError, Format, Outcome, Report, emit};
+use crate::{CliError, Format, Outcome, Report, emit, policy};
 use clap::Args;
 pub(crate) use help::{AFTER_LONG_HELP, LONG_ABOUT};
 use serde_json::{Map, Value};
 use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use xlsx_graft_host::{
-    FailOn, Input, Prepared, ReportText, prepare_parts, read_setting, verify_path,
-};
+use std::path::PathBuf;
+use xlsx_graft_host::{FailOn, Input, Prepared, ReportText, prepare_parts, verify_path};
 
 /// The arguments of `verify`.
 #[derive(Debug, Args)]
@@ -66,17 +64,12 @@ pub(crate) fn run(
 
 /// The result, and whether the policy or the rules were not valid.
 fn check(args: &VerifyArgs) -> (xlsx_graft_host::Report, bool) {
-    let policy = match args.policy.as_deref().map(read_setting) {
-        Some(Err(error)) => {
-            let path = args.policy.as_deref().unwrap_or(Path::new(""));
-            let message = format!("the policy {} could not be read: {error}", path.display());
-            return (
-                xlsx_graft_host::Report::io_failure(message, fail_on(args)),
-                false,
-            );
+    let policy = match policy::read(args.policy.as_deref()) {
+        Ok(policy) => policy,
+        Err(failure) => {
+            let report = xlsx_graft_host::Report::io_failure(failure, fail_on(args));
+            return (report, false);
         }
-        Some(Ok(bytes)) => Some(bytes),
-        None => None,
     };
     let policy = policy.as_deref().map_or(Input::Absent, Input::Bytes);
     let prepared = prepare_parts(policy, Input::Value(&rules(args)));

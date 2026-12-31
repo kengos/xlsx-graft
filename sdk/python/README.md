@@ -245,23 +245,24 @@ and keeps the cell's value, in this example the formula in B4.
   book has no `save` or `close`, and a book used after `build` returned raises
   `xlsx_graft.ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
-  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
-  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
+  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
-  `protect_sheet` and `unprotect_sheet`. A value the op needs is a
-  positional argument, in the order of the op's table in the reference
-  pages `write-ops-workbook` and `write-ops-content`
-  (`xlsx-graft reference <page>`); a key it may leave out is a keyword
-  argument. A keyword left out or `None` is not sent, and a positional
-  `None` is sent as `null` (`column_width("Data", "B", None)` removes the
-  width). The keys of a mapping such as `font=` or `allow=` may be
-  snake_case or camelCase. A method returns `None`. The package does not
-  check the content of a value; the engine does, and stops the session for
-  one it does not take. An op that has no method is written with
-  `raw_op(mapping)`, with the engine's names as they are. The package holds
-  the ops and sends them once 64 KiB are held, when `stopped` is read, when
-  a row method is called, or when `build` ends.
+  `protect_sheet` and `unprotect_sheet`. A value the op needs is a positional
+  argument, in the order of the op's table in the reference pages
+  `write-ops-workbook` and `write-ops-content` (`xlsx-graft reference <page>`);
+  a key it may leave out is a keyword argument. A keyword left out or `None` is
+  not sent, and a positional `None` is sent as `null`
+  (`column_width("Data", "B", None)` removes the width). The keys of a mapping
+  such as `font=` or `allow=` may be snake_case or camelCase. A method returns
+  `None`. The package does not check the content of a value; the engine does,
+  and stops the session for one it does not take. An op that has no method,
+  such as `addTable`, is written with `raw_op(mapping)`, with the engine's
+  names as they are. The package holds the ops and sends them once 64 KiB are
+  held, when `stopped` is read, when a row method is called, or when `build`
+  ends.
 - `rows`, `append_rows` and `replace_rows` take rows: an iterable, read one at
   a time, each row a `list` or `tuple` of cells, or a mapping `{"row": 2,
   "height": 30, "cells": [...]}`. `columns=` is a sequence of `{"type": ...,
@@ -380,6 +381,28 @@ its `with` block or after its `build` function returned
 `ValueError`: a sheet that is neither a name nor an index from 0, a book
 entered twice, a result read before the book is closed, the values a
 writer refuses, listed under Writing a workbook).
+
+## Messages and their detail
+
+A `Diagnostic`'s `message` is one short line. When it quotes a text (a path, a
+sheet's name, an error of the operating system) in less than the whole of it,
+`detail` is the same sentence whole. It is `None` otherwise, also where the
+text cut may be the workbook's, and for a result that could not be read
+(`diagnostics_unreadable`). So `d.detail or d.message` is the most a diagnostic
+says:
+
+```python
+if result.error:
+    # repr escapes a line break and what a terminal would act on.
+    print(f"{result.error.code}: {result.error.detail or result.error.message!r}", file=sys.stderr)
+```
+
+Log `message`: it is one line. `detail` keeps line breaks and control
+characters, so escape it before you write it to a log or a terminal.
+
+`detail` is as long as what you passed, and always valid Unicode. A diagnostic
+of `result.diagnostics` has none (`args["detail"]` of some codes is another
+thing: the workbook's words).
 
 ## Where the engine library comes from
 

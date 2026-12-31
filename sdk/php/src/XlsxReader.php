@@ -45,7 +45,8 @@ final class XlsxReader
      * @return Result<T>
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
-     * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \DateInvalidTimeZoneException for a zone PHP does not know, its message on one line and cut, PHP's own exception its previous
+     * @throws ClosedException when `$read` lets the one of {@see Book} or {@see Sheet::rows()} pass
      * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function open(string $path, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
@@ -65,6 +66,10 @@ final class XlsxReader
      * which is removed when the book closes. A file that cannot be written
      * is `io`, and `$read` is not called.
      *
+     * Only the process that called this method removes the file. It does so when
+     * its `$read` returns, so a process forked in `$read` that reads the book
+     * is to be waited for there.
+     *
      * @template T
      *
      * @param callable(Book): T $read
@@ -72,7 +77,8 @@ final class XlsxReader
      * @return Result<T>
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
-     * @throws \DateInvalidTimeZoneException for a zone PHP does not know
+     * @throws \DateInvalidTimeZoneException for a zone PHP does not know, its message on one line and cut, PHP's own exception its previous
+     * @throws ClosedException when `$read` lets the one of {@see Book} or {@see Sheet::rows()} pass
      * @throws \Throwable the exception that `$read` threw, the same instance
      */
     public static function openBytes(string $data, callable $read, string|\DateTimeZone $timezone = 'UTC', ?string $cli = null): Result
@@ -108,6 +114,14 @@ final class XlsxReader
 
     private static function zone(string|\DateTimeZone $timezone): Zone
     {
-        return new Zone($timezone instanceof \DateTimeZone ? $timezone : new \DateTimeZone($timezone));
+        if ($timezone instanceof \DateTimeZone) {
+            return new Zone($timezone);
+        }
+        try {
+            return new Zone(new \DateTimeZone($timezone));
+        } catch (\DateInvalidTimeZoneException $e) {
+            // PHP's message holds the whole of the text given.
+            throw new \DateInvalidTimeZoneException(Quoted::of($e->getMessage()), $e->getCode(), $e);
+        }
     }
 }

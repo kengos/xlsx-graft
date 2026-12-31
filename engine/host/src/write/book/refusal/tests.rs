@@ -1,10 +1,13 @@
 //! The refusal each error of the engine's structure edit is: its reason, its
 //! place in the op, its hint and its largest position.
 
-use super::{Refusal, defined_fault, of, sheet_fault};
+use super::{Refusal, defined_fault, of, of_filter_name, of_table_name, sheet_fault};
 use crate::write::sheet_op::SheetOp;
+use crate::write::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
-use xlsx_graft_write::structure::{DefinedNameFault, SheetNameFault, StructureError};
+use xlsx_graft_write::structure::{
+    DefinedNameFault, SheetNameFault, StructureError, TableNameError,
+};
 
 fn text(value: &str) -> String {
     value.to_owned()
@@ -83,6 +86,12 @@ fn each_error_of_the_engine_is_a_reason_with_its_place_and_hint() {
         (
             StructureError::DefinedNamesTooMany,
             refusal(R::DefinedNamesTooMany, "/name", "", None),
+        ),
+        (
+            StructureError::FormulaLeadingEquals {
+                formula: text("=1"),
+            },
+            refusal(R::FormulaLeadingEquals, "/formula", "", None),
         ),
         (
             StructureError::FormulaMalformed { formula: text("(") },
@@ -184,4 +193,110 @@ fn every_rule_of_a_name_has_its_snake_case_hint() {
     for (fault, hint) in defined {
         assert_eq!(defined_fault(fault), hint);
     }
+}
+
+/// Asserts that `missing` of the name of a sheet is an `io` failure, whose
+/// message is short whatever the length of the name, and which has no `detail`:
+/// the name is the workbook's.
+fn assert_failed_quoting_the_sheet_short(missing: impl Fn(String) -> Stop) {
+    let start = "the workbook has no sheet \"";
+    let left = 200 - start.len();
+    let long = format!("{start}{}…", "A".repeat(left));
+    for (name, message) in [(text("A"), format!("{start}A\"")), ("A".repeat(300), long)] {
+        let stop = missing(name);
+        let Stop::Failed(failure) = stop else {
+            panic!("not a failure: {stop:?}");
+        };
+        assert_eq!(
+            (failure.code, failure.message, failure.detail),
+            ("io", message, None)
+        );
+    }
+}
+
+#[test]
+fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_engine() {
+    for (error, reason, pointer, hint) in [
+        (
+            StructureError::DefinedNamesTooMany,
+            OpRefusal::DefinedNamesTooMany,
+            "",
+            "",
+        ),
+        (
+            StructureError::SheetNameInvalid {
+                name: text("a[b"),
+                reason: SheetNameFault::Character,
+            },
+            OpRefusal::SheetNameInvalid,
+            "/sheet",
+            "character",
+        ),
+        (
+            StructureError::DefinedNameTable {
+                name: text("_xlnm._FilterDatabase"),
+                table: text("_XLNM._FilterDatabase"),
+            },
+            OpRefusal::DefinedNameTable,
+            "",
+            "_XLNM._FilterDatabase",
+        ),
+    ] {
+        let stop = of_filter_name(&error, 7);
+        let Stop::Refused(refused) = stop else {
+            panic!("not refused: {stop:?}");
+        };
+        assert_eq!((refused.line, refused.reason), (7, reason));
+        assert_eq!(
+            (refused.op.as_str(), refused.pointer.as_str()),
+            ("autoFilter", pointer)
+        );
+        assert_eq!(
+            (refused.hint.as_str(), refused.extra),
+            (hint, Extra::default())
+        );
+    }
+    // The op was applied to the sheet before, so a missing sheet is no fault
+    // of the op.
+    let missing = |name| of_filter_name(&StructureError::SheetMissing { name }, 7);
+    assert_failed_quoting_the_sheet_short(missing);
+}
+
+#[test]
+fn an_error_of_the_name_of_a_table_is_a_refusal_of_the_op_or_a_failure_of_the_engine() {
+    let (name, other) = (text("a1"), text("Sales"));
+    let reason = DefinedNameFault::Reference;
+    for (error, reason, hint) in [
+        (
+            TableNameError::Invalid {
+                name: name.clone(),
+                reason,
+            },
+            OpRefusal::TableNameInvalid,
+            "reference",
+        ),
+        (
+            TableNameError::Taken { name, other },
+            OpRefusal::TableNameTaken,
+            "Sales",
+        ),
+    ] {
+        let stop = of_table_name(&error, 7);
+        let Stop::Refused(refused) = stop else {
+            panic!("not refused: {stop:?}");
+        };
+        assert_eq!((refused.line, refused.reason), (7, reason));
+        assert_eq!(
+            (refused.op.as_str(), refused.pointer.as_str()),
+            ("addTable", "/name")
+        );
+        assert_eq!(
+            (refused.hint.as_str(), refused.extra),
+            (hint, Extra::default())
+        );
+    }
+    // The op was applied to the sheet before, so a missing sheet is no fault
+    // of the op.
+    let missing = |name| of_table_name(&TableNameError::SheetMissing { name }, 7);
+    assert_failed_quoting_the_sheet_short(missing);
 }

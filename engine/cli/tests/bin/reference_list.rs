@@ -5,21 +5,11 @@
 use crate::{printed, run, stderr, stdout};
 use serde_json::{Value, json};
 
-const HOW_TO_READ: &str = r#"Before you start a task, read its guide page: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the pages to read for it. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook` and `write-ops-content` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
+const HOW_TO_READ: &str = r#"Before you start a task, read its guide page: guide-reading to read a workbook, guide-verifying to verify one, guide-writing to write one. A page whose `tools` is not empty is markdown about the tools named in that page's `tools` in this list: how to call each one, with an example call, and what the call returns. Read the page of a tool before calling it. Fetch a page with get_reference, passing its `uri`. Each tool's description in tools/list ends with the `uri` of its page. A page whose `tools` is empty is one of four kinds. A guide page (`guide-*`) gives the steps of one task and names the pages to read for it. A diagnostics page (`diagnostics-*`) explains diagnostic codes: it has one `## <code>` section per code, and its `summary` says which codes it holds (a name ending in `*` stands for every code that starts with it). A write ops page (`write-ops*` and `rows-json`) describes the ops of a write session and how the cells of rows are written; the pages `write-ops`, `write-ops-workbook`, `write-ops-content` and `write-ops-tables` have one `## <op>` section per op. A JSON Schema page has a name that ends with `-schema` and the `mimeType` `application/schema+json`, and its text is the Schema itself. The `mimeType` says how to read a page's text (`text/markdown` for the other pages); its values may grow, and a value you do not know is a kind of page you do not know."#;
 
-/// Every page, in the order of its name: name, title, summary, tools and
-/// mimeType, as the reference pages declare them.
+/// Every page: name, title, summary, tools and mimeType, as the reference pages declare them.
 fn expected_pages() -> Value {
-    let groups = [describe_pages(), diagnostics_pages(), later_pages()];
-    let pages = groups
-        .iter()
-        .flat_map(|group| group.as_array().unwrap().clone());
-    pages.collect()
-}
-
-/// The pages before the diagnostics pages.
-fn describe_pages() -> Value {
-    json!([
+    let mut pages = json!([
         {
             "uri": "xlsx-graft://reference/describe-function",
             "title": r#"describe_function"#,
@@ -33,13 +23,7 @@ fn describe_pages() -> Value {
             "summary": r#"Show the cells of one sheet of a workbook, with their cached values and types, to see what a sheet holds."#,
             "tools": ["describe_sheet"],
             "mimeType": "text/markdown"
-        }
-    ])
-}
-
-/// The pages of the diagnostic codes.
-fn diagnostics_pages() -> Value {
-    json!([
+        },
         {
             "uri": "xlsx-graft://reference/diagnostics-content",
             "title": r#"Diagnostics: denied parts, formulas and functions"#,
@@ -95,13 +79,7 @@ fn diagnostics_pages() -> Value {
             "summary": r#"The diagnostic codes `not_a_zip`, `ole_compound_file`, `zip_*` and `entry_name_*`, for the zip container of the file, one section per code."#,
             "tools": [],
             "mimeType": "text/markdown"
-        }
-    ])
-}
-
-/// The pages after the diagnostics pages.
-fn later_pages() -> Value {
-    json!([
+        },
         {
             "uri": "xlsx-graft://reference/guide-reading",
             "title": r#"Reading a workbook"#,
@@ -158,6 +136,16 @@ fn later_pages() -> Value {
             "tools": ["version"],
             "mimeType": "text/markdown"
         },
+    ]);
+    if let (Some(pages), Value::Array(last)) = (pages.as_array_mut(), expected_write_ops_pages()) {
+        pages.extend(last);
+    }
+    pages
+}
+
+/// The pages `write-ops*`, the last ones of the list.
+fn expected_write_ops_pages() -> Value {
+    json!([
         {
             "uri": "xlsx-graft://reference/write-ops",
             "title": r#"The ops of a write session"#,
@@ -175,9 +163,16 @@ fn later_pages() -> Value {
         {
             "uri": "xlsx-graft://reference/write-ops-schema",
             "title": r#"JSON Schema of the ops of a write session"#,
-            "summary": r#"The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json."#,
+            "summary": r#"The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-tables, and the cells of rows in rows-json."#,
             "tools": [],
             "mimeType": "application/schema+json"
+        },
+        {
+            "uri": "xlsx-graft://reference/write-ops-tables",
+            "title": r#"Write ops for tables and filters"#,
+            "summary": r#"The write ops for a table and for the filter of a sheet - addTable, which adds a table with its header row to the sheet its `sheet` names, and autoFilter, which gives that sheet the filter buttons of a range or removes them - and what the ops that write rows do to a table the workbook had."#,
+            "tools": [],
+            "mimeType": "text/markdown"
         },
         {
             "uri": "xlsx-graft://reference/write-ops-workbook",
@@ -185,7 +180,7 @@ fn later_pages() -> Value {
             "summary": r#"The write ops that change the sheets of the workbook, its defined names and the styles a session declares - addSheet, renameSheet, deleteSheet, moveSheet, setSheetState, activateSheet, setDefinedName, removeDefinedName and style."#,
             "tools": [],
             "mimeType": "text/markdown"
-        }
+        },
     ])
 }
 
@@ -230,7 +225,9 @@ write-ops             The ops of a write session
 write-ops-content     Write ops for the content of a sheet
     The write ops that write the content of the one sheet their `sheet` names - rows, appendRows, replaceRows, cell, merge, unmerge, columnWidth, rowHeight, freezePanes, protectSheet and unprotectSheet.
 write-ops-schema      JSON Schema of the ops of a write session
-    The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook and write-ops-content, and the cells of rows in rows-json.
+    The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content and write-ops-tables, and the cells of rows in rows-json.
+write-ops-tables      Write ops for tables and filters
+    The write ops for a table and for the filter of a sheet - addTable, which adds a table with its header row to the sheet its `sheet` names, and autoFilter, which gives that sheet the filter buttons of a range or removes them - and what the ops that write rows do to a table the workbook had.
 write-ops-workbook    Write ops for the sheets, defined names and styles of a workbook
     The write ops that change the sheets of the workbook, its defined names and the styles a session declares - addSheet, renameSheet, deleteSheet, moveSheet, setSheetState, activateSheet, setDefinedName, removeDefinedName and style.
 

@@ -140,7 +140,7 @@ pub(super) fn refused(
 
 /// The diagnostic of the refusal `reason`, whose args are only `reason`, `op`
 /// and the empty `hint`.
-fn plain(reason: &str, op: &str, line: u64, pointer: &str) -> Value {
+pub(super) fn plain(reason: &str, op: &str, line: u64, pointer: &str) -> Value {
     refused(reason, op, "", (line, pointer), &json!({}))
 }
 
@@ -802,4 +802,27 @@ fn a_string_past_the_most_a_cell_holds_in_appended_rows_is_cut_and_reported_at_i
             "location": {"line": 2, "pointer": "/rows/0/cells/0", "place": "A4"},
         }])
     );
+}
+
+#[test]
+fn a_formula_with_no_text_in_appendrows_and_replacerows_is_malformed_at_its_cell() {
+    for (name, write) in [
+        ("appendRows", append as fn(&str) -> String),
+        ("replaceRows", replace),
+    ] {
+        for formula in ["", " "] {
+            let rows = write(&format!(
+                r#"[{{"cells":[1]}},{{"cells":[1,{{"formula":"{formula}"}}]}}]"#
+            ));
+            assert_eq!(
+                refusal(&[OPEN, &rows, MODIFIED], &book()),
+                json!({
+                    "code": "op_invalid",
+                    "args": {"reason": "formula_malformed", "op": name, "hint": ""},
+                    "location": {"line": 2, "pointer": "/rows/1/cells/1"},
+                }),
+                "{name} {formula:?}"
+            );
+        }
+    }
 }

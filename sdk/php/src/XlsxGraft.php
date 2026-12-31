@@ -15,7 +15,8 @@ namespace XlsxGraft;
  * ({@see CliNotFoundException}), a policy given to {@see Verifier} or
  * {@see Writer} that cannot be written as JSON or has two keys that are the
  * same in camelCase, and a rule that is not a string
- * (`InvalidArgumentException`). Rows are read with {@see XlsxReader} and
+ * (`InvalidArgumentException`), and a run of the CLI used in a process forked
+ * from the one that started it ({@see ClosedException}). Rows are read with {@see XlsxReader} and
  * workbooks verified with {@see Verifier}.
  *
  * ```php
@@ -35,6 +36,7 @@ final class XlsxGraft
      * @return Result<string>
      *
      * @throws CliNotFoundException when no CLI is found or it cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function version(?string $cli = null): Result
     {

@@ -38,11 +38,12 @@ module XlsxGraft
     # time its daylight saving skips, or one it has twice (TZInfo raises
     # for it unless told which). Neither is guessed at.
     class Refused < StandardError
-      attr_reader :code
+      attr_reader :code, :detail
 
-      def initialize(code, message)
+      def initialize(code, message, detail = nil)
         super(message)
         @code = code
+        @detail = detail
       end
     end
 
@@ -90,9 +91,14 @@ module XlsxGraft
       rescue NoMethodError, TypeError
         raise
       rescue StandardError => e
-        raise Refused.new("datetime_unrepresentable",
-                          "#{Time.utc(*).strftime("%F %T.%L")} cannot be placed in " \
-                          "#{timezone.inspect}: #{e.message}")
+        raise unplaced(Time.utc(*), timezone, e)
+      end
+
+      def unplaced(time, timezone, error)
+        at = "#{time.strftime("%F %T.%L")} cannot be placed in "
+        said = StatusDiagnostic.quoting("datetime_unrepresentable", timezone.inspect,
+                                        error.message) { |zone, why| "#{at}#{zone}: #{why}" }
+        Refused.new(said.code, said.message, said.detail)
       end
     end
   end

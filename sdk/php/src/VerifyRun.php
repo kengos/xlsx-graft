@@ -24,6 +24,7 @@ final class VerifyRun
      * @return Result<null>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function path(string $cli, ?string $policy, string $path, array $rules, string $dir): Result
     {
@@ -45,6 +46,7 @@ final class VerifyRun
      * @return Result<null>
      *
      * @throws CliNotFoundException when the CLI cannot be run
+     * @throws ClosedException in a process that a signal handler forks while the call waits for the CLI
      */
     public static function bytes(string $cli, ?string $policy, string $data, array $rules, string $dir): Result
     {
@@ -68,7 +70,8 @@ final class VerifyRun
             try {
                 if ($data !== null) {
                     try {
-                        $staged[] = $path = TemporaryFile::write($dir, '.xlsx', $data);
+                        $staged[] = $workbook = TemporaryFile::write($dir, '.xlsx', $data);
+                        $path = $workbook->path;
                     } catch (\RuntimeException $e) {
                         return Result::failure([], CliDiagnostic::notWritten('the workbook', $e));
                     }
@@ -80,13 +83,15 @@ final class VerifyRun
                     } catch (\RuntimeException $e) {
                         return Result::failure([], CliDiagnostic::notWritten('the policy', $e));
                     }
-                    $arguments[] = "--policy={$file}";
+                    $arguments[] = "--policy={$file->path}";
                 }
                 [$status, $signal, $stdout, $stderr] = CliProcess::run($cli, [...$arguments, ...$rules, '--', $path]);
 
                 return VerifyReport::read($status, $signal, $stdout, $stderr);
             } finally {
-                array_map(TemporaryFile::remove(...), $staged);
+                foreach ($staged as $file) {
+                    $file->remove();
+                }
             }
         });
     }

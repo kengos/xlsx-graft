@@ -30,6 +30,9 @@ pub enum FormulaError {
         "the formula starts with '=', which a workbook does not store: write it without the '='"
     )]
     LeadingEquals,
+    /// The formula is empty or only white space.
+    #[error("the formula is empty or only white space")]
+    Empty,
     /// The formula cannot be read: the first place the reader reports.
     #[error("the formula cannot be read: {}", describe(.reason))]
     Malformed {

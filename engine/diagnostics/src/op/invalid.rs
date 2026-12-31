@@ -1,0 +1,123 @@
+//! The message of `op_invalid`, one for each reason of `reason/op.rs`.
+
+use crate::{Echo, OpReason, OptionalNumber};
+
+/// The message of `op_invalid` for `reason`, with `hint` as the reason
+/// defines it and `op` the name the line writes for its op. Where the op is,
+/// is the diagnostic's location.
+pub(crate) fn invalid_message(
+    reason: OpReason,
+    op: &Echo,
+    hint: &Echo,
+    max: OptionalNumber,
+) -> String {
+    match reason {
+        OpReason::TooLarge => format!("the line is longer than the {hint} bytes an op may take"),
+        OpReason::ValuesTooMany => {
+            format!(
+                "the op `{op}` holds more than the {hint} values an op may (for a `rows` op, the values in its `rows` and `columns` are not counted)"
+            )
+        }
+        OpReason::Malformed => format!("the line is not JSON ({hint})"),
+        OpReason::NotObject => String::from("the op is not a JSON object"),
+        OpReason::Required => format!("the op has no `{hint}`"),
+        OpReason::UnknownKey if hint.as_str().is_empty() => {
+            String::from("the op has a key it does not take")
+        }
+        OpReason::UnknownKey => {
+            format!("the op has a key it does not take; did you mean `{hint}`?")
+        }
+        OpReason::WrongType => format!("the op has a value that is not {hint}"),
+        OpReason::OutOfRange => {
+            format!("the op has a value that is out of range; it must be {hint}")
+        }
+        OpReason::NotDate => format!("the op has a date that is not written as {hint}"),
+        OpReason::UnknownValue if hint.as_str().is_empty() => {
+            format!("a value of the op `{op}` is not one its key takes")
+        }
+        OpReason::UnknownValue => {
+            format!("a value of the op `{op}` is not one its key takes; did you mean `{hint}`?")
+        }
+        OpReason::MissingOpen if hint.as_str().is_empty() => {
+            String::from("the session does not start with a `create` or `open` op")
+        }
+        OpReason::MissingOpen => format!(
+            "the session does not start with a `create` or `open` op; did you mean `{hint}`?"
+        ),
+        OpReason::OpenNotFirst => {
+            String::from("`create` and `open` may only be the first op of a session")
+        }
+        OpReason::MissingSave => String::from("the session ends without a `save` op"),
+        OpReason::LineAfterSave => {
+            String::from("an op follows `save`, which is the last op of a session")
+        }
+        OpReason::InputGiven => {
+            String::from("`create` makes a new workbook, but an input workbook was given")
+        }
+        OpReason::InputMissing => String::from(
+            "`open` edits an input workbook, but none was given, or the path or the data given is \
+             empty",
+        ),
+        OpReason::CreatedOnOpen => String::from(
+            "`properties.created` is set on an opened workbook, whose created date is kept",
+        ),
+        OpReason::NoSheetAdded => {
+            format!("the created workbook has no sheet yet; `{hint}` must add one before this op")
+        }
+        OpReason::StyleNameTaken => {
+            String::from("the style name is already declared by an earlier `style` op")
+        }
+        OpReason::ColumnNameTaken => {
+            format!("the column name is that of an earlier column, `{hint}`, letter case aside")
+        }
+        OpReason::NotColor => format!("the op has a color that is not written as {hint}"),
+        OpReason::StyleUndeclared => {
+            String::from("the op names a style that no earlier `style` op declared")
+        }
+        OpReason::TagsTooMany => String::from("a cell has more than one tag"),
+        OpReason::ValueTextInvalid => format!("the op has a text that is not written as {hint}"),
+        OpReason::InexactInteger => String::from(
+            "the op has an integer past 2^53 in absolute value, which a number cell cannot hold exactly",
+        ),
+        OpReason::SingleCellRange => {
+            String::from("the range covers one cell, and the op takes a range of more than one")
+        }
+        OpReason::NotCellReference => {
+            String::from("the op has a value that is not a cell reference such as `B3`")
+        }
+        OpReason::NotRange => {
+            String::from("the op has a value that is not a range of cells such as `A1:B2`")
+        }
+        OpReason::NotColumns => String::from(
+            "the op has a value that is not a column or a range of columns such as `B` or `B:D`",
+        ),
+        OpReason::NotSalt => format!("the op has a salt that is not {hint}"),
+        OpReason::FormulaLeadingEquals => String::from(
+            "the formula starts with '=', which a workbook does not store: write it without the '='",
+        ),
+        OpReason::FormulaMalformed => {
+            String::from("the formula is empty or only white space, or cannot be read")
+        }
+        OpReason::FormulaPrefixUnknown => format!(
+            "the compat table does not say which prefix Excel writes for `{hint}`, so the call cannot be written"
+        ),
+        OpReason::FormulaSpaceBeforeParen => format!(
+            "Excel does not read a call written with whitespace between the name and '(' as a call: write `{hint}` with no whitespace"
+        ),
+        OpReason::FormulaRequiredAfterOptional => format!(
+            "the LAMBDA parameter `{hint}` is required but comes after an optional one: put the optional parameters ([x]) last"
+        ),
+        OpReason::FormulaSpillOperator => {
+            format!("the spill range operator '#' is not converted: write `{hint}(…)`")
+        }
+        OpReason::FormulaImplicitIntersection => {
+            format!("the implicit intersection operator '@' is not converted: write `{hint}(…)`")
+        }
+        OpReason::FormulaTooLong => {
+            format!("the formula is longer than the {max} UTF-16 code units Excel allows")
+        }
+        OpReason::ArrayNotAtCell => format!(
+            "the range of an array formula must start at the cell the formula is written in, `{hint}`"
+        ),
+    }
+}

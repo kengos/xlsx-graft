@@ -1,9 +1,9 @@
-//! [`read`]: the names of the tables of the table parts
+//! [`read`]: the names and the `id`s of the tables of the table parts
 //! (ECMA-376-1:2016 §18.5.1.2).
 //!
 //! A part is a table part when its media type is the table's. Its tables are
 //! the elements whose local name is `table`, in any namespace and at any
-//! depth, each with its `name` and `displayName` as written, the way
+//! depth, each with its `name`, `displayName` and `id` as written, the way
 //! `xlsx-graft-verify` takes the tables it checks names against: a part
 //! whose root is another element, or whose root holds more than one `table`,
 //! gives a [`Table`] for each. The XML is read to its end, so a part that is
@@ -77,15 +77,16 @@ fn tables(bytes: &[u8], part: usize, limits: &XmlLimits) -> Result<Vec<Table>, D
 }
 
 /// The table of the element `start`, in the part at index `part`, with its
-/// `name` and `displayName` as written.
+/// `name`, `displayName` and `id` as written.
 fn names(start: &BytesStart<'_>, part: usize) -> Table {
-    let (mut name, mut display_name) = (None, None);
+    let (mut name, mut display_name, mut id) = (None, None, None);
     for attribute in start.attributes().flatten() {
         let value = attribute.normalized_value(XmlVersion::Implicit1_0);
         let value = value.unwrap_or_default().into_owned();
         match attribute.key.as_ref() {
             "name" => name = Some(value),
             "displayName" => display_name = Some(value),
+            "id" => id = value.trim().parse().ok(),
             _ => {}
         }
     }
@@ -93,5 +94,6 @@ fn names(start: &BytesStart<'_>, part: usize) -> Table {
         part,
         name,
         display_name,
+        id,
     }
 }

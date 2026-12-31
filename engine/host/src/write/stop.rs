@@ -5,7 +5,9 @@ use super::fields::OpFault;
 use super::lines::LineFault;
 use super::report::WriteReport;
 use super::session::{Done, Session};
-use crate::report::{FailOn, Failure, Report};
+use crate::failure::Failure;
+use crate::report::{FailOn, Report};
+use std::io;
 use xlsx_graft_diagnostics::{
     Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record, RowArgs,
 };
@@ -136,9 +138,17 @@ impl Stop {
         Self::Baseline(Box::new(report))
     }
 
-    /// An `io` failure saying `message`.
+    /// An `io` failure saying `message`, with no `detail`. The message quotes
+    /// nothing that has to be kept short: numbers, ranges of cells, fixed
+    /// words, or a text of the workbook already cut to an `Echo`.
     pub(super) fn io(message: String) -> Self {
         Self::Failed(Failure::io(message))
+    }
+
+    /// An `io` failure that says the sentence `say` makes of `error`, as
+    /// [`Failure::io_error`] does.
+    pub(super) fn io_error(error: &io::Error, say: impl Fn(io::Error) -> String) -> Self {
+        Self::Failed(Failure::io_error(error, say))
     }
 }
 
@@ -148,14 +158,16 @@ impl From<LineFault> for Stop {
             LineFault::TooLong { number, max } => {
                 Self::at(number, OpFault::bare(OpReason::TooLarge, &max.to_string()))
             }
-            LineFault::Io(error) => Self::io(format!("the ops could not be read: {error}")),
+            LineFault::Io(error) => Self::io_error(&error, |error| {
+                format!("the ops could not be read: {error}")
+            }),
         }
     }
 }
 
 impl From<WriteError> for Stop {
     fn from(error: WriteError) -> Self {
-        Self::io(error.to_string())
+        Self::Failed(Failure::of_write(error))
     }
 }
 

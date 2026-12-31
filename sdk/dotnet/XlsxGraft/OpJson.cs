@@ -76,6 +76,22 @@ internal static class OpJson
         }
     }
 
+    /// <summary>The first of <paramref name="keys"/> that <paramref name="members"/> has, or <see langword="null"/>.</summary>
+    /// <param name="members">The object; the framework reads a parsed one when it is first asked for a key.</param>
+    /// <param name="keys">The keys to look for.</param>
+    /// <exception cref="ArgumentException">The framework cannot read the object (the same key twice, a key holding a lone surrogate).</exception>
+    internal static string? FirstKey(JsonObject members, string[] keys)
+    {
+        try
+        {
+            return Array.Find(keys, members.ContainsKey);
+        }
+        catch (Exception error) when (Unwritable(error))
+        {
+            throw Refused(error);
+        }
+    }
+
     /// <summary><paramref name="text"/>, checked to be a string UTF-8 can encode.</summary>
     /// <param name="text">The string.</param>
     /// <exception cref="ArgumentException">The string holds a lone surrogate.</exception>
@@ -85,8 +101,13 @@ internal static class OpJson
     private static bool Unwritable(Exception error) =>
         error is ArgumentException or InvalidOperationException or NotSupportedException or JsonException;
 
-    private static ArgumentException Refused(Exception error) =>
-        new($"the value cannot be written as JSON: {error.Message}", error);
+    // The message of an exception of the framework is quoted: it can hold a key
+    // of the caller's. A Refusal can be longer than a quote and is given whole.
+    private static ArgumentException Refused(Exception error)
+    {
+        var why = error is Refusal ? error.Message : Quoted.Of(error.Message);
+        return new($"the value cannot be written as JSON: {why}", error);
+    }
 
     // Utf8JsonWriter throws InvalidOperationException for nesting deeper than
     // 1000, so Node calls itself at most 1000 deep.
@@ -133,7 +154,7 @@ internal static class OpJson
             if (held is not (bool or sbyte or byte or short or ushort or int or uint or long or ulong or double or float))
             {
                 var hint = held is decimal ? "; convert a decimal with (double)" : "";
-                throw new ArgumentException($"a JsonValue holds a {held.GetType()}; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON{hint}");
+                throw new Refusal($"a JsonValue holds a {held.GetType()}; a JsonValue holds only a string, a bool, an integer from sbyte to ulong, a double, a float or parsed JSON{hint}");
             }
         }
     }
@@ -168,4 +189,7 @@ internal static class OpJson
 
         return camel.ToString();
     }
+
+    // A refusal whose words are this package's, which Refused does not quote.
+    private sealed class Refusal(string message) : ArgumentException(message);
 }

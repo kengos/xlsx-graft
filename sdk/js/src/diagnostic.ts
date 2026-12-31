@@ -17,8 +17,16 @@ export class Diagnostic {
   readonly code: string;
   /** `error`, `warn` or `notice`. One this package does not know is kept as it is. */
   readonly severity: string;
-  /** For people. */
+  /** One short line for people. */
   readonly message: string;
+  /**
+   * The whole of what `message` says, line breaks included, when `message`
+   * quotes a path, a name the caller gave or an error of the system in less
+   * than the whole of it; otherwise `null`, so `detail ?? message` is the
+   * fullest there is. It is `null` too where what `message` cuts is the
+   * workbook's.
+   */
+  readonly detail: string | null;
   /** The values the message names, by name. */
   readonly args: Readonly<Record<string, unknown>>;
   /** Where in the workbook: its part, cell or row, as the engine says. */
@@ -31,7 +39,8 @@ export class Diagnostic {
   /**
    * Throws a TypeError for a key of `fields` that is not one of
    * {@link DiagnosticFields}, for a `code`, `severity` or `message` that is not
-   * a string, for `null` or no argument, and for an `args`, `location`,
+   * a string, for a `detail` that is neither a string nor `null`, for `null` or
+   * no argument, and for an `args`, `location`,
    * `decidedBy` or `fix` that is not a plain object (the last two may be `null`)
    * or that holds a value JSON does not have, an object with an enumerable
    * symbol key or an object that contains itself; a RangeError for one that holds
@@ -49,6 +58,7 @@ export class Diagnostic {
       code,
       severity,
       message,
+      detail = null,
       args = {},
       location = {},
       decidedBy = null,
@@ -59,9 +69,13 @@ export class Diagnostic {
         throw new TypeError(`\`${name}\` is ${opJson.kind(value)}, not a string`);
       }
     }
+    if (detail !== null && typeof detail !== 'string') {
+      throw new TypeError(`\`detail\` is ${opJson.kind(detail)}, not a string or null`);
+    }
     this.code = code;
     this.severity = severity;
     this.message = message;
+    this.detail = detail;
     this.args = frozen('args', args);
     this.location = frozen('location', location);
     this.decidedBy = decidedBy === null ? null : frozen('decidedBy', decidedBy);
@@ -70,11 +84,12 @@ export class Diagnostic {
   }
 }
 
-/** What a {@link Diagnostic} is made of; the last four may be left out. */
+/** What a {@link Diagnostic} is made of; `detail` and the last four may be left out. */
 export interface DiagnosticFields {
   code: string;
   severity: string;
   message: string;
+  detail?: string | null;
   args?: Record<string, unknown>;
   location?: Record<string, unknown>;
   decidedBy?: Record<string, unknown> | null;
@@ -86,6 +101,7 @@ const KEYS: readonly (keyof DiagnosticFields)[] = [
   'code',
   'severity',
   'message',
+  'detail',
   'args',
   'location',
   'decidedBy',

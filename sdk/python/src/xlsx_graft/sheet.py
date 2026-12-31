@@ -7,6 +7,8 @@ from __future__ import annotations
 import ctypes
 from typing import TYPE_CHECKING
 
+from xlsx_graft import quoted
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -25,9 +27,9 @@ class Sheet:
     def __init__(self, book: Book, which: str | int) -> None:
         # bool is an int, and no index.
         if isinstance(which, bool) or not isinstance(which, str | int):
-            raise TypeError(f"a sheet is a name or an index from 0, not {which!r}")
+            raise TypeError(_no_sheet(which))
         if isinstance(which, int) and not 0 <= which <= MAX_INDEX:
-            raise ValueError(f"a sheet is a name or an index from 0, not {which!r}")
+            raise ValueError(_no_sheet(which))
         self._book = book
         self._which = which
 
@@ -55,3 +57,7 @@ class Sheet:
                 yield row
         finally:
             self._book.close_rows(rows)
+
+
+def _no_sheet(which: object) -> str:
+    return f"a sheet is a name or an index from 0, not {quoted.of(repr(which))}"

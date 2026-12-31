@@ -77,6 +77,33 @@ foreach (var d in result.Diagnostics)
 A workbook's dates and times are wall-clock times with no zone, and are
 given as such: no time zone is applied.
 
+## Messages and their `Detail`
+
+A `Diagnostic`'s `Message` is one short line. When it quotes a path, a sheet
+name you gave or the operating system's words and cuts the text or takes a
+character from it, `Detail` is the same message with the text whole, line feeds
+and control characters included; otherwise `Detail` is `null`. So
+`Detail ?? Message` is all there is to show:
+
+```csharp
+if (result.Error is { } error)
+{
+    // As JSON (System.Text.Json), which escapes a line feed and what a terminal would act on.
+    Console.Error.WriteLine($"{error.Code}: {JsonSerializer.Serialize(error.Detail ?? error.Message)}");
+}
+```
+
+Log `Message`: it is one line. `Detail` keeps line feeds and control
+characters, and the diagnostic's `ToString()` holds it too, so escape them
+before you write them to a log or a terminal.
+
+`Detail` has no limit of its own: it is as long as the path, the name or the
+operating system's sentence it quotes. It is always valid Unicode. What a
+message quotes from the workbook stays cut, with no `Detail`, and so does the
+reason a result could not be read (`diagnostics_unreadable`). The diagnostics
+of `result.Diagnostics` have none (`detail` in `Args` of some codes is another
+thing, the workbook's words).
+
 ## Verifying a workbook
 
 ```csharp
@@ -281,25 +308,25 @@ value, in this example the formula in B4.
   input that cannot be read is an `io` error too, but `build` is called: the
   session reads the input itself. The session has no `Save` or `Close`, and a
   session used after `build` returned throws `ObjectDisposedException`.
-- There is one method on the session for each op except `create`, `open`
-  and `save`: `AddSheet`, `RenameSheet`, `DeleteSheet`, `MoveSheet`,
-  `SetSheetState`, `ActivateSheet`, `SetDefinedName`, `RemoveDefinedName`,
-  `Style`, `Rows`, `AppendRows`, `ReplaceRows`, `Cell`, `Merge`, `Unmerge`,
-  `ColumnWidth`, `RowHeight`, `FreezePanes`, `ProtectSheet` and
-  `UnprotectSheet`, and `StyleCell` for a `cell` op without a value. A
-  value the op needs is a required argument, in the order of the op's table
-  in the reference pages `write-ops-workbook` and `write-ops-content`
+- There is one method on the session for each op except `create`, `open` and
+  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`),
+  which have none yet and are written with `RawOp`: `AddSheet`, `RenameSheet`, `DeleteSheet`,
+  `MoveSheet`, `SetSheetState`, `ActivateSheet`, `SetDefinedName`,
+  `RemoveDefinedName`, `Style`, `Rows`, `AppendRows`, `ReplaceRows`, `Cell`,
+  `Merge`, `Unmerge`, `ColumnWidth`, `RowHeight`, `FreezePanes`, `ProtectSheet`
+  and `UnprotectSheet`, and `StyleCell` for a `cell` op without a value. A
+  value the op needs is a required argument, in the order of the op's table in
+  the reference pages `write-ops-workbook` and `write-ops-content`
   (`xlsx-graft reference <page>`); a key it may leave out is an optional
-  argument. An optional argument left out or `null` is not sent, and a
-  required `null` is sent as `null` (`ColumnWidth("Data", "B", null)`
-  removes the width). The keys of a `JsonObject` such as `font` or `allow`
-  may be snake_case or camelCase, and are sent in camelCase. A method
-  returns nothing. The package does not check the content of a value; the
-  engine does, and stops the session for one it does not take. An op that
-  has no method is written with `RawOp(JsonObject)`, with the engine's names
-  as they are. The package holds the ops and sends them once 64 KiB are
-  held, when `Stopped()` is called, when a row method is called, or when
-  `build` ends.
+  argument. An optional argument left out or `null` is not sent, and a required
+  `null` is sent as `null` (`ColumnWidth("Data", "B", null)` removes the
+  width). The keys of a `JsonObject` such as `font` or `allow` may be
+  snake_case or camelCase, and are sent in camelCase. A method returns nothing.
+  The package does not check the content of a value; the engine does, and stops
+  the session for one it does not take. An op that has no method, such as
+  `addTable`, is written with `RawOp(JsonObject)`, with the engine's names as
+  they are. The package holds the ops and sends them once 64 KiB are held, when
+  `Stopped()` is called, when a row method is called, or when `build` ends.
 - `Rows`, `AppendRows` and `ReplaceRows` take rows: an
   `IEnumerable<object?>`, read one at a time with `foreach`, each row a
   sequence of cells (an array or a `JsonArray`, for example), a `JsonObject`

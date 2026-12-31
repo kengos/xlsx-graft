@@ -40,6 +40,8 @@ final class ReadRun
      * The next row; or why this package cannot give it (the run is then
      * to be stopped); or null once stdout ended, {@see self::outcome()}
      * then saying how.
+     *
+     * @throws ClosedException as {@see CliChild::check()} does
      */
     public function next(Zone $zone): Row|Diagnostic|null
     {
@@ -60,7 +62,7 @@ final class ReadRun
                 $values = CellValues::call(CliJson::objects($object, 'cells'), $zone);
 
                 return $values instanceof Diagnostic
-                    ? new Diagnostic($values->code, "row {$number}: {$values->message}")
+                    ? CliDiagnostic::ofRow($number, $values)
                     : new Row($number, $values);
             } catch (\UnexpectedValueException) {
                 $this->invalid = true;
@@ -79,6 +81,8 @@ final class ReadRun
      * end line's error and diagnostics, or why there is none.
      *
      * @return array{Diagnostic|null, list<array{string, Diagnostic}>}|Diagnostic
+     *
+     * @throws ClosedException as {@see CliChild::check()} does
      */
     public function outcome(): array|Diagnostic
     {

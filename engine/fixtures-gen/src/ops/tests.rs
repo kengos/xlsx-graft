@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_replaced_chart_and_pivot_and_prints_each_path()
+fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_chart_and_pivot_sessions_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -73,15 +73,17 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 7 * sources.len() + 2);
-    assert_eq!(
-        lines[lines.len() - 2],
-        to.join("chart-replace.xlsx").to_str().unwrap()
-    );
-    assert_eq!(
-        lines[lines.len() - 1],
-        to.join("pivot-ops.xlsx").to_str().unwrap()
-    );
+    assert_eq!(lines[5], to.join("ops-auto-filter.xlsx").to_str().unwrap());
+    assert_eq!(lines[6], to.join("ops-add-table.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 7 + 8 * sources.len() + 4);
+    let single = [
+        "chart-replace",
+        "pivot-ops",
+        "pivot-follow",
+        "pivot-reorder",
+    ];
+    let single = single.map(|name| to.join(format!("{name}.xlsx")).to_str().unwrap().to_owned());
+    assert_eq!(lines[lines.len() - 4..], single);
     for line in &lines {
         assert!(Path::new(line).is_file(), "{line}");
     }
@@ -99,6 +101,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert!(to.join("macro-cells.xlsm").is_file());
     assert!(to.join("table-append.xlsx").is_file());
     assert!(to.join("macro-append.xlsm").is_file());
+    assert!(to.join("table-table.xlsx").is_file());
+    assert!(to.join("macro-table.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
     assert!(to.join("pivot-ops.xlsx").is_file());
 }
@@ -264,6 +268,75 @@ fn the_rows_workbook_has_the_rows_the_cells_and_the_layout_the_ops_give() {
         "{rows}"
     );
     assert!(!rows.contains(&"x".repeat(32_768)));
+}
+
+#[test]
+fn the_auto_filter_workbook_has_the_filter_of_each_sheet_and_the_hidden_name_of_its_range() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-auto-filter.xlsx");
+    for (part, filter) in [
+        ("xl/worksheets/sheet2.xml", r#"<autoFilter ref="A1:C4"/>"#),
+        ("xl/worksheets/sheet3.xml", r#"<autoFilter ref="A1:B3"/>"#),
+    ] {
+        let sheet = entry(&path, part).unwrap();
+        assert!(sheet.contains(filter), "{sheet}");
+    }
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(
+        workbook.contains(concat!(
+            r#"<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Sales 2026'!$A$1:$C$4</definedName>"#,
+            r#"<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Renamed!$A$1:$B$3</definedName></definedNames>"#,
+        )),
+        "{workbook}"
+    );
+}
+
+/// The `displayName`, the `ref` and the number of columns of the table part
+/// `number` of the workbook at `path`.
+fn table(path: &Path, number: u8) -> (String, String, String) {
+    let xml = entry(path, &format!("xl/tables/table{number}.xml")).unwrap();
+    let value = |key: &str| {
+        let (_, rest) = xml.split_once(&format!(" {key}=\"")).unwrap();
+        rest.split_once('"').unwrap().0.to_owned()
+    };
+    (value("displayName"), value("ref"), value("count"))
+}
+
+fn expected((name, range, columns): (&str, &str, &str)) -> (String, String, String) {
+    (name.to_owned(), range.to_owned(), columns.to_owned())
+}
+
+#[test]
+fn the_table_workbook_has_a_table_over_its_rows_and_two_side_by_side() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-add-table.xlsx");
+    for (number, of) in [
+        (1, ("Sales", "A1:B4", "2")),
+        (2, ("Dark", "A1:B5", "2")),
+        (3, ("Plain", "D1:D3", "1")),
+    ] {
+        assert_eq!(table(&path, number), expected(of));
+    }
+    let sheet = entry(&path, "xl/worksheets/sheet3.xml").unwrap();
+    let parts =
+        r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#;
+    assert!(sheet.contains(parts), "{sheet}");
+}
+
+#[test]
+fn an_opened_workbook_gets_one_more_table_on_its_first_worksheet() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    // The one table of the workbook is the part and the `id` 1.
+    let path = dir.path().join("table-table.xlsx");
+    assert_eq!(
+        table(&path, 2),
+        expected(("Added_Table", "AA1000:AB1001", "2"))
+    );
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains(r#"<tableParts count="2">"#), "{sheet}");
 }
 
 #[test]
@@ -539,4 +612,54 @@ fn a_protection_with_a_password_and_no_salt_is_written_with_a_salt_of_16_zero_by
         sheet.contains("saltValue=\"AAAAAAAAAAAAAAAAAAAAAA==\""),
         "{sheet}"
     );
+}
+
+/// The `ref`s of the table of the workbook at `path` and of its filter, and the
+/// id and the name of each of its columns.
+fn table_of(path: &Path) -> (Vec<String>, Vec<(String, String)>) {
+    let table = entry(path, "xl/tables/table1.xml").unwrap();
+    let value = |text: &str, key: &str| {
+        let (_, rest) = text.split_once(&format!(r#" {key}=""#)).unwrap();
+        rest.split_once('"').unwrap().0.to_owned()
+    };
+    let refs = ["<table ", "<autoFilter "].map(|tag| {
+        let (_, rest) = table.split_once(tag).unwrap();
+        value(&format!(" {rest}"), "ref")
+    });
+    let columns = table.split("<tableColumn ").skip(1);
+    let columns = columns.map(|column| {
+        let column = format!(" {column}");
+        (value(&column, "id"), value(&column, "name"))
+    });
+    (refs.to_vec(), columns.collect())
+}
+
+#[test]
+fn the_table_of_the_pivot_workbook_covers_the_rows_appended_and_keeps_its_ids_with_other_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let column = |id: &str, name: &str| (id.to_owned(), name.to_owned());
+    let (item, qty, price) = (
+        column("1", "Item"),
+        column("2", "Qty"),
+        column("3", "Price"),
+    );
+    let both = |range: &str| vec![range.to_owned(); 2];
+    let followed = table_of(&dir.path().join("pivot-follow.xlsx"));
+    assert_eq!(
+        followed,
+        (
+            both("A1:C7"),
+            vec![item.clone(), qty.clone(), price.clone()]
+        )
+    );
+    let reordered = table_of(&dir.path().join("pivot-reorder.xlsx"));
+    assert_eq!(reordered, (both("A1:C3"), vec![price, item, qty]));
+    for name in ["pivot-follow.xlsx", "pivot-reorder.xlsx"] {
+        let cache = entry(
+            &dir.path().join(name),
+            "xl/pivotCache/pivotCacheDefinition1.xml",
+        );
+        assert!(cache.unwrap().contains(r#"refreshOnLoad="1""#), "{name}");
+    }
 }

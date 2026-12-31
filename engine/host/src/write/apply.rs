@@ -16,7 +16,7 @@ use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_write::WriteLimits;
 
 /// The op names a line after the first may give.
-pub(in crate::write) const VALID: [&str; 21] = [
+pub(in crate::write) const VALID: [&str; 23] = [
     "addSheet",
     "renameSheet",
     "deleteSheet",
@@ -35,6 +35,8 @@ pub(in crate::write) const VALID: [&str; 21] = [
     "columnWidth",
     "rowHeight",
     "freezePanes",
+    "autoFilter",
+    "addTable",
     "protectSheet",
     "unprotectSheet",
     "save",
@@ -78,9 +80,9 @@ pub(super) fn op<R: Read + Seek>(
     }
     let parsed = content_op::read(raw, env.salt).map_err(|fault| match fault {
         ContentFault::Op(fault) => invalid(fault),
-        ContentFault::Salt(error) => {
-            Stop::io(format!("the salt of a password could not be made: {error}"))
-        }
+        ContentFault::Salt(error) => Stop::io_error(&error, |error| {
+            format!("the salt of a password could not be made: {error}")
+        }),
     });
     match parsed? {
         Some(content) => env.book.content(

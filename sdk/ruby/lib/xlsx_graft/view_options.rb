@@ -58,7 +58,7 @@ module XlsxGraft
       def json(options)
         JSON.generate(options)
       rescue JSON::GeneratorError, JSON::NestingError, EncodingError => e
-        raise ArgumentError, "the options cannot be written as JSON: #{e.message}"
+        raise ArgumentError, "the options cannot be written as JSON: #{Quoted.of(e.message)}"
       end
 
       def sized(json)
