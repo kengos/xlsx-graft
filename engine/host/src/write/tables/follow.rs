@@ -74,8 +74,8 @@ fn reaches(table: &ExistingTable, written: &WrittenCells) -> bool {
         && !written.arrays.meets(columns.0, columns.1)
 }
 
-/// Whether the cells `written` are in the empty row that `table` shows, for a
-/// table that keeps its `ref`.
+/// Whether a cell of `written` may be in the rows of the `ref` of `table`, in its
+/// columns, for a table that shows an empty row and keeps its `ref`.
 fn fills(table: &ExistingTable, written: &WrittenCells) -> bool {
     let (first, last) = written.rows;
     let range = table.range;

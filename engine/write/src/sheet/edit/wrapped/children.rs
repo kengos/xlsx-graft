@@ -1,6 +1,7 @@
 //! Which kinds of child of a part's root the markup compatibility elements
-//! hide from a reader of the root's children: [`WrappedChildren`], filled as
-//! `SheetEdit::open` reads a worksheet part or a table part, and [`Veiled`], what it found.
+//! hide from a reader of the root's children: [`WrappedChildren`], filled as a
+//! worksheet part (`SheetEdit::open`) or a table part (`ExistingTable::read`) is
+//! read, and [`Veiled`], what it found.
 
 use super::super::name::{Resolved, in_markup};
 
