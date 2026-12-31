@@ -1,24 +1,20 @@
 //! The message of `op_refused`, one for each reason of `reason/op/refusal.rs`.
-//! Those about a table are in `refused/table.rs`.
+//! Those about a table are in `refused/table.rs`, and those that give row numbers
+//! in `refused/rows.rs`.
 
+mod rows;
 mod table;
 
-use crate::{Echo, OpRefusal, OptionalNumber};
+use crate::{Echo, OpRefusal, OptionalNumber, RowArgs};
 
 /// The message of `op_refused` for `reason`, with `hint` as the reason defines
-/// it, `max` the largest value the op may give, `row` the row the op gave,
-/// `last_row` the last row written (for the first row of `appendRows`, the last
-/// row of the sheet), `last_column` the column of the last cell written in the
-/// last row written and `first_row` the first row `appendRows` wrote, each when
-/// the reason has one.
+/// it, `max` the largest value the op may give and `numbers` the numbers of rows
+/// and columns, each when the reason has one.
 pub(crate) fn refused_message(
     reason: OpRefusal,
     hint: &Echo,
     max: OptionalNumber,
-    row: OptionalNumber,
-    last_row: OptionalNumber,
-    last_column: OptionalNumber,
-    first_row: OptionalNumber,
+    numbers: RowArgs,
 ) -> String {
     match reason {
         OpRefusal::CorePropertiesExternal => format!(
@@ -72,19 +68,8 @@ pub(crate) fn refused_message(
         OpRefusal::RowsOnExistingSheet => String::from(
             "`rows` writes only to a sheet that the session added, and this sheet is in the workbook",
         ),
-        OpRefusal::CellBehindRows if last_column.0.is_some() => format!(
-            "the cell is not after the last cell written, which is in column {last_column} of row {last_row}"
-        ),
-        OpRefusal::CellBehindRows => {
-            format!(
-                "the cell is not after the rows written; the last row written is row {last_row}"
-            )
-        }
-        OpRefusal::RowOutOfOrder => {
-            format!(
-                "row {row} is not after row {last_row}, the last row written or, for the first row of `appendRows`, the last row of the sheet"
-            )
-        }
+        OpRefusal::CellBehindRows => rows::cell_behind(numbers),
+        OpRefusal::RowOutOfOrder => rows::out_of_order(numbers),
         OpRefusal::DateOutOfRange => String::from(
             "the date, time or elapsed time has no serial date-time in the date system of the workbook",
         ),
@@ -144,9 +129,7 @@ pub(crate) fn refused_message(
         OpRefusal::RowsOnAddedSheet => format!(
             "`appendRows` and `replaceRows` write to the rows of a sheet the workbook had; the rows of a sheet the session added are written with `{hint}`"
         ),
-        OpRefusal::RowInAppendedRows => format!(
-            "row {row} is not above row {first_row}, the first row `appendRows` wrote, so the op cannot change it"
-        ),
+        OpRefusal::RowInAppendedRows => rows::in_appended(numbers),
         OpRefusal::RowsReplaced => String::from(
             "`replaceRows` replaced the rows of the sheet, so the op cannot change its rows or add rows to it",
         ),

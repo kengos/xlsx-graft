@@ -3,13 +3,13 @@
 
 use super::{invalid_message, refused_message};
 use crate::Echo;
-use crate::{OpReason, OpRefusal, OptionalNumber};
+use crate::{OpReason, OpRefusal, OptionalNumber, RowArgs};
 
 /// The message of `op_refused` for `reason` with a `hint` and none of the
 /// numbers.
 fn refused(reason: OpRefusal, hint: &str) -> String {
     let none = OptionalNumber(None);
-    refused_message(reason, &Echo::new(hint), none, none, none, none, none)
+    refused_message(reason, &Echo::new(hint), none, RowArgs::default())
 }
 
 fn none() -> OptionalNumber {
@@ -141,10 +141,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
             PositionOutOfRange,
             &Echo::new(""),
             some(4),
-            OptionalNumber(None),
-            OptionalNumber(None),
-            OptionalNumber(None),
-            OptionalNumber(None)
+            RowArgs::default()
         ),
         "the position is past the end of the sheets; it must be 1 to 4"
     );
@@ -290,16 +287,13 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
 fn the_op_refusals_of_rows_cells_ranges_and_styles_have_a_sentence() {
     use OpRefusal::*;
     let numbers = |reason, hint: &str, max, row, last_row, last_column| {
-        let none = OptionalNumber(None);
-        refused_message(
-            reason,
-            &Echo::new(hint),
-            max,
+        let rows = RowArgs {
             row,
             last_row,
             last_column,
-            none,
-        )
+            ..RowArgs::default()
+        };
+        refused_message(reason, &Echo::new(hint), max, rows)
     };
     let none = OptionalNumber(None);
     assert_eq!(
@@ -373,10 +367,11 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
             RowInAppendedRows,
             &Echo::new(""),
             none,
-            some(12),
-            none,
-            none,
-            some(10)
+            RowArgs {
+                row: some(12),
+                first_row: some(10),
+                ..RowArgs::default()
+            }
         ),
         "row 12 is not above row 10, the first row `appendRows` wrote, so the op cannot change it"
     );
@@ -403,7 +398,7 @@ fn the_op_refusals_of_the_tables_added_have_a_sentence() {
     use OpRefusal::*;
     let most = |reason, max| {
         let hint = Echo::new("");
-        refused_message(reason, &hint, some(max), none(), none(), none(), none())
+        refused_message(reason, &hint, some(max), RowArgs::default())
     };
     for (found, expected) in [
         (
@@ -442,7 +437,6 @@ fn the_op_refusals_of_the_tables_added_have_a_sentence() {
 #[test]
 fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
     use OpRefusal::*;
-    let none = OptionalNumber(None);
     assert_eq!(
         refused(MergeTable, "J10:K12"),
         "the range overlaps the table `J10:K12`, and cells of a table cannot be merged"
@@ -460,10 +454,7 @@ fn the_op_refusals_of_the_layout_of_existing_sheets_have_a_sentence() {
             RowHeightsTooMany,
             &Echo::new(""),
             some(65_536),
-            none,
-            none,
-            none,
-            none
+            RowArgs::default()
         ),
         "the sheets of the session would hold more than 65536 rows with a height in all"
     );
