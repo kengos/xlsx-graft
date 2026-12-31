@@ -36,7 +36,7 @@
 
 use super::super::column_runs::ColumnRuns;
 use super::super::stop::Stop;
-use super::super::tables::{PlacedTable, Taken, off_filters, off_merges};
+use super::super::tables::{TableRange, Taken, off_filters, off_merges};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{
     CellRange, ColumnWidth, Columns, FrozenPanes, MergedCells, NewWorksheet, SheetError,
@@ -106,11 +106,7 @@ impl Layout {
     /// table, and `auto_filter_table` at the line of the last `autoFilter` op
     /// when its range does; the engine's failure when it refuses a value the
     /// ops were checked for.
-    pub(super) fn apply(
-        self,
-        sheet: &mut NewWorksheet,
-        tables: &[PlacedTable],
-    ) -> Result<(), Stop> {
+    pub(super) fn apply(self, sheet: &mut NewWorksheet, tables: &[TableRange]) -> Result<(), Stop> {
         sheet.columns = columns(self.runs())?;
         sheet.panes = self.panes;
         sheet.auto_filter = self.auto_filter.map(|(range, _)| range);

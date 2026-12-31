@@ -36,7 +36,7 @@ use xlsx_graft_package::PartName;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::table::NewTable;
 
-pub(super) use overlap::{Taken, apart, off_filters, off_merges};
+pub(super) use overlap::{TableRange, Taken, apart, off_filters, off_merges};
 
 /// The tables added to one sheet, each with the line of its op, in the order
 /// of the ops.

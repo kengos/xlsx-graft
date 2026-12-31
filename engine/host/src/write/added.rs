@@ -31,7 +31,7 @@ mod shared;
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
-use super::tables::{HeldTables, PlacedTable, apart};
+use super::tables::{HeldTables, PlacedTable, TableRange, apart};
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
@@ -184,8 +184,9 @@ impl<'s> AddedSheet<'s> {
             self.shared.borrow_mut().rows = Some(spooled);
         }
         let tables = self.tables.placed(rows.map_or(0, |(_, last)| last));
-        apart(iter::empty(), &tables)?;
-        self.layout.apply(&mut self.shared.borrow_mut(), &tables)?;
+        let given: Vec<TableRange> = tables.iter().map(TableRange::from).collect();
+        apart(iter::empty(), &given)?;
+        self.layout.apply(&mut self.shared.borrow_mut(), &given)?;
         Ok(FinishedSheet {
             rows,
             tables,

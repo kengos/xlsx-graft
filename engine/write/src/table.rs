@@ -16,9 +16,11 @@
 //! defined name has its name
 //! ([`StructureEdit::add_table_name`](crate::structure::StructureEdit::add_table_name)).
 
+mod existing;
 mod new;
 mod parts;
 
+pub(crate) use existing::ExistingTable;
 pub use new::NewTable;
 pub(crate) use parts::TABLE_MEDIA;
 pub use parts::TableParts;

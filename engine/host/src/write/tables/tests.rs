@@ -1,7 +1,7 @@
 //! The ranges of the tables of a sheet and the refusals of the ones that
 //! overlap, against a comparison of every pair of ranges.
 
-use super::{HeldTables, PlacedTable, Taken, apart, off_filters, off_merges};
+use super::{HeldTables, PlacedTable, TableRange, Taken, apart, off_filters, off_merges};
 use crate::write::content_op::AddTable;
 use crate::write::stop::Stop;
 use proptest::prelude::*;
@@ -19,7 +19,7 @@ fn range() -> impl Strategy<Value = CellRange> {
 }
 
 /// The tables of `ranges`, the first on line 1.
-fn tables(ranges: &[CellRange]) -> Vec<PlacedTable> {
+fn tables(ranges: &[CellRange]) -> Vec<TableRange> {
     let table = |(line, range): (u64, &CellRange)| PlacedTable {
         line,
         table: NewTable {
@@ -30,7 +30,8 @@ fn tables(ranges: &[CellRange]) -> Vec<PlacedTable> {
             filter_buttons: true,
         },
     };
-    (1..).zip(ranges).map(table).collect()
+    let placed = (1..).zip(ranges).map(table);
+    placed.map(|placed| TableRange::from(&placed)).collect()
 }
 
 fn overlap(a: CellRange, b: CellRange) -> bool {

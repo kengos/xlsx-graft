@@ -121,6 +121,8 @@ use xlsx_graft_cell::xml_attribute;
 pub use cached::CachedValues;
 pub use child::WorksheetChild;
 pub use columns::{ColumnWidth, Columns};
+pub(crate) use edit::name::is_main;
+pub(crate) use edit::tag::attribute;
 pub use edit::{MergeAllError, SheetEdit, SheetTable};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;

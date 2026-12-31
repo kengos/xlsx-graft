@@ -12,7 +12,7 @@ use xlsx_graft_xml::events::BytesStart;
 
 /// The value of the attribute `key` (without a prefix, as written) of
 /// `start`, as the XML reader normalizes it.
-pub(in crate::sheet) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
+pub(crate) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
     let found = start.attributes().flatten();
     let found = found.into_iter().find(|a| a.key.as_ref() == key);
     found.map(|a| {

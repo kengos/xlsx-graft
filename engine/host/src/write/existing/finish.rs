@@ -6,7 +6,7 @@ use super::{ExistingSheet, ValueOps};
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
-use crate::write::tables::{PlacedTable, Taken, apart, off_filters, off_merges};
+use crate::write::tables::{PlacedTable, TableRange, Taken, apart, off_filters, off_merges};
 use std::collections::HashMap;
 use std::io::{Read, Seek};
 use xlsx_graft_package::PartName;
@@ -34,7 +34,8 @@ impl ExistingSheet<'_> {
         self.formats.resolve(&mut edit, styles, open)?;
         let rows = self.rows.finish(&mut edit, &self.maker)?;
         let tables = self.tables.placed(edit.last_row());
-        apart(edit.tables().iter().map(|found| found.table), &tables)?;
+        let given: Vec<TableRange> = tables.iter().map(TableRange::from).collect();
+        apart(edit.tables().iter().map(|found| found.table), &given)?;
         // The lines are for the refusal of a merged range that overlaps a table
         // added.
         let lines = if tables.is_empty() {
@@ -47,12 +48,12 @@ impl ExistingSheet<'_> {
             range,
             line: lines.get(&range).copied(),
         };
-        off_merges(edit.merged_ranges().map(taken), &tables)?;
+        off_merges(edit.merged_ranges().map(taken), &given)?;
         let line = self.filter.line();
         self.filter.set_in(&mut edit)?;
         let filters = edit.auto_filter_ranges().iter();
         let filters = filters.map(|&range| Taken { range, line });
-        off_filters(filters, &tables)?;
+        off_filters(filters, &given)?;
         Ok(Finished {
             edit,
             part: self.part,
