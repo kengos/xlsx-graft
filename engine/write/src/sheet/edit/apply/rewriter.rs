@@ -6,12 +6,11 @@
 use super::super::SheetEdit;
 use super::super::append::Appended;
 use super::super::dimension;
-use super::super::name::is_markup;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
 use super::super::tag::{name_of, write_end};
-use super::super::wrapped::classify;
+use super::super::wrapped::{classify, is_wrapper};
 use super::Rw;
 use crate::WriteLimits;
 use crate::error::WriteError;
@@ -103,7 +102,7 @@ impl SheetRewriter {
         opened: bool,
     ) -> Result<(), WriteError> {
         let offset = rw.offset();
-        if opened && is_markup(&rw.resolve_element(start.name()), "AlternateContent") {
+        if is_wrapper(&rw.resolve_element(start.name()), opened) {
             self.wrappers += 1;
             self.edit.filter.wrapper(self.wrappers)?;
         }

@@ -3,6 +3,7 @@
 //! call that changes a kind refuses a part that keeps one in a wrapper.
 
 use super::super::name::{Resolved, child_kind, is_markup};
+use super::is_wrapper;
 use crate::sheet::WorksheetChild;
 
 /// A child of the worksheet's schema that a wrapper of the root holds.
@@ -47,11 +48,11 @@ impl WrappedChildren {
         }
         let in_wrapper = self.chain % 2 == 1;
         let links = if in_wrapper {
-            is_markup(name, "Choice") || is_markup(name, "Fallback")
+            opened && (is_markup(name, "Choice") || is_markup(name, "Fallback"))
         } else {
-            is_markup(name, "AlternateContent")
+            is_wrapper(name, opened)
         };
-        if links && opened {
+        if links {
             if self.chain == 0 {
                 self.wrappers += 1;
                 self.offset = offset;

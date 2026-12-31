@@ -6,7 +6,7 @@
 mod children;
 
 use super::apply::Rw;
-use super::name::{child_kind, is_markup};
+use super::name::{Resolved, child_kind, is_markup};
 use crate::error::WriteError;
 use crate::sheet::RootChild;
 use xlsx_graft_xml::events::{BytesStart, Event};
@@ -24,6 +24,13 @@ const MAX_EVENTS: usize = 256;
 pub(super) struct Held {
     pub(super) events: Vec<Event<'static>>,
     pub(super) depth: usize,
+}
+
+/// Whether the element `name` is an `mc:AlternateContent` that can hold
+/// elements: one with an end tag, which `opened` says. The wrappers counted
+/// when the part is opened and when it is written are the same ones.
+pub(super) fn is_wrapper(name: &Resolved<'_, '_>, opened: bool) -> bool {
+    opened && is_markup(name, "AlternateContent")
 }
 
 /// What the element `start` is as a child of the root, with the events read
@@ -44,7 +51,7 @@ pub(super) fn classify(
     if let Some(kind) = child_kind(&rw.resolve_element(start.name())) {
         return Ok((RootChild::Table(kind), held));
     }
-    if opened && is_markup(&rw.resolve_element(start.name()), "AlternateContent") {
+    if is_wrapper(&rw.resolve_element(start.name()), opened) {
         return look_ahead(rw, held);
     }
     Ok((RootChild::Other, held))
