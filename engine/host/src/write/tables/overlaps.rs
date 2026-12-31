@@ -39,11 +39,16 @@ impl Around<'_> {
     ///   `addTable` op: the range of the filter.
     pub(in super::super) fn check(&self, added: &[PlacedTable]) -> Result<(), Stop> {
         let ranges: Vec<CellRange> = added.iter().map(|placed| placed.table.range).collect();
-        let found = (self.table(added, &ranges))
-            .or_else(|| self.merge(&ranges))
-            .or_else(|| self.merged(added, &ranges))
-            .or_else(|| self.filter(added, &ranges));
-        found.map_or(Ok(()), Err)
+        // With no table added, only the filter of an op is to be compared, with
+        // the tables the sheet had.
+        let found = if added.is_empty() {
+            None
+        } else {
+            (self.table(added, &ranges))
+                .or_else(|| self.merge(&ranges))
+                .or_else(|| self.merged(added, &ranges))
+        };
+        (found.or_else(|| self.filter(added, &ranges))).map_or(Ok(()), Err)
     }
 
     /// Two tables that share a cell, one of them added.

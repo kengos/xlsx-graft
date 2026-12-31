@@ -25,7 +25,7 @@ pub(crate) fn first_overlap(
 /// `given` shares a cell with another of `given` or with one of `held`; two
 /// ranges of `held` are not compared. The pair is the first found from the
 /// top row of the sheet down, in O((n + k) log 16,384) for the n ranges of
-/// `held` and the k of `given`.
+/// `held` and the k of `given`, and at once when `given` is empty.
 ///
 /// The ranges are taken by top row, then left column, then position, down
 /// the sheet. A range of `held` looks for a range of `given` in a tree of
@@ -41,6 +41,9 @@ pub(crate) fn first_overlap(
 /// not.
 #[must_use]
 pub fn overlap_indices(held: &[CellRange], given: &[CellRange]) -> Option<(usize, usize)> {
+    if given.is_empty() {
+        return None;
+    }
     let all: Vec<CellRange> = held.iter().chain(given).copied().collect();
     let mut order: Vec<usize> = (0..all.len()).collect();
     order.sort_by_key(|&i| (all[i].first().row(), all[i].first().column(), i));
