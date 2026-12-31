@@ -32,15 +32,29 @@ const CHILDREN: &[&str] = &[
     r#"<q:autoFilter xmlns:q="urn:q"/>"#,
 ];
 
-/// A child, alone or in a wrapper.
+/// `count` children of [`CHILDREN`], one after another.
+fn children(count: std::ops::Range<usize>) -> impl Strategy<Value = String> {
+    proptest::collection::vec(proptest::sample::select(CHILDREN), count)
+        .prop_map(|children| children.concat())
+}
+
+/// A child, alone or, with others, in a wrapper of one or two `mc:Choice` and
+/// an `mc:Fallback`.
 fn child() -> impl Strategy<Value = String> {
-    let one = proptest::sample::select(CHILDREN);
-    prop_oneof![
-        5 => one.clone().prop_map(str::to_owned),
-        1 => one.prop_map(|child| format!(
-            r#"<mc:AlternateContent {MC}><mc:Choice Requires="x14">{child}</mc:Choice><mc:Fallback/></mc:AlternateContent>"#
-        )),
-    ]
+    let wrapper = (
+        children(0..4),
+        proptest::option::of(children(0..4)),
+        children(0..3),
+    )
+        .prop_map(|(first, second, fallback)| {
+            let choice =
+                |content: String| format!(r#"<mc:Choice Requires="x14">{content}</mc:Choice>"#);
+            let (first, second) = (choice(first), second.map_or(String::new(), choice));
+            format!(
+                "<mc:AlternateContent {MC}>{first}{second}<mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"
+            )
+        });
+    prop_oneof![5 => children(1..2), 1 => wrapper]
 }
 
 /// A worksheet, whole or cut at a share (of 1,000) of its length.
@@ -101,6 +115,13 @@ proptest! {
         let new = usize::from(filter);
         prop_assert_eq!(first.matches(r#"autoFilter ref="B2:D10"/>"#).count(), new, "{}", first);
         prop_assert_eq!(first.matches(r#"autoFilter ref="A1:C9""#).count(), 0, "{}", first);
+        // The filters of the sheet in `CHILDREN` are the ones with a `ref`: with
+        // none to remove nothing changes, else the sort is gone with the filter.
+        if filter || xml.contains("autoFilter ref=") {
+            prop_assert_eq!(first.matches(r#"sortState ref="A2:C9"/>"#).count(), 0, "{}", first);
+        } else {
+            prop_assert_eq!(&first, &xml);
+        }
         // What is written is opened again, and the same call changes nothing but
         // the place of a comment, which the filter written goes after.
         let plain = |text: &str| text.replace(COMMENT, "");

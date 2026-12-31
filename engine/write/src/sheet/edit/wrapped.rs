@@ -1,12 +1,17 @@
 //! What a child of the root is to the placer: a child of the table, an
 //! `mc:AlternateContent` that wraps one (looked ahead to the first element
-//! of its first `mc:Choice`), or another element.
+//! of its first `mc:Choice`), or another element. The look-ahead is a hint for
+//! the placement; what a wrapper holds in any place is in `wrapped/children.rs`.
+
+mod children;
 
 use super::apply::Rw;
 use super::name::{child_kind, is_markup};
 use crate::error::WriteError;
 use crate::sheet::RootChild;
 use xlsx_graft_xml::events::{BytesStart, Event};
+
+pub(super) use children::{WrappedChild, WrappedChildren};
 
 /// The most events looked ahead inside an `mc:AlternateContent`: past them
 /// the wrapper is an [`RootChild::Other`]. The events are held until the

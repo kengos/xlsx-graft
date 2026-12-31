@@ -2,16 +2,18 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, and the greatest row number of the `sheetData`'s rows.
+//! `autoFilter`, the children of the worksheet that an `mc:AlternateContent`
+//! holds, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
 use super::merges::{Entry, Merges};
-use super::name::{is_main, is_markup};
+use super::name::is_main;
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
 use super::tables;
 use super::tag::attribute;
+use super::wrapped::WrappedChildren;
 use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
@@ -48,13 +50,11 @@ struct Scan {
     /// `mc:Choice` (none in the `mc:Fallback`) counts as present too.
     has_views: bool,
     has_protection: bool,
-    /// Whether the last child of the root that started is an
-    /// `mc:AlternateContent`.
-    in_wrapper: bool,
-    /// Whether the root has an `autoFilter` child, or one inside an
-    /// `mc:AlternateContent` child of it: `apply` refuses to edit that one,
-    /// so a filter to remove is not left there in silence.
+    /// Whether the root has an `autoFilter` child.
     has_filter: bool,
+    /// The children of the worksheet that the `mc:AlternateContent` children
+    /// of the root hold, which `apply` does not edit.
+    wrapped: WrappedChildren,
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
@@ -73,14 +73,11 @@ impl Scan {
         start: &BytesStart<'_>,
         opened: bool,
     ) -> Result<(), XmlStreamError> {
-        let is = |local| is_main(&reader.resolve_element(start.name()), local);
+        let name = reader.resolve_element(start.name());
+        let is = |local| is_main(&name, local);
         self.has_views |= self.depth >= 1 && is("sheetViews");
-        let child = self.depth == 1 || self.in_wrapper;
-        self.has_filter |= child && is("autoFilter");
-        if self.depth == 1 {
-            let name = reader.resolve_element(start.name());
-            self.in_wrapper = is_markup(&name, "AlternateContent");
-        }
+        self.wrapped
+            .enter(&name, self.depth, opened, reader.offset());
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -89,6 +86,7 @@ impl Scan {
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("sheetProtection") => self.has_protection = true,
+            1 if is("autoFilter") => self.has_filter = true,
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 let range =
@@ -124,6 +122,7 @@ impl Scan {
 
     /// An end tag closes an element.
     fn leave(&mut self) {
+        self.wrapped.leave(self.depth);
         match self.depth {
             1 => self.section = None,
             2 => self.in_view = false,
@@ -214,7 +213,7 @@ impl SheetEdit {
             rows: RowOps::default(),
             cells: CellOps::new(part.clone()),
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
-            filter: FilterEdit::new(scan.has_filter),
+            filter: FilterEdit::new(scan.has_filter, &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
             appended: None,
             replaced: None,

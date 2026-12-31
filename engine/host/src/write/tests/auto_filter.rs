@@ -3,6 +3,7 @@
 //! whole `definedNames` and the whole result of each success, and the whole
 //! diagnostic of each refusal and fault.
 
+use super::existing_cells::workbook_with;
 use super::{ADD, CREATE, DATES, fixture, ops};
 use crate::support::{main_rels, played, rel_of, rels, zip, zip_entry, zip_names};
 use serde_json::{Value, json};
@@ -243,12 +244,22 @@ fn a_sheet_the_workbook_had_with_no_filter_gets_one_at_its_place_in_the_schema()
 
 #[test]
 fn a_strict_workbook_keeps_its_namespace() {
-    let strict = |bytes: &str| bytes.replace(MAIN, STRICT);
-    let input = workbook(&strict(&sheet("<sheetData/>")), "");
+    let strict = |body: &str| sheet(body).replace(MAIN, STRICT);
+    let before = strict("<sheetData/>");
+    let input = workbook_with(&[("Data", &before)], None, ("", true));
     let (_, bytes) = written(&[OPEN, &filter("Data", r#""A1:B2""#), SAVE], Some(&input));
     assert_eq!(
         data(&bytes),
-        strict(&sheet(r#"<sheetData/><autoFilter ref="A1:B2"/>"#))
+        strict(r#"<sheetData/><autoFilter ref="A1:B2"/>"#)
+    );
+    let book = zip_entry(&bytes, "xl/workbook.xml").unwrap();
+    assert!(
+        book.starts_with(&format!(r#"<workbook xmlns="{STRICT}""#)),
+        "{book}"
+    );
+    assert_eq!(
+        after_sheets(&bytes),
+        r#"<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">Data!$A$1:$B$2</definedName></definedNames>"#
     );
 }
 
@@ -322,6 +333,17 @@ fn null_on_a_sheet_with_no_filter_changes_no_part() {
     ];
     let (_, bytes) = written(&lines, Some(&input));
     assert_eq!(changed(&input, &bytes), Vec::<String>::new());
+}
+
+#[test]
+fn null_removes_the_name_of_a_sheet_that_has_no_filter() {
+    let input = workbook(
+        &sheet("<sheetData/>"),
+        &format!("<definedNames>{FILTER_NAME}</definedNames>"),
+    );
+    let (_, bytes) = written(&[OPEN, &filter("Data", "null"), SAVE], Some(&input));
+    assert_eq!(after_sheets(&bytes), "");
+    assert_eq!(changed(&input, &bytes), ["xl/workbook.xml"]);
 }
 
 #[test]
@@ -514,13 +536,25 @@ fn an_overlap_of_a_merge_with_a_table_is_reported_before_the_one_of_the_filter()
 
 #[test]
 fn a_filter_the_workbook_holds_in_an_alternate_content_is_not_left_there_in_silence() {
-    let body = sheet(
-        r#"<sheetData/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x" xmlns:x="urn:x"><autoFilter ref="A1:B2"/></mc:Choice></mc:AlternateContent>"#,
-    );
-    let input = workbook(&body, "");
-    for range in [r#""A1:C9""#, "null"] {
-        let first = found(&[OPEN, &filter("Data", range), SAVE], Some(&input));
-        assert_eq!(first["code"], "xml_schema_invalid", "{range}");
-        assert_eq!(first["args"]["name"], "autoFilter", "{range}");
+    for content in [
+        r#"<mc:Choice Requires="x"><autoFilter ref="A1:B2"/></mc:Choice>"#,
+        r#"<mc:Choice Requires="x"/><mc:Fallback><autoFilter ref="A1:B2"/></mc:Fallback>"#,
+    ] {
+        let body = sheet(&format!(
+            r#"<sheetData/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:x">{content}</mc:AlternateContent>"#
+        ));
+        let offset = body.find("<mc:AlternateContent").unwrap();
+        let input = workbook(&body, "");
+        for range in [r#""A1:C9""#, "null"] {
+            assert_eq!(
+                found(&[OPEN, &filter("Data", range), SAVE], Some(&input)),
+                json!({
+                    "code": "xml_schema_invalid",
+                    "args": {"offset": offset, "reason": "unexpected_element", "name": "autoFilter"},
+                    "location": {"part": format!("/{DATA}")},
+                }),
+                "{range} {content}"
+            );
+        }
     }
 }

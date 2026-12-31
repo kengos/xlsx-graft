@@ -6,6 +6,7 @@
 use super::super::SheetEdit;
 use super::super::append::Appended;
 use super::super::dimension;
+use super::super::name::is_markup;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
@@ -29,6 +30,8 @@ pub(super) struct SheetRewriter {
     prefix: String,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
+    /// How many `mc:AlternateContent` with an end tag came so far.
+    wrappers: usize,
     /// How many `cols` came so far.
     col_elements: usize,
     /// The last column a `col` read covers (0 before the first).
@@ -42,6 +45,7 @@ impl SheetRewriter {
             edit,
             prefix: String::new(),
             seen: BTreeSet::new(),
+            wrappers: 0,
             col_elements: 0,
             covered: 0,
         }
@@ -99,6 +103,10 @@ impl SheetRewriter {
         opened: bool,
     ) -> Result<(), WriteError> {
         let offset = rw.offset();
+        if opened && is_markup(&rw.resolve_element(start.name()), "AlternateContent") {
+            self.wrappers += 1;
+            self.edit.filter.wrapper(self.wrappers)?;
+        }
         let (child, held) = classify(rw, &start, opened)?;
         let placement = self.placer.start(child);
         for due in placement.due {
