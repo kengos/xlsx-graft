@@ -61,7 +61,7 @@ func listFake(t *testing.T, body string) Result[[]SheetInfo] {
 
 func TestAnEndLineIsTheResult(t *testing.T) {
 	diagnostic := `{"code":"x_y","severity":"warning","message":"m","args":{"n":1},"location":{"part":"/p"},"decidedBy":{"rule":{"id":"r"}},"fix":null,"origin":"o"}`
-	end := `{"ok":false,"sheet":null,"rows":0,"error":{"code":"sheet_not_found","message":"no sheet"},"diagnostics":[` + diagnostic + `]}`
+	end := `{"ok":false,"sheet":null,"rows":0,"error":{"code":"sheet_not_found","message":"no sheet","detail":null},"diagnostics":[` + diagnostic + `]}`
 	got, read := readFake(t, lines(`{"row":2,"cells":[{"type":"number","value":3}]}`, end)+"exit 1")
 
 	refusal := problem("sheet_not_found", "no sheet")
@@ -105,7 +105,7 @@ func TestOutputOutOfTheContractIsInvalidOutput(t *testing.T) {
 		"args that are no object":       {`{"ok":true,"sheet":null,"rows":0,"error":null,"diagnostics":[{"code":"c","severity":"error","message":"m","args":[],"location":{},"decidedBy":null,"fix":null}]}`},
 		"a diagnostic that is null":     {`{"ok":true,"sheet":null,"rows":0,"error":null,"diagnostics":[null]}`},
 		"an error that is no object":    {`{"ok":false,"sheet":null,"rows":0,"error":"x","diagnostics":[]}`},
-		"an error without code":         {`{"ok":false,"sheet":null,"rows":0,"error":{"message":"m"},"diagnostics":[]}`},
+		"an error without code":         {`{"ok":false,"sheet":null,"rows":0,"error":{"message":"m","detail":null},"diagnostics":[]}`},
 		"ok that is no boolean":         {`{"ok":1,"sheet":null,"rows":0,"error":null,"diagnostics":[]}`},
 		"diagnostics that are no list":  {`{"ok":true,"sheet":null,"rows":0,"error":null,"diagnostics":{}}`},
 		"a row number that is no int":   {`{"row":"1","cells":[]}`, endLine, `{"row":"1","cells":[]}`},

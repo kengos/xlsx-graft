@@ -49,8 +49,16 @@ func (r Result[T]) Failed() bool {
 type Diagnostic struct {
 	// Code is the stable, machine-readable part.
 	Code string
-	// Message is for people.
+	// Message is for people: one short line when it quotes a path, a name, a
+	// location or the operating system's words.
 	Message string
+	// Detail is Message with the text it quotes whole, line feeds and control
+	// characters included, and "" when Message says it all, or when what it
+	// cuts is the workbook's or the CLI's output. It is the engine's
+	// `error.detail`, or this package's own for a diagnostic it makes, and
+	// valid UTF-8. A diagnostic of [Result.Diagnostics] has none
+	// (Args["detail"] of some codes is another thing: the workbook's words).
+	Detail string
 	// Severity is "error", "warn" or "notice".
 	Severity string
 	// Args are the values the message names, by name.

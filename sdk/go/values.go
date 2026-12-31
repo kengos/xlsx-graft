@@ -111,7 +111,7 @@ func cellValue(f *fields, cell object, loc *time.Location) (any, *Diagnostic) {
 		if f.err != nil {
 			return nil, nil
 		}
-		d := problem("unknown_value", fmt.Sprintf("the CLI returned a value of type %s, which this package does not know", kind))
+		d := problem("unknown_value", fmt.Sprintf("the CLI returned a value of type %s, which this package does not know", quoted(kind)))
 		return nil, &d
 	}
 }
@@ -155,7 +155,9 @@ func moment(wall []int, loc *time.Location) (any, *Diagnostic) {
 		why = "its daylight saving skips it"
 	}
 	shown := Date{wall[0], time.Month(wall[1]), wall[2]}.String() + " " + TimeOfDay{wall[3], wall[4], wall[5], wall[6]}.String()
-	d := problem("datetime_unrepresentable", fmt.Sprintf("%s cannot be placed in %s: %s", shown, loc, why))
+	d := problemQuoting("datetime_unrepresentable", loc.String(), func(zone string) string {
+		return fmt.Sprintf("%s cannot be placed in %s: %s", shown, zone, why)
+	})
 	return nil, &d
 }
 

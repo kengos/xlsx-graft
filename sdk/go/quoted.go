@@ -17,6 +17,11 @@ func quoted(text string) string {
 	return cut(oneLine(text))
 }
 
+// valid is all of text as valid UTF-8, each byte that is none U+FFFD.
+func valid(text string) string {
+	return string([]rune(text))
+}
+
 // oneLine is text with each run of what is not graphic (control and format
 // characters, line and paragraph separators, private-use and unassigned ones)
 // as one space, at its ends too. Text that is not UTF-8 keeps its printable
