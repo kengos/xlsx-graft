@@ -84,6 +84,27 @@ for (Diagnostic d : result.diagnostics()) {
 A workbook's dates and times are wall-clock times with no zone, and are
 given as such: no time zone is applied.
 
+## Messages and their `detail`
+
+A `Diagnostic`'s `message()` is one short line. When it quotes a path, a sheet
+name you gave or the operating system's words and cuts the text or takes a
+character from it, `detail()` is the same message with the text whole, line
+feeds and control characters included; otherwise `detail()` is null. So this is
+all there is to show:
+
+```java
+Diagnostic error = result.error();
+if (error != null) {
+  System.err.println(
+      error.code() + ": " + (error.detail() != null ? error.detail() : error.message()));
+}
+```
+
+`detail()` is as long as what you passed, and holds no unpaired surrogate. What
+a message quotes from the workbook stays cut, with no `detail()`; the
+diagnostics of `result.diagnostics()` have none (`args().get("detail")` of some
+codes is another thing, the workbook's words).
+
 ## Verifying a workbook
 
 ```java
