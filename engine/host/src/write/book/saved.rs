@@ -43,7 +43,7 @@ pub(in super::super) struct Edits<R> {
     /// application other than Excel; none otherwise.
     pub(in super::super) cached: Vec<PartName>,
     /// The worksheets the workbook had that no sheet op deleted, that the session
-    /// wrote a value to: a `cell` op with a tag, a `merge` with
+    /// wrote a value to: a `cell` op with a tag, an `addTable`, a `merge` with
     /// `clearValues`, an `appendRows` or a `replaceRows`, whether or not the op
     /// gave a row. The pivot cache definitions whose data is on one of them are
     /// set to be refreshed when the workbook is opened.
@@ -213,9 +213,9 @@ impl<R: Read + Seek> Book<'_, R> {
 }
 
 /// Whether the session wrote a value to the worksheet whose edit is `finished`: a
-/// `cell` op with a tag, a `merge` with `clearValues`, or an `appendRows` or
-/// `replaceRows` op (also one that gave no row). A format, a height, a
-/// merged range, a width, a pane and a protection are not values.
+/// `cell` op with a tag, an `addTable`, a `merge` with `clearValues`, or an
+/// `appendRows` or `replaceRows` op (also one that gave no row). A format, a
+/// height, a merged range, a width, a pane and a protection are not values.
 fn wrote_values(finished: &Finished) -> bool {
     !finished.writers.is_empty() || !finished.clears.is_empty() || finished.rows.is_some()
 }

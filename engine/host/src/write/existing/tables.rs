@@ -4,9 +4,9 @@
 //! is opened, and a formula that owns one of the cells is `cell_in_formula` at
 //! the `/at` of the op), and the table is held until the session saves.
 //!
-//! No later op writes a value to the header: a `cell` op that does, or a
-//! `merge` with `clearValues` that clears a cell of it, is `table_header` when
-//! it is applied, with the range of the header as the hint.
+//! A later op that writes a value to the header is refused: a `cell` op that
+//! does, or a `merge` with `clearValues` that clears a cell of it, is
+//! `table_header` when it is applied, with the range of the header as the hint.
 
 use super::cells::Writer;
 use super::{ExistingSheet, engine};

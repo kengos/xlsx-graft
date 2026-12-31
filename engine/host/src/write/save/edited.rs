@@ -34,12 +34,12 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 ///
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
-/// for its pivot cache definitions, the sheet ops, the worksheet edits, the
-/// removal of the cached values, the styles part, the pivot cache definitions
-/// or the metadata part. When more than one step fails, the error returned is
+/// for its pivot cache definitions, the sheet ops, the parts of the tables
+/// added, the worksheet edits, the removal of the cached values, the styles
+/// part, the pivot cache definitions or the metadata part. When more than one step fails, the error returned is
 /// that of the first in this order: the reading of the workbook, the sheet
-/// ops, the worksheet edits, the cached values, the styles part, the pivot
-/// cache definitions, the metadata, the dates. A workbook that
+/// ops, the parts of the tables added, the worksheet edits, the cached values,
+/// the styles part, the pivot cache definitions, the metadata, the dates. A workbook that
 /// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
 /// the diagnostic of the reading is not reported, in the same way as the
 /// session does not report the findings of the workbook it opened

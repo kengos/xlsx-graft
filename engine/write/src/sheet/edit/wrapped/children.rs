@@ -37,7 +37,9 @@ pub(in crate::sheet::edit) struct WrappedChild {
 /// kind or compares a range with it, refuses the part when a child of the kind
 /// is here ([`first_of`](Self::first_of)). The child is neither read nor
 /// changed: which `mc:Choice` an application takes is not known, so neither is
-/// what the sheet holds.
+/// what the sheet holds. A call that changes another kind (the merged
+/// ranges, the protection) does not ask here: only the wrappers that the
+/// look-ahead of the placer finds refuse the part.
 #[derive(Debug, Default)]
 pub(in crate::sheet::edit) struct WrappedChildren {
     found: Vec<WrappedChild>,
