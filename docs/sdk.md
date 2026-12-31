@@ -1860,7 +1860,8 @@ are sent in chunks.
   `float32` has the fewest digits that read back as that `float32` (`0.1`).
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself, and
-  `autoFilter`, which has no method yet: the raw op method sends it.
+  `autoFilter` and `addTable`, which have no method yet: the raw op method
+  sends them.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,

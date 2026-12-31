@@ -43,6 +43,7 @@ Deletes a sheet.
 | `op` | string, required | `deleteSheet` |
 | `sheet` | string, required | The sheet to delete |
 
+- The tables that `addTable` ops added to the sheet are deleted with it, and their names can be used again. The name of a table the sheet had in the workbook cannot. A formula that names a table of the sheet is not changed.
 - Faults: `required`, `wrong_type`, `unknown_key`, and the refusals `sheet_missing`, `last_sheet` (the workbook's only sheet) and `last_visible_sheet` (the workbook would have no visible sheet).
 
 ## moveSheet
