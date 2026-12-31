@@ -1595,20 +1595,23 @@ message of an exception wraps keeps its whole text.
 
 The message of a `Diagnostic` an SDK makes itself follows the rule too: it is
 one line, and short, whether it quotes a path, an error of the operating system
-or the CLI's output. When the quote says less than a text of the caller's or of
-the operating system's, the diagnostic has the whole message in its
-[`detail`](#the-detail-of-an-error).
+or the CLI's output. When the quote says less than a text of the caller's, of
+the operating system's or of the CLI's stderr, the diagnostic has the whole
+message in its [`detail`](#the-detail-of-an-error); what the CLI wrote to stdout
+is never there.
 
 The rule does not cover:
 
 - a value the environment gives, such as the path of the engine library or the
   CLI in the message that says it cannot be loaded or run: whoever reads it
   needs all of it, and its line breaks stay;
-- the name of a type;
+- the name of a type of the language's (the type of a cell that the engine or
+  the CLI returned is quoted);
 - the message of a `Diagnostic` that comes from the engine, which the SDK gives
   as it is. The engine keeps the names, keys, values, paths and sentences of the
   operating system it quotes short by itself, with its `Echo` (below), and has
-  the whole of a cut message in [`detail`](#the-detail-of-an-error);
+  the whole of a message in [`detail`](#the-detail-of-an-error) when what it
+  cuts is the caller's or the operating system's;
 - a message of the engine's that refuses a value, such as a `range` of
   `describe-sheet` or a key of a policy: the engine keeps each value short, and
   a second cut would take off the reason after it. The message about a policy
@@ -1662,7 +1665,7 @@ the detail is 0 for a `null`), and the Node.js addon returns `message` and
 `detail` beside `status`. The text output of the CLI and of the MCP tools has
 `message` alone. `sheets` and `read` have no result when the file cannot be
 opened, in JSON either: a line on stderr says why, with the path whole, its
-line feeds too. An element of `diagnostics` has no
+line feeds too. An element of `diagnostics` that the engine gives has no
 `detail` of this kind: `args.detail` of some codes quotes the workbook, and is
 an `Echo`.
 
@@ -1678,22 +1681,27 @@ sentence with that text whole when it is another sentence.
 
 | `code` | SDKs | What `message` quotes | `detail` when `message` says less |
 | --- | --- | --- | --- |
-| `io`: a path the engine does not take (not UTF-8), whose file the SDK reads and cannot | Ruby, Python, .NET, Java, JavaScript | the language's error | the whole sentence |
+| `io`: a path the engine does not take (not UTF-8; in .NET, Java and JavaScript, not well-formed UTF-16), when the SDK cannot read its file | Ruby, Python, .NET, Java, JavaScript | the language's error | the whole sentence |
 | `io`: a temporary file that cannot be written (in Go, or read back) | PHP, Go | the language's error | the whole sentence |
 | `exit_status` | PHP, Go | stderr | the whole sentence, with all of stderr but the ASCII white space at its ends |
 | `datetime_unrepresentable` | Ruby, JavaScript, PHP, Go | the name of the time zone (Ruby: the object's `inspect` and its error) | the whole sentence |
-| `unknown_value`, `invalid_output`, `diagnostics_unreadable` | those that have the code | what the engine or the CLI returned | none: it may be the workbook's |
+| `unknown_value`, `invalid_output`, `diagnostics_unreadable` | those that have the code | what the engine or the CLI returned, or the language's error about it | none: it may be the workbook's |
 
 - **It is always valid Unicode**: in the whole text a byte that is not UTF-8, or
   a lone surrogate, is U+FFFD. Line feeds and control characters stay, so
   whoever writes a `detail` to a log or a terminal escapes it; `message` is the
-  line to log.
+  line to log. A text the language has already escaped stays as it wrote it:
+  Python's error writes the file's name as its `repr` (a line feed as `\n`, a
+  byte that is not UTF-8 as `\udcff`), and so do Ruby's `inspect` and the JSON
+  string JavaScript writes the time zone's name as.
 - **It has no limit of its own**: it is as long as what the caller passed, what
   the operating system says or, for `exit_status`, what the CLI wrote to stderr.
-- **The reason can be in `detail` alone.** The SDK quotes stderr and the error
-  of the language as one text, and the reason comes after the path in it. So the
-  message of `sheets` or `read` for a file that cannot be opened (`exit_status`)
-  loses the reason to a long path, where the engine's `io` keeps it.
+- **In PHP and Go the reason can be in `detail` alone.** The SDK quotes stderr,
+  and the error about a temporary file, as one text, and the reason comes after
+  the path in it. So the message of `sheets` or `read` for a file that cannot be
+  opened (`exit_status`) loses the reason to a long path, where the engine's
+  `io` keeps it. In the other SDKs the order is the one of the language's error,
+  and most say the reason before the path.
 - **`row N: ` goes before both** in a stop of the SDK's own that names the row.
 - **An element of `diagnostics` can have one when the SDK made it**: the version
   call lists its failure there, an `exit_status` in PHP and Go.
