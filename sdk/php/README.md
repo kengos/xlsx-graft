@@ -399,8 +399,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets may be left out; give it by
-  name:
+  package sends itself, and `autoFilter`, which has none yet and is written with
+  `rawOp`. An argument in brackets may be left out; give it by name:
 
   ```text
   addSheet($name, [position:])                 cell($sheet, $at, $value, [style:, replaceFormat:])
