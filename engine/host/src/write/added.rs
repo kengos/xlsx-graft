@@ -35,6 +35,7 @@ use super::tables::{HeldTables, PlacedTable, apart};
 use super::totals::{Held, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
+use std::iter;
 use xlsx_graft_write::sheet::CellRange;
 
 pub(super) use refusal::{AddedOp, accepted};
@@ -183,7 +184,7 @@ impl<'s> AddedSheet<'s> {
             self.shared.borrow_mut().rows = Some(spooled);
         }
         let tables = self.tables.placed(rows.map_or(0, |(_, last)| last));
-        apart(&[], &tables)?;
+        apart(iter::empty(), &tables)?;
         self.layout.apply(&mut self.shared.borrow_mut(), &tables)?;
         Ok(FinishedSheet {
             rows,

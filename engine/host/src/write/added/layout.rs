@@ -120,9 +120,8 @@ impl Layout {
             range,
             line: Some(line),
         };
-        off_merges(&self.merges.iter().map(taken).collect::<Vec<_>>(), tables)?;
-        let filters: Vec<Taken> = self.auto_filter.iter().map(taken).collect();
-        off_filters(&filters, tables)
+        off_merges(self.merges.iter().map(taken), tables)?;
+        off_filters(self.auto_filter.iter().map(taken), tables)
     }
 
     /// The columns that have a width as `(first, last, width)`, the columns of

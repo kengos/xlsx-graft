@@ -5,6 +5,7 @@ use super::{HeldTables, PlacedTable, Taken, apart, off_filters, off_merges};
 use crate::write::content_op::AddTable;
 use crate::write::stop::Stop;
 use proptest::prelude::*;
+use std::iter;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::table::NewTable;
@@ -57,6 +58,15 @@ fn parsed(hint: &str) -> CellRange {
     CellRange::parse(hint).unwrap()
 }
 
+#[test]
+fn the_other_ranges_of_a_sheet_are_not_read_when_no_table_is_added() {
+    let taken = || iter::from_fn(|| -> Option<Taken> { panic!("a range was read") });
+    assert_eq!(place(off_merges(taken(), &[])), None);
+    assert_eq!(place(off_filters(taken(), &[])), None);
+    let part = iter::from_fn(|| -> Option<CellRange> { panic!("a range was read") });
+    assert_eq!(place(apart(part, &[])), None);
+}
+
 proptest! {
     #[test]
     fn tables_are_refused_exactly_when_two_of_them_share_a_cell(
@@ -66,7 +76,7 @@ proptest! {
         let any = added.iter().enumerate().any(|(at, table)| {
             part.iter().chain(&added[..at]).any(|other| overlap(*table, *other))
         });
-        let found = place(apart(&part, &tables(&added)));
+        let found = place(apart(part.iter().copied(), &tables(&added)));
         prop_assert_eq!(found.is_some(), any);
         if let Some((line, op, hint)) = found {
             prop_assert_eq!(op, "addTable");
@@ -83,13 +93,13 @@ proptest! {
         added in proptest::collection::vec(range(), 0..4),
     ) {
         let placed = tables(&added);
-        prop_assume!(apart(&[], &placed).is_ok());
+        prop_assume!(apart(iter::empty(), &placed).is_ok());
         let taken = |&(range, line): &(CellRange, Option<u64>)| Taken { range, line };
         let taken: Vec<Taken> = others.iter().map(taken).collect();
         let any = added.iter().any(|a| others.iter().any(|(b, _)| overlap(*a, *b)));
         for (found, name) in [
-            (off_merges(&taken, &placed), "merge"),
-            (off_filters(&taken, &placed), "autoFilter"),
+            (off_merges(taken.iter().copied(), &placed), "merge"),
+            (off_filters(taken.iter().copied(), &placed), "autoFilter"),
         ] {
             let found = place(found);
             prop_assert_eq!(found.is_some(), any);
