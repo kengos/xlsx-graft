@@ -392,16 +392,16 @@ says:
 
 ```python
 if result.error:
-    print(f"{result.error.code}: {result.error.detail or result.error.message}", file=sys.stderr)
+    # repr escapes a line break and what a terminal would act on.
+    print(f"{result.error.code}: {result.error.detail or result.error.message!r}", file=sys.stderr)
 ```
 
 Log `message`: it is one line. `detail` keeps line breaks and control
 characters, so escape it before you write it to a log or a terminal.
 
-`detail` is as long as what you passed, may hold line breaks and control
-characters, and is always valid Unicode. A diagnostic of `result.diagnostics`
-has none (`args["detail"]` of some codes is another thing: the workbook's
-words).
+`detail` is as long as what you passed, and always valid Unicode. A diagnostic
+of `result.diagnostics` has none (`args["detail"]` of some codes is another
+thing: the workbook's words).
 
 ## Where the engine library comes from
 
