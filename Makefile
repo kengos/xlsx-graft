@@ -283,7 +283,9 @@
 #                               style declaration), ops-rows.xlsx (create, two
 #                               sheets, styles, and rows, cell, merge,
 #                               columnWidth, freezePanes and protectSheet ops
-#                               on one of them), and for each workbook of
+#                               on one of them), ops-auto-filter.xlsx (create,
+#                               two sheets of rows with an autoFilter on
+#                               each, one renamed), and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
 #                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at

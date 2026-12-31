@@ -73,7 +73,8 @@ fn run_writes_the_created_workbooks_seven_sessions_of_each_fixture_and_the_repla
     assert_eq!(lines[2], to.join("ops-sheets.xlsx").to_str().unwrap());
     assert_eq!(lines[3], to.join("ops-rows.xlsx").to_str().unwrap());
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 5 + 7 * sources.len() + 2);
+    assert_eq!(lines[5], to.join("ops-auto-filter.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 6 + 7 * sources.len() + 2);
     assert_eq!(
         lines[lines.len() - 2],
         to.join("chart-replace.xlsx").to_str().unwrap()
@@ -264,6 +265,28 @@ fn the_rows_workbook_has_the_rows_the_cells_and_the_layout_the_ops_give() {
         "{rows}"
     );
     assert!(!rows.contains(&"x".repeat(32_768)));
+}
+
+#[test]
+fn the_auto_filter_workbook_has_the_filter_of_each_sheet_and_the_hidden_name_of_its_range() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-auto-filter.xlsx");
+    for (part, filter) in [
+        ("xl/worksheets/sheet2.xml", r#"<autoFilter ref="A1:C4"/>"#),
+        ("xl/worksheets/sheet3.xml", r#"<autoFilter ref="A1:B3"/>"#),
+    ] {
+        let sheet = entry(&path, part).unwrap();
+        assert!(sheet.contains(filter), "{sheet}");
+    }
+    let workbook = entry(&path, "xl/workbook.xml").unwrap();
+    assert!(
+        workbook.contains(concat!(
+            r#"<definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Sales 2026'!$A$1:$C$4</definedName>"#,
+            r#"<definedName name="_xlnm._FilterDatabase" localSheetId="1" hidden="1">Renamed!$A$1:$B$3</definedName></definedNames>"#,
+        )),
+        "{workbook}"
+    );
 }
 
 #[test]

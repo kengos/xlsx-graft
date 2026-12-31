@@ -314,7 +314,9 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # body of its table, and of a style alone on B1, a header cell, and `save`; the
 # pivot cache that reads the table is set to refresh on load), ops-sheets.xlsx
 # (`create`, the sheet ops and a `style` declaration, with created and modified
-# dates) and ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
+# dates), ops-auto-filter.xlsx (`create`, two sheets of rows with an
+# `autoFilter` on each, one of them renamed after it, and `save`) and
+# ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
 # `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops on one
 # of them). Runs in the toolchain image like fixtures:blank, and is not a gate
 # and not a member of verify: it prints the release build's output and the

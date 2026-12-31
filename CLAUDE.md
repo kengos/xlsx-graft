@@ -133,7 +133,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   columns and cell formats, a row without its `row`, a row 30 points high, a
   string of 32,768 characters, which is cut by one, three `cell` ops, a
   `merge`, two `columnWidth` ops, a `freezePanes`, a `protectSheet` with a
-  password and a fixed salt, and `save` with created and modified dates), and
+  password and a fixed salt, and `save` with created and modified dates),
+  `ops-auto-filter.xlsx` (`create`, `addSheet` of `Sales 2026` and `Plain`, a
+  `rows` op and an `autoFilter` in each, a `freezePanes` in the first, a
+  `renameSheet` of `Plain` after its filter, and `save` with created and
+  modified dates; the defined names of the ranges of the filters are hidden), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
