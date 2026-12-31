@@ -59,6 +59,7 @@ Writes rows after the last row of a sheet the workbook had. The keys and the row
 
 - The first row that leaves out `row` follows the last row of the sheet: the greatest of the last row of the sheet's part and of what the earlier ops of the session wrote there (a `cell`, a `rowHeight`, an `addTable`, a `merge` with `clearValues`, an earlier `appendRows`). A `row` that is not after the last row is `row_out_of_order`.
 - After the rows are written, a `cell`, a `rowHeight`, an `addTable` or a `merge` with `clearValues` for a row that is not above the first row `appendRows` wrote is `row_in_appended_rows` (`args.row`, `args.firstRow`); a row above it can still be written.
+- A table of the sheet covers the rows written right under it; `write-ops-tables` says when it does and when it stays as it is. The op is never refused for a table.
 - Any value written to a sheet the workbook had asks Excel to calculate the workbook when it is opened.
 - Refusals: `rows_on_added_sheet` (the sheet was added by the session; use `rows`), `rows_replaced` (a `replaceRows` op replaced the sheet's rows), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`. The batch's own faults are those of `rows`.
 
@@ -75,7 +76,8 @@ Writes rows in place of the rows of a sheet the workbook had.
 
 - The first row of the first `replaceRows` op that leaves out `row` is row 1, and the rows of a later `replaceRows` op follow the last row of the one before it.
 - After it, `cell`, `rowHeight`, `appendRows`, `addTable` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`, `protectSheet` and `unprotectSheet` are accepted.
-- Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row, which the rows would replace; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`.
+- On a sheet that has a table with a header row, the rows must hold the names of its columns in the row of the header. The table then covers the new rows; `write-ops-tables` says which tables can take other rows. On a sheet whose tables have no header row, the tables stay as they are.
+- Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row that cannot take the rows; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`. When the workbook is saved, for the table: `table_header`, `table_array`, `table_merge` and `auto_filter_table`.
 
 ## cell
 

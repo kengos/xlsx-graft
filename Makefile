@@ -310,12 +310,17 @@
 #                               its first worksheet, the cells below its
 #                               header, and save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
-#                               worksheet, and save) and pivot-ops.xlsx
+#                               worksheet, and save), pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in
 #                               the body of the table of its sheet Data and
 #                               of a style alone on a header cell, and save;
-#                               its pivot cache is set to refresh on load);
-#                               then, on a Mac,
+#                               its pivot cache is set to refresh on load),
+#                               pivot-follow.xlsx (pivot.xlsx: open, an
+#                               appendRows op under that table, which covers
+#                               the rows, and save) and pivot-reorder.xlsx
+#                               (pivot.xlsx: open, a replaceRows op with the
+#                               columns of that table in another order, and
+#                               save); then, on a Mac,
 #                               make excel:check
 #                               F='fixtures/generated/ops/*' tells whether
 #                               Excel opens them without a repair
