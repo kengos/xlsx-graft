@@ -88,7 +88,8 @@ and control characters included; otherwise `Detail` is `null`. So
 ```csharp
 if (result.Error is { } error)
 {
-    Console.Error.WriteLine($"{error.Code}: {error.Detail ?? error.Message}");
+    // As JSON (System.Text.Json), which escapes a line feed and what a terminal would act on.
+    Console.Error.WriteLine($"{error.Code}: {JsonSerializer.Serialize(error.Detail ?? error.Message)}");
 }
 ```
 
