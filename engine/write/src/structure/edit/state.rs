@@ -11,8 +11,8 @@
 
 use super::change::{Change, SheetIds};
 use crate::PartWriter;
-use crate::structure::model::{SheetKind, SheetState, Workbook};
-use std::collections::BTreeSet;
+use crate::structure::model::{SheetKind, SheetState, Table, Workbook};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use xlsx_graft_cell::unescaped;
 
@@ -152,9 +152,10 @@ pub(super) struct State<'r> {
     pub(super) removed_names: BTreeSet<usize>,
     /// The workbook views, in order.
     pub(super) views: Vec<ViewEntry>,
-    /// The names of the tables and their display names, their `_xHHHH_`
-    /// escapes undone, which no defined name may have.
-    pub(super) tables: Vec<String>,
+    /// The names of the tables of the workbook that was opened and their
+    /// display names, their `_xHHHH_` escapes undone, by the name in lower
+    /// case (the first table that has it), which no defined name may have.
+    pub(super) tables: BTreeMap<String, String>,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
     /// Whether `recalculate_on_load` was called.
@@ -215,11 +216,12 @@ impl State<'_> {
                 }
             })
             .collect();
-        let tables = (book.tables().iter())
-            .flat_map(|table| [table.name(), table.display_name()])
-            .flatten()
-            .map(unescaped)
-            .collect();
+        let mut tables = BTreeMap::new();
+        let names_of =
+            |table: &'_ Table| [table.name(), table.display_name()].map(|name| name.map(unescaped));
+        for name in book.tables().iter().flat_map(names_of).flatten() {
+            tables.entry(name.to_lowercase()).or_insert(name);
+        }
         Self {
             sheets,
             deleted: Vec::new(),

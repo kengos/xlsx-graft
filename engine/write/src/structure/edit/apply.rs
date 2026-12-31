@@ -25,11 +25,11 @@ use super::parts;
 use super::rewrite::{Plan, WorkbookRewriter};
 use super::state::Origin;
 use super::tabs::tab_changes;
+use crate::part_names::{NumberedNames, media};
 use crate::structure::{AddedSheet, StructureReport};
 use crate::{Link, LinkSource, PackageEdit, PartWriter, WriteError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::{Read, Seek};
-use xlsx_graft_package::{ContentType, PartName};
 
 impl<'r> StructureEdit<'r> {
     /// Writes what the calls made to `edit`, an edit of the package this
@@ -124,7 +124,7 @@ impl<'r> StructureEdit<'r> {
             RELATIONSHIPS.get(flavor(strict)).unwrap_or(&"")
         );
         let media = media(WORKSHEET_MEDIA)?;
-        let mut taken = snapshot.taken.clone();
+        let mut names = NumberedNames::new(folder, "worksheets/sheet", snapshot.taken.clone());
         let mut rids = BTreeMap::new();
         let mut sheets_added = Vec::new();
         for entry in &state.sheets {
@@ -133,7 +133,7 @@ impl<'r> StructureEdit<'r> {
             };
             let content = state.added.get_mut(index).and_then(Option::take);
             let writer: Box<dyn PartWriter + 'r> = content.unwrap_or(Box::new(NewSheet { strict }));
-            let name = sheet_part(folder, &mut taken)?;
+            let name = names.next_name()?;
             let link = Link {
                 source: LinkSource::Part(snapshot.workbook_name.clone()),
                 rel_type: rel_type.clone(),
@@ -175,59 +175,4 @@ impl<'r> StructureEdit<'r> {
             sheets_added,
         ))
     }
-}
-
-/// The name of a new sheet part: `<folder>/worksheets/sheet<N>.xml`, `N` the
-/// least positive number whose name is free: not in `taken` (as the key of a
-/// name), its Relationships part's name not in `taken`, and no name in `taken`
-/// below it as a folder (`sheet<N>.xml/...`). The name is added to `taken`.
-fn sheet_part(folder: &str, taken: &mut BTreeSet<String>) -> Result<PartName, WriteError> {
-    // Each name in `taken` rules out at most one number (the one whose part
-    // name, Relationships part name or folder it is), so one of these is free.
-    // The workbook part's own name in `taken` rules out no number (it is not
-    // under `worksheets/`), so the bound has one candidate to spare.
-    let last = taken.len().saturating_add(1);
-    let mut found = None;
-    for number in 1..=last {
-        let name = part_name(&format!("{folder}/worksheets/sheet{number}.xml"))?;
-        let key = name.key().to_owned();
-        let folder_prefix = format!("{key}/");
-        let in_folder = (taken.range(folder_prefix.clone()..).next())
-            .is_some_and(|other| other.starts_with(&folder_prefix));
-        let used =
-            taken.contains(&key) || taken.contains(name.relationships_part().key()) || in_folder;
-        if !used {
-            taken.insert(key);
-            found = Some(name);
-            break;
-        }
-    }
-    found.ok_or(WriteError::PartExists {
-        name: folder.to_owned(),
-    })
-}
-
-/// `value` as a media type.
-///
-/// # Errors
-///
-/// [`WriteError::PartExists`] naming `value`, when it is not one: the part
-/// cannot be added under a type the package cannot hold.
-pub(super) fn media(value: &str) -> Result<ContentType, WriteError> {
-    let refused = || WriteError::PartExists {
-        name: value.to_owned(),
-    };
-    ContentType::parse(value).ok_or_else(refused)
-}
-
-/// `path` as a part name.
-///
-/// # Errors
-///
-/// [`WriteError::PartExists`] naming `path`, when it is not one.
-pub(super) fn part_name(path: &str) -> Result<PartName, WriteError> {
-    let refused = |_| WriteError::PartExists {
-        name: path.to_owned(),
-    };
-    PartName::parse(path).map_err(refused)
 }

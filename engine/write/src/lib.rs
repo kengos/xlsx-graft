@@ -193,6 +193,7 @@ mod inflate;
 mod limits;
 pub mod metadata;
 mod part;
+mod part_names;
 pub mod pivot;
 mod rows;
 pub mod sheet;

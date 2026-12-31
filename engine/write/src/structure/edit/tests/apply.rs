@@ -330,28 +330,6 @@ fn a_workbook_the_model_cannot_read_is_not_opened() {
 }
 
 #[test]
-fn a_media_type_the_package_cannot_hold_is_refused() {
-    use super::super::apply::media;
-    use crate::WriteError;
-    assert!(media("application/xml").is_ok());
-    assert!(matches!(
-        media("not a media type"),
-        Err(WriteError::PartExists { name }) if name == "not a media type"
-    ));
-}
-
-#[test]
-fn a_path_that_is_no_part_name_is_refused() {
-    use super::super::apply::part_name;
-    use crate::WriteError;
-    assert!(part_name("/xl/worksheets/sheet1.xml").is_ok());
-    assert!(matches!(
-        part_name("xl/no-slash.xml"),
-        Err(WriteError::PartExists { name }) if name == "xl/no-slash.xml"
-    ));
-}
-
-#[test]
 fn a_delete_with_the_relationships_not_all_read_is_refused_before_the_package_edit_changes() {
     use super::Output;
     use crate::structure::StructureEdit;
