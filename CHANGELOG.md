@@ -8,7 +8,9 @@
   sheet the session added or one the workbook had, and removes them with
   `"range": null`. The range is also written as the hidden defined name
   `_xlnm._FilterDatabase` of the sheet. A range that overlaps a table of the
-  sheet is refused as `auto_filter_table`. A worksheet that keeps its filter,
+  sheet is refused as `auto_filter_table`, and a range on a sheet that the
+  workbook gives a name with one of `[ ] : * ? / \` as `sheet_name_invalid`,
+  because no formula can name the sheet. A worksheet that keeps its filter,
   or the sort beside it, inside an `mc:AlternateContent` fails the save with
   `xml_schema_invalid`, which is reported before a problem of its cells
   (`cell_in_formula`). The reference page is `write-ops-tables`. The SDKs have

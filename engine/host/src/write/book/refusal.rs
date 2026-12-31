@@ -106,6 +106,10 @@ pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
         StructureError::DefinedNamesTooMany => {
             Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, "autoFilter")
         }
+        StructureError::SheetNameInvalid { reason, .. } => {
+            Refusal::new(OpRefusal::SheetNameInvalid, "/sheet", sheet_fault(*reason))
+                .stop(line, "autoFilter")
+        }
         // The op was applied to the sheet, so the workbook has it.
         other => unexpected(other),
     }

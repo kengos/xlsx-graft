@@ -40,7 +40,7 @@ fn sheet_name(name: &str, sheets: &mut dyn Iterator<Item = &str>) -> Result<(), 
             name.encode_utf16().nth(MAX_SHEET_NAME).is_some(),
             SheetNameFault::TooLong,
         ),
-        (name.contains(FORBIDDEN), SheetNameFault::Character),
+        (has_forbidden(name), SheetNameFault::Character),
         (
             name.starts_with('\'') || name.ends_with('\''),
             SheetNameFault::Apostrophe,
@@ -68,6 +68,12 @@ fn sheet_name(name: &str, sheets: &mut dyn Iterator<Item = &str>) -> Result<(), 
         }),
         None => Ok(()),
     }
+}
+
+/// Whether `name` holds a character no sheet name may hold. A formula cannot
+/// name a sheet whose name has one, quoted or not.
+pub(super) fn has_forbidden(name: &str) -> bool {
+    name.contains(FORBIDDEN)
 }
 
 /// The rule of the first of `faults` that is broken.

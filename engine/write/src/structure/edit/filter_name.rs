@@ -4,7 +4,8 @@
 use super::StructureEdit;
 use super::state::{Scope, State};
 use crate::sheet::CellRange;
-use crate::structure::{StructureError, sheet_prefix};
+use crate::structure::names::has_forbidden;
+use crate::structure::{SheetNameFault, StructureError, sheet_prefix};
 use xlsx_graft_cell::CellRef;
 
 /// The name Excel keeps the range of a sheet's filter in, scoped to the sheet
@@ -36,9 +37,14 @@ impl StructureEdit<'_> {
     ///
     /// # Errors
     ///
-    /// [`StructureError::SheetMissing`], and
-    /// [`StructureError::DefinedNamesTooMany`] for a name to add when the
-    /// workbook has the most it can.
+    /// [`StructureError::SheetMissing`], and for a range:
+    ///
+    /// - [`StructureError::SheetNameInvalid`] with
+    ///   [`SheetNameFault::Character`] when the name the workbook gives the
+    ///   sheet holds one of `[ ] : * ? / \`, so that no formula can name the
+    ///   sheet. A name that breaks another rule is taken;
+    /// - [`StructureError::DefinedNamesTooMany`] for a name to add when the
+    ///   workbook has the most it can.
     pub fn set_filter_name(
         &mut self,
         sheet: &str,
@@ -63,6 +69,12 @@ impl State<'_> {
         let scope = Scope::Sheet(entry.key);
         match range {
             Some(range) => {
+                if has_forbidden(&entry.name) {
+                    return Err(StructureError::SheetNameInvalid {
+                        name: entry.name.clone(),
+                        reason: SheetNameFault::Character,
+                    });
+                }
                 let formula = absolute(&entry.name, range);
                 self.put_name(FILTER_NAME, FILTER_NAME, scope, &formula)
             }

@@ -216,16 +216,37 @@ fn assert_failed_quoting_the_sheet_short(missing: impl Fn(String) -> Stop) {
 
 #[test]
 fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_engine() {
-    let stop = of_filter_name(&StructureError::DefinedNamesTooMany, 7);
-    let Stop::Refused(refused) = stop else {
-        panic!("not refused: {stop:?}");
-    };
-    assert_eq!(refused.line, 7);
-    assert_eq!(refused.op, "autoFilter");
-    assert_eq!(refused.pointer, "");
-    assert_eq!(refused.reason, OpRefusal::DefinedNamesTooMany);
-    assert_eq!(refused.hint, "");
-    assert_eq!(refused.extra, Extra::default());
+    for (error, reason, pointer, hint) in [
+        (
+            StructureError::DefinedNamesTooMany,
+            OpRefusal::DefinedNamesTooMany,
+            "",
+            "",
+        ),
+        (
+            StructureError::SheetNameInvalid {
+                name: text("a[b"),
+                reason: SheetNameFault::Character,
+            },
+            OpRefusal::SheetNameInvalid,
+            "/sheet",
+            "character",
+        ),
+    ] {
+        let stop = of_filter_name(&error, 7);
+        let Stop::Refused(refused) = stop else {
+            panic!("not refused: {stop:?}");
+        };
+        assert_eq!((refused.line, refused.reason), (7, reason));
+        assert_eq!(
+            (refused.op.as_str(), refused.pointer.as_str()),
+            ("autoFilter", pointer)
+        );
+        assert_eq!(
+            (refused.hint.as_str(), refused.extra),
+            (hint, Extra::default())
+        );
+    }
     // The op was applied to the sheet before, so a missing sheet is no fault
     // of the op.
     let missing = |name| of_filter_name(&StructureError::SheetMissing { name }, 7);

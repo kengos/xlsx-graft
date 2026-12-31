@@ -100,7 +100,7 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
 | `position_from_one` | A position of `addSheet` or `moveSheet` is 0; positions count from 1. | empty | `/position` |
 | `position_out_of_range` | A position is past the end of the sheets. `args.max` is the largest position: the number of sheets plus 1 for `addSheet`, the number of sheets for `moveSheet`. In a created workbook the first `addSheet` may give only 1. | empty | `/position` |
 | `sheet_missing` | No sheet has the name an op gives, letter case aside. | empty | `/sheet` (or `/scope`) |
-| `sheet_name_invalid` | A sheet name Excel does not take. | The first rule it breaks: `empty`, `too_long`, `character`, `apostrophe`, `control` or `reserved` | `/name` |
+| `sheet_name_invalid` | A sheet name Excel does not take. For an `autoFilter` op with a range it is the name the workbook gives the sheet: it holds one of `[ ] : * ? / \`, so the formula of the defined name of the filter cannot name the sheet. A name of the workbook that breaks another rule is not refused. | The first rule it breaks: `empty`, `too_long`, `character`, `apostrophe`, `control` or `reserved`; always `character` for `autoFilter` | `/name`, or `/sheet` for `autoFilter` |
 | `sheet_name_taken` | A sheet name another sheet has, letter case aside. | The other sheet's name | `/name` |
 | `last_sheet` | `deleteSheet` deletes the only sheet of the workbook. | empty | `/sheet` |
 | `last_visible_sheet` | `deleteSheet` or `setSheetState` would leave the workbook no visible sheet. | empty | `/sheet` for `deleteSheet`, `/state` for `setSheetState` |

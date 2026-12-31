@@ -4,9 +4,9 @@
 
 use super::{applied, defined, fingerprint, names_of, open, package};
 use crate::sheet::CellRange;
-use crate::structure::StructureError;
 use crate::structure::edit::StructureEdit;
 use crate::structure::edit::state::{NameEntry, Scope, Text};
+use crate::structure::{SheetNameFault, StructureError};
 
 const NAME: &str = "_xlnm._FilterDatabase";
 
@@ -141,4 +141,22 @@ fn a_call_that_is_refused_changes_nothing() {
         Err(StructureError::DefinedNamesTooMany)
     );
     assert_eq!(fingerprint(&edit), before);
+}
+
+#[test]
+fn a_range_on_a_sheet_whose_name_a_formula_cannot_hold_is_refused_and_changes_nothing() {
+    let long = format!("{}?", "a".repeat(31));
+    for name in ["A:B", "a[b", "x]", "a*", "a?", "a/", "a\\", "'a:b", &long] {
+        let mut edit = open(&[name], &defined(&[("Total", "", "1")]));
+        let before = fingerprint(&edit);
+        assert_eq!(
+            edit.set_filter_name(&name.to_lowercase(), range("A1:B2")),
+            Err(StructureError::SheetNameInvalid {
+                name: name.into(),
+                reason: SheetNameFault::Character,
+            })
+        );
+        assert_eq!(edit.set_filter_name(name, None), Ok(()), "{name}");
+        assert_eq!(fingerprint(&edit), before, "{name}");
+    }
 }

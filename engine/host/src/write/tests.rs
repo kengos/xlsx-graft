@@ -14,6 +14,7 @@ use xlsx_graft_spool::MemorySpools;
 mod add_table;
 mod add_table_refused;
 mod auto_filter;
+mod auto_filter_names;
 mod defined_names;
 mod existing_cells;
 mod existing_clear;
