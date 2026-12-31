@@ -8,7 +8,7 @@ use super::super::spools::Spools;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::super::styles_part::Open;
-use super::super::tables::PlacedTable;
+use super::super::tables::{ChangedTables, PlacedTable};
 use super::Book;
 use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
@@ -38,7 +38,7 @@ pub(in super::super) struct Edits<R> {
     pub(in super::super) tables: Vec<SheetTable>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The changes to the parts of the tables the workbook had, by the order of
-    /// the worksheets.
+    /// the worksheets; the sheets that share a part give it one at most.
     pub(in super::super) table_edits: Vec<TableEdit>,
     /// The worksheets the workbook had that no sheet op deleted, whose formula
     /// cells, and the cells inside the ranges of their array formulas, have
@@ -138,6 +138,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         // In the order of the parts, so the edits are applied in that order.
         let mut sheet_edits = Vec::new();
         let mut table_edits = Vec::new();
+        let mut changed = ChangedTables::default();
         let mut cell_lines = CellLines::new();
         let mut written_rows = BTreeMap::new();
         let mut refreshed = Vec::new();
@@ -150,7 +151,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 line: 0,
                 op: "cell",
             };
-            let finished = sheet.finish(styles, &mut open)?;
+            let finished = sheet.finish(styles, &mut open, &changed)?;
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
@@ -164,6 +165,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                     .map(|written| (index, (written.op, written.rows))),
             );
             sheet_edits.push(finished.edit);
+            changed.add(&finished.table_edits);
             table_edits.extend(finished.table_edits);
         }
         tables.sort_by_key(|table| table.line);

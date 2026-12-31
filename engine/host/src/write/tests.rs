@@ -31,6 +31,7 @@ mod rows;
 mod salt;
 mod schema;
 mod self_verify;
+mod shared_table;
 mod sheets;
 mod styles;
 mod values;

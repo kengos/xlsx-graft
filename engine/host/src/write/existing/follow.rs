@@ -6,18 +6,21 @@
 use super::rows::RowsWritten;
 use crate::write::report::RowsOp;
 use crate::write::stop::Stop;
-use crate::write::tables::{PlacedTable, followed, replaceable, replaced};
+use crate::write::tables::{ChangedTables, PlacedTable, followed, replaceable, replaced};
+use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::table::TableEdit;
 
 /// The changes to the parts of the tables that cover the rows `rows` appended to
 /// the sheet of `edit`, to which the tables `added` are added. None when the
 /// worksheet keeps a filter, a merged range or a row where the edit does not see
-/// it: what a table would grow over is not known.
+/// it: what a table would grow over is not known. A table whose part is in
+/// `changed` is left as the sheet before this one made it.
 pub(super) fn following(
     edit: &SheetEdit,
     rows: Option<&RowsWritten>,
     added: &[PlacedTable],
+    changed: &ChangedTables,
 ) -> Vec<TableEdit> {
     let appended = rows.filter(|rows| rows.op == RowsOp::AppendRows);
     let cells = appended.and_then(|rows| rows.cells.as_ref());
@@ -27,7 +30,9 @@ pub(super) fn following(
         let ranges = added.chain(edit.filter_range());
         ranges.chain(edit.merged_ranges()).collect()
     };
-    cells.map_or_else(Vec::new, |cells| followed(edit.tables(), cells, others))
+    let mut edits = cells.map_or_else(Vec::new, |cells| followed(edit.tables(), cells, others));
+    edits.retain(|edit| !changed.has(&edit.part));
+    edits
 }
 
 /// The table of a sheet whose rows were replaced.
@@ -47,20 +52,28 @@ pub(super) struct ReplacedTable {
 ///
 /// # Errors
 ///
-/// Those of [`replaced`], at the line of the first `replaceRows` op.
+/// `table_header`, with the range the table had, when its part is in `changed`:
+/// the rows of another sheet changed the table, so its columns are no longer those
+/// that this sheet read; then those of [`replaced`]. All are at the line of the
+/// first `replaceRows` op.
 pub(super) fn replace_table(
     edit: &mut SheetEdit,
     rows: Option<&RowsWritten>,
+    changed: &ChangedTables,
 ) -> Result<Option<ReplacedTable>, Stop> {
     let rows = rows.filter(|rows| rows.op == RowsOp::ReplaceRows);
     let Some((rows, table)) = rows.zip(replaceable(edit.tables())) else {
         return Ok(None);
     };
     let line = rows.line;
+    let refused = |(reason, range): (OpRefusal, CellRange)| {
+        Stop::refused(line, "replaceRows", "", reason, &range.to_string())
+    };
+    if changed.has(&table.part) {
+        return Err(refused((OpRefusal::TableHeader, table.range)));
+    }
     let (range, table_edit) =
-        replaced(table, &rows.header, rows.cells.as_ref()).map_err(|(reason, range)| {
-            Stop::refused(line, "replaceRows", "", reason, &range.to_string())
-        })?;
+        replaced(table, &rows.header, rows.cells.as_ref()).map_err(refused)?;
     // The table is the only one of the sheet.
     edit.set_table_range(0, range);
     Ok(Some(ReplacedTable {

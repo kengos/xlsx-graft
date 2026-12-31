@@ -181,7 +181,8 @@ reasons! {
         /// has a table with a header row, which replaces the header cells too,
         /// unless the table is the only one of the sheet, has one header row and
         /// no totals row, and the row of its header holds each name of its
-        /// columns once (found when the workbook is saved);
+        /// columns once, and the rows of another sheet did not change the same
+        /// table part (both found when the workbook is saved);
         /// `hint` is the `ref` of the table, or the range of the header row of
         /// a table the session added.
         TableHeader => "table_header",

@@ -11,6 +11,7 @@ use crate::write::spools::Spools;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
+use crate::write::tables::ChangedTables;
 use crate::write::totals::Totals;
 use std::io::Cursor;
 use std::num::NonZeroU32;
@@ -71,7 +72,7 @@ pub(super) fn finished(sheet: ExistingSheet<'_>) -> Result<Finished, Stop> {
         line: 0,
         op: "cell",
     };
-    sheet.finish(&mut Styles::default(), &mut open)
+    sheet.finish(&mut Styles::default(), &mut open, &ChangedTables::default())
 }
 
 pub(super) fn run() -> Run<'static> {
