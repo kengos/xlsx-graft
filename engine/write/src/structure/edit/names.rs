@@ -27,11 +27,7 @@ impl State<'_> {
         scope: Option<&str>,
         formula: &str,
     ) -> Result<(), StructureError> {
-        check_defined_name(
-            name,
-            scope.is_some(),
-            self.tables.iter().map(String::as_str),
-        )?;
+        check_defined_name(name, scope.is_some(), self.tables.find(name))?;
         let scope = self.scope_for(scope)?;
         let written = escaped(&builtin_spelling(name).unwrap_or_else(|| name.to_owned()));
         self.check_formula(formula)?;

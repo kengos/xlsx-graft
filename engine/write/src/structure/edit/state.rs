@@ -10,6 +10,7 @@
 //! they are made; `apply` only writes it out.
 
 use super::change::{Change, SheetIds};
+use super::table_names::TableNames;
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
 use std::collections::BTreeSet;
@@ -152,9 +153,8 @@ pub(super) struct State<'r> {
     pub(super) removed_names: BTreeSet<usize>,
     /// The workbook views, in order.
     pub(super) views: Vec<ViewEntry>,
-    /// The names of the tables and their display names, their `_xHHHH_`
-    /// escapes undone, which no defined name may have.
-    pub(super) tables: Vec<String>,
+    /// The names of the tables, which no defined name may have.
+    pub(super) tables: TableNames,
     /// Whether a delete wrote `#REF!` into a formula.
     pub(super) ref_written: bool,
     /// Whether `recalculate_on_load` was called.
@@ -215,11 +215,7 @@ impl State<'_> {
                 }
             })
             .collect();
-        let tables = (book.tables().iter())
-            .flat_map(|table| [table.name(), table.display_name()])
-            .flatten()
-            .map(unescaped)
-            .collect();
+        let tables = TableNames::new(book.tables());
         Self {
             sheets,
             deleted: Vec::new(),
