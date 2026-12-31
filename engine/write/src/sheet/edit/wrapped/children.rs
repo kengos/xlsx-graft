@@ -1,10 +1,20 @@
 //! The children of a worksheet that `SheetEdit::open` finds inside the
-//! `mc:AlternateContent` children of the root: the first of each kind, so a
-//! call that changes a kind refuses a part that keeps one in a wrapper.
+//! `mc:AlternateContent` children of the root: the first of each kind, and
+//! when an edit refuses the part for one ([`WrappedChildren`]).
 
 use super::super::name::{Resolved, child_kind, is_markup};
 use super::is_wrapper;
 use crate::sheet::WorksheetChild;
+
+/// The kinds that the range of a table is compared with or listed in: a table
+/// shares no cell with the filter or a merged range of the sheet, and has a
+/// `tablePart` in the `tableParts`. An edit that gives a table a range refuses
+/// a part that keeps one of them in a wrapper.
+pub(in crate::sheet::edit) const BESIDE_TABLE: [WorksheetChild; 3] = [
+    WorksheetChild::TableParts,
+    WorksheetChild::AutoFilter,
+    WorksheetChild::MergeCells,
+];
 
 /// A child of the worksheet's schema that a wrapper of the root holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,6 +32,12 @@ pub(in crate::sheet::edit) struct WrappedChild {
 /// `mc:AlternateContent` that is a child of the root, or of the `mc:Choice` or
 /// `mc:Fallback` of another wrapper. An element that is deeper (the
 /// `autoFilter` of a `customSheetView`) is not a child of the worksheet.
+///
+/// An edit whose result depends on a kind of child, because it changes that
+/// kind or compares a range with it, refuses the part when a child of the kind
+/// is here ([`first_of`](Self::first_of)). The child is neither read nor
+/// changed: which `mc:Choice` an application takes is not known, so neither is
+/// what the sheet holds.
 #[derive(Debug, Default)]
 pub(in crate::sheet::edit) struct WrappedChildren {
     found: Vec<WrappedChild>,

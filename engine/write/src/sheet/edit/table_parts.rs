@@ -1,7 +1,7 @@
 //! The `tablePart`s a `SheetEdit` adds, one for each table part linked to the
 //! sheet: they are written before the end of the `tableParts` the part has,
-//! whose `count` is corrected, or in a new one. A `tableParts` in an
-//! `mc:AlternateContent` refuses the part.
+//! whose `count` is corrected, or in a new one. A `tableParts`, an `autoFilter`
+//! or a `mergeCells` in an `mc:AlternateContent` refuses the part.
 
 use super::SheetEdit;
 use super::apply::Rw;
@@ -9,9 +9,8 @@ use super::name::is_strict;
 use super::pass::through;
 use super::refuse::refuse;
 use super::tag::{attribute, name_of, retag, write_end};
-use super::wrapped::{WrappedChild, WrappedChildren};
+use super::wrapped::{BESIDE_TABLE, WrappedChild, WrappedChildren};
 use crate::error::WriteError;
-use crate::sheet::WorksheetChild;
 use crate::sheet::table_parts::{IdPrefix, write_parts, write_table_parts};
 use crate::structure::{RELATIONSHIPS, flavor};
 use std::io::{self, Write};
@@ -22,7 +21,8 @@ use xlsx_graft_xml::events::{BytesStart, Event};
 pub(super) struct TablePartsEdit {
     /// How many `tablePart`s the `tableParts` of the part has.
     held: usize,
-    /// The first `tableParts` in an `mc:AlternateContent`.
+    /// The first child of a kind of [`BESIDE_TABLE`] in an
+    /// `mc:AlternateContent`.
     wrapped: Option<WrappedChild>,
     /// The relationship `Id`s added, in the order of the calls.
     added: Vec<String>,
@@ -33,7 +33,7 @@ impl TablePartsEdit {
     pub(super) fn new(held: usize, wrapped: &WrappedChildren) -> Self {
         Self {
             held,
-            wrapped: wrapped.first_of(&[WorksheetChild::TableParts]),
+            wrapped: wrapped.first_of(&BESIDE_TABLE),
             added: Vec::new(),
         }
     }
@@ -45,7 +45,9 @@ impl TablePartsEdit {
 
     /// Refuses the part at the `mc:AlternateContent` number `wrapper` of the
     /// root when a `tablePart` is added and that wrapper is the first that
-    /// holds a `tableParts`: the part would then have two.
+    /// holds a child of a kind of [`BESIDE_TABLE`]: the part would have two
+    /// `tableParts`, or a table over a filter or a merged range that the caller
+    /// could not compare it with.
     pub(super) fn wrapper(&self, wrapper: usize) -> Result<(), WriteError> {
         match self.wrapped.filter(|child| child.wrapper == wrapper) {
             Some(child) if self.changed() => Err(refuse(child.offset, child.kind)),
@@ -140,6 +142,11 @@ impl SheetEdit {
     /// of the sheet targets, the `Id` that
     /// [`TableParts::add`](crate::table::TableParts::add) returned: a
     /// `tablePart` is added to the `tableParts` of the part, or to a new one.
+    /// A part that keeps a `tableParts`, an `autoFilter` or a `mergeCells` in an
+    /// `mc:AlternateContent` is refused ([`apply`](Self::apply)): what is there
+    /// is not in [`filter_range`](Self::filter_range) or
+    /// [`merged_ranges`](Self::merged_ranges), which the caller compares the
+    /// table with.
     /// The header cells of the table are written by the caller, and the
     /// table is not in [`table_ranges`](Self::table_ranges) or
     /// [`table_headers`](Self::table_headers), which are what the part had.

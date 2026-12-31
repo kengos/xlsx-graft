@@ -86,7 +86,9 @@ use xlsx_graft_package::{Package, PartName};
 /// and `dimension` when a cell is written: it is read to be widened) cannot be
 /// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
-/// writes nothing ([`apply`](Self::apply) says more).
+/// writes nothing ([`apply`](Self::apply) says more). A part a table is added to
+/// is refused too when it keeps an `autoFilter` or a `mergeCells` in an
+/// `mc:AlternateContent`.
 ///
 /// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
 /// `clear_merged_values` clears and the rows `append_rows` appends are applied

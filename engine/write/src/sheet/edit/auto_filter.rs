@@ -95,7 +95,9 @@ impl SheetEdit {
     /// gave it, or, when no call set or removed the filter, the `ref` of the
     /// `autoFilter` of the part. `None` for a sheet with no filter, for an
     /// `autoFilter` whose `ref` is left out or is not a range, and for one that
-    /// the part has only in an `mc:AlternateContent`.
+    /// the part has only in an `mc:AlternateContent`: a caller that adds a table
+    /// need not look for that one, since
+    /// [`add_table_part`](Self::add_table_part) refuses such a part.
     #[must_use]
     pub fn filter_range(&self) -> Option<CellRange> {
         match self.filter.request {

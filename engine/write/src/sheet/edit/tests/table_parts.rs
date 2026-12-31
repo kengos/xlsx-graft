@@ -159,6 +159,45 @@ fn a_table_part_declares_the_relationships_when_the_root_does_not() {
 }
 
 #[test]
+fn a_filter_or_merged_ranges_in_a_wrapper_refuse_a_part_that_a_table_is_added_to() {
+    let filter = r#"<autoFilter ref="A1:B2"/>"#;
+    let merges = r#"<mergeCells count="1"><mergeCell ref="A1:B2"/></mergeCells>"#;
+    let deep =
+        format!("<customSheetViews><customSheetView>{filter}</customSheetView></customSheetViews>");
+    let wrapped = |choice: &str, fallback: &str| {
+        sheet(&format!(
+            r#"<sheetData/><mc:AlternateContent {MC}><mc:Choice Requires="x14">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+        ))
+    };
+    for (choice, fallback, kind) in [
+        (filter, "", "autoFilter"),
+        ("<sheetCalcPr/>", filter, "autoFilter"),
+        (merges, "", "mergeCells"),
+        ("<sheetCalcPr/>", merges, "mergeCells"),
+        // The first of the part is the one named.
+        (merges, filter, "mergeCells"),
+        (filter, "<tableParts/>", "autoFilter"),
+    ] {
+        let xml = wrapped(choice, fallback);
+        let offset = xml.find("<mc:AlternateContent").unwrap();
+        assert_eq!(
+            refusal(&xml, add),
+            format!(
+                "xml_schema_invalid the XML breaks its schema at byte {offset} (unexpected_element: {kind}) {SHEET}"
+            )
+        );
+        // An edit that adds no table writes them as they were.
+        let output = text(&xml, |edit| {
+            edit.set_row_height(1, Some(20.0)).unwrap();
+        });
+        assert!(output.contains(&xml[offset..]), "{output}");
+    }
+    // The filter of a custom view is not the one of the sheet.
+    let xml = wrapped(&deep, "");
+    assert!(text(&xml, add).contains(r#"<tableParts count="1">"#));
+}
+
+#[test]
 fn table_parts_that_are_late_repeated_or_wrapped_are_refused() {
     let wrapped = |content: &str| {
         format!(

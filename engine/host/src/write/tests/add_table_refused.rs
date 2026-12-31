@@ -3,7 +3,7 @@
 //! each, with the line of the op it is reported at.
 
 use super::add_table::add;
-use super::auto_filter::{OPEN, R, SAVE, found, sheet, workbook, written};
+use super::auto_filter::{DATA, OPEN, R, SAVE, found, sheet, workbook, written};
 use super::existing_cells::{BOLD, STYLES, workbook_with};
 use super::existing_rows::{LEDGER, book, op, part, plain, refused};
 use super::{CREATE, ops};
@@ -241,6 +241,44 @@ fn a_table_over_a_range_or_a_filter_the_sheet_had_is_refused_at_its_op() {
         found(&lines, Some(&input)),
         hinted("table_overlap", "addTable", "A5:B6", 3, "/at")
     );
+}
+
+#[test]
+fn a_sheet_that_keeps_its_tables_filter_or_merged_ranges_in_an_alternate_content_takes_no_table() {
+    for (kind, element) in [
+        ("autoFilter", r#"<autoFilter ref="H1:I5"/>"#),
+        (
+            "mergeCells",
+            r#"<mergeCells count="1"><mergeCell ref="H1:I5"/></mergeCells>"#,
+        ),
+        ("tableParts", r#"<tableParts count="0"/>"#),
+    ] {
+        for content in [
+            format!(r#"<mc:Choice Requires="x">{element}</mc:Choice><mc:Fallback/>"#),
+            format!(r#"<mc:Choice Requires="x"/><mc:Fallback>{element}</mc:Fallback>"#),
+        ] {
+            let body = sheet(&format!(
+                r#"<sheetData/><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:x="urn:x">{content}</mc:AlternateContent>"#
+            ));
+            let input = workbook(&body, "");
+            // The range is not compared: a table beside it is refused too.
+            for at in ["H1", "A20"] {
+                assert_eq!(
+                    found(&[OPEN, &on_data("Sales", at), SAVE], Some(&input)),
+                    json!({
+                        "code": "xml_schema_invalid",
+                        "args": {
+                            "offset": body.find("<mc:AlternateContent").unwrap(),
+                            "reason": "unexpected_element",
+                            "name": kind,
+                        },
+                        "location": {"part": format!("/{DATA}")},
+                    }),
+                    "{at} {content}"
+                );
+            }
+        }
+    }
 }
 
 #[test]

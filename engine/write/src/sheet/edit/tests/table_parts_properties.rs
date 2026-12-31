@@ -1,5 +1,6 @@
 //! A property of `add_table_part` on a worksheet of any shape: `tableParts`
-//! repeated, out of order, wrapped in `mc:AlternateContent`, with a wrong
+//! repeated, out of order, wrapped in `mc:AlternateContent` as a filter and
+//! merged ranges are, with a wrong
 //! `count` or an attribute twice, a root with a prefix, and XML that is cut.
 //! Nothing panics, and the package written is read again with the table
 //! part, or there is no package.
@@ -25,6 +26,8 @@ const CHILDREN: &[&str] = &[
     r#"<{p}tableParts xmlns:r="urn:r" count="x"><q:tablePart xmlns:q="urn:q"/></{p}tableParts>"#,
     r#"<q:tableParts xmlns:q="urn:q"/>"#,
     "<{p}extLst><{p}tableParts/></{p}extLst>",
+    r#"<{p}autoFilter ref="A1:B2"/>"#,
+    r#"<{p}mergeCells count="1"><{p}mergeCell ref="A1:B2"/></{p}mergeCells>"#,
     "<!-- <tableParts/> -->",
 ];
 

@@ -149,13 +149,16 @@ impl SheetEdit {
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent` (an `autoFilter`, a `sortState` or a `tableParts` that is a child
     /// of any `mc:Choice` or `mc:Fallback` there; of the other kinds, only the
-    /// first element of the first `mc:Choice` is looked at), or is a second element of a kind that does not
+    /// first element of the first `mc:Choice` is looked at; a `mergeCells` or an
+    /// `autoFilter` anywhere there also refuses a part that a table is added
+    /// to), or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
     /// `tableParts`, `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads, or, for a
-    /// wrapped `autoFilter`, `sortState` or `tableParts`, in the part that was opened), so
+    /// wrapped `autoFilter` or `sortState`, and for one of the kinds a table added
+    /// is refused for, in the part that was opened), so
     /// [`PackageEdit::finish`] pushes the diagnostic at the part, writes no
     /// zip and returns `Ok(None)`. An element of a kind no call changed passes
     /// through wherever it is.
