@@ -1,7 +1,7 @@
 //! Unit tests for the view: when it is `ok` and the JSON it is written as.
 
 use super::View;
-use crate::report::Failure;
+use crate::failure::Failure;
 use crate::support::json;
 use serde::Serialize;
 use xlsx_graft_diagnostics::{

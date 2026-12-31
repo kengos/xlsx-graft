@@ -49,9 +49,9 @@
 mod build;
 mod text;
 
+use crate::failure::Failure;
 use crate::open::open_regular;
 use crate::policy::limits::HostLimits;
-use crate::report::Failure;
 use crate::view::View;
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};

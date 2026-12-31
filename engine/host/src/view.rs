@@ -25,7 +25,7 @@
 
 mod options;
 
-use crate::report::Failure;
+use crate::failure::Failure;
 use serde::Serialize;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
 

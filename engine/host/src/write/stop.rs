@@ -5,7 +5,8 @@ use super::fields::OpFault;
 use super::lines::LineFault;
 use super::report::WriteReport;
 use super::session::{Done, Session};
-use crate::report::{FailOn, Failure, Report};
+use crate::failure::Failure;
+use crate::report::{FailOn, Report};
 use xlsx_graft_diagnostics::{
     Diagnostic, Echo, Location, OpReason, OpRefusal, OptionalNumber, Record, RowArgs,
 };

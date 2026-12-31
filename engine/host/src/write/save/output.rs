@@ -4,7 +4,8 @@
 use super::super::report::reaches_fail_on;
 use super::super::spools::{Dest, Spools};
 use super::check::Check;
-use crate::report::{FailOn, Failure};
+use crate::failure::Failure;
+use crate::report::FailOn;
 use crate::save::{Saved, SelfVerifyError, save_verified_bytes, save_verified_path};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;

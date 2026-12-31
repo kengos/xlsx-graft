@@ -79,7 +79,8 @@
 //! differs from the entry of a sheet no op named), and `null` for every other
 //! sheet; `null` does not mean that the sheet is unchanged.
 
-use crate::report::{Counts, FailOn, Failure, Report};
+use crate::failure::Failure;
+use crate::report::{Counts, FailOn, Report};
 use serde::Serialize;
 use xlsx_graft_diagnostics::{Diagnostics, Record};
 

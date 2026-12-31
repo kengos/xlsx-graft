@@ -21,6 +21,7 @@
 //! is a diagnostic. `ok` is false then, and `diagnostics` hold what was found
 //! before the failure.
 
+use crate::failure::Failure;
 use crate::walk::{KeyPath, Reporter};
 use serde::Serialize;
 use serde_json::Value;
@@ -111,16 +112,6 @@ impl fmt::Display for Counts {
     }
 }
 
-/// The engine failed to open or read the package, apart from anything the
-/// workbook holds.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Failure {
-    /// The stable code: `io`.
-    pub code: &'static str,
-    /// What failed, in English.
-    pub message: String,
-}
-
 /// The result of verifying a workbook.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -184,19 +175,6 @@ impl Report {
     /// is returned rather than hidden.
     pub fn to_json(&self) -> serde_json::Result<String> {
         serde_json::to_string(self)
-    }
-}
-
-impl Failure {
-    /// An `io` failure: `message` says what could not be done.
-    pub(crate) fn io(message: String) -> Self {
-        Self::new("io", message)
-    }
-
-    /// A failure with `code` and `message`; [`Failure::io`] gives it the
-    /// code `io`.
-    pub(crate) fn new(code: &'static str, message: String) -> Self {
-        Self { code, message }
     }
 }
 

@@ -1,7 +1,7 @@
 //! `edited`: which error a save returns when more than one step fails.
 
 use super::edited;
-use crate::report::Failure;
+use crate::failure::Failure;
 use crate::write::book::Edits;
 use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};

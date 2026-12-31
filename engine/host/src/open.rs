@@ -1,7 +1,7 @@
 //! Opening the file a path names, the same way for each function of the
 //! host that takes a path.
 
-use crate::report::Failure;
+use crate::failure::Failure;
 use std::fs::File;
 use std::io::BufReader;
 use std::path::Path;

@@ -1,7 +1,7 @@
 //! `WriteReport`: when a session is `ok`, and the JSON it is written as.
 
-use super::{RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
-use crate::report::{Counts, FailOn, Failure, Report};
+use super::{Failure, RowsOp, SheetEntry, StylesPartReport, WriteReport, reaches_fail_on};
+use crate::report::{Counts, FailOn, Report};
 use crate::save::Saved;
 use xlsx_graft_diagnostics::{
     Diagnostic, Diagnostics, Echo, Location, OpReason, OptionalNumber, TargetApp, TargetFallback,

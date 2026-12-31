@@ -4,9 +4,9 @@
 use super::collect::Collector;
 use super::request::{Selection, SheetRequest};
 use super::{Grid, GridSheet, Span, Truncated};
+use crate::failure::Failure;
 use crate::open::open_regular;
 use crate::policy::limits::HostLimits;
-use crate::report::Failure;
 use crate::view::View;
 use std::io::{Cursor, Read, Seek};
 use std::path::Path;
