@@ -20,7 +20,7 @@ final class WriteSessionSchemaTest extends TestCase
     private const SENT_BY_THE_PACKAGE = ['create', 'open', 'save'];
 
     /** The ops of the engine that have no method of the session yet: `rawOp` sends them. */
-    private const WITHOUT_A_METHOD = ['autoFilter', 'addTable'];
+    private const WITHOUT_A_METHOD = ['addTable', 'autoFilter'];
 
     /** The public methods that are no op of the same name. */
     private const NO_OP = ['__construct', 'rawOp', 'stopped', 'styleCell'];

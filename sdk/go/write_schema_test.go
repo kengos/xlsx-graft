@@ -191,7 +191,7 @@ func schemaObjects(t *testing.T) (ops, defs map[string]schemaObject) {
 	// A Formula is the tagged cell whose tag is `formula`, so it needs that key.
 	ops["cellTags"] = schemaObject{Properties: tags.Properties, Required: []string{"formula"}}
 	ops["column"], ops["row"] = schema.Defs["column"], schema.Defs["row"]
-	if len(ops) != 27 || len(cell.Properties) != 17 {
+	if len(ops) != 28 || len(cell.Properties) != 17 {
 		t.Fatalf("%d ops, and `cell` has %d keys", len(ops), len(cell.Properties))
 	}
 	return ops, schema.Defs
@@ -267,7 +267,7 @@ func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
 
 // opsWithoutAMethod are the ops of the engine that have no method of a session
 // yet: RawOp sends them.
-var opsWithoutAMethod = []string{"autoFilter", "addTable"}
+var opsWithoutAMethod = []string{"addTable", "autoFilter"}
 
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 	want, got := map[string][]string{}, map[string][]string{}
