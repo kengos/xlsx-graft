@@ -77,6 +77,26 @@ foreach (var d in result.Diagnostics)
 A workbook's dates and times are wall-clock times with no zone, and are
 given as such: no time zone is applied.
 
+## Messages and their `Detail`
+
+A `Diagnostic`'s `Message` is one short line. When it quotes a path, a sheet
+name you gave or the operating system's words and cuts the text or takes a
+character from it, `Detail` is the same message with the text whole, line feeds
+and control characters included; otherwise `Detail` is `null`. So
+`Detail ?? Message` is all there is to show:
+
+```csharp
+if (result.Error is { } error)
+{
+    Console.Error.WriteLine($"{error.Code}: {error.Detail ?? error.Message}");
+}
+```
+
+`Detail` is as long as what you passed, and always valid Unicode. What a message
+quotes from the workbook stays cut, with no `Detail`; the diagnostics of
+`result.Diagnostics` have none (`detail` in `Args` of some codes is another
+thing, the workbook's words).
+
 ## Verifying a workbook
 
 ```csharp
