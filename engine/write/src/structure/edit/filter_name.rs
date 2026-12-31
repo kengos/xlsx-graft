@@ -43,6 +43,8 @@ impl StructureEdit<'_> {
     ///   [`SheetNameFault::Character`] when the name the workbook gives the
     ///   sheet holds one of `[ ] : * ? / \`, so that no formula can name the
     ///   sheet. A name that breaks another rule is taken;
+    /// - [`StructureError::DefinedNameTable`] when a table has the name, letter
+    ///   case aside;
     /// - [`StructureError::DefinedNamesTooMany`] for a name to add when the
     ///   workbook has the most it can.
     pub fn set_filter_name(
@@ -57,9 +59,8 @@ impl StructureEdit<'_> {
 impl State<'_> {
     /// Sets the defined name `_xlnm._FilterDatabase` of the sheet `sheet` to
     /// `range` on the sheet, or removes it when `range` is `None` (nothing
-    /// changes when the sheet has none). The name is not compared with the
-    /// names of the tables: Excel gives no table a name that starts with
-    /// `_xlnm.`.
+    /// changes when the sheet has none). A range is refused when a table has
+    /// the name, which Excel gives none, but a workbook may hold any name.
     fn set_filter_name(
         &mut self,
         sheet: &str,
@@ -73,6 +74,12 @@ impl State<'_> {
                     return Err(StructureError::SheetNameInvalid {
                         name: entry.name.clone(),
                         reason: SheetNameFault::Character,
+                    });
+                }
+                if let Some(table) = self.tables.find(FILTER_NAME) {
+                    return Err(StructureError::DefinedNameTable {
+                        name: FILTER_NAME.to_owned(),
+                        table: table.to_owned(),
                     });
                 }
                 let formula = absolute(&entry.name, range);

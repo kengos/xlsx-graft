@@ -106,6 +106,10 @@ pub(super) fn of_filter_name(error: &StructureError, line: u64) -> Stop {
         StructureError::DefinedNamesTooMany => {
             Refusal::new(OpRefusal::DefinedNamesTooMany, "", "").stop(line, "autoFilter")
         }
+        // The op gives no name, so no place in it is at fault.
+        StructureError::DefinedNameTable { table, .. } => {
+            Refusal::new(OpRefusal::DefinedNameTable, "", table).stop(line, "autoFilter")
+        }
         StructureError::SheetNameInvalid { reason, .. } => {
             Refusal::new(OpRefusal::SheetNameInvalid, "/sheet", sheet_fault(*reason))
                 .stop(line, "autoFilter")

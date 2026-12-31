@@ -2,11 +2,13 @@
 //! removed in the scope of its sheet, `hidden` in the workbook part written,
 //! and each error with the state left as it was.
 
-use super::{applied, defined, fingerprint, names_of, open, package};
+use super::{TABLE, applied, defined, fingerprint, names_of, open, open_zip, package, zip};
+use crate::WriteLimits;
 use crate::sheet::CellRange;
 use crate::structure::edit::StructureEdit;
 use crate::structure::edit::state::{NameEntry, Scope, Text};
 use crate::structure::{SheetNameFault, StructureError};
+use xlsx_graft_diagnostics::Diagnostics;
 
 const NAME: &str = "_xlnm._FilterDatabase";
 
@@ -159,4 +161,28 @@ fn a_range_on_a_sheet_whose_name_a_formula_cannot_hold_is_refused_and_changes_no
         assert_eq!(edit.set_filter_name(name, None), Ok(()), "{name}");
         assert_eq!(fingerprint(&edit), before, "{name}");
     }
+}
+
+#[test]
+fn a_range_is_refused_when_a_table_has_the_name_and_changes_nothing() {
+    let table = r#"<table name="T" displayName="_XLNM._x005f_FilterDatabase"/>"#;
+    let extra = [("xl/tables/table1.xml", TABLE, table)];
+    let names = defined(&[(NAME, "0", "A!$A$1:$B$2")]);
+    let mut package = open_zip(zip("", &[("A", ""), ("B", "")], &names, &extra));
+    let limits = WriteLimits::default();
+    let edit = StructureEdit::open(&mut package, &limits, &mut Diagnostics::new());
+    let mut edit = edit.unwrap().unwrap();
+    let before = fingerprint(&edit);
+    for sheet in ["A", "B"] {
+        assert_eq!(
+            edit.set_filter_name(sheet, range("A1:B9")),
+            Err(StructureError::DefinedNameTable {
+                name: NAME.into(),
+                table: "_XLNM._FilterDatabase".into(),
+            })
+        );
+    }
+    assert_eq!(fingerprint(&edit), before);
+    assert_eq!(edit.set_filter_name("A", None), Ok(()));
+    assert_eq!(names_of(&edit), []);
 }

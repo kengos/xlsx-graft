@@ -107,7 +107,7 @@ An op of a write session is valid, but the engine cannot carry it out on the wor
 | `sheet_hidden` | `activateSheet` names a hidden or very hidden sheet. | empty | `/sheet` |
 | `sheet_id_exhausted` | The workbook's largest `sheetId` is the greatest number it can be, so a new sheet has none. | empty | `/name` |
 | `defined_name_invalid` | A defined name a formula cannot name or Excel does not take. | The first rule it breaks: `character`, `xml`, `too_long`, `reference`, `boolean`, `reserved_prefix` or `builtin_scope` | `/name` |
-| `defined_name_table` | A defined name a table has, letter case aside. | The table's name | `/name` |
+| `defined_name_table` | A defined name a table has, letter case aside. An `autoFilter` op with a range sets the name `_xlnm._FilterDatabase`. | The table's name | `/name`, or empty for `autoFilter` |
 | `defined_name_missing` | No defined name of the scope has the name, letter case aside. | empty | `/name` |
 | `defined_names_too_many` | The workbook already holds as many defined names as it can (65,536). An `autoFilter` op adds one, `_xlnm._FilterDatabase`, to a sheet that has none. | empty | `/name`, or empty for `autoFilter` |
 | `formula_leading_equals` | The formula of `setDefinedName` starts with `=`, which a workbook does not store. | empty | `/formula` |

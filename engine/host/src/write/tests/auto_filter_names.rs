@@ -4,6 +4,8 @@
 
 use super::auto_filter::{DATA, OPEN, SAVE, after_sheets, found, sheet, written};
 use super::existing_cells::workbook_with;
+use super::existing_headers::workbook_of;
+use super::following::table;
 use crate::support::zip_entry;
 use serde_json::{Value, json};
 
@@ -78,5 +80,21 @@ fn a_range_on_a_sheet_whose_name_breaks_only_another_rule_is_written() {
         );
         let formula = format!("{prefix}!$A$1:$B$2");
         assert_eq!(after_sheets(&bytes), one_name(&formula), "{name}");
+    }
+}
+
+#[test]
+fn a_range_is_refused_when_a_table_has_the_name_of_the_filter_and_null_is_taken() {
+    let named = "_xlnm._FILTERdatabase";
+    let given = table(1, "A1:C3", "").replace(r#""T1""#, &format!(r#""{named}""#));
+    let input = workbook_of(&sheet("<sheetData/>"), &[given], &[]);
+    // The table is on the sheet `Ledger`: the names are of the workbook.
+    for name in ["Ledger", "Notes"] {
+        assert_eq!(
+            found(&[OPEN, &filter(name, r#""E1:F2""#), SAVE], Some(&input)),
+            refused("defined_name_table", named, ""),
+            "{name}"
+        );
+        written(&[OPEN, &filter(name, "null"), SAVE], Some(&input));
     }
 }

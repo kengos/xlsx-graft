@@ -232,6 +232,15 @@ fn an_error_of_the_name_of_a_filter_is_a_refusal_of_the_op_or_a_failure_of_the_e
             "/sheet",
             "character",
         ),
+        (
+            StructureError::DefinedNameTable {
+                name: text("_xlnm._FilterDatabase"),
+                table: text("_XLNM._FilterDatabase"),
+            },
+            OpRefusal::DefinedNameTable,
+            "",
+            "_XLNM._FilterDatabase",
+        ),
     ] {
         let stop = of_filter_name(&error, 7);
         let Stop::Refused(refused) = stop else {
