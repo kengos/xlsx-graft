@@ -12,9 +12,10 @@ reasons! {
         /// package, so there is no part to write the dates to; `hint` is its
         /// target.
         CorePropertiesExternal => "core_properties_external",
-        /// The package's relationships are not all known, so a relationship
-        /// to a core properties part cannot be added without risking a
-        /// repeated `Id`; `hint` is the source of the relationship.
+        /// The relationships of the package, or of the part an op adds a
+        /// relationship to (the workbook part for the styles, the worksheet
+        /// for a table), are not all known, so one cannot be added without
+        /// risking a repeated `Id`; `hint` is the part.
         RelationshipsUnknown => "relationships_unknown",
         /// A position is 0, and positions count from 1.
         PositionFromOne => "position_from_one",
@@ -119,10 +120,10 @@ reasons! {
         /// the item (`cell_formats`, `fonts`, `fills`, `borders` or
         /// `number_formats`) and `max` the number.
         StyleItemsTooMany => "style_items_too_many",
-        /// A `merge` range of a sheet the workbook has overlaps a table of the
-        /// sheet; `hint` is the table's `ref`. Found when the workbook is
-        /// saved, or, for a `merge` with `clearValues`, when its op is
-        /// applied.
+        /// A `merge` range overlaps a table of the sheet, one it had or one an
+        /// `addTable` op adds; `hint` is the table's `ref`. Found when the
+        /// workbook is saved, or, for a `merge` with `clearValues` and a table
+        /// the sheet had, when its op is applied.
         MergeTable => "merge_table",
         /// An `unmerge` range is not a range the sheet merges, with these
         /// corners: not one of the workbook's, and not one an earlier `merge`
@@ -169,19 +170,44 @@ reasons! {
         /// sheet of the workbook whose rows a `replaceRows` op replaced.
         RowsReplaced => "rows_replaced",
         /// A `replaceRows` op names a sheet of the workbook whose rows an
-        /// earlier `cell`, `rowHeight`, `appendRows` or `merge` with
-        /// `clearValues` op changed.
+        /// earlier `cell`, `rowHeight`, `appendRows`, `addTable` or
+        /// `merge` with `clearValues` op changed.
         RowsEdited => "rows_edited",
         /// A `cell` op that writes a value (any tag, `value: null` included)
         /// to a cell of the header rows of a table of a sheet the workbook
-        /// had, or a `replaceRows` op for a sheet that has a table with a
-        /// header row, which replaces the header cells too; `hint` is the
-        /// `ref` of the table.
+        /// had, a `merge` op with `clearValues` that clears one of a table an
+        /// `addTable` op added there, or a `replaceRows` op for a sheet that
+        /// has a table with a header row, which replaces the header cells too;
+        /// `hint` is the `ref` of the table, or the range of the header row of
+        /// a table the session added.
         TableHeader => "table_header",
-        /// The `range` of an `autoFilter` op shares a cell with a table of the
-        /// sheet, whose filter is its own; `hint` is the table's `ref`. Found
-        /// when the workbook is saved, for the last `autoFilter` op of the
-        /// sheet.
+        /// The filter of the sheet and a table of the sheet share a cell. The
+        /// `range` of an `autoFilter` op is refused with the table's `ref` as
+        /// the `hint`; the table of an `addTable` op, for the filter a sheet of
+        /// the workbook had, with the range of that filter. Found when the
+        /// workbook is saved, for the last `autoFilter` op of the sheet.
         AutoFilterTable => "auto_filter_table",
+        /// The `name` of an `addTable` op is not one Excel takes for a table:
+        /// the rules are those of a defined name of the workbook, and `hint`
+        /// is the first it breaks, as for `defined_name_invalid`.
+        TableNameInvalid => "table_name_invalid",
+        /// A table, or a defined name of the workbook or of any sheet, has the
+        /// `name` of an `addTable` op (letter case aside); `hint` is that name.
+        TableNameTaken => "table_name_taken",
+        /// The table of an `addTable` op shares a cell with another table of
+        /// the sheet; `hint` is the range of that table, the earlier op's of
+        /// two that the session adds. Found when the workbook is saved.
+        TableOverlap => "table_overlap",
+        /// The table of an `addTable` op shares a cell with a range that the
+        /// workbook merged before the session; `hint` is that range. Found
+        /// when the workbook is saved. The range of a `merge` op is
+        /// `merge_table`.
+        TableMerge => "table_merge",
+        /// The session would add more tables than it may to the sheets that
+        /// are not deleted; `max` is the most.
+        TablesTooMany => "tables_too_many",
+        /// The tables the session adds would have more columns in all than
+        /// they may, those of a deleted sheet not counted; `max` is the most.
+        TableColumnsTooMany => "table_columns_too_many",
     }
 }

@@ -67,6 +67,9 @@ pub(crate) fn invalid_message(
         OpReason::StyleNameTaken => {
             String::from("the style name is already declared by an earlier `style` op")
         }
+        OpReason::ColumnNameTaken => {
+            format!("the column name is that of an earlier column, `{hint}`, letter case aside")
+        }
         OpReason::NotColor => format!("the op has a color that is not written as {hint}"),
         OpReason::StyleUndeclared => {
             String::from("the op names a style that no earlier `style` op declared")

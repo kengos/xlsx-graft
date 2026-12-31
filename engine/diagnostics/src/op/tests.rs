@@ -130,7 +130,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     );
     assert_eq!(
         said(RelationshipsUnknown, "/_rels/.rels"),
-        "the relationships of `/_rels/.rels` are not all known, so the core properties relationship cannot be added"
+        "the relationships of `/_rels/.rels` are not all known, so a relationship cannot be added to them"
     );
     assert_eq!(
         said(PositionFromOne, ""),
@@ -280,6 +280,10 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
         said(ArrayNotAtCell, "A3"),
         "the range of an array formula must start at the cell the formula is written in, `A3`"
     );
+    assert_eq!(
+        said(ColumnNameTaken, "Item"),
+        "the column name is that of an earlier column, `Item`, letter case aside"
+    );
 }
 
 #[test]
@@ -390,8 +394,45 @@ fn the_op_refusals_of_the_rows_of_existing_sheets_have_a_sentence() {
     );
     assert_eq!(
         refused(AutoFilterTable, "A1:C5"),
-        "the range overlaps the table `A1:C5`, and the filter of a sheet and a table share no cell"
+        "the range of the op overlaps `A1:C5`, and the filter of a sheet and a table share no cell"
     );
+}
+
+#[test]
+fn the_op_refusals_of_the_tables_added_have_a_sentence() {
+    use OpRefusal::*;
+    let most = |reason, max| {
+        let hint = Echo::new("");
+        refused_message(reason, &hint, some(max), none(), none(), none(), none())
+    };
+    for (found, expected) in [
+        (
+            refused(TableNameInvalid, "character"),
+            "the table name is not one Excel takes (character)",
+        ),
+        (
+            refused(TableNameTaken, "Sales"),
+            "the table name is the name of the table or the defined name `Sales`, letter case aside",
+        ),
+        (
+            refused(TableOverlap, "A1:C5"),
+            "the table overlaps the table `A1:C5`, and two tables share no cell",
+        ),
+        (
+            refused(TableMerge, "A1:B1"),
+            "the table overlaps the merged range `A1:B1`, and cells of a table cannot be merged",
+        ),
+        (
+            most(TablesTooMany, 1024),
+            "the session would add more than 1024 tables in all",
+        ),
+        (
+            most(TableColumnsTooMany, 16384),
+            "the tables the session adds would have more than 16384 columns in all",
+        ),
+    ] {
+        assert_eq!(found, expected);
+    }
 }
 
 #[test]

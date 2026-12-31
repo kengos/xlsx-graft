@@ -1,4 +1,7 @@
 //! The message of `op_refused`, one for each reason of `reason/op/refusal.rs`.
+//! Those about a table are in `refused/table.rs`.
+
+mod table;
 
 use crate::{Echo, OpRefusal, OptionalNumber};
 
@@ -22,7 +25,7 @@ pub(crate) fn refused_message(
             "the core properties relationship targets `{hint}`, outside the package, so the dates cannot be written"
         ),
         OpRefusal::RelationshipsUnknown => format!(
-            "the relationships of `{hint}` are not all known, so the core properties relationship cannot be added"
+            "the relationships of `{hint}` are not all known, so a relationship cannot be added to them"
         ),
         OpRefusal::PositionFromOne => {
             String::from("positions count from 1, so 0 is not a position")
@@ -50,9 +53,7 @@ pub(crate) fn refused_message(
         OpRefusal::DefinedNameInvalid => {
             format!("the defined name is not one Excel takes ({hint})")
         }
-        OpRefusal::DefinedNameTable => {
-            format!("the defined name is the name of the table `{hint}`, letter case aside")
-        }
+        OpRefusal::DefinedNameTable => table::defined_name(hint),
         OpRefusal::DefinedNameMissing => String::from(
             "the workbook has no defined name of that name in that scope, letter case aside",
         ),
@@ -116,9 +117,7 @@ pub(crate) fn refused_message(
         OpRefusal::StyleItemsTooMany => {
             format!("the styles part would hold more than {max} {hint}")
         }
-        OpRefusal::MergeTable => {
-            format!("the range overlaps the table `{hint}`, and cells of a table cannot be merged")
-        }
+        OpRefusal::MergeTable => table::merged(hint),
         OpRefusal::MergeMissing => String::from(
             "the sheet has no merged range with these corners, so there is nothing to unmerge",
         ),
@@ -154,12 +153,14 @@ pub(crate) fn refused_message(
         OpRefusal::RowsEdited => String::from(
             "an earlier op changed the rows of the sheet, so `replaceRows` cannot replace them",
         ),
-        OpRefusal::TableHeader => format!(
-            "the op would write to the header rows of the table `{hint}`, and Excel repairs a table whose header cell is not the name of its column"
-        ),
-        OpRefusal::AutoFilterTable => format!(
-            "the range overlaps the table `{hint}`, and the filter of a sheet and a table share no cell"
-        ),
+        OpRefusal::TableHeader => table::header(hint),
+        OpRefusal::AutoFilterTable => table::auto_filter(hint),
+        OpRefusal::TableNameInvalid => table::name_invalid(hint),
+        OpRefusal::TableNameTaken => table::name_taken(hint),
+        OpRefusal::TableOverlap => table::overlap(hint),
+        OpRefusal::TableMerge => table::merge(hint),
+        OpRefusal::TablesTooMany => table::too_many(max),
+        OpRefusal::TableColumnsTooMany => table::columns_too_many(max),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),

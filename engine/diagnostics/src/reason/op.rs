@@ -88,7 +88,7 @@ reasons! {
         /// The `range` of a `merge`, `unmerge` or `autoFilter` op covers one
         /// cell, and the op takes a range of more than one.
         SingleCellRange => "single_cell_range",
-        /// The `at` of a `cell` op is not a cell reference such as `B3`.
+        /// The `at` of a `cell` or `addTable` op is not a cell reference such as `B3`.
         NotCellReference => "not_cell_reference",
         /// The `range` of a `merge`, `unmerge` or `autoFilter` op is not a
         /// range of cells such as `A1:B2`.
@@ -126,5 +126,8 @@ reasons! {
         /// The `array` of a formula cell is a range whose top-left cell is not
         /// the cell the formula is written in; `hint` is that cell.
         ArrayNotAtCell => "array_not_at_cell",
+        /// A name of the `columns` of an `addTable` op is that of an earlier
+        /// column, letter case aside; `hint` is the earlier one.
+        ColumnNameTaken => "column_name_taken",
     }
 }
