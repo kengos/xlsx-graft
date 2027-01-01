@@ -14,7 +14,7 @@ public sealed partial class WriteSession
     /// <param name="name">The table's name, which formulas use.</param>
     /// <param name="at">The top-left cell of the table, in its header row, such as <c>A1</c>.</param>
     /// <param name="columns">The names of the columns, from the left; <see langword="null"/> is sent as <c>null</c>.</param>
-    /// <param name="lastRow">The table's last row; <see langword="null"/> sends no <c>lastRow</c> key, and the table ends at the last row of the sheet.</param>
+    /// <param name="lastRow">The table's last row, at least the row below the header row; <see langword="null"/> sends no <c>lastRow</c> key, and the table ends at the last row the sheet has when the workbook is saved, whatever its columns, and at least at the row below the header row.</param>
     /// <param name="tableStyle">A table style built into Excel, or <c>none</c> for no style; <see langword="null"/> sends no <c>tableStyle</c> key, and the style is <c>TableStyleMedium2</c>.</param>
     /// <param name="filterButtons">Whether the header cells have filter buttons; <see langword="null"/> sends no <c>filterButtons</c> key, and they do.</param>
     /// <exception cref="ArgumentException">A string holds a lone surrogate.</exception>
