@@ -17,6 +17,7 @@
 //! What is left of the book when the session saves is in `saved.rs`.
 
 mod added_sheets;
+mod asked;
 mod content;
 mod existing;
 mod refusal;
