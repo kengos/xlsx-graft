@@ -5,6 +5,7 @@
 use super::op_run::Run;
 use super::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
+use xlsx_graft_write::notes::MAX_ADDED;
 
 /// The most merged ranges the sheets of a session hold in all: the most one
 /// sheet may hold in Excel, which `MergedCells::new` also refuses.
@@ -32,9 +33,8 @@ pub(super) const MAX_TABLE_COLUMNS: usize = 16_384;
 pub(super) const MAX_LINKS: usize = 65_530;
 
 /// The most notes that `note` ops add to the sheets of a session in all: the
-/// session keeps each until it saves. The engine leaves numbers for the frames of
-/// as many in the part a sheet has.
-pub(super) const MAX_NOTES: usize = 65_536;
+/// session keeps each until it saves. One sheet may get all of them.
+const MAX_NOTES: usize = MAX_ADDED as usize;
 
 /// The most bytes the links that `hyperlink` ops and the notes that `note` ops add
 /// to the sheets of a session take in all, each as `held_size.rs` counts it, and

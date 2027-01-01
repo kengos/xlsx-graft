@@ -5,6 +5,7 @@
 
 mod author;
 
+use crate::notes::MAX_ADDED;
 use crate::scanned::PartReader;
 use crate::sheet::{CellRange, Reach, Resolved, WrappedChildren, attribute, is_main};
 use author::Author;
@@ -26,8 +27,6 @@ pub(super) const SHAPE: &str = "_x0000_s";
 
 /// The number the shapes of a part without any come after.
 pub(super) const FIRST_BASE: u32 = 1_024;
-/// The most notes a part is given: numbers are left for as many.
-const MOST_ADDED: u32 = 65_536;
 
 /// The children of a `comments` that hold its notes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -180,7 +179,7 @@ pub(super) fn drawing(reader: &mut PartReader<'_>) -> Result<Option<Drawing>, Xm
             }
         }
     }
-    let whole = root == Some(true) && numbered && found.base.checked_add(MOST_ADDED).is_some();
+    let whole = root == Some(true) && numbered && found.base.checked_add(MAX_ADDED).is_some();
     Ok(whole.then_some(found))
 }
 

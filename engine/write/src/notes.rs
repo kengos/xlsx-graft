@@ -49,6 +49,10 @@ pub struct Note {
     pub author: String,
 }
 
+/// The most notes a sheet is given in one edit, which is the caller's to check:
+/// numbers are left for the shapes of as many.
+pub const MAX_ADDED: u32 = 65_536;
+
 /// Whether `author` marks the text that Excel keeps for a comment with replies,
 /// and so is none a [`Note`] may have.
 #[must_use]
