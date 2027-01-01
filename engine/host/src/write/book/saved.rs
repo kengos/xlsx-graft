@@ -3,7 +3,7 @@
 
 use super::super::added::Shared;
 use super::super::existing::{Finished, Writer};
-use super::super::links::{PlacedLink, WrittenLink};
+use super::super::links::{WrittenLink, written};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
@@ -15,7 +15,7 @@ use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
-use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
+use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
@@ -84,36 +84,6 @@ fn placed(tables: Vec<PlacedTable>, place: &SheetPlace) -> impl Iterator<Item = 
         place: place.clone(),
         table: placed.table,
     })
-}
-
-/// What is written of `links`, those of each sheet, the sheets they go to named
-/// as `structure` does; `None` has no link, as the op that adds one opens it.
-///
-/// # Errors
-///
-/// `hyperlink_sheet_deleted` at the first op, in the order of the lines, whose
-/// link goes to a sheet that was deleted.
-fn written(
-    links: Vec<(SheetPlace, Vec<PlacedLink>)>,
-    structure: Option<&StructureEdit<'_>>,
-) -> Result<Vec<(SheetPlace, Vec<WrittenLink>)>, Stop> {
-    let Some(structure) = structure else {
-        return Ok(Vec::new());
-    };
-    let all = links.iter().flat_map(|(_, links)| links);
-    let lost = all.filter(|link| link.is_lost(structure));
-    if let Some(line) = lost.map(|link| link.line).min() {
-        let reason = OpRefusal::HyperlinkSheetDeleted;
-        let pointer = "/target/sheet";
-        return Err(Stop::refused(line, "hyperlink", pointer, reason, ""));
-    }
-    let written = |links: Vec<PlacedLink>| {
-        let links = links.into_iter().map(|link| link.written(structure));
-        links.collect()
-    };
-    Ok((links.into_iter())
-        .map(|(place, links)| (place, written(links)))
-        .collect())
 }
 
 /// What the ops wrote to a worksheet the workbook had, to find the line and

@@ -8,6 +8,7 @@
 
 mod resolved;
 mod size;
+mod written;
 
 use super::stop::Stop;
 use std::collections::BTreeMap;
@@ -17,6 +18,7 @@ use xlsx_graft_write::structure::{SheetKey, StructureEdit, link_location};
 
 pub(super) use resolved::{Refused, resolved};
 pub(super) use size::of_relationships;
+pub(super) use written::written;
 
 /// Where a link goes.
 #[derive(Debug, Clone, PartialEq, Eq)]
