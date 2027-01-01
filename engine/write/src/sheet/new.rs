@@ -153,10 +153,10 @@ impl NewWorksheet {
                 (self.protection.iter()).try_for_each(|v| v.write(out, ""))?;
             }
             WorksheetChild::Hyperlinks => {
-                write_hyperlinks(out, "", &IdPrefix::declared(), &self.hyperlinks)?;
+                write_hyperlinks(out, "", &IdPrefix::r(), &self.hyperlinks)?;
             }
             WorksheetChild::TableParts => {
-                write_table_parts(out, "", &IdPrefix::declared(), &self.table_parts)?;
+                write_table_parts(out, "", &IdPrefix::r(), &self.table_parts)?;
             }
             _ => {}
         }

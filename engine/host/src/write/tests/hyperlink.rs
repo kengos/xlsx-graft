@@ -4,7 +4,7 @@
 
 use super::auto_filter::{ADDED, OPEN, SAVE, STRICT, written};
 use super::existing_cells::workbook_with;
-use super::hyperlink_book::{link, link_rel, linked, links_of, part, relationships_of};
+use super::hyperlink_book::{book, link, link_rel, linked, links_of, part, relationships_of};
 use super::{ADD, CREATE, DATES};
 use crate::support::{rels, zip_entry, zip_names};
 use serde_json::json;
@@ -324,5 +324,49 @@ fn a_tooltip_and_a_fragment_that_read_as_the_id_of_the_link_pass_the_verificatio
     assert_eq!(
         links_of(&bytes),
         r#"<hyperlinks><hyperlink ref="A1" r:id="rId1" location="rId1" tooltip="rId1"/></hyperlinks>"#
+    );
+}
+
+#[test]
+fn a_link_and_a_table_on_a_sheet_that_writes_its_elements_with_r_are_read_back() {
+    let (main, related) = (super::auto_filter::MAIN, super::auto_filter::R);
+    let lines = [
+        OPEN,
+        &link("B9", r#""url":"https://example.com/""#),
+        r#"{"op":"addTable","sheet":"Data","name":"T","at":"A1","columns":["a"]}"#,
+        SAVE,
+    ];
+    let rows = |x: &str| {
+        format!(
+            r#"<{x}sheetData><{x}row r="1"><{x}c r="A1" t="inlineStr"><{x}is><{x}t>a</{x}t></{x}is></{x}c></{x}row></{x}sheetData>"#
+        )
+    };
+    let id = |n: u8| format!(r#"xmlns:rel="{related}" rel:id="rId{n}""#);
+    let saved = |data: &str| {
+        let (_, bytes) = written(&lines, Some(&book(data, &rels(""))));
+        part(&bytes, super::hyperlink_book::DATA)
+    };
+
+    let root = format!(r#"<r:worksheet xmlns:r="{main}">{}"#, rows("r:"));
+    assert_eq!(
+        saved(&format!("{root}</r:worksheet>")),
+        format!(
+            r#"{root}<r:hyperlinks><r:hyperlink ref="B9" {}/></r:hyperlinks><r:tableParts count="1"><r:tablePart {}/></r:tableParts></r:worksheet>"#,
+            id(2),
+            id(1),
+        )
+    );
+
+    let root = format!(r#"<worksheet xmlns="{main}">{}"#, rows(""));
+    let held = format!(
+        r#"<r:hyperlinks xmlns:r="{main}"><r:hyperlink ref="C1" location="Total"/></r:hyperlinks><r:tableParts xmlns:r="{main}" count="0"/>"#
+    );
+    assert_eq!(
+        saved(&format!("{root}{held}</worksheet>")),
+        format!(
+            r#"{root}<r:hyperlinks xmlns:r="{main}"><r:hyperlink ref="C1" location="Total"/><r:hyperlink ref="B9" {}/></r:hyperlinks><r:tableParts xmlns:r="{main}" count="1"><r:tablePart {}/></r:tableParts></worksheet>"#,
+            id(2),
+            id(1),
+        )
     );
 }

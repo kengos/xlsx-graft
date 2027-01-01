@@ -18,7 +18,7 @@ pub(super) fn write_parts(
 ) -> io::Result<()> {
     for value in ids {
         write!(out, "<{prefix}tablePart")?;
-        id.write(out, value)?;
+        id.write(out, prefix, value)?;
         out.write_all(b"/>")?;
     }
     Ok(())

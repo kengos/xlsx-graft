@@ -43,7 +43,7 @@ impl Hyperlink {
         write!(out, "<{prefix}hyperlink")?;
         write_attributes(out, &[("ref", self.range.reference())])?;
         if let Some(value) = &self.relationship_id {
-            id.write(out, value)?;
+            id.write(out, prefix, value)?;
         }
         for (name, text) in [("location", &self.location), ("tooltip", &self.tooltip)] {
             if let Some(text) = text {

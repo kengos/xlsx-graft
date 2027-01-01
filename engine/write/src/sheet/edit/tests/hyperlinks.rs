@@ -263,3 +263,26 @@ fn hyperlinks_twice_or_out_of_order_or_hidden_by_a_wrapper_are_refused() {
     );
     assert_eq!(text(&with(&deep), add), with(&format!("{deep}{NEW}")));
 }
+
+#[test]
+fn a_link_never_declares_the_relationships_with_the_prefix_of_its_element() {
+    // `r` is of the main namespace where the `hyperlinks` is, and nothing but
+    // its name says so.
+    let root = |links: &str| {
+        format!(r#"<x:worksheet xmlns:x="{NS}" xmlns:r="{NS}"><x:sheetData/>{links}</x:worksheet>"#)
+    };
+    let id = format!(r#"xmlns:rel="{R}" rel:id="rId7" location="top""#);
+    assert_eq!(
+        text(&root("<r:hyperlinks/>"), add),
+        root(&format!(
+            r#"<r:hyperlinks><r:hyperlink ref="C3" {id}/></r:hyperlinks>"#
+        ))
+    );
+    let id = format!(r#"xmlns:r="{R}" r:id="rId7" location="top""#);
+    assert_eq!(
+        text(&root(""), add),
+        root(&format!(
+            r#"<x:hyperlinks><x:hyperlink ref="C3" {id}/></x:hyperlinks>"#
+        ))
+    );
+}

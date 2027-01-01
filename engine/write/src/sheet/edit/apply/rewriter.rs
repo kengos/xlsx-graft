@@ -45,7 +45,7 @@ impl SheetRewriter {
             placer: ChildPlacer::new(edit.wanted()),
             edit,
             prefix: String::new(),
-            id_prefix: IdPrefix::declared(),
+            id_prefix: IdPrefix::r(),
             seen: BTreeSet::new(),
             col_elements: 0,
             covered: 0,
