@@ -193,7 +193,7 @@ final class SessionUsageTest extends TestCase
         ], self::read($workbook));
     }
 
-    public function testACallerAddsATableALinkAndANoteAndReadsThemBack(): void
+    public function testACallerAddsATableALinkAndANoteAndReadsTheRowsBack(): void
     {
         $result = (new Writer())->createBytes(self::decorate(...));
 

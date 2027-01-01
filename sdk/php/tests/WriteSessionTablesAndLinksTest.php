@@ -41,6 +41,22 @@ final class WriteSessionTablesAndLinksTest extends TestCase
             static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', [null, 1, true]),
             '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":[null,1,true]}',
         ];
+        yield 'addTable with arguments that are zero, empty or false' => [
+            static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', ['a'], lastRow: 0, tableStyle: '', filterButtons: false),
+            '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":["a"],"lastRow":0,"tableStyle":"","filterButtons":false}',
+        ];
+        yield 'hyperlink with arguments that are empty' => [
+            static fn(WriteSession $book) => $book->hyperlink('S', 'A1', url: '', target: [], definedName: '', tooltip: ''),
+            '{"op":"hyperlink","sheet":"S","range":"A1","url":"","target":{},"definedName":"","tooltip":""}',
+        ];
+        yield 'hyperlink with every argument' => [
+            static fn(WriteSession $book) => $book->hyperlink('S', 'A1', url: 'https://example.com/', target: ['sheet' => 'My Data'], definedName: 'Total', tooltip: 't'),
+            '{"op":"hyperlink","sheet":"S","range":"A1","url":"https://example.com/","target":{"sheet":"My Data"},"definedName":"Total","tooltip":"t"}',
+        ];
+        yield 'note with an author that is empty' => [
+            static fn(WriteSession $book) => $book->note('S', 'B2', "a\nb", author: ''),
+            '{"op":"note","sheet":"S","at":"B2","text":"a\nb","author":""}',
+        ];
         yield 'hyperlink to a URL' => [
             static fn(WriteSession $book) => $book->hyperlink('S', 'A1', url: 'https://example.com/', tooltip: 't'),
             '{"op":"hyperlink","sheet":"S","range":"A1","url":"https://example.com/","tooltip":"t"}',
@@ -84,6 +100,7 @@ final class WriteSessionTablesAndLinksTest extends TestCase
         $thrown = [];
         $lines = WriteCli::sent(static function (WriteSession $book) use (&$thrown): void {
             $calls = [
+                static fn() => $book->autoFilter(null, 'A1:B4'), // @phpstan-ignore argument.type
                 static fn() => $book->addTable(null, 'T', 'A1', ['a']), // @phpstan-ignore argument.type
                 static fn() => $book->addTable('S', null, 'A1', ['a']), // @phpstan-ignore argument.type
                 static fn() => $book->addTable('S', 'T', null, ['a']), // @phpstan-ignore argument.type
@@ -105,6 +122,7 @@ final class WriteSessionTablesAndLinksTest extends TestCase
 
         $of = static fn(string $method, int $number, string $name, string $type): string => "XlsxGraft\\WriteSession::{$method}(): Argument #{$number} (\${$name}) must be of type {$type}, null given";
         self::assertSame([
+            $of('autoFilter', 1, 'sheet', 'string'),
             $of('addTable', 1, 'sheet', 'string'),
             $of('addTable', 2, 'name', 'string'),
             $of('addTable', 3, 'at', 'string'),
@@ -162,9 +180,13 @@ final class WriteSessionTablesAndLinksTest extends TestCase
         Engine::cli();
         $made = (new Writer())->createBytes(static function (WriteSession $book): void {
             $book->addSheet('S');
+            $book->addSheet('My Data');
+            $book->setDefinedName('Total', "'My Data'!\$B\$2");
             $book->addTable('S', 'Sales', 'A1', ['Item', 'Amount']);
             $book->rows('S', [['tea', 3]]);
             $book->hyperlink('S', 'A2', url: 'https://example.com/guide');
+            $book->hyperlink('S', 'D3:E3', target: ['sheet' => 'My Data', 'range' => 'B2']);
+            $book->hyperlink('S', 'D4', definedName: 'Total');
             $book->note('S', 'B2', 'Check', author: 'Kim');
             $book->addSheet('F');
             $book->rows('F', [['a', 'b'], [1, 2]]);
@@ -177,14 +199,16 @@ final class WriteSessionTablesAndLinksTest extends TestCase
         self::assertStringContainsString('Check', $parts['xl/comments1.xml'] ?? '');
         self::assertStringContainsString('Kim', $parts['xl/comments1.xml'] ?? '');
         self::assertStringContainsString('<hyperlink ref="A2"', $parts['xl/worksheets/sheet2.xml'] ?? '');
+        self::assertStringContainsString('<hyperlink ref="D3:E3" location="\'My Data\'!B2"', $parts['xl/worksheets/sheet2.xml'] ?? '');
+        self::assertStringContainsString('<hyperlink ref="D4" location="Total"', $parts['xl/worksheets/sheet2.xml'] ?? '');
         self::assertStringContainsString('Target="https://example.com/guide"', $parts['xl/worksheets/_rels/sheet2.xml.rels'] ?? '');
-        self::assertStringContainsString('<autoFilter ref="A1:B2"', $parts['xl/worksheets/sheet3.xml'] ?? '');
+        self::assertStringContainsString('<autoFilter ref="A1:B2"', $parts['xl/worksheets/sheet4.xml'] ?? '');
 
         $edited = (new Writer())->openBytes($workbook, static fn(WriteSession $book) => $book->autoFilter('F', null));
         self::assertSame([true, []], [$edited->success, $edited->diagnostics]);
         $changed = self::parts($edited->value->workbook ?? '');
-        self::assertStringContainsString('<sheetData', $changed['xl/worksheets/sheet3.xml'] ?? '');
-        self::assertStringNotContainsString('<autoFilter', $changed['xl/worksheets/sheet3.xml'] ?? '');
+        self::assertStringContainsString('<sheetData', $changed['xl/worksheets/sheet4.xml'] ?? '');
+        self::assertStringNotContainsString('<autoFilter', $changed['xl/worksheets/sheet4.xml'] ?? '');
     }
 
     /** @return iterable<string, array{callable(WriteSession): void, string, string, string}> */
