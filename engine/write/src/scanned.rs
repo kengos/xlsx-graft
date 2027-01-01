@@ -36,9 +36,6 @@ pub(crate) fn scanned<R: Read + Seek, T>(
     };
     // A failure of the zip reader that refused the entry has its diagnostic
     // already; any other is one of the host.
-    if entry.get_ref().is_stopped() {
-        Ok(None)
-    } else {
-        Err(error.into())
-    }
+    let stopped = entry.get_ref().is_stopped();
+    if stopped { Ok(None) } else { Err(error.into()) }
 }

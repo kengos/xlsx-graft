@@ -41,6 +41,7 @@ mod legacy_drawing;
 mod merge_all;
 mod merges;
 mod notes;
+mod notes_failures;
 mod notes_properties;
 mod open;
 mod order;

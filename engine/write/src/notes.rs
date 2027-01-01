@@ -63,3 +63,6 @@ pub enum NotesError {
     #[error(transparent)]
     Write(#[from] WriteError),
 }
+
+#[cfg(test)]
+mod tests;

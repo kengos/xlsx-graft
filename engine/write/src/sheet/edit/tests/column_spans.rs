@@ -38,6 +38,8 @@ fn a_part_that_says_nothing_has_columns_of_64_pixels() {
     // What comes after the `sheetData` is not read.
     let late = sheet(r#"<sheetData/><cols><col min="1" max="2" width="1"/></cols>"#);
     assert_eq!(spans(&late, |_| {}), [(1, 16_384, 64)]);
+    // Nor is what is no element.
+    assert_eq!(of("\n<!-- cols -->"), [(1, 16_384, 64)]);
     // No `sheetData` at all.
     let none = sheet(r#"<sheetFormatPr defaultColWidth="1.4"/>"#);
     assert_eq!(spans(&none, |_| {}), [(1, 16_384, 10)]);

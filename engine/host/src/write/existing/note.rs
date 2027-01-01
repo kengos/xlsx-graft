@@ -38,14 +38,8 @@ impl ExistingSheet<'_> {
         package: &mut Package<R>,
     ) -> Result<(), Stop> {
         if self.notes.had.is_none() {
-            let had = self.edit.notes(package).map_err(|error| match error {
-                NotesError::Unsupported { part } => {
-                    let reason = OpRefusal::NotesUnsupported;
-                    Stop::refused(run.line, run.op, "/sheet", reason, part.as_str())
-                }
-                NotesError::Write(error) => Stop::from(error),
-            })?;
-            self.notes.had = Some(had);
+            let had = self.edit.notes(package);
+            self.notes.had = Some(had.map_err(|error| stop(run, error))?);
         }
         Ok(())
     }
@@ -71,3 +65,17 @@ impl ExistingSheet<'_> {
         self.notes.held.hold(run, note, totals)
     }
 }
+
+/// What `error`, found for the op `run`, stops the session with.
+fn stop(run: &Run<'_>, error: NotesError) -> Stop {
+    match error {
+        NotesError::Unsupported { part } => {
+            let reason = OpRefusal::NotesUnsupported;
+            Stop::refused(run.line, run.op, "/sheet", reason, part.as_str())
+        }
+        NotesError::Write(error) => Stop::from(error),
+    }
+}
+
+#[cfg(test)]
+mod tests;

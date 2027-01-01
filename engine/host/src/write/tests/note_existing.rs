@@ -5,7 +5,7 @@ use super::auto_filter::{OPEN, R, SAVE, changed, written};
 use super::hyperlink_book::{DATA, DATA_RELS, links_of, part, relationships_of};
 use super::note_book::{
     FRAMES, LEGACY, TEXTS, TYPE, b2, both, both_rels, comment, comments, frame, frames_rel, map,
-    new_comments, note, noted, texts_rel, vml,
+    new_comments, note, note_on, noted, texts_rel, vml,
 };
 use crate::support::rel_of;
 use serde_json::json;
@@ -192,6 +192,26 @@ fn a_note_goes_with_a_sheet_renamed_moved_or_deleted() {
     let (_, bytes) = written(&lines, Some(&input));
     assert!(crate::support::zip_entry(&bytes, TEXTS).is_none());
     assert!(!part(&bytes, "[Content_Types].xml").contains(&format!("{R}/comments")));
+}
+
+#[test]
+fn a_sheet_added_to_the_workbook_and_one_it_had_are_given_notes_in_one_session() {
+    let texts = comments("", "");
+    let input = both(&texts, &vml(&map("1")));
+    let add = r#"{"op":"addSheet","name":"New"}"#;
+    let on_new = note_on("New", "B2", r#""text":"added","author":"Lee""#);
+    let lines = [OPEN, add, &on_new, &note("B2", "new", "Kim"), SAVE];
+    let (_, bytes) = written(&lines, Some(&input));
+    assert_eq!(part(&bytes, TEXTS), comments(KIM, &comment("B2", 0, "new")));
+    // The names of the parts of the sheet the workbook had are taken.
+    assert_eq!(
+        part(&bytes, "xl/comments2.xml"),
+        new_comments("<author>Lee</author>", &comment("B2", 0, "added"))
+    );
+    assert_eq!(
+        part(&bytes, "xl/drawings/vmlDrawing2.vml"),
+        vml(&(map("1") + TYPE + &b2(1025)))
+    );
 }
 
 #[test]
