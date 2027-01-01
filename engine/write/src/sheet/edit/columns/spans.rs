@@ -35,20 +35,19 @@ fn width(start: &BytesStart<'_>, key: &str) -> Option<Option<u32>> {
     Some(text.trim().parse().ok().and_then(pixels))
 }
 
-/// The columns of `col`; `None` for a `col` that is not for columns in order, or
-/// whose `width` is none that Excel takes.
-fn run(col: &BytesStart<'_>) -> Option<Run> {
+/// The columns of `col` and whether they are hidden, and so have no pixels whatever
+/// its `width`; `None` for a `col` that is not for columns in order, or that is not
+/// hidden and whose `width` is none that Excel takes.
+fn run(col: &BytesStart<'_>) -> Option<(Run, bool)> {
     let (first, last) = columns_of(col)?;
+    if attribute(col, "hidden").is_some_and(|flag| is_true(&flag)) {
+        return Some(((first, last, Some(0)), true));
+    }
     let pixels = match width(col, "width") {
         Some(pixels) => Some(pixels?),
         None => None,
     };
-    Some((first, last, pixels))
-}
-
-/// Whether the columns of `col` are hidden.
-fn is_hidden(col: &BytesStart<'_>) -> bool {
-    attribute(col, "hidden").is_some_and(|flag| is_true(&flag))
+    Some(((first, last, pixels), false))
 }
 
 /// Reads the part up to its `sheetData`.
@@ -80,10 +79,10 @@ fn scan(reader: &mut PartReader<'_>) -> Result<Option<Given>, XmlStreamError> {
             }
             2 if in_cols && is("col") => {
                 let after = given.cols.last().map_or(0, |(_, last, _)| *last);
-                let run = run(&start).filter(|run| run.0 > after);
-                let hidden = run.filter(|_| is_hidden(&start));
-                given.hidden.extend(hidden.map(|(first, ..)| first));
-                given.cols.extend(run);
+                if let Some((run, is_hidden)) = run(&start).filter(|(run, _)| run.0 > after) {
+                    given.hidden.extend(is_hidden.then_some(run.0));
+                    given.cols.push(run);
+                }
             }
             _ => {}
         }

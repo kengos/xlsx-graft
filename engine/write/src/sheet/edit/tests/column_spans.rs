@@ -67,7 +67,9 @@ fn the_cols_come_before_the_default_width() {
 fn a_col_that_says_nothing_that_can_be_read_is_not_there() {
     for col in [
         r#"<col min="2" max="3" width="255.1"/>"#,
-        r#"<col min="2" max="3" width="-1" hidden="1"/>"#,
+        r#"<col min="2" max="3" width="-1"/>"#,
+        // Hidden, but for no columns that can be read.
+        r#"<col min="3" max="2" hidden="1"/>"#,
         r#"<col min="2" max="3" width="NaN"/>"#,
         r#"<col min="2" max="3" width="wide"/>"#,
         r#"<col min="3" max="2" width="5"/>"#,
@@ -90,6 +92,22 @@ fn a_col_that_says_nothing_that_can_be_read_is_not_there() {
     // A `col` that is not a child of the `cols` of the root.
     let deep = r#"<drawing><col min="1" max="1" width="0"/></drawing><cols><x><col min="2" max="2" width="0"/></x></cols>"#;
     assert_eq!(of(deep), [(1, 16_384, 64)]);
+}
+
+#[test]
+fn a_hidden_col_has_no_pixels_whatever_its_width() {
+    let cols = r#"<cols><col min="2" max="3" width="300" hidden="1"/><col min="3" max="4" width="wide" hidden="1"/><col min="5" max="5" width="-1" hidden="1"/></cols>"#;
+    // The second does not start after the first.
+    assert_eq!(
+        of(cols),
+        [
+            (1, 1, 64),
+            (2, 3, 0),
+            (4, 4, 64),
+            (5, 5, 0),
+            (6, 16_384, 64)
+        ]
+    );
 }
 
 #[test]

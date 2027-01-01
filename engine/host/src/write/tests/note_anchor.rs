@@ -58,27 +58,40 @@ fn a_frame_keeps_its_width_over_the_widths_the_ops_give() {
     );
 }
 
+/// A workbook whose sheet has `before` in front of its `sheetData`.
+fn sheet(before: &str) -> Vec<u8> {
+    let main = super::auto_filter::MAIN;
+    book(
+        &format!(r#"<worksheet xmlns="{main}">{before}<sheetData/></worksheet>"#),
+        &rels(""),
+    )
+}
+
+/// The anchor of the note on `cell` of the sheet of [`sheet`], after the op
+/// `columnWidth` of `width` on all columns, when it is given.
+fn anchor_on(before: &str, cell: &str, width: Option<&str>) -> String {
+    let op = width.map(|width| {
+        format!(r#"{{"op":"columnWidth","sheet":"Data","columns":"A:XFD","width":{width}}}"#)
+    });
+    let note = note(cell, "a", "");
+    let mut lines = vec![OPEN, &note];
+    lines.extend(op.as_deref());
+    lines.push(SAVE);
+    let (_, bytes) = written(&lines, Some(&sheet(before)));
+    anchors(&bytes).concat()
+}
+
 #[test]
 fn a_frame_is_as_wide_as_the_columns_the_worksheet_shows() {
-    let sheet = |before: &str| {
-        let main = super::auto_filter::MAIN;
-        book(
-            &format!(r#"<worksheet xmlns="{main}">{before}<sheetData/></worksheet>"#),
-            &rels(""),
-        )
-    };
-    let anchor = |before: &str, cell: &str| {
-        let (_, bytes) = written(&[OPEN, &note(cell, "a", ""), SAVE], Some(&sheet(before)));
-        anchors(&bytes).concat()
-    };
+    let anchor = |before: &str, cell: &str| anchor_on(before, cell, None);
     // A width that an op takes away is that of the sheet.
     let narrow_columns =
         r#"<cols><col min="1" max="16384" width="1.4285" customWidth="1"/></cols>"#;
     assert_eq!(anchor(narrow_columns, "B2"), "3, 5, 0, 10, 16, 3, 4, 4");
-    let reset = r#"{"op":"columnWidth","sheet":"Data","columns":"A:XFD","width":null}"#;
-    let lines = [OPEN, &note("B2", "a", ""), reset, SAVE];
-    let (_, bytes) = written(&lines, Some(&sheet(narrow_columns)));
-    assert_eq!(anchors(&bytes), ["2, 15, 0, 10, 4, 15, 4, 4"]);
+    assert_eq!(
+        anchor_on(narrow_columns, "B2", Some("null")),
+        "2, 15, 0, 10, 4, 15, 4, 4"
+    );
     let hidden = r#"<cols><col min="2" max="16384" width="9" customWidth="1" hidden="1"/></cols>"#;
     assert_eq!(anchor(hidden, "A1"), "0, 0, 0, 2, 0, 63, 3, 16");
     let narrow = r#"<sheetFormatPr defaultColWidth="1.4285" defaultRowHeight="15"/>"#;
@@ -89,12 +102,9 @@ fn a_frame_is_as_wide_as_the_columns_the_worksheet_shows() {
 
 #[test]
 fn a_hidden_column_has_no_width_whatever_an_op_gives_it() {
-    let main = super::auto_filter::MAIN;
     for hidden in ["1", "true", " 1 "] {
         let col = format!(r#"<col min="3" max="6" width="9" customWidth="1" hidden="{hidden}"/>"#);
-        let sheet =
-            format!(r#"<worksheet xmlns="{main}"><cols>{col}</cols><sheetData/></worksheet>"#);
-        let input = book(&sheet, &rels(""));
+        let input = sheet(&format!("<cols>{col}</cols>"));
         for width in ["20", "null"] {
             let op =
                 format!(r#"{{"op":"columnWidth","sheet":"Data","columns":"C:F","width":{width}}}"#);
@@ -108,5 +118,17 @@ fn a_hidden_column_has_no_width_whatever_an_op_gives_it() {
             let hidden = format!(r#"hidden="{hidden}""#);
             assert!(part(&bytes, "xl/worksheets/sheet1.xml").contains(&hidden));
         }
+    }
+}
+
+#[test]
+fn a_hidden_column_has_no_width_whatever_its_own() {
+    for width in ["300", "wide", "-1"] {
+        let cols = format!(r#"<cols><col min="3" max="6" width="{width}" hidden="1"/></cols>"#);
+        assert_eq!(
+            anchor_on(&cols, "B2", None),
+            "6, 15, 0, 10, 8, 15, 4, 4",
+            "{width}"
+        );
     }
 }
