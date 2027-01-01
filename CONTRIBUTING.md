@@ -61,11 +61,13 @@ runs of a repository with no activity for 60 days.
 `engine/` that changed between the merge base of `BASE` and `HEAD` and the
 working tree (`BASE` defaults to `origin/main`, so `git fetch` first; set
 another with `make engine:mutants BASE=<rev>`). Run it by hand once per stage of
-a change, after its review comments are addressed; after a later fix, run it on
-that fix alone with `BASE=<the commit before the fix>`. A fix that only adds
-tests has no mutant of its own: to see that they catch a surviving mutant, run
-it again with the `BASE` that found it. What it checks changes with `BASE` and
-the working tree, and its time with the size of the change, so it is in neither
+a change, after the review comments on its code are addressed and before its
+tests are reviewed, so that the review of the tests has the surviving mutants
+and the tests added for them; after a later fix to the code, run it on that fix
+alone with `BASE=<the commit before the fix>`. A fix that only adds tests has no
+mutant of its own: to see that they catch a surviving mutant, run it again with
+the `BASE` that found it. What it checks changes with `BASE` and the working
+tree, and its time with the size of the change, so it is in neither
 `make verify` nor CI. It tests each mutant with the tests of its own crate, then
 those left with the tests of the whole workspace, two mutants at a time
 (`MUTANTS_JOBS=<n>` for another number). A new `.rs` file fails it until
