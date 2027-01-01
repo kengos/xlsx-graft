@@ -6,6 +6,7 @@
 //! under a child `cacheSource` of the root (the schema allows one
 //! `cacheSource`), so the memory does not depend on the size of the part.
 
+use crate::scanned::PartReader;
 use crate::structure::{MAIN, is_relationship_id};
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::name::{Namespace, ResolveResult};
@@ -51,9 +52,7 @@ struct Walk {
 /// # Errors
 ///
 /// The error of the reader: the XML is not well formed, or `R` fails.
-pub(super) fn scan<R: std::io::BufRead>(
-    reader: &mut XmlStreamReader<R>,
-) -> Result<Option<Scanned>, XmlStreamError> {
+pub(super) fn scan(reader: &mut PartReader<'_>) -> Result<Option<Scanned>, XmlStreamError> {
     let mut walk = Walk::default();
     let mut buf = Vec::new();
     loop {

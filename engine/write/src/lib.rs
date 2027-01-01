@@ -205,6 +205,7 @@ pub mod metadata;
 mod part;
 pub mod pivot;
 mod rows;
+mod scanned;
 pub mod sheet;
 pub mod structure;
 pub mod table;

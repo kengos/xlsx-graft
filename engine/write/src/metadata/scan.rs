@@ -19,11 +19,11 @@
 
 mod walk;
 
-use std::io::BufRead;
+use crate::scanned::PartReader;
 use std::num::NonZeroU32;
 use walk::Walk;
+use xlsx_graft_xml::XmlStreamError;
 use xlsx_graft_xml::events::{BytesStart, Event};
-use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// The largest `cm`, `t` and `v` (and count) the scan gives: 2147483647.
 pub(super) const MAX_NUMBER: u32 = 0x7FFF_FFFF;
@@ -137,9 +137,7 @@ pub(super) fn number_and_change(
 /// # Errors
 ///
 /// The error of the reader: the XML is not well formed, or `R` fails.
-pub(super) fn scan<R: BufRead>(
-    reader: &mut XmlStreamReader<R>,
-) -> Result<Option<Found>, XmlStreamError> {
+pub(super) fn scan(reader: &mut PartReader<'_>) -> Result<Option<Found>, XmlStreamError> {
     let mut walk = Walk::default();
     let mut buf = Vec::new();
     loop {
