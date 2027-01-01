@@ -33,9 +33,10 @@ pub(super) struct HyperlinksEdit {
     /// `hyperlinks` cannot be written when a link changes, so the position of a
     /// `hyperlink` is its number among all those of the part.
     entries: Vec<Entry>,
-    /// The positions of the entries with a range, in the order of their ranges:
-    /// made by the first call that looks for one.
-    by_range: Option<Vec<usize>>,
+    /// The range and the position of each entry with a range that is not
+    /// removed, so that calls for a range look at each of its entries once: made
+    /// by the first call that looks for one.
+    by_range: Option<BTreeSet<(CellRange, usize)>>,
     /// How many of `entries` are removed.
     removed: usize,
     added: Vec<Hyperlink>,
@@ -62,24 +63,32 @@ impl HyperlinksEdit {
         self.removed > 0 || !self.added.is_empty()
     }
 
+    /// The entries not removed to look for a range in.
+    fn index(&mut self) -> &mut BTreeSet<(CellRange, usize)> {
+        let entries = &self.entries;
+        self.by_range.get_or_insert_with(|| {
+            let positions = (0..).zip(entries);
+            (positions.filter_map(|(at, entry)| Some((entry.range?, at)))).collect()
+        })
+    }
+
     /// The positions of the entries whose range is `range` and that are not
     /// removed.
     fn kept_at(&mut self, range: CellRange) -> Vec<usize> {
-        let entries = &self.entries;
-        let range_at = |at: usize| entries.get(at).and_then(|entry| entry.range);
-        let sorted = self.by_range.get_or_insert_with(|| {
-            let mut positions: Vec<usize> = (0..entries.len())
-                .filter(|&at| range_at(at).is_some())
-                .collect();
-            positions.sort_by_key(|&at| range_at(at));
-            positions
-        });
-        let first = sorted.partition_point(|&at| range_at(at) < Some(range));
-        let same = (sorted.get(first..).unwrap_or_default().iter())
-            .take_while(|&&at| range_at(at) == Some(range));
-        same.copied()
-            .filter(|&at| entries.get(at).is_some_and(|entry| !entry.removed))
-            .collect()
+        let same = self.index().range((range, 0)..=(range, usize::MAX));
+        same.map(|(_, at)| *at).collect()
+    }
+
+    /// Removes the entries whose range is `range`, and returns how many.
+    fn remove(&mut self, range: CellRange) -> usize {
+        let at = self.kept_at(range);
+        for &at in &at {
+            self.index().remove(&(range, at));
+            let entry = self.entries.get_mut(at);
+            entry.into_iter().for_each(|entry| entry.removed = true);
+        }
+        self.removed = self.removed.saturating_add(at.len());
+        at.len()
     }
 
     /// Writes a new `hyperlinks` of the links added, for a part that has none.
@@ -176,13 +185,7 @@ impl SheetEdit {
     /// uses any more. A link that [`add_hyperlink`](Self::add_hyperlink) added is
     /// not removed.
     pub fn remove_hyperlinks(&mut self, range: CellRange) -> usize {
-        let at = self.hyperlinks.kept_at(range);
-        for &at in &at {
-            let entry = self.hyperlinks.entries.get_mut(at);
-            entry.into_iter().for_each(|entry| entry.removed = true);
-        }
-        self.hyperlinks.removed = self.hyperlinks.removed.saturating_add(at.len());
-        at.len()
+        self.hyperlinks.remove(range)
     }
 
     /// Adds `link` after the links of the part, in the order of the calls. The
@@ -197,3 +200,6 @@ impl SheetEdit {
         self.hyperlinks.added.push(link);
     }
 }
+
+#[cfg(test)]
+mod tests;
