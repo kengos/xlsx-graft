@@ -91,6 +91,7 @@ Directory.SetCurrentDirectory(temp.FullName);
 var (created, readmeWriter) = ReadmeWriting.Create();
 CheckSaved(created, "Writer.Create of the README's first example", "out.xlsx");
 CheckSaved(ReadmeWriting.Open(readmeWriter), "Writer.Open of the README's second example", "edited.xlsx");
+CheckSaved(ReadmeWriting.Link(readmeWriter), "Writer.Create of the README's third example", "linked.xlsx");
 Directory.SetCurrentDirectory(previous);
 temp.Delete(recursive: true);
 

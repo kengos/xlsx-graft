@@ -38,7 +38,7 @@ class ReadmeTest {
             .map(String::trim)
             .collect(Collectors.toList());
 
-    assertEquals(4, blocks.size());
+    assertEquals(5, blocks.size());
 
     List<String> imports = new ArrayList<>();
     List<List<String>> bodies = new ArrayList<>();

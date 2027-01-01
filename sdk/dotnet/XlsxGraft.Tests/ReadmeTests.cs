@@ -8,7 +8,7 @@ namespace XlsxGraft.Tests;
 public sealed class ReadmeTests
 {
     /// <summary>
-    /// Checks that the non-empty lines, trimmed, of each of the two
+    /// Checks that the non-empty lines, trimmed, of each of the three
     /// <c>```csharp</c> blocks of sdk/dotnet/README.md § Writing a workbook
     /// equal, in the same order, the non-empty lines, trimmed, between the
     /// comments <c>// Begin: ... code block N</c> and
@@ -28,12 +28,13 @@ public sealed class ReadmeTests
             .Select(line => line.Trim())
             .ToList();
 
-        Assert.Equal(2, blocks.Count);
+        Assert.Equal(3, blocks.Count);
 
         var usings = blocks[0].TakeWhile(IsUsing).ToList();
         Assert.Equal(usings, code.TakeWhile(line => !line.StartsWith("namespace ", StringComparison.Ordinal)).Where(IsUsing));
         Assert.Equal(blocks[0].Skip(usings.Count), Region(code, 1));
         Assert.Equal(blocks[1], Region(code, 2));
+        Assert.Equal(blocks[2], Region(code, 3));
     }
 
     private static bool IsUsing(string line)

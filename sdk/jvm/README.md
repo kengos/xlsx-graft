@@ -394,6 +394,40 @@ if (output != null && output.stop() != null) {
 It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 `addSheet` is call 0) and `the row of 2026/01/16`.
 
+A table, a link and a note:
+
+```java
+import io.github.kengos.xlsxgraft.HyperlinkOptions;
+
+Result<WriteOutput> linked =
+    writer.create(
+        Paths.get("linked.xlsx"),
+        session -> {
+          session.addSheet("Report");
+          session.addTable("Report", "Sales", "A1", Arrays.asList("Item", "Total"));
+          session.cell("Report", "D1", "Guide");
+          session.rows("Report", Arrays.asList(new Object[] {"a", 1}, new Object[] {"b", 2}));
+          session.hyperlink(
+              "Report", "D1", HyperlinkOptions.none().url("https://example.com/guide"));
+          session.note("Report", "B2", "Check this", "Kim");
+        });
+```
+
+`addTable` writes the header cells, so on a sheet the session added, call it
+before the rows of the table. A `TableOptions`, given last, has `lastRow`,
+`tableStyle` (`"none"` is no style; left out, it is `TableStyleMedium2`) and
+`filterButtons`. Without `lastRow` the table ends at the last row the sheet has
+when the workbook is saved, whatever its columns, and at least at the row below
+the header row; give it when something else is below the table. A `lastRow` you
+give is at least the row below the header row. `autoFilter(sheet, range)` gives
+a range filter buttons, and a `null` range removes the filter. `hyperlink` adds
+a link to a cell or a range, or replaces the link of the same range; a link
+that shares a cell with another and has not the same range is refused when the
+workbook is saved (`hyperlink_overlap`). It takes a `HyperlinkOptions` with one
+of `url`, `target(sheet)` or `target(sheet, range)`, and `definedName`, and
+optionally `tooltip`; it writes no text and no format. `note` replaces the note
+of the cell.
+
 ### Starting and ending a session
 
 - `new Writer()` uses the engine's default policy. `new Writer(policy)` takes
@@ -444,8 +478,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `addTable`, `autoFilter`, `hyperlink` and `note`, which
-  have none yet and are written with `rawOp`. An argument in brackets may be left out:
+  package sends itself. An argument in brackets may be left out:
 
   ```text
   addSheet(name, [position])                 cell(sheet, at, value, [style], [replaceFormat])
@@ -457,23 +490,27 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   setDefinedName(name, formula, [scope])     freezePanes(sheet, rows, columns)
   removeDefinedName(name, [scope])           protectSheet(sheet, [options])
   style(name, format)                        unprotectSheet(sheet)
-  rows(sheet, rows, [columns])               rawOp(op)
-  appendRows(sheet, rows, [columns])         stopped()
-  replaceRows(sheet, rows, [columns])
+  rows(sheet, rows, [columns])               autoFilter(sheet, range)
+  appendRows(sheet, rows, [columns])         addTable(sheet, name, at, columns, [options])
+  replaceRows(sheet, rows, [columns])        hyperlink(sheet, range, options)
+  rawOp(op)                                  note(sheet, at, text, [author])
+  stopped()
   ```
 
   The reference pages
-  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
-  [write-ops-content](../../engine/reference/pages/write-ops-content.md)
+  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md),
+  [write-ops-content](../../engine/reference/pages/write-ops-content.md),
+  [write-ops-tables](../../engine/reference/pages/write-ops-tables.md) and
+  [write-ops-links](../../engine/reference/pages/write-ops-links.md)
   describe each op. `styleCell` is a `cell` op without a value. An op that has
-  no method, such as `addTable`
-  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)),
-  is written with `rawOp(Map<String, ?>)`, with the engine's names as they are.
+  no method is written with `rawOp(Map<String, ?>)`, with the engine's names
+  as they are.
 - `null` for an argument in brackets, and for `rows` or `columns` of
   `freezePanes`, is as if it were left out. `null` for another argument is sent
   as `null`: `columnWidth("Data", "B", null)` removes the width of a column of a
   sheet the opened workbook had. The `format` of `style` and the `options` of
-  `protectSheet` must not be null (`NullPointerException`).
+  `protectSheet`, `addTable` and `hyperlink` must not be null
+  (`NullPointerException`).
 - `appendRows`, `replaceRows`, `unmerge`, `rowHeight`, `unprotectSheet`, a
   `clearValues` of `true` and a `replaceFormat` of `true` are for a sheet the
   opened workbook had; the engine refuses them on a sheet the session added.
@@ -508,8 +545,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `insertHyperlinks`, `deleteColumns`, `deleteRows`, `sort`, `autoFilter`,
   `pivotTables`, `editObjects` and `editScenarios`. The first two are `true`
   when left out, the others `false`.
-- A `StyleFormat` and a `ProtectOptions` do not change: each method returns a
-  new one.
+- A `StyleFormat`, a `ProtectOptions`, a `TableOptions` and a
+  `HyperlinkOptions` do not change: each method returns a new one.
 
 ### Rows
 

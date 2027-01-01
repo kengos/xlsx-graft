@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from typing import TYPE_CHECKING, Any
 
 from xlsx_graft import op_json, policy
@@ -31,6 +31,16 @@ def json_line(value: object) -> bytes:
         return op_json.line(value)
     except TypeError as error:
         raise TypeError(f"{error}{_HINT}") from error
+
+
+def array(value: object) -> object:
+    """``value`` as a ``list`` when it is a sequence other than a ``str``,
+    ``bytes`` or ``bytearray``, which JSON then writes as an array; any other
+    value as it is.
+    """
+    if isinstance(value, Sequence) and not isinstance(value, str | bytes | bytearray):
+        return list(value)
+    return value
 
 
 def send(handle: WriteHandle, make: Callable[[], dict[str, Any]]) -> None:

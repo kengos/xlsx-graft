@@ -9,13 +9,15 @@ from typing import TYPE_CHECKING, Any
 
 from xlsx_graft import op_json
 from xlsx_graft.content_ops import ContentOps
+from xlsx_graft.link_ops import LinkOps
+from xlsx_graft.table_ops import TableOps
 from xlsx_graft.workbook_ops import WorkbookOps
 
 if TYPE_CHECKING:
     from xlsx_graft.write_handle import WriteHandle
 
 
-class WriteSession(WorkbookOps, ContentOps):
+class WriteSession(WorkbookOps, ContentOps, TableOps, LinkOps):
     """The session a :class:`~xlsx_graft.Writer` gives its ``build``
     function: the session's ops are written on it. It has no way to close or
     save the session; the writer does when ``build`` returns, and a session

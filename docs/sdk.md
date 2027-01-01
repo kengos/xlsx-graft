@@ -140,9 +140,9 @@ narrow them.
   that writes runs the code blocks of its README's § Writing a workbook that are
   marked with its language (`ruby`, `python`, `csharp`, `java`, `js`, `php`)
   against the installed package, in a temporary directory, and fails unless each
-  one saves its workbook with no diagnostics (the last block of Java, of
-  JavaScript and of PHP, which shows a refused row: unless the engine refuses
-  that row and writes no file). Java's check also compares some of the values in
+  one saves its workbook with no diagnostics (the block of Java, of JavaScript
+  and of PHP that shows a refused row: unless the engine refuses that row and
+  writes no file). Java's check also compares some of the values in
   the workbooks the examples write, and JavaScript's and PHP's every row of them
   and what the examples print. Ruby, Python, JavaScript and PHP read the blocks
   from the README, and fail when the section has a code block marked any other
@@ -1965,37 +1965,41 @@ are sent in chunks.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself. The ops of
   the pages `write-ops-tables` (`addTable` and `autoFilter`) and `write-ops-links`
-  (`hyperlink` and `note`) have no method yet: a caller sends them with the raw
-  op. The Schema tests of the JavaScript, PHP and Go SDKs list the ops without a
-  method, and fail when one that is listed has one.
+  (`hyperlink` and `note`) have no method yet in JavaScript, PHP and Go: a caller
+  sends them with the raw op. The Schema tests of these three SDKs list the ops
+  without a method, and fail when one that is listed has one.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,
     `SetSheetState`; Java, JavaScript and PHP: the op's own camelCase name,
     `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
-    table in the engine's reference pages `write-ops-workbook` and
-    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first when the
-    op has one. Its optional keys are keyword (named) arguments (Python:
-    keyword-only arguments; .NET and PHP: optional arguments whose default is
-    `null`, which can be given by name). Java has no keyword arguments: the
-    optional keys are the last arguments of a longer overload
-    (`addSheet(name, position)`, `merge(sheet, range, clearValues)`; the
-    `columns` of the row methods are an `Iterable` of `Map`s), except that
-    `freezePanes(sheet, rows, columns)` has no shorter overload (pass `null`
-    for a key to leave out) and that the optional keys of `style` and
-    `protectSheet` are one method each of a `StyleFormat` and a
-    `ProtectOptions` (`style(name, format)`, `protectSheet(sheet, options)`). A
-    `StyleFormat` and a `ProtectOptions` are immutable: each of their methods
-    returns a new object, and a null argument leaves that method's key out of
-    the op. A null `format` or `options` throws `NullPointerException`.
-    JavaScript has no keyword arguments either: the optional keys are the keys
-    of an options object, the last argument (`addSheet(name, { position })`,
-    `merge(sheet, range, { clearValues })`; those of `style` and
-    `protectSheet` are the keys of a `StyleFormat` and a `ProtectOptions`).
-    In Go they are the fields of an options struct, the last argument
-    (`AddSheet(name, AddSheetOptions{Position: new(1)})`); `FreezePanes(sheet,
-    rows, columns)` has none, and always sends both numbers.
+    table in the engine's reference pages `write-ops-workbook`,
+    `write-ops-content`, `write-ops-tables` and `write-ops-links` (`xlsx-graft
+    reference <page>`), `sheet` first when the op has one. Its optional keys are
+    keyword (named) arguments (Python: keyword-only arguments; .NET and PHP:
+    optional arguments whose default is `null`, which can be given by name).
+    Java has no keyword arguments: the optional keys are the last arguments of a
+    longer overload (`addSheet(name, position)`, `merge(sheet, range,
+    clearValues)`; the `columns` of the row methods are an `Iterable` of
+    `Map`s), except that `freezePanes(sheet, rows, columns)` has no shorter
+    overload (pass `null` for a key to leave out) and that the optional keys of
+    `style` and `protectSheet` are one method each of a `StyleFormat` and a
+    `ProtectOptions` (`style(name, format)`, `protectSheet(sheet, options)`), as
+    those of `addTable` and `hyperlink` are of a `TableOptions` and a
+    `HyperlinkOptions`. `hyperlink(sheet, range, options)` has no shorter
+    overload, as a link needs a destination. These four are immutable: each of
+    their methods returns a new object, and a null argument leaves that method's
+    key out of the op (`target(sheet, range)` of a `HyperlinkOptions` leaves
+    `target` out only when both are null; a null `sheet` alone is sent as
+    `null`, and a null `range` alone is not sent). A null `format` or `options`
+    throws `NullPointerException`. JavaScript has no keyword arguments either:
+    the optional keys are the keys of an options object, the last argument
+    (`addSheet(name, { position })`, `merge(sheet, range, { clearValues })`;
+    those of `style` and `protectSheet` are the keys of a `StyleFormat` and a
+    `ProtectOptions`). In Go they are the fields of an options struct, the last
+    argument (`AddSheet(name, AddSheetOptions{Position: new(1)})`);
+    `FreezePanes(sheet, rows, columns)` has none, and always sends both numbers.
   - A keyword argument left out, or nil (Python `None`), is not sent. A
     positional argument that is nil is sent as `null`, so
     `column_width(sheet, "B", nil)` (Python: `column_width(sheet, "B", None)`;
@@ -2014,6 +2018,17 @@ are sent in chunks.
     sent as `null`. Any other value of an optional argument is sent, an empty
     array (`{}`; `[]` for the `$columns` of a row method), an empty string, 0
     and `false` too.
+  - `null` is not sent for an optional argument, so a table with no style is
+    asked for with the `tableStyle` `"none"`, which the engine takes as `null`;
+    one left out is the engine's `TableStyleMedium2`. The `range` of `autoFilter`
+    is required, so null is sent, and removes the filter of the sheet.
+  - The `columns` of `addTable` are sent as a JSON array: an Array in Ruby, a
+    `Sequence` in Python (a `str` is sent as a string, which the engine refuses),
+    an `IEnumerable<string>` in .NET and an `Iterable<String>` in Java, read once.
+    On a sheet the session added, `addTable` is called before the rows of the
+    table, which are written from the top down. The number of destinations of
+    `hyperlink` is not checked: with none the engine stops at `required`, and
+    with two at `destinations_too_many`.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
@@ -2093,10 +2108,10 @@ are sent in chunks.
 
   | SDK | Methods |
   | --- | --- |
-  | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)` |
-  | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)` |
-  | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)` |
-  | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)` |
+  | Ruby | `add_sheet(name, position:)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, scope:)`, `remove_defined_name(name, scope:)`, `style(name, font:, fill:, border:, number_format:, alignment:, protection:)`, `rows(sheet, rows, columns:)`, `append_rows(sheet, rows, columns:)`, `replace_rows(sheet, rows, columns:)`, `cell(sheet, at, value = (left out), style:, replace_format:)`, `merge(sheet, range, clear_values:)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, rows:, columns:)`, `protect_sheet(sheet, password:, salt:, spin_count:, allow:)`, `unprotect_sheet(sheet)`, `add_table(sheet, name, at, columns, last_row:, table_style:, filter_buttons:)`, `auto_filter(sheet, range)`, `hyperlink(sheet, range, url:, target:, defined_name:, tooltip:)`, `note(sheet, at, text, author:)` |
+  | Python | `add_sheet(name, *, position=None)`, `rename_sheet(sheet, name)`, `delete_sheet(sheet)`, `move_sheet(sheet, position)`, `set_sheet_state(sheet, state)`, `activate_sheet(sheet)`, `set_defined_name(name, formula, *, scope=None)`, `remove_defined_name(name, *, scope=None)`, `style(name, *, font=None, fill=None, border=None, number_format=None, alignment=None, protection=None)`, `rows(sheet, rows, *, columns=None)`, `append_rows(sheet, rows, *, columns=None)`, `replace_rows(sheet, rows, *, columns=None)`, `cell(sheet, at, value=(left out), *, style=None, replace_format=None)`, `merge(sheet, range, *, clear_values=None)`, `unmerge(sheet, range)`, `column_width(sheet, columns, width)`, `row_height(sheet, row, height)`, `freeze_panes(sheet, *, rows=None, columns=None)`, `protect_sheet(sheet, *, password=None, salt=None, spin_count=None, allow=None)`, `unprotect_sheet(sheet)`, `add_table(sheet, name, at, columns, *, last_row=None, table_style=None, filter_buttons=None)`, `auto_filter(sheet, range)`, `hyperlink(sheet, range, *, url=None, target=None, defined_name=None, tooltip=None)`, `note(sheet, at, text, *, author=None)` |
+  | .NET | `AddSheet(name, position = null)`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, scope = null)`, `RemoveDefinedName(name, scope = null)`, `Style(name, font = null, fill = null, border = null, numberFormat = null, alignment = null, protection = null)`, `Rows(sheet, rows, columns = null)`, `AppendRows(sheet, rows, columns = null)`, `ReplaceRows(sheet, rows, columns = null)`, `Cell(sheet, at, value, style = null, replaceFormat = null)`, `StyleCell(sheet, at, style, replaceFormat = null)`, `Merge(sheet, range, clearValues = null)`, `Unmerge(sheet, range)`, `ColumnWidth(sheet, columns, width)`, `RowHeight(sheet, row, height)`, `FreezePanes(sheet, rows = null, columns = null)`, `ProtectSheet(sheet, password = null, salt = null, spinCount = null, allow = null)`, `UnprotectSheet(sheet)`, `AddTable(sheet, name, at, columns, lastRow = null, tableStyle = null, filterButtons = null)`, `AutoFilter(sheet, range)`, `Hyperlink(sheet, range, url = null, target = null, definedName = null, tooltip = null)`, `Note(sheet, at, text, author = null)` |
+  | Java | `addSheet(name)`, `addSheet(name, position)`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula)`, `setDefinedName(name, formula, scope)`, `removeDefinedName(name)`, `removeDefinedName(name, scope)`, `style(name, format)`, `rows(sheet, rows)`, `rows(sheet, rows, columns)`, `appendRows(sheet, rows)`, `appendRows(sheet, rows, columns)`, `replaceRows(sheet, rows)`, `replaceRows(sheet, rows, columns)`, `cell(sheet, at, value)`, `cell(sheet, at, value, style)`, `cell(sheet, at, value, style, replaceFormat)`, `styleCell(sheet, at, style)`, `styleCell(sheet, at, style, replaceFormat)`, `merge(sheet, range)`, `merge(sheet, range, clearValues)`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, rows, columns)`, `protectSheet(sheet)`, `protectSheet(sheet, options)`, `unprotectSheet(sheet)`, `addTable(sheet, name, at, columns)`, `addTable(sheet, name, at, columns, options)`, `autoFilter(sheet, range)`, `hyperlink(sheet, range, options)`, `note(sheet, at, text)`, `note(sheet, at, text, author)` |
   | JavaScript | `addSheet(name, { position })`, `renameSheet(sheet, name)`, `deleteSheet(sheet)`, `moveSheet(sheet, position)`, `setSheetState(sheet, state)`, `activateSheet(sheet)`, `setDefinedName(name, formula, { scope })`, `removeDefinedName(name, { scope })`, `style(name, { font, fill, border, numberFormat, alignment, protection })`, `rows(sheet, rows, { columns })`, `appendRows(sheet, rows, { columns })`, `replaceRows(sheet, rows, { columns })`, `cell(sheet, at, value, { style, replaceFormat })`, `styleCell(sheet, at, style, { replaceFormat })`, `merge(sheet, range, { clearValues })`, `unmerge(sheet, range)`, `columnWidth(sheet, columns, width)`, `rowHeight(sheet, row, height)`, `freezePanes(sheet, { rows, columns })`, `protectSheet(sheet, { password, salt, spinCount, allow })`, `unprotectSheet(sheet)` |
   | PHP | `addSheet($name, $position = null)`, `renameSheet($sheet, $name)`, `deleteSheet($sheet)`, `moveSheet($sheet, $position)`, `setSheetState($sheet, $state)`, `activateSheet($sheet)`, `setDefinedName($name, $formula, $scope = null)`, `removeDefinedName($name, $scope = null)`, `style($name, $font = null, $fill = null, $border = null, $numberFormat = null, $alignment = null, $protection = null)`, `rows($sheet, $rows, $columns = null)`, `appendRows($sheet, $rows, $columns = null)`, `replaceRows($sheet, $rows, $columns = null)`, `cell($sheet, $at, $value, $style = null, $replaceFormat = null)`, `styleCell($sheet, $at, $style, $replaceFormat = null)`, `merge($sheet, $range, $clearValues = null)`, `unmerge($sheet, $range)`, `columnWidth($sheet, $columns, $width)`, `rowHeight($sheet, $row, $height)`, `freezePanes($sheet, $rows = null, $columns = null)`, `protectSheet($sheet, $password = null, $salt = null, $spinCount = null, $allow = null)`, `unprotectSheet($sheet)` |
   | Go | `AddSheet(name, AddSheetOptions{Position})`, `RenameSheet(sheet, name)`, `DeleteSheet(sheet)`, `MoveSheet(sheet, position)`, `SetSheetState(sheet, state)`, `ActivateSheet(sheet)`, `SetDefinedName(name, formula, DefinedNameOptions{Scope})`, `RemoveDefinedName(name, DefinedNameOptions{Scope})`, `Style(name, StyleFormat{Font, Fill, Border, NumberFormat, Alignment, Protection})`, `Cell(sheet, at, value, CellOptions{Style, ReplaceFormat})`, `StyleCell(sheet, at, style, StyleCellOptions{ReplaceFormat})`, `Rows(sheet, rows, RowsOptions{Columns})`, `AppendRows(sheet, rows, RowsOptions{Columns})`, `ReplaceRows(sheet, rows, RowsOptions{Columns})`, `Merge(sheet, cells, MergeOptions{ClearValues})`, `Unmerge(sheet, cells)`, `ColumnWidth(sheet, columns, width)`, `ResetColumnWidth(sheet, columns)`, `RowHeight(sheet, row, height)`, `ResetRowHeight(sheet, row)`, `FreezePanes(sheet, rows, columns)`, `ProtectSheet(sheet, ProtectOptions{Password, Salt, SpinCount, Allow})`, `UnprotectSheet(sheet)` |
@@ -2672,7 +2687,8 @@ are sent in chunks.
   Java throws `PolicyInvalidException` (the constructor),
   `NullPointerException` (a null `output`, `input`, `data`, `build` or options
   argument, a null name or size of `defaultFont`, a null `format` of `style` or
-  a null `options` of `protectSheet`), `IllegalArgumentException` (an input or
+  a null `options` of `protectSheet`, `addTable` or `hyperlink`),
+  `IllegalArgumentException` (an input or
   output path that cannot be encoded as UTF-8 (it holds an unpaired surrogate),
   a rule or a font name that cannot be encoded as UTF-8, a date whose year
   in UTC is not from 1 to 9999, a number of `defaultFont` or

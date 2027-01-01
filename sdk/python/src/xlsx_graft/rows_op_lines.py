@@ -11,7 +11,7 @@ line before, so splitting the rows changes no row number.
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from typing import Any
 
 from xlsx_graft import cell_json, op_line, policy
@@ -39,9 +39,7 @@ def lines(
     """
     keys: dict[str, Any] = {"op": name, "sheet": sheet}
     if columns is not None:
-        if isinstance(columns, Sequence) and not isinstance(columns, str | bytes | bytearray):
-            columns = list(columns)
-        keys["columns"] = policy.camelized(columns)
+        keys["columns"] = policy.camelized(op_line.array(columns))
     # The object without its closing brace, up to the value of "rows".
     start = op_line.json_line(keys)[:-1] + b',"rows":'
     if isinstance(rows, str | bytes | bytearray) or not isinstance(rows, Iterable):

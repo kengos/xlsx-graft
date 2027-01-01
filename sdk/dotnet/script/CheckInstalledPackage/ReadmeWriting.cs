@@ -1,4 +1,4 @@
-// The code of the two ```csharp blocks of ../../README.md § Writing a
+// The code of the three ```csharp blocks of ../../README.md § Writing a
 // workbook. Program.cs runs the code against the installed package.
 // XlsxGraft.Tests' ReadmeTests checks that the non-empty lines of each block,
 // trimmed, equal the non-empty lines, trimmed, between that block's "Begin"
@@ -66,5 +66,24 @@ internal static class ReadmeWriting
         // End: README.md § Writing a workbook, code block 2
 
         return edited;
+    }
+
+    internal static Result<WriteOutput> Link(Writer writer)
+    {
+        // Begin: README.md § Writing a workbook, code block 3
+        var linked = writer.Create(
+            "linked.xlsx",
+            session =>
+            {
+                session.AddSheet("Report");
+                session.AddTable("Report", "Sales", "A1", ["Item", "Total"]);
+                session.Cell("Report", "D1", "Guide");
+                session.Rows("Report", [new object?[] { "a", 1 }, new object?[] { "b", 2 }]);
+                session.Hyperlink("Report", "D1", url: "https://example.com/guide");
+                session.Note("Report", "B2", "Check this", author: "Kim");
+            });
+        // End: README.md § Writing a workbook, code block 3
+
+        return linked;
     }
 }

@@ -213,6 +213,22 @@ edited = writer.open("out.xlsx", "edited.xlsx", edit, modified=datetime.now(time
 `cell` with a value writes the value; with `style=` alone it writes the style
 and keeps the cell's value, in this example the formula in B4.
 
+A table, a link and a note:
+
+```python
+def report(book):
+    book.add_sheet("Report")
+    book.add_table("Report", "Sales", "A1", ["Item", "Amount"])
+    book.rows("Report", [["a", 1], ["b", 2]])
+    book.hyperlink("Report", "A2", url="https://example.com/guide")
+    book.note("Report", "B2", "Check this", author="Kim")
+
+
+reported = writer.create("report.xlsx", report, modified=datetime.now(timezone.utc))
+```
+
+On a sheet the session added, call `add_table` before the rows of the table.
+
 - `Writer(policy=None, *, library=None)` takes the host's policy, as
   `Verifier` does; a policy the engine does not take raises
   `xlsx_graft.PolicyInvalidError`. There are four entry points, each taking
@@ -245,25 +261,35 @@ and keeps the cell's value, in this example the formula in B4.
   book has no `save` or `close`, and a book used after `build` returned raises
   `xlsx_graft.ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
-  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`) and
-  `hyperlink` and `note` (`write-ops-links`), which have none yet and are written with
-  `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
-  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
+  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
-  `protect_sheet` and `unprotect_sheet`. A value the op needs is a positional
-  argument, in the order of the op's table in the reference pages
-  `write-ops-workbook` and `write-ops-content` (`xlsx-graft reference <page>`);
-  a key it may leave out is a keyword argument. A keyword left out or `None` is
-  not sent, and a positional `None` is sent as `null`
-  (`column_width("Data", "B", None)` removes the width). The keys of a mapping
-  such as `font=` or `allow=` may be snake_case or camelCase. A method returns
-  `None`. The package does not check the content of a value; the engine does,
-  and stops the session for one it does not take. An op that has no method,
-  such as `addTable`, is written with `raw_op(mapping)`, with the engine's
-  names as they are. The package holds the ops and sends them once 64 KiB are
-  held, when `stopped` is read, when a row method is called, or when `build`
-  ends.
+  `protect_sheet`, `unprotect_sheet`, `add_table`, `auto_filter`, `hyperlink`
+  and `note`. A value the op needs is a positional argument, in the order of
+  the op's table in the reference pages `write-ops-workbook`,
+  `write-ops-content`, `write-ops-tables` and `write-ops-links`
+  (`xlsx-graft reference <page>`); a key it may leave out is a keyword
+  argument. A keyword left out or `None` is not sent, and a positional `None`
+  is sent as `null` (`column_width("Data", "B", None)` removes the width, and
+  `auto_filter("Data", None)` the filter). The keys of a mapping such as
+  `font=`, `allow=` or `target=` may be snake_case or camelCase. A method
+  returns `None`. The package does not check the content of a value; the
+  engine does, and stops the session for one it does not take. An op that has
+  no method is written with `raw_op(mapping)`, with the engine's names as they
+  are. The package holds the ops and sends them once 64 KiB are held, when
+  `stopped` is read, when a row method is called, or when `build` ends.
+- `add_table` writes the header row of a table: without `last_row=` the table
+  ends at the last row the sheet has when the workbook is saved, whatever its
+  columns, and at least at the row below the header (give it when something
+  else is below the table; a given one is at least the row below the header
+  row), `table_style="none"` is no style and left out is `TableStyleMedium2`.
+  `auto_filter` with `None` removes the filter. `hyperlink` takes one of
+  `url=`, `target=` and `defined_name=`, and writes no text and no format; it
+  adds a link to a cell or a range, or replaces the link of the same range,
+  and a link that shares a cell with another and has not the same range is
+  refused when the workbook is saved (`hyperlink_overlap`). `note` replaces
+  the note of the cell.
 - `rows`, `append_rows` and `replace_rows` take rows: an iterable, read one at
   a time, each row a `list` or `tuple` of cells, or a mapping `{"row": 2,
   "height": 30, "cells": [...]}`. `columns=` is a sequence of `{"type": ...,
