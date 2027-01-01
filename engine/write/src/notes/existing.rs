@@ -166,7 +166,9 @@ pub(crate) fn drawing(reader: &mut PartReader<'_>) -> Result<Option<Drawing>, Xm
         let is_type = is_in(&name, VML, "shapetype");
         for held in start.attributes().flatten() {
             let is_id = held.key.as_ref() == "id";
-            if !is_id && !is_in(&reader.resolve_attribute(held.key), OFFICE, "spid") {
+            // The name alone first: looking up a prefix walks the bindings in scope.
+            let named = is_id || held.key.local_name().as_ref() == "spid";
+            if !named || !is_id && !is_in(&reader.resolve_attribute(held.key), OFFICE, "spid") {
                 continue;
             }
             let value = held.normalized_value(XmlVersion::Implicit1_0);
