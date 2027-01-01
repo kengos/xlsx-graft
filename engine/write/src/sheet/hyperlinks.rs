@@ -68,7 +68,8 @@ pub(super) fn write_links(
     (links.iter()).try_for_each(|link| link.write(out, prefix, id))
 }
 
-/// Writes a new `hyperlinks` of `links`; nothing for none.
+/// Writes a new `hyperlinks` of `links`, of which there is one or more: the
+/// element takes no fewer.
 ///
 /// # Errors
 ///
@@ -79,9 +80,6 @@ pub(super) fn write_hyperlinks(
     id: &IdPrefix,
     links: &[Hyperlink],
 ) -> io::Result<()> {
-    if links.is_empty() {
-        return Ok(());
-    }
     write!(out, "<{prefix}hyperlinks>")?;
     write_links(out, prefix, id, links)?;
     write!(out, "</{prefix}hyperlinks>")

@@ -91,6 +91,9 @@
 //! - `addTable`: `engine/host/src/write/added/tables.rs` and
 //!   `engine/host/src/write/existing/tables.rs`, and the range of a table and
 //!   what it may not share a cell with: `engine/host/src/write/tables.rs`
+//! - `hyperlink`: the link and what it takes:
+//!   `engine/host/src/write/content_op/hyperlink.rs` and
+//!   `engine/host/src/write/links.rs`
 //! - the `style` ops and when the styles part is written:
 //!   `engine/host/src/write/styles.rs`
 //! - the formulas of `rows` and `cell` (the tag `formula`, with `result` and
