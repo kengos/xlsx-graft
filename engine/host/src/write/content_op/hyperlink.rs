@@ -2,11 +2,11 @@
 //! JSON: the `range`, the one destination (`url`, `target` or `definedName`)
 //! and the `tooltip`, checked in that order.
 
+use super::plain_text::{check_length, check_plain, is_control};
 use super::{ContentOp, text};
 use crate::write::fields::{Object, OpFault};
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::CellRange;
-use xlsx_graft_xml::is_xml_char;
 
 /// The keys that give the destination of a link.
 const DESTINATIONS: [&str; 3] = ["url", "target", "definedName"];
@@ -92,7 +92,7 @@ fn cells(target: &Object<'_>) -> Result<Destination, OpFault> {
 /// Checks that `url`, the value at `pointer`, is one a link can hold: its
 /// length, then the rules of `url_invalid` in their order.
 fn check_url(url: &str, pointer: &str) -> Result<(), OpFault> {
-    length(url, MAX_URL, pointer)?;
+    check_length(url, MAX_URL, pointer)?;
     let after = SCHEMES.iter().find_map(|scheme| {
         let head = url.get(..scheme.len())?;
         let after = url.get(scheme.len()..)?;
@@ -100,7 +100,7 @@ fn check_url(url: &str, pointer: &str) -> Result<(), OpFault> {
     });
     // What is after the `#` is not in the target of the link.
     let empty = after.is_none_or(|after| after.is_empty() || after.starts_with('#'));
-    let blank = |c: char| c.is_whitespace() || c.is_control() || !is_xml_char(c);
+    let blank = |c: char| c.is_whitespace() || is_control(c);
     let faults = [
         (empty, "http://, https:// or mailto: and something after it"),
         (url.contains(blank), "no white space or control characters"),
@@ -122,22 +122,8 @@ fn tooltip(root: &Object<'_>) -> Result<Option<String>, OpFault> {
         return Ok(None);
     };
     let pointer = root.child("tooltip");
-    length(tooltip, MAX_TOOLTIP, &pointer)?;
-    if tooltip.contains(|c: char| c.is_control() || !is_xml_char(c)) {
-        let hint = "no control characters";
-        return Err(OpFault::at(OpReason::OutOfRange, &pointer, hint));
-    }
+    check_plain(tooltip, MAX_TOOLTIP, &pointer)?;
     Ok(Some(tooltip.to_owned()))
-}
-
-/// Checks that `text`, the value at `pointer`, has 1 to `most` UTF-16 code
-/// units.
-fn length(text: &str, most: usize, pointer: &str) -> Result<(), OpFault> {
-    if (1..=most).contains(&text.encode_utf16().count()) {
-        return Ok(());
-    }
-    let hint = format!("1 to {most} UTF-16 code units");
-    Err(OpFault::at(OpReason::OutOfRange, pointer, &hint))
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 //! top-left cell `at` of its header, the names of its `columns`, its `lastRow`,
 //! its `tableStyle` and its `filterButtons`, checked in that order.
 
+use super::plain_text::check_plain;
 use super::{ContentOp, text};
 use crate::write::fields::{Object, OpFault};
 use serde_json::Value;
@@ -9,7 +10,6 @@ use std::collections::HashMap;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::CellRange;
-use xlsx_graft_xml::is_xml_char;
 
 /// The style of a table whose op gives none.
 const DEFAULT_STYLE: &str = "TableStyleMedium2";
@@ -123,13 +123,7 @@ fn column<'v>(
     let Some(name) = value.as_str() else {
         return fault(OpReason::WrongType, "a string");
     };
-    if !(1..=MAX_COLUMN_NAME).contains(&name.encode_utf16().count()) {
-        let hint = format!("1 to {MAX_COLUMN_NAME} UTF-16 code units");
-        return fault(OpReason::OutOfRange, &hint);
-    }
-    if name.chars().any(|c| c.is_control() || !is_xml_char(c)) {
-        return fault(OpReason::OutOfRange, "no control characters");
-    }
+    check_plain(name, MAX_COLUMN_NAME, pointer)?;
     match taken.insert(name.to_lowercase(), name) {
         Some(earlier) => fault(OpReason::ColumnNameTaken, earlier),
         None => Ok(name),

@@ -22,6 +22,7 @@
 mod cell;
 mod hyperlink;
 mod layout;
+mod plain_text;
 mod protect;
 mod table;
 
