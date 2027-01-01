@@ -126,6 +126,34 @@ var methodLines = []struct {
 		return s.ProtectSheet("S", ProtectOptions{Allow: map[string]bool{"sort": true, "selectLockedCells": false}})
 	}, `{"allow":{"selectLockedCells":false,"sort":true},"op":"protectSheet","sheet":"S"}`},
 	{"UnprotectSheet", func(s *WriteSession) error { return s.UnprotectSheet("S") }, `{"op":"unprotectSheet","sheet":"S"}`},
+	{"AutoFilter", func(s *WriteSession) error { return s.AutoFilter("S", "A1:B4") }, `{"op":"autoFilter","range":"A1:B4","sheet":"S"}`},
+	{"AutoFilter", func(s *WriteSession) error { return s.AutoFilter("S", "") }, `{"op":"autoFilter","range":"","sheet":"S"}`},
+	{"RemoveAutoFilter", func(s *WriteSession) error { return s.RemoveAutoFilter("S") }, `{"op":"autoFilter","range":null,"sheet":"S"}`},
+	{"AddTable", func(s *WriteSession) error {
+		return s.AddTable("S", "Sales", "A1", []string{"Item", "Amount"}, TableOptions{})
+	}, `{"at":"A1","columns":["Item","Amount"],"name":"Sales","op":"addTable","sheet":"S"}`},
+	{"AddTable", func(s *WriteSession) error { return s.AddTable("S", "T", "A1", nil, TableOptions{}) }, `{"at":"A1","columns":[],"name":"T","op":"addTable","sheet":"S"}`},
+	{"AddTable", func(s *WriteSession) error {
+		return s.AddTable("S", "T", "A1", []string{"a"}, TableOptions{LastRow: new(4), TableStyle: new("none"), FilterButtons: new(false)})
+	}, `{"at":"A1","columns":["a"],"filterButtons":false,"lastRow":4,"name":"T","op":"addTable","sheet":"S","tableStyle":"none"}`},
+	{"AddTable", func(s *WriteSession) error {
+		return s.AddTable("S", "T", "A1", []string{}, TableOptions{LastRow: new(0), TableStyle: new(""), FilterButtons: new(true)})
+	}, `{"at":"A1","columns":[],"filterButtons":true,"lastRow":0,"name":"T","op":"addTable","sheet":"S","tableStyle":""}`},
+	{"Hyperlink", func(s *WriteSession) error { return s.Hyperlink("S", "A1", HyperlinkOptions{}) }, `{"op":"hyperlink","range":"A1","sheet":"S"}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A1", HyperlinkOptions{URL: new("https://example.com/"), Tooltip: new("t")})
+	}, `{"op":"hyperlink","range":"A1","sheet":"S","tooltip":"t","url":"https://example.com/"}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A2:B2", HyperlinkOptions{Target: &HyperlinkTarget{Sheet: "My Data", Range: new("B2")}})
+	}, `{"op":"hyperlink","range":"A2:B2","sheet":"S","target":{"range":"B2","sheet":"My Data"}}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A2", HyperlinkOptions{Target: &HyperlinkTarget{}})
+	}, `{"op":"hyperlink","range":"A2","sheet":"S","target":{"sheet":""}}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A3", HyperlinkOptions{DefinedName: new("Total")})
+	}, `{"definedName":"Total","op":"hyperlink","range":"A3","sheet":"S"}`},
+	{"Note", func(s *WriteSession) error { return s.Note("S", "B2", "a\nb", NoteOptions{Author: new("Kim")}) }, `{"at":"B2","author":"Kim","op":"note","sheet":"S","text":"a\u000ab"}`},
+	{"Note", func(s *WriteSession) error { return s.Note("S", "B2", "a", NoteOptions{}) }, `{"at":"B2","op":"note","sheet":"S","text":"a"}`},
 }
 
 func TestEachOpMethodSendsWhatItWasGivenAndNoMore(t *testing.T) {
@@ -268,7 +296,7 @@ func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
 // withoutMethod are the ops of the Schema that have no method yet: a caller
 // sends them with RawOp. An op here that is given a method fails
 // TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod until it is taken out.
-var withoutMethod = []string{"addTable", "autoFilter", "hyperlink", "note"}
+var withoutMethod = []string{}
 
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 	want, got := map[string][]string{}, map[string][]string{}
@@ -331,6 +359,15 @@ var falseWhenLeftOut = []string{"CellOptions.ReplaceFormat", "StyleCellOptions.R
 func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 	schema, defs := schemaObjects(t)
 	schema["saveProperties"] = defs["saveProperties"]
+	data, err := json.Marshal(schema["hyperlink"].Properties["target"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var target schemaObject
+	if err := json.Unmarshal(data, &target); err != nil {
+		t.Fatal(err)
+	}
+	schema["target"] = target
 	reference := string(readFixture(t, "../../engine/reference/pages/write-ops-content.md"))
 	// The structs a caller fills in, and the ops whose keys their fields are.
 	structs := map[reflect.Type][]string{
@@ -339,6 +376,7 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 		reflect.TypeFor[Formula]():            {"cellTags"},
 		reflect.TypeFor[Column]():             {"column"},
 		reflect.TypeFor[WriteRow]():           {"row"},
+		reflect.TypeFor[HyperlinkTarget]():    {"target"},
 	}
 	// The options of the op methods, found by their types, so that none is
 	// forgotten here.
@@ -353,13 +391,13 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 			structs[last] = append(structs[last], op)
 		}
 	}
-	same(t, len(structs), 13)
+	same(t, len(structs), 17)
 
 	fields, bools := 0, []string{}
 	for options, ops := range structs {
 		for i := range options.NumField() {
 			field, name := options.Field(i), options.Name()+"."+options.Field(i).Name
-			key := map[string]string{"Text": "formula", "Rules": "rules", "Number": "row"}[field.Name]
+			key := map[string]string{"Text": "formula", "Rules": "rules", "Number": "row", "URL": "url"}[field.Name]
 			if key == "" {
 				key = lowerFirst(field.Name)
 			}
@@ -378,7 +416,7 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 					t.Errorf("%s: the op %s has no key %s", name, op, key)
 				}
 				if slices.Contains(object.Required, key) {
-					if name != "Formula.Text" && name != "WriteRow.Cells" {
+					if name != "Formula.Text" && name != "WriteRow.Cells" && name != "HyperlinkTarget.Sheet" {
 						t.Errorf("%s is not optional", name)
 					}
 					continue
@@ -400,7 +438,7 @@ func TestAFieldThatMayBeLeftOutCanSayThatItIs(t *testing.T) {
 	slices.Sort(bools)
 	want := slices.Sorted(slices.Values(falseWhenLeftOut))
 	same(t, bools, want)
-	same(t, fields, 31)
+	same(t, fields, 40)
 }
 
 // lowerFirst is name with its first letter in lower case.

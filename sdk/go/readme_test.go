@@ -145,6 +145,14 @@ func TestReadmeSavesNothingWhenTheQueryBreaksOff(t *testing.T) {
 	}
 }
 
+func TestReadmeAddsATableALinkAndANote(t *testing.T) {
+	path := output(t)
+	wrote(t, addSales(t.Context(), newWriter(t), path), path, "Sales: 1[Item Amount] 2[tea 3] 3[coffee 5]")
+	xlsxgraft.Holds(t, path, "xl/tables/table1.xml", `name="Sales"`)
+	xlsxgraft.Holds(t, path, "xl/comments1.xml", `Check the amounts`, `Kim`)
+	xlsxgraft.Holds(t, path, xlsxgraft.SheetPath(t, path, "Sales"), `<hyperlink ref="A2"`)
+}
+
 func TestReadmeCopiesTheRowsOfAnotherWorkbook(t *testing.T) {
 	report, path := output(t), output(t)
 	if err := createReport(t.Context(), report); err != nil {

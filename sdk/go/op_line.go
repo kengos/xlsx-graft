@@ -29,6 +29,14 @@ func (line opLine) optional(key string, value any) opLine {
 		if v != nil {
 			line[key] = *v
 		}
+	case *bool:
+		if v != nil {
+			line[key] = *v
+		}
+	case *HyperlinkTarget:
+		if v != nil {
+			line[key] = map[string]any(opLine{"sheet": v.Sheet}.optional("range", v.Range))
+		}
 	case []Column:
 		if v != nil {
 			line[key] = columnsJSON(v)
