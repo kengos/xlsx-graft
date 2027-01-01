@@ -2,7 +2,7 @@
 
 use super::edited;
 use crate::failure::Failure;
-use crate::write::book::{Edits, SheetTable, TablePlace};
+use crate::write::book::{Edits, SheetPlace, SheetTable};
 use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
@@ -228,7 +228,7 @@ fn the_failure_to_change_a_table_comes_after_that_of_a_worksheet_and_before_the_
 fn table_to_add() -> SheetTable {
     SheetTable {
         line: 3,
-        place: TablePlace::Existing(0, PartName::parse(PART).unwrap()),
+        place: SheetPlace::Existing(0, PartName::parse(PART).unwrap()),
         table: NewTable {
             name: "Sales".to_owned(),
             range: CellRange::parse("A1:A2").unwrap(),

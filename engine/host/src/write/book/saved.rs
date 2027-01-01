@@ -60,13 +60,13 @@ pub(in super::super) struct Edits<R> {
 pub(in super::super) struct SheetTable {
     /// The line of its `addTable` op.
     pub(in super::super) line: u64,
-    pub(in super::super) place: TablePlace,
+    pub(in super::super) place: SheetPlace,
     pub(in super::super) table: NewTable,
 }
 
-/// The sheet a table is added to.
+/// The sheet something is added to when the workbook is saved.
 #[derive(Clone)]
-pub(in super::super) enum TablePlace {
+pub(in super::super) enum SheetPlace {
     /// The sheet of the name, which the session added, and its worksheet.
     Added(String, Shared),
     /// The worksheet of the position in [`Edits::sheet_edits`], and its part.
@@ -74,7 +74,7 @@ pub(in super::super) enum TablePlace {
 }
 
 /// The tables `tables` of the sheet `place`.
-fn placed(tables: Vec<PlacedTable>, place: &TablePlace) -> impl Iterator<Item = SheetTable> {
+fn placed(tables: Vec<PlacedTable>, place: &SheetPlace) -> impl Iterator<Item = SheetTable> {
     tables.into_iter().map(|placed| SheetTable {
         line: placed.line,
         place: place.clone(),
@@ -131,7 +131,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         let mut rows = BTreeMap::new();
         for sheet in self.added.finish()? {
             rows.insert(key(&sheet.name), sheet.rows);
-            let place = TablePlace::Added(sheet.name, sheet.shared);
+            let place = SheetPlace::Added(sheet.name, sheet.shared);
             tables.extend(placed(sheet.tables, &place));
         }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
@@ -154,7 +154,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
-            let place = TablePlace::Existing(sheet_edits.len(), finished.part.clone());
+            let place = SheetPlace::Existing(sheet_edits.len(), finished.part.clone());
             tables.extend(placed(finished.tables, &place));
             let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
