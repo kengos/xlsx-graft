@@ -66,17 +66,18 @@ abort "Verifier#verify_bytes gave #{verified.inspect}" unless refused
 
 # The code is read from the README, so the README and the code that is run are
 # always the same.
-# The second example opens the workbook the first one wrote and uses its
-# `writer`, so both run in one scope.
+# The second example opens the workbook the first one wrote, and the second and
+# the third use its `writer`, so all run in one scope.
 examples = writing_examples
-abort "§ Writing a workbook has #{examples.size} examples, not 2" unless examples.size == 2
+abort "§ Writing a workbook has #{examples.size} examples, not 3" unless examples.size == 3
 # This script has loaded the gem, so an example without its `require` would run.
 required = examples.first.first.start_with?("require \"xlsx_graft\"\n")
 abort "the README's first example does not start with require \"xlsx_graft\"" unless required
 Dir.mktmpdir do |dir|
   Dir.chdir(dir) do
     scope = empty_scope
-    [%w[result out.xlsx], %w[edited edited.xlsx]].zip(examples) do |(name, output), (code, line)|
+    saved = [%w[result out.xlsx], %w[edited edited.xlsx], %w[reported report.xlsx]]
+    saved.zip(examples) do |(name, output), (code, line)|
       scope.eval(code, README, line)
       check_saved(scope.local_variable_get(name), output)
     end

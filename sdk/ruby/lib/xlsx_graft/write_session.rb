@@ -3,6 +3,8 @@
 require "json"
 require_relative "write_session/workbook_ops"
 require_relative "write_session/content_ops"
+require_relative "write_session/table_ops"
+require_relative "write_session/link_ops"
 
 module XlsxGraft
   # The book a {Writer} block gets: the session's ops are written on it. It
@@ -17,6 +19,8 @@ module XlsxGraft
   class WriteSession
     include WorkbookOps
     include ContentOps
+    include TableOps
+    include LinkOps
 
     # @api private
     def initialize(handle)
