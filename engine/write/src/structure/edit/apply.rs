@@ -118,7 +118,7 @@ impl<'r> StructureEdit<'r> {
             return Err(WriteError::GraphIncomplete);
         }
         let strict = snapshot.workbook.strict();
-        let folder = (snapshot.workbook_name.as_str().rsplit_once('/')).map_or("", |(dir, _)| dir);
+        let folder = snapshot.folder();
         let rel_type = format!(
             "{}/worksheet",
             RELATIONSHIPS.get(flavor(strict)).unwrap_or(&"")

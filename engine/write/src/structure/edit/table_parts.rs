@@ -12,9 +12,13 @@ impl StructureEdit<'_> {
     #[must_use]
     pub fn table_parts(&self) -> TableParts {
         let snapshot = &self.snapshot;
-        let folder = (snapshot.workbook_name.as_str().rsplit_once('/')).map_or("", |(dir, _)| dir);
         let ids = snapshot.workbook.tables().iter();
         let ids = ids.filter_map(|table| table.id()).collect();
-        TableParts::new(folder, self.strict(), snapshot.taken.clone(), ids)
+        TableParts::new(
+            snapshot.folder(),
+            self.strict(),
+            snapshot.taken.clone(),
+            ids,
+        )
     }
 }
