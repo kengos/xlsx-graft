@@ -169,3 +169,23 @@ fn the_relationships_a_sheet_has_count_for_a_link_that_adds_one() {
         .collect();
     written(&session(&[OPEN], &cells), Some(&input));
 }
+
+#[test]
+fn the_bytes_of_a_link_replaced_and_of_a_sheet_deleted_are_free_again() {
+    let mut ops: Vec<String> = (1..=FULL).map(|row| added(row, &largest())).collect();
+    ops.push(added(FULL + 1, &taking(LEFT)));
+    ops.push(added(1, &largest()));
+    let on_other = ops[0].replace("Sheet1", "Other");
+    ops.extend(
+        [
+            r#"{"op":"addSheet","name":"Other"}"#,
+            r#"{"op":"deleteSheet","sheet":"Sheet1"}"#,
+            &on_other,
+        ]
+        .map(str::to_owned),
+    );
+    let (_, bytes) = written(&session(&[CREATE, ADD], &ops), None);
+    // The name of the part of the sheet deleted is free too.
+    let sheet = part(&bytes, "xl/worksheets/sheet2.xml");
+    assert_eq!(sheet.matches("<hyperlink ").count(), 1);
+}

@@ -422,3 +422,25 @@ fn a_url_of_each_scheme_passes_the_verification_of_the_workbook_written() {
         .collect();
     assert_eq!(relationships_of(&bytes), related);
 }
+
+#[test]
+fn an_element_inside_a_link_is_not_a_link_of_the_sheet() {
+    let held = concat!(
+        r#"<hyperlink ref="A1" location="Total"><extLst><ext uri="{1}">"#,
+        r#"<hyperlink ref="C1"/></ext></extLst></hyperlink>"#,
+    );
+    let input = linked(
+        &format!(
+            r#"<hyperlinks>{held}<hyperlink ref="B1" location="Own"/><hyperlink ref="C1" location="Own"/></hyperlinks>"#
+        ),
+        "",
+    );
+    let op = link("B1", r#""definedName":"Total""#);
+    let (_, bytes) = written(&[OPEN, &op, SAVE], Some(&input));
+    assert_eq!(
+        links_of(&bytes),
+        format!(
+            r#"<hyperlinks>{held}<hyperlink ref="C1" location="Own"/><hyperlink ref="B1" location="Total"/></hyperlinks>"#
+        )
+    );
+}
