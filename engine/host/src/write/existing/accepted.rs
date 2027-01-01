@@ -3,6 +3,7 @@
 
 use crate::write::content_op::{CellOp, ContentOp, HyperlinkOp, NoteOp, TableOp};
 use crate::write::links::{Link, Refused};
+use crate::write::notes::accepted_note;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -77,8 +78,7 @@ pub(in super::super) fn accepted(
         ContentOp::AutoFilter(range) => Ok(ExistingOp::AutoFilter(range)),
         ContentOp::AddTable(table) => Ok(ExistingOp::AddTable(table)),
         ContentOp::Hyperlink(given) => link(given).map(ExistingOp::Hyperlink),
-        ContentOp::Note(_) if strict => Err(("/op", OpRefusal::NoteInStrict, "")),
-        ContentOp::Note(note) => Ok(ExistingOp::Note(note)),
+        ContentOp::Note(given) => accepted_note(given, strict).map(ExistingOp::Note),
         ContentOp::Protect(protection) => Ok(ExistingOp::Protect(protection)),
         ContentOp::Unprotect => Ok(ExistingOp::Unprotect),
     }

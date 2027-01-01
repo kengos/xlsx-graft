@@ -1,15 +1,26 @@
 //! The notes the `note` ops give a sheet: [`HeldNotes`] holds them, each under
 //! its cell so that a later op takes the place of an earlier one, until the
-//! session saves.
+//! session saves. [`accepted_note`] says which workbooks take none.
 
 use super::content_op::NoteOp;
 use super::held_size::of_note;
+use super::links::Refused;
 use super::op_run::Run;
 use super::stop::Stop;
 use super::totals::Totals;
 use std::collections::BTreeMap;
 use xlsx_graft_cell::CellRef;
+use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::notes::Note;
+
+/// The note `op`, or its refusal when the workbook is Strict (`strict`): the
+/// frames of notes are VML, which a Strict workbook has none of.
+pub(super) fn accepted_note(op: NoteOp, strict: bool) -> Result<NoteOp, Refused> {
+    if strict {
+        return Err(("/op", OpRefusal::NoteInStrict, ""));
+    }
+    Ok(op)
+}
 
 /// A note held, its cell the key of the table it is in.
 struct Held {
