@@ -17,7 +17,7 @@ const WIDTH: [&str; 4] = ["min", "max", "width", "customWidth"];
 
 /// The first and last column of `col`, when its `min` and `max` are columns
 /// in order.
-fn columns_of(col: &BytesStart<'_>) -> Option<(u16, u16)> {
+pub(super) fn columns_of(col: &BytesStart<'_>) -> Option<(u16, u16)> {
     let number = |key| attribute(col, key)?.trim().parse::<u16>().ok();
     let (min, max) = (number("min")?, number("max")?);
     ColumnWidth::new(min, max, 0.0).ok().map(|_| (min, max))

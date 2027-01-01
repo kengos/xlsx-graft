@@ -202,6 +202,7 @@ pub mod formula;
 mod inflate;
 mod limits;
 pub mod metadata;
+pub mod notes;
 mod part;
 pub mod pivot;
 mod rows;

@@ -1,8 +1,10 @@
 //! The column widths a `SheetEdit` sets: a table of intervals of columns,
 //! each to a width or to none, where a later call overwrites the intervals
 //! it overlaps. The `col`s of the part are not held; `columns/stream.rs`
-//! applies the table to them as they are read.
+//! applies the table to them as they are read, and `columns/spans.rs` says how
+//! wide each column is then.
 
+mod spans;
 mod stream;
 
 use super::SheetEdit;

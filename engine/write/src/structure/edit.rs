@@ -53,6 +53,7 @@ pub(crate) mod free_part;
 mod link_target;
 mod names;
 mod new_sheet;
+mod note_parts;
 pub(crate) mod ns;
 mod parts;
 mod recalc;
