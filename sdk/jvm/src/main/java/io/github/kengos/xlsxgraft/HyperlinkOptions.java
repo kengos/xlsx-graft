@@ -107,6 +107,6 @@ public final class HyperlinkOptions {
   }
 
   private HyperlinkOptions with(String key, Object value) {
-    return new HyperlinkOptions(OpMap.with(members, key, value));
+    return new HyperlinkOptions(OptionMembers.with(members, key, value));
   }
 }

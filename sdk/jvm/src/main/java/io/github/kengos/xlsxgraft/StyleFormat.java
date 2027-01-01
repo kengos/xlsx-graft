@@ -124,6 +124,6 @@ public final class StyleFormat {
   }
 
   private StyleFormat with(String key, Object value) {
-    return new StyleFormat(OpMap.with(members, key, value));
+    return new StyleFormat(OptionMembers.with(members, key, value));
   }
 }

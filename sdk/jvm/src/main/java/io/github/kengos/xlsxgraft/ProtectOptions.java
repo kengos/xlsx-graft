@@ -94,6 +94,6 @@ public final class ProtectOptions {
   }
 
   private ProtectOptions with(String key, Object value) {
-    return new ProtectOptions(OpMap.with(members, key, value));
+    return new ProtectOptions(OptionMembers.with(members, key, value));
   }
 }

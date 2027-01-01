@@ -73,6 +73,6 @@ public final class TableOptions {
   }
 
   private TableOptions with(String key, Object value) {
-    return new TableOptions(OpMap.with(members, key, value));
+    return new TableOptions(OptionMembers.with(members, key, value));
   }
 }
