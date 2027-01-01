@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from xlsx_graft import op_line
 
@@ -68,17 +68,13 @@ class TableOps:
         ``TableStyleMedium2``. ``filter_buttons`` false leaves the filter
         buttons off the header cells.
         """
-
-        def make() -> dict[str, Any]:
-            names: object = columns
-            if isinstance(names, Sequence) and not isinstance(names, str | bytes | bytearray):
-                names = list(names)
-            return op_line.fields(
+        op_line.send(
+            self._handle,
+            lambda: op_line.fields(
                 "addTable",
-                {"sheet": sheet, "name": name, "at": at, "columns": names},
+                {"sheet": sheet, "name": name, "at": at, "columns": op_line.array(columns)},
                 last_row=last_row,
                 table_style=table_style,
                 filter_buttons=filter_buttons,
-            )
-
-        op_line.send(self._handle, make)
+            ),
+        )
