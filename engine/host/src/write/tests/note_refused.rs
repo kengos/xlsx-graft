@@ -238,6 +238,23 @@ fn a_cell_with_a_threaded_comment_takes_no_note_and_the_others_do() {
 }
 
 #[test]
+fn a_cell_with_a_threaded_comment_takes_no_note_whichever_author_it_is_by() {
+    let list = comment("B2", 0, "a") + &comment("B3", 1, "b") + &comment("B4", 2, "c");
+    let authors = "<author>tc={0}</author><author>Lee</author><author>tc={1}</author>";
+    let input = both(&comments(authors, &list), "<xml/>");
+    for cell in ["B2", "B4"] {
+        assert_eq!(
+            found(
+                &[OPEN, &note("B3", "a", ""), &note(cell, "a", ""), SAVE],
+                Some(&input)
+            ),
+            refused("note_threaded", "", 3, "/at"),
+            "{cell}"
+        );
+    }
+}
+
+#[test]
 fn a_threaded_comment_is_refused_before_the_limits() {
     let texts = comments("<author>tc={0}</author>", &comment("XFD1", 0, "a"));
     let input = both(&texts, "<xml/>");

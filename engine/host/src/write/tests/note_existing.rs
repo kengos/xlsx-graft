@@ -264,3 +264,15 @@ fn rows_appended_or_replaced_move_no_note() {
         }
     }
 }
+
+#[test]
+fn a_comment_among_the_authors_is_no_note_of_the_cell() {
+    // The schema has neither, and the engine keeps what it does not know.
+    let odd = r#"<comment ref="B2"/><comment ref="B2"><text/></comment>"#;
+    let input = both(&comments(&format!("{LEE}{odd}"), ""), &vml(&map("1")));
+    let bytes = with_note(&input);
+    assert_eq!(
+        part(&bytes, TEXTS),
+        comments(&format!("{LEE}{odd}{KIM}"), &comment("B2", 1, "new"))
+    );
+}
