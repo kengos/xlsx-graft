@@ -510,6 +510,10 @@ public sealed class WriteSessionTests
             session.FreezePanes("A");
             session.ProtectSheet("A");
             session.UnprotectSheet("A");
+            session.AddTable("A", "T", "A1", ["a"]);
+            session.AutoFilter("A", "A1:B1");
+            session.Hyperlink("A", "A1", url: "https://example.com/");
+            session.Note("A", "A1", "x");
         });
 
         Assert.Equal(["{\"op\":\"create\"}", "{\"op\":\"addSheet\"}"], spy.Lines);
@@ -556,13 +560,17 @@ public sealed class WriteSessionTests
                 "Boolean Stopped()",
                 "Void ActivateSheet(String sheet)",
                 "Void AddSheet(String name, Int32? position = null)",
+                "Void AddTable(String sheet, String name, String at, IEnumerable<String> columns, Int32? lastRow = null, String? tableStyle = null, Boolean? filterButtons = null)",
                 "Void AppendRows(String sheet, IEnumerable<Object?> rows, IEnumerable<JsonObject>? columns = null)",
+                "Void AutoFilter(String sheet, String? range)",
                 "Void Cell(String sheet, String at, Object? value, String? style = null, Boolean? replaceFormat = null)",
                 "Void ColumnWidth(String sheet, String columns, Double? width)",
                 "Void DeleteSheet(String sheet)",
                 "Void FreezePanes(String sheet, Int32? rows = null, Int32? columns = null)",
+                "Void Hyperlink(String sheet, String range, String? url = null, JsonObject? target = null, String? definedName = null, String? tooltip = null)",
                 "Void Merge(String sheet, String range, Boolean? clearValues = null)",
                 "Void MoveSheet(String sheet, Int32 position)",
+                "Void Note(String sheet, String at, String text, String? author = null)",
                 "Void ProtectSheet(String sheet, String? password = null, String? salt = null, Int32? spinCount = null, JsonObject? allow = null)",
                 "Void RawOp(JsonObject op)",
                 "Void RemoveDefinedName(String name, String? scope = null)",

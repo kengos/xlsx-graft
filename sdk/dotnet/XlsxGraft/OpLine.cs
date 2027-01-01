@@ -54,6 +54,35 @@ internal static class OpLine
         }
     }
 
+    /// <summary>Writes a required key, an array of strings; a <see langword="null"/> array or element is written as <c>null</c>.</summary>
+    /// <param name="writer">The writer, inside an object.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="value">The strings, enumerated once.</param>
+    /// <exception cref="ArgumentException">A string holds a lone surrogate.</exception>
+    internal static void Required(Utf8JsonWriter writer, string key, IEnumerable<string>? value)
+    {
+        if (value is null)
+        {
+            writer.WriteNull(key);
+            return;
+        }
+
+        writer.WriteStartArray(key);
+        foreach (var item in value)
+        {
+            if (item is null)
+            {
+                writer.WriteNullValue();
+            }
+            else
+            {
+                writer.WriteStringValue(OpJson.Unicode(item));
+            }
+        }
+
+        writer.WriteEndArray();
+    }
+
     /// <summary>Writes a required key.</summary>
     /// <param name="writer">The writer, inside an object.</param>
     /// <param name="key">The key.</param>

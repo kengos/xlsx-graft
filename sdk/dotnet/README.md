@@ -270,6 +270,30 @@ var edited = writer.Open(
 workbook had); `StyleCell` writes the style alone and keeps the cell's
 value, in this example the formula in B4.
 
+A table, a link and a note:
+
+```csharp
+var linked = writer.Create(
+    "linked.xlsx",
+    session =>
+    {
+        session.AddSheet("Report");
+        session.AddTable("Report", "Sales", "A1", ["Item", "Total"]);
+        session.Cell("Report", "D1", "Guide");
+        session.Rows("Report", [new object?[] { "a", 1 }, new object?[] { "b", 2 }]);
+        session.Hyperlink("Report", "D1", url: "https://example.com/guide");
+        session.Note("Report", "B2", "Check this", author: "Kim");
+    });
+```
+
+`AddTable` writes the header cells, so on a sheet the session added, call it
+before the rows of the table; without `lastRow` the table ends at the last
+row of the sheet, and `tableStyle: "none"` is no style (left out, it is
+`TableStyleMedium2`). `AutoFilter(sheet, range)` gives a range filter buttons,
+and a `null` range removes the filter. `Hyperlink` takes one of `url`,
+`target` (a `JsonObject` with `sheet` and `range`) and `definedName`, and
+writes no text and no format. `Note` replaces the note of the cell.
+
 - `new Writer(policy, library)` takes the host's policy, as `Verifier`
   does; a policy the engine does not take throws
   `XlsxGraft.PolicyInvalidException`. There are four entry points, each
@@ -309,24 +333,21 @@ value, in this example the formula in B4.
   session reads the input itself. The session has no `Save` or `Close`, and a
   session used after `build` returned throws `ObjectDisposedException`.
 - There is one method on the session for each op except `create`, `open` and
-  `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`) and
-  `hyperlink` and `note` (`write-ops-links`), which have none yet and are written with
-  `RawOp`: `AddSheet`, `RenameSheet`, `DeleteSheet`,
+  `save`: `AddSheet`, `RenameSheet`, `DeleteSheet`,
   `MoveSheet`, `SetSheetState`, `ActivateSheet`, `SetDefinedName`,
   `RemoveDefinedName`, `Style`, `Rows`, `AppendRows`, `ReplaceRows`, `Cell`,
-  `Merge`, `Unmerge`, `ColumnWidth`, `RowHeight`, `FreezePanes`, `ProtectSheet`
-  and `UnprotectSheet`, and `StyleCell` for a `cell` op without a value. A
+  `Merge`, `Unmerge`, `ColumnWidth`, `RowHeight`, `FreezePanes`, `ProtectSheet`,
+  `UnprotectSheet`, `AddTable`, `AutoFilter`, `Hyperlink` and `Note`, and `StyleCell` for a `cell` op without a value. A
   value the op needs is a required argument, in the order of the op's table in
-  the reference pages `write-ops-workbook` and `write-ops-content`
-  (`xlsx-graft reference <page>`); a key it may leave out is an optional
+  the reference pages `write-ops-workbook`, `write-ops-content`,
+  `write-ops-tables` and `write-ops-links` (`xlsx-graft reference <page>`); a key it may leave out is an optional
   argument. An optional argument left out or `null` is not sent, and a required
   `null` is sent as `null` (`ColumnWidth("Data", "B", null)` removes the
   width). The keys of a `JsonObject` such as `font` or `allow` may be
   snake_case or camelCase, and are sent in camelCase. A method returns nothing.
   The package does not check the content of a value; the engine does, and stops
-  the session for one it does not take. An op that has no method, such as
-  `addTable`, is written with `RawOp(JsonObject)`, with the engine's names as
-  they are. The package holds the ops and sends them once 64 KiB are held, when
+  the session for one it does not take. An op that has no method is written
+  with `RawOp(JsonObject)`, with the engine's names as they are. The package holds the ops and sends them once 64 KiB are held, when
   `Stopped()` is called, when a row method is called, or when `build` ends.
 - `Rows`, `AppendRows` and `ReplaceRows` take rows: an
   `IEnumerable<object?>`, read one at a time with `foreach`, each row a
