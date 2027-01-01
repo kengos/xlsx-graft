@@ -9,8 +9,8 @@ package xlsxgraft
 // the table ends at the last row the sheet has when the workbook is saved,
 // whatever its columns, and at least at the row below the header; a LastRow
 // that is given is at least the row below the header row. A nil columns is sent
-// as an empty one, which the engine refuses in the [Result], as it does a name that
-// is taken.
+// as an empty one, which the engine refuses in the [Result], as it does a name
+// that is taken.
 func (s *WriteSession) AddTable(sheet, name, at string, columns []string, options TableOptions) error {
 	names := make([]any, len(columns))
 	for i, column := range columns {

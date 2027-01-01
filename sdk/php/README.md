@@ -759,7 +759,8 @@ callback throws, is:
     object with a `then` method
   - in a write session, a row or a cell of a kind that
     [Rows](#rows) and [Cells](#cells) do not list, an argument that cannot be
-    written as JSON or has two keys that are the same in camelCase, a cell array
+    written as JSON or has two keys that are the same in camelCase, `$columns`
+    that are not a list array (keys 0, 1, 2 and so on, in order), a cell array
     with the key `op`, `sheet` or `at`, and a style given both in a cell array
     and as the `style:` of `cell`
 

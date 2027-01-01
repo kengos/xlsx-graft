@@ -2016,9 +2016,8 @@ are sent in chunks.
     is not sent, given by position or by name, and `null` for the `$value` of
     `cell`, the `$width` of `columnWidth`, the `$height` of `rowHeight` or the
     `$range` of `autoFilter` is sent as `null`. Any other value of an optional
-    argument is sent, an empty
-    array (`{}`; `[]` for the `$columns` of a row method), an empty string, 0
-    and `false` too.
+    argument is sent, an empty array (`{}`; `[]` for the `$columns` of a row
+    method), an empty string, 0 and `false` too.
   - `null` is not sent for an optional argument, so a table with no style is
     asked for with the `tableStyle` `"none"`, which the engine takes as `null`;
     one left out is the engine's `TableStyleMedium2`. The `range` of `autoFilter`
@@ -2796,10 +2795,11 @@ are sent in chunks.
   year is not from 1 to 9999; a cell array that has the key `style` while the
   `$style` argument is given too, and one that has the key `op`, `sheet` or `at`;
   an element of the rows that is not a row, `cells` of a row that are not a list
-  array or null, `$columns` that are not a list array, and a column that is not
-  an array; a value of `Cell::number` or `Cell::value` or a result of
-  `Cell::formula` that is NAN or INF; seconds of `Cell::durationSeconds` that
-  are NAN or INF or whose milliseconds an `int` does not hold),
+  array or null, `$columns` of a row method or of `addTable` that are not a list
+  array, and a column of a row method that is not an array; a value of
+  `Cell::number` or `Cell::value` or a result of `Cell::formula` that is NAN or
+  INF; seconds of `Cell::durationSeconds` that are NAN or INF or whose
+  milliseconds an `int` does not hold),
   `CliNotFoundException` (no CLI is found, in the constructor, or it cannot be
   started) and `ClosedException` (a session used after its `build`
   ended, an op that a signal handler writes while the session holds or sends an
