@@ -11,6 +11,7 @@ use crate::support::rel_of;
 use serde_json::json;
 
 const KIM: &str = "<author>Kim</author>";
+const LEE: &str = "<author>Lee</author>";
 const HEADER: &str = "xl/drawings/vmlDrawing9.vml";
 const DRAWING: &str = "application/vnd.openxmlformats-officedocument.vmlDrawing";
 
@@ -235,5 +236,31 @@ fn a_note_comes_before_or_after_the_ops_that_write_rows() {
         let sheet = part(&bytes, DATA);
         let end = r#"</sheetData><legacyDrawing r:id="rId2"/></worksheet>"#;
         assert!(sheet.ends_with(end), "{sheet}");
+    }
+}
+
+#[test]
+fn rows_appended_or_replaced_move_no_note() {
+    let texts = comments(LEE, &(comment("A1", 0, "one") + &comment("A3", 0, "three")));
+    let authors = format!("{LEE}{KIM}");
+    let held = map("1") + TYPE + &frame(1025, "1, 15, 0, 2, 3, 15, 3, 16", (0, 0));
+    let input = both(&texts, &vml(&held));
+    let rows = r#""rows":[{"cells":[1]},{"cells":[2]}]"#;
+    for op in ["appendRows", "replaceRows"] {
+        let write = format!(r#"{{"op":"{op}","sheet":"Data",{rows}}}"#);
+        // No note is given: the two parts stay as they were. The workbook is asked
+        // to calculate the formulas that read the rows.
+        let (_, bytes) = written(&[OPEN, &write, SAVE], Some(&input));
+        assert_eq!(changed(&input, &bytes), ["xl/workbook.xml", DATA], "{op}");
+        // Beside one given, those the sheet had stay on their cells.
+        let note = note("B2", "new", "Kim");
+        for lines in [[&write, &note], [&note, &write]] {
+            let lines = [OPEN, lines[0], lines[1], SAVE];
+            let (_, bytes) = written(&lines, Some(&input));
+            let list =
+                comment("A1", 0, "one") + &comment("A3", 0, "three") + &comment("B2", 1, "new");
+            assert_eq!(part(&bytes, TEXTS), comments(&authors, &list), "{op}");
+            assert_eq!(part(&bytes, FRAMES), vml(&(held.clone() + &b2(1026))));
+        }
     }
 }

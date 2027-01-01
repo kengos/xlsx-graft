@@ -19,7 +19,7 @@ pub(super) const X: &str = "urn:schemas-microsoft-com:office:excel";
 
 pub(super) const TEXTS_PART: &str = "/xl/comments1.xml";
 pub(super) const FRAMES_PART: &str = "/xl/drawings/vmlDrawing1.vml";
-const RELS: &str = "/xl/worksheets/_rels/sheet1.xml.rels";
+pub(super) const RELS: &str = "/xl/worksheets/_rels/sheet1.xml.rels";
 
 pub(super) fn note(cell: &str, text: &str, author: &str) -> Note {
     Note {

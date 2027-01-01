@@ -1,10 +1,14 @@
 //! The limits on the notes of the `note` ops, end to end: each at the most it
 //! takes, whose workbook the session then verifies, and one past it.
 
-use super::auto_filter::{OPEN, SAVE, found, written};
+use super::auto_filter::{MAIN, OPEN, R, SAVE, found, written};
+use super::existing_cells::workbook_with;
 use super::hyperlink_book::part;
-use super::note_book::{FRAMES, TEXTS, TYPE, both, comments, map, note, note_on, vml};
-use super::{ADD, CREATE};
+use super::note_book::{
+    FRAMES, LEGACY, TEXTS, TYPE, both, both_rels, comment, comments, map, note, note_on, noted, vml,
+};
+use super::{ADD, CREATE, ops as session_of};
+use crate::support::{played, rel_of};
 use serde_json::{Value, json};
 
 const MAX_NOTES: usize = 65_536;
@@ -173,5 +177,101 @@ fn the_idmap_names_the_groups_of_1_024_frames() {
         let start = vml(&held(groups)).replace("</xml>", "");
         assert!(frames.starts_with(&start), "{frames}");
         assert!(frames.contains(r#"id="_x0000_s2048""#), "{frames}");
+    }
+}
+
+#[test]
+fn a_note_past_both_limits_is_one_note_too_many_and_a_sheet_deleted_frees_both() {
+    // The most notes, which take the most bytes: the sheet had none of them.
+    const EACH: usize = MAX_BYTES / MAX_NOTES;
+    const { assert!(EACH * MAX_NOTES == MAX_BYTES) };
+    let input = noted(("", ""), (None, None), &[]);
+    let text = taking(EACH);
+    let mut ops: Vec<String> = (1..=MAX_NOTES)
+        .map(|row| note(&format!("A{row}"), &text, ""))
+        .collect();
+    let largest = "&".repeat(32_767);
+    ops.push(note("B1", &largest, ""));
+    assert_eq!(
+        found(&session(&[OPEN], &ops), Some(&input)),
+        limit("notes_too_many", "note", MAX_NOTES, MAX_NOTES + 2)
+    );
+    ops.pop();
+    // The workbook had the sheet `Data`.
+    ops.push(r#"{"op":"deleteSheet","sheet":"Data"}"#.to_owned());
+    ops.push(added("My Data", 1, &largest));
+    let (_, bytes) = written(&session(&[OPEN], &ops), Some(&input));
+    assert_eq!(part(&bytes, TEXTS).matches("<comment ").count(), 1);
+}
+
+#[test]
+fn what_the_parts_of_a_sheet_refuse_comes_before_the_limits() {
+    let thread = comments("<author>tc={0}</author>", &comment("B2", 0, "a"));
+    let missing = rel_of("rId9", &format!("{R}/image"), "gone.png");
+    let text = "&".repeat(32_767);
+    // No byte is left for a note more.
+    let mut ops: Vec<String> = (1..=FULL).map(|row| added("My Data", row, &text)).collect();
+    ops.push(added("My Data", FULL + 1, &taking(LEFT)));
+    ops.push(note("B2", "a", ""));
+    let broken = noted(
+        (LEGACY, &(both_rels() + &missing)),
+        (Some(&thread), Some("<xml>")),
+        &[],
+    );
+    let plain = comments("", "");
+    for (input, reason, hint, pointer) in [
+        (
+            broken,
+            "relationships_unknown",
+            "/xl/worksheets/_rels/sheet1.xml.rels",
+            "/sheet",
+        ),
+        (
+            both(&thread, "<xml>"),
+            "notes_unsupported",
+            "/xl/drawings/vmlDrawing1.vml",
+            "/sheet",
+        ),
+        (both(&thread, "<xml/>"), "note_threaded", "", "/at"),
+        (both(&plain, "<xml/>"), "held_text_too_large", "", "/op"),
+    ] {
+        let (report, bytes) = played(&session_of(&session(&[OPEN], &ops)), Some(&input));
+        assert!(bytes.is_none(), "{reason}");
+        let last = report["diagnostics"].as_array().unwrap().last().unwrap();
+        let mut args = json!({"reason": reason, "op": "note", "hint": hint});
+        if reason == "held_text_too_large" {
+            args["max"] = json!(MAX_BYTES);
+        }
+        assert_eq!(last["args"], args);
+        assert_eq!(
+            last["location"],
+            json!({"line": FULL + 3, "pointer": pointer})
+        );
+    }
+}
+
+#[test]
+fn a_note_does_not_count_its_sheet_toward_those_written_rows() {
+    let names: Vec<String> = (1..=9).map(|n| format!("S{n}")).collect();
+    let empty = format!(r#"<worksheet xmlns="{MAIN}"><sheetData/></worksheet>"#);
+    let sheets: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), &*empty)).collect();
+    let input = workbook_with(&sheets, None, ("", false));
+    let adds = names
+        .iter()
+        .map(|name| format!(r#"{{"op":"addSheet","name":"{name}"}}"#));
+    for (first, op, input) in [(CREATE, "rows", None), (OPEN, "appendRows", Some(&*input))] {
+        let mut ops: Vec<String> = Vec::new();
+        if input.is_none() {
+            ops.extend(adds.clone());
+        }
+        // The sheets are at the most that are written rows, and all have a note.
+        ops.extend(names.iter().map(|name| added(name, 1, "a")));
+        ops.extend(
+            names[..8].iter().map(|name| {
+                format!(r#"{{"op":"{op}","sheet":"{name}","rows":[{{"cells":[1]}}]}}"#)
+            }),
+        );
+        ops.push(added("S9", 2, "a"));
+        written(&session(&[first], &ops), input);
     }
 }

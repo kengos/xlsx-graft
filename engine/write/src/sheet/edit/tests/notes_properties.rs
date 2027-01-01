@@ -6,12 +6,12 @@
 //! Nothing panics, and the two parts have what they had byte for byte, but for
 //! the notes replaced and those added, or the sheet takes no note.
 
-use super::notes::{FRAMES_PART, LEGACY, O, TEXTS_PART, V, X, book, both, note, noted, rels};
+use super::notes::{FRAMES_PART, LEGACY, O, RELS, TEXTS_PART, V, X, book, both, note, noted, rels};
 use super::wrapped::MC;
 use super::{NS, SHEET, part};
-use crate::WriteLimits;
 use crate::notes::NotesError;
 use crate::sheet::SheetEdit;
+use crate::{PackageEdit, WriteLimits};
 use proptest::prelude::*;
 use xlsx_graft_diagnostics::Diagnostics;
 
@@ -169,6 +169,12 @@ proptest! {
                 );
                 let new = concat(Some(("<{p}author>Lee</{p}author>", &note)));
                 prop_assert_eq!(got.part(TEXTS_PART), texts(&new, prefixed));
+                // What names the two parts stays as it was.
+                let input = super::package(both(&before, &frames));
+                let unedited = super::finish(PackageEdit::new(input));
+                for name in [SHEET, RELS] {
+                    prop_assert_eq!(got.part(name), unedited.part(name));
+                }
                 let after = got.part(FRAMES_PART);
                 let added = after.strip_prefix(&start).and_then(|rest| rest.strip_suffix("</xml>"));
                 let replaced = held.contains("<{p}comment ref=\"A1\" ");
