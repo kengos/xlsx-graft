@@ -3,8 +3,8 @@
 # The check of `make bench:memory`: reads the JSON compare.rb wrote (the shape
 # is in report.rb's header) and checks the peak memory of the CLI against two
 # promises, for each of cli_read, cli_verify, cli_write and cli_edit, and checks
-# the peak of the CLI's write session of the worst ops (cli_ops on ops-worst)
-# against a third:
+# the peak of the CLI's write sessions (cli_ops on ops-worst and cli_links on
+# links-worst) against a third:
 #
 # 1. the peak on shared-1000000 is at most --peak-mib MiB (cli_read and
 #    cli_verify), --write-peak-mib MiB (cli_write) or --edit-peak-mib MiB
@@ -12,9 +12,11 @@
 # 2. the peak on shared-1000000 is at most the peak on shared-100000 plus
 #    --growth-mib MiB.
 # 3. the peak of cli_ops on ops-worst, a session of lines of nearly the most
-#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB.
+#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB, and
+#    that of cli_links on links-worst, a session of the most links a session
+#    holds until it saves, at most --links-peak-mib MiB.
 #
-#   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O
+#   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L
 #
 # A reading that is missing, whose status is not "ok" or that has no
 # rss_max_kib fails the check, naming the book, the reader and the status.
@@ -30,12 +32,14 @@ module Bench
       "cli_read" => "--peak-mib", "cli_verify" => "--peak-mib",
       "cli_write" => "--write-peak-mib", "cli_edit" => "--edit-peak-mib"
     }.freeze
-    OPS_READER = "cli_ops"
+    # reader => [the book it runs on, the option that names its limit]
+    SESSIONS = {
+      "cli_ops" => ["ops-worst", "--ops-peak-mib"], "cli_links" => ["links-worst", "--links-peak-mib"]
+    }.freeze
     SMALL = "shared-100000"
     LARGE = "shared-1000000"
-    OPS = "ops-worst"
-    USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O"
-    OPTIONS = %w[--edit-peak-mib --growth-mib --ops-peak-mib --peak-mib --write-peak-mib].freeze
+    USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L"
+    OPTIONS = %w[--edit-peak-mib --growth-mib --links-peak-mib --ops-peak-mib --peak-mib --write-peak-mib].freeze
 
     module_function
 
@@ -81,21 +85,21 @@ module Bench
       [line, peak_ok && growth_ok]
     end
 
-    # The line for the session of the worst ops and whether it passed.
-    def check_ops(results, ops_peak_mib)
-      ops = reading(results, OPS, OPS_READER)
-      return ["#{OPS_READER}: #{OPS} #{why(ops)}: FAIL", false] if ops.nil? || ops["status"] != "ok" || ops["rss_max_kib"].nil?
+    # The line for a write session and whether it passed.
+    def check_session(results, reader, book, peak_mib)
+      session = reading(results, book, reader)
+      return ["#{reader}: #{book} #{why(session)}: FAIL", false] if session.nil? || session["status"] != "ok" || session["rss_max_kib"].nil?
 
-      kib = ops["rss_max_kib"]
-      ok = kib <= ops_peak_mib * 1024
-      ["#{OPS_READER}: #{OPS} #{mib(kib)} MiB; peak #{mib(kib)} <= #{ops_peak_mib} MiB: #{ok ? "ok" : "FAIL"}", ok]
+      kib = session["rss_max_kib"]
+      ok = kib <= peak_mib * 1024
+      ["#{reader}: #{book} #{mib(kib)} MiB; peak #{mib(kib)} <= #{peak_mib} MiB: #{ok ? "ok" : "FAIL"}", ok]
     end
 
     def run(argv)
       path, limits = parse(argv)
       results = JSON.parse(File.read(path)).fetch("results")
       checks = PEAKS.map { |reader, option| check(results, reader, limits.fetch(option), limits.fetch("--growth-mib")) }
-      checks << check_ops(results, limits.fetch("--ops-peak-mib"))
+      checks += SESSIONS.map { |reader, (book, option)| check_session(results, reader, book, limits.fetch(option)) }
       checks.each { |line, _| puts line }
       exit(1) unless checks.all? { |_, ok| ok }
     end

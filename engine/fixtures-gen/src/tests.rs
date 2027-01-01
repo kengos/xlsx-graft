@@ -353,7 +353,10 @@ fn run_dispatches_ops_worst() {
     let ndjson = worst.join("ops-worst.ndjson");
     let policy = worst.join("ops-worst-policy.json");
     assert!(ndjson.is_file());
+    let links = worst.join("links-worst.ndjson");
     assert!(policy.is_file());
-    let expected = format!("{}\n{}\n", ndjson.display(), policy.display());
+    assert!(links.is_file());
+    let paths = [ndjson, policy, links];
+    let expected = paths.map(|path| format!("{}\n", path.display())).concat();
     assert_eq!(String::from_utf8(out).unwrap(), expected);
 }

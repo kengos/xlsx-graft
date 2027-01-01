@@ -269,7 +269,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `ops-worst-policy.json`, the default policy but for `maxFormulaBytes`, raised
   to 1 MiB) and the CLI's `write --policy` runs it from its standard input with
   the default limits, verifying the workbook it writes; its peak RSS must stay
-  under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It checks no
+  under `BENCH_MEMORY_OPS_PEAK_MIB` (32). `ops-worst` also writes
+  `links-worst.ndjson`, a session of 65,530 `hyperlink` ops whose links take
+  nearly the 15 MiB they may, which the CLI's `write` runs the same way
+  (`cli_links`); its peak RSS must stay under `BENCH_MEMORY_LINKS_PEAK_MIB`
+  (80). It checks no
   time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.
