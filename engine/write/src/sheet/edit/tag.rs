@@ -23,6 +23,12 @@ pub(crate) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
     })
 }
 
+/// Whether `value`, that of an `xsd:boolean` attribute, is true. Anything that is
+/// no boolean is not.
+pub(crate) fn is_true(value: &str) -> bool {
+    matches!(value.trim(), "1" | "true")
+}
+
 /// The name of `start`, with its prefix.
 pub(super) fn name_of(start: &BytesStart<'_>) -> String {
     start.name().as_ref().to_owned()

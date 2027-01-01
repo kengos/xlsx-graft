@@ -84,7 +84,7 @@ use rows::RowOps;
 use std::io::{Read, Seek};
 use table_parts::TablePartsEdit;
 pub use tables::TableHeader;
-pub(crate) use tag::{attribute, retag};
+pub(crate) use tag::{attribute, is_true, retag};
 pub use wrapped::Veiled;
 pub(crate) use wrapped::{Reach, WrappedChildren};
 use xlsx_graft_diagnostics::Diagnostics;

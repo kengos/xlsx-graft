@@ -131,7 +131,9 @@ pub use child::WorksheetChild;
 pub use column_spans::ColumnSpans;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, TableHeader, Veiled};
-pub(crate) use edit::{Reach, Resolved, WrappedChildren, attribute, is_main, retag, through};
+pub(crate) use edit::{
+    Reach, Resolved, WrappedChildren, attribute, is_main, is_true, retag, through,
+};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
 pub use hyperlinks::Hyperlink;

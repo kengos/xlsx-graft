@@ -5,6 +5,7 @@
 
 use super::super::text::attribute;
 use super::Walk;
+use crate::sheet::is_true;
 use crate::structure::edit::rewrite::with_attributes;
 use std::io::{BufRead, Write};
 use xlsx_graft_xml::XmlRewriter;
@@ -29,8 +30,7 @@ impl Walk<'_> {
         let Some(tabs) = self.rules.tabs.as_ref().filter(|_| local == "sheetView") else {
             return renamed;
         };
-        let selected = attribute(start, "tabSelected")
-            .is_some_and(|value| matches!(value.trim(), "1" | "true"));
+        let selected = attribute(start, "tabSelected").is_some_and(|value| is_true(&value));
         let id = attribute(start, "workbookViewId").and_then(|id| id.trim().parse::<u32>().ok());
         let value = match (id.and_then(|id| tabs.wants(id)), selected) {
             (Some(true), false) => Some("1"),
