@@ -106,6 +106,26 @@ class WriteSessionTableLinkTest {
   }
 
   @Test
+  void aNullForEveryRequiredArgumentIsSentAsNull() {
+    writer.createBytes(
+        session -> {
+          session.addTable(null, null, null, null);
+          // A null options throws, so the options with nothing given stand here.
+          session.hyperlink(null, null, HyperlinkOptions.none());
+          session.note(null, null, null);
+        });
+
+    assertEquals(
+        Arrays.asList(
+            "{\"op\":\"create\"}",
+            "{\"op\":\"addTable\",\"sheet\":null,\"name\":null,\"at\":null,\"columns\":null}",
+            "{\"op\":\"hyperlink\",\"sheet\":null,\"range\":null}",
+            "{\"op\":\"note\",\"sheet\":null,\"at\":null,\"text\":null}",
+            "{\"op\":\"save\"}"),
+        spy.lines());
+  }
+
+  @Test
   void eachMethodOfTheOptionsReturnsANewValueAndALaterCallReplacesOrRemovesAKey() {
     TableOptions first = TableOptions.none().lastRow(2);
     TableOptions replaced = first.lastRow(3).tableStyle("s").filterButtons(true);
