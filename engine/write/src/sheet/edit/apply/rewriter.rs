@@ -91,6 +91,9 @@ impl SheetRewriter {
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::AutoFilter => edit.filter.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
+            WorksheetChild::Hyperlinks if !due.found => {
+                edit.hyperlinks.write_new(out, prefix, &self.id_prefix)?;
+            }
             WorksheetChild::TableParts if !due.found => {
                 edit.table_parts.write_new(out, prefix, &self.id_prefix)?;
             }
@@ -159,6 +162,9 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
+            WorksheetChild::Hyperlinks => {
+                (edit.hyperlinks).stream(rw, &self.id_prefix, (start, opened))
+            }
             WorksheetChild::TableParts => {
                 (edit.table_parts).stream(rw, &self.id_prefix, (start, opened))
             }

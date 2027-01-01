@@ -18,7 +18,8 @@
 //!   [`SheetFormat`], [`FrozenPanes`], [`MergedCells`], [`SheetProtection`]
 //!   and [`PasswordHash`] are made by `new` (or `sha512`), which refuses what
 //!   Excel cannot hold with a [`SheetError`], so any value `new` returned can
-//!   be written without another check. An [`AutoFilter`] takes any range.
+//!   be written without another check. An [`AutoFilter`] takes any range, and a
+//!   [`Hyperlink`] (`hyperlinks.rs`) any text.
 //! - **The elements**: each type that is an element writes it with `write`
 //!   (or `write_sheet_views`) as raw bytes to a `&mut dyn Write`, with the
 //!   root's prefix and `:` (or `""`) before each element name; numbers are
@@ -50,7 +51,7 @@
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
 //!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`, `AutoFilter` and
-//!   `SheetProtection` and the `tableParts` (`table_parts.rs`), each at the place [`ChildPlacer`] gives it.
+//!   `SheetProtection`, the `hyperlinks` and the `tableParts` (`table_parts.rs`), each at the place [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!
@@ -106,6 +107,7 @@ mod dimension;
 mod edit;
 mod error;
 mod format;
+mod hyperlinks;
 mod id_prefix;
 mod merges;
 mod new;
@@ -128,6 +130,7 @@ pub use edit::{MergeAllError, SheetEdit, TableHeader, Veiled};
 pub(crate) use edit::{Reach, Resolved, WrappedChildren, attribute, is_main, retag, through};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
+pub use hyperlinks::Hyperlink;
 pub use merges::{MergedCells, grown_overlaps, overlap_indices};
 pub use new::NewWorksheet;
 pub use panes::FrozenPanes;

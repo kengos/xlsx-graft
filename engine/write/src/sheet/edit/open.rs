@@ -2,11 +2,12 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, how many `tablePart`s it has, the kinds of child that an `mc:AlternateContent`
+//! `autoFilter`, how many `tablePart`s it has, the `ref` and `r:id` of each `hyperlink`, the kinds of child that an `mc:AlternateContent`
 //! veils, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
+use super::hyperlinks::HyperlinksEdit;
 use super::merges::{Entry, Merges};
 use super::name::{child_kind, is_main};
 use super::panes::PaneEdit;
@@ -19,15 +20,18 @@ use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight, WorksheetChild};
+use crate::structure::RELATIONSHIPS;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
-use xlsx_graft_package::{Package, PartName, Presence};
+use xlsx_graft_package::{Package, Part, PartName, Presence};
 use xlsx_graft_xml::events::{BytesStart, Event};
+use xlsx_graft_xml::name::{Namespace, ResolveResult};
 use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// Which child of the root the scan is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
+    Hyperlinks,
     MergeCells,
     SheetData,
     SheetViews,
@@ -61,6 +65,8 @@ struct Scan {
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
+    /// The `ref` and the `r:id` of each `hyperlink`.
+    hyperlinks: Vec<(Option<CellRange>, Option<String>)>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
@@ -92,6 +98,7 @@ impl Scan {
             1 if is("mergeCells") => {
                 self.section = opened.then_some(Section::MergeCells);
             }
+            1 if is("hyperlinks") => self.section = opened.then_some(Section::Hyperlinks),
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("tableParts") => self.section = opened.then_some(Section::TableParts),
@@ -103,6 +110,9 @@ impl Scan {
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 self.merges.push(Entry::new(range_of(start)));
+            }
+            2 if self.section == Some(Section::Hyperlinks) && is("hyperlink") => {
+                (self.hyperlinks).push((range_of(start), relationship_id(reader, start)));
             }
             2 if self.section == Some(Section::TableParts) && is("tablePart") => {
                 self.table_parts += 1;
@@ -147,6 +157,20 @@ impl Scan {
 /// The `ref` of `start`, `None` when it is left out or is not a range.
 fn range_of(start: &BytesStart<'_>) -> Option<CellRange> {
     attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok())
+}
+
+/// The `r:id` of `start`: its attribute `id` in a namespace of the
+/// relationships, Transitional or Strict.
+fn relationship_id<R: std::io::BufRead>(
+    reader: &XmlStreamReader<R>,
+    start: &BytesStart<'_>,
+) -> Option<String> {
+    (start.attributes().flatten()).find_map(|held| {
+        let (namespace, local) = reader.resolve_attribute(held.key);
+        let ours =
+            matches!(namespace, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(&ns));
+        (ours && local.as_ref() == "id").then(|| attribute(start, held.key.as_ref()))?
+    })
 }
 
 /// `xml_schema_invalid` for a root that is not a `worksheet` of the main
@@ -220,6 +244,8 @@ impl SheetEdit {
             // diagnostic already; any other is one of the host.
             Err(error) => return if stopped { Ok(None) } else { Err(error.into()) },
         };
+        let relationships = (package.parts().get(index)).map_or(&[][..], Part::relationships);
+        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks, relationships);
         let Some(tables) = tables::read(package, index, &limits.xml, diagnostics)? else {
             return Ok(None);
         };
@@ -236,6 +262,7 @@ impl SheetEdit {
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             filter: FilterEdit::new((scan.has_filter, scan.filter_range), &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
+            hyperlinks,
             table_parts: TablePartsEdit::new(scan.table_parts),
             wrapped: scan.wrapped,
             appended: None,

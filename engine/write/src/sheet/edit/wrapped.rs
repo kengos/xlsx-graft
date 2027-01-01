@@ -44,10 +44,13 @@ const BESIDE_ROWS: [WorksheetChild; 3] = [
 /// How far a child of the root of the kind `kind` is read or rewritten. The
 /// `ref` of an `autoFilter` is read and the element, as the `sortState` beside
 /// it, is replaced or dropped whole. Excel keeps an `mc:AlternateContent` inside
-/// both, for an icon filter or a sort by icon (MS-XLSX 2.2.4.12).
+/// both, for an icon filter or a sort by icon (MS-XLSX 2.2.4.12). Of a
+/// `hyperlinks` each `hyperlink` is read by its start tag, and is kept or dropped
+/// whole.
 pub(super) fn reach(kind: WorksheetChild) -> Reach {
     match kind {
         WorksheetChild::AutoFilter | WorksheetChild::SortState => Reach::StartTag,
+        WorksheetChild::Hyperlinks => Reach::Children,
         _ => Reach::Content,
     }
 }
@@ -144,7 +147,8 @@ impl SheetEdit {
     /// another kind, or an element of the kind that is a child of the root has
     /// an `mc:AlternateContent` with an end tag inside it, at any depth. One
     /// inside an `autoFilter` or a `sortState` does not count: these are read by
-    /// their start tag alone, and Excel keeps an icon filter that way.
+    /// their start tag alone, and Excel keeps an icon filter that way. In a
+    /// `hyperlinks` only one that is a child of it counts.
     ///
     /// What the calls of a `SheetEdit` say of a kind
     /// ([`filter_range`](Self::filter_range),
