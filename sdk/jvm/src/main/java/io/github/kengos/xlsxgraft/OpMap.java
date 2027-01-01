@@ -2,6 +2,7 @@
 
 package io.github.kengos.xlsxgraft;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,6 +17,21 @@ final class OpMap {
     OpMap map = new OpMap();
     map.members.put("op", op);
     return map;
+  }
+
+  /**
+   * A new map that cannot be changed, of the members of {@code members} with {@code key} set to
+   * {@code value}, or without {@code key} when {@code value} is null: the step each method of an
+   * options class takes.
+   */
+  static Map<String, Object> with(Map<String, Object> members, String key, Object value) {
+    Map<String, Object> copy = new LinkedHashMap<>(members);
+    if (value == null) {
+      copy.remove(key);
+    } else {
+      copy.put(key, value);
+    }
+    return Collections.unmodifiableMap(copy);
   }
 
   /** Puts a required key; a null value is sent as {@code null}. */

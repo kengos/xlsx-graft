@@ -1,7 +1,6 @@
 package io.github.kengos.xlsxgraft;
 
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -125,12 +124,6 @@ public final class StyleFormat {
   }
 
   private StyleFormat with(String key, Object value) {
-    Map<String, Object> copy = new LinkedHashMap<>(members);
-    if (value == null) {
-      copy.remove(key);
-    } else {
-      copy.put(key, value);
-    }
-    return new StyleFormat(Collections.unmodifiableMap(copy));
+    return new StyleFormat(OpMap.with(members, key, value));
   }
 }
