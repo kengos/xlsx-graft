@@ -1965,18 +1965,18 @@ are sent in chunks.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself. The ops of
   the pages `write-ops-tables` (`addTable` and `autoFilter`) and `write-ops-links`
-  (`hyperlink` and `note`) have no method yet: a caller sends them with the raw
-  op. The Schema tests of the JavaScript, PHP and Go SDKs list the ops without a
-  method, and fail when one that is listed has one.
+  (`hyperlink` and `note`) have no method yet in JavaScript, PHP and Go: a caller
+  sends them with the raw op. The Schema tests of these three SDKs list the ops
+  without a method, and fail when one that is listed has one.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,
     `SetSheetState`; Java, JavaScript and PHP: the op's own camelCase name,
     `setSheetState`).
   - The op's required keys are positional arguments, in the order of the op's
-    table in the engine's reference pages `write-ops-workbook` and
-    `write-ops-content` (`xlsx-graft reference <page>`), `sheet` first when the
-    op has one. Its optional keys are keyword (named) arguments (Python:
+    table in the engine's reference pages `write-ops-workbook`,
+    `write-ops-content`, `write-ops-tables` and `write-ops-links` (`xlsx-graft
+    reference <page>`), `sheet` first when the op has one. Its optional keys are keyword (named) arguments (Python:
     keyword-only arguments; .NET and PHP: optional arguments whose default is
     `null`, which can be given by name). Java has no keyword arguments: the
     optional keys are the last arguments of a longer overload
@@ -1985,10 +1985,15 @@ are sent in chunks.
     `freezePanes(sheet, rows, columns)` has no shorter overload (pass `null`
     for a key to leave out) and that the optional keys of `style` and
     `protectSheet` are one method each of a `StyleFormat` and a
-    `ProtectOptions` (`style(name, format)`, `protectSheet(sheet, options)`). A
-    `StyleFormat` and a `ProtectOptions` are immutable: each of their methods
-    returns a new object, and a null argument leaves that method's key out of
-    the op. A null `format` or `options` throws `NullPointerException`.
+    `ProtectOptions` (`style(name, format)`, `protectSheet(sheet, options)`),
+    as those of `addTable` and `hyperlink` are of a `TableOptions` and a
+    `HyperlinkOptions`. `hyperlink(sheet, range, options)` has no shorter
+    overload, as a link needs a destination. These four are immutable: each of
+    their methods returns a new object, and a null argument leaves that method's
+    key out of the op (`target(sheet, range)` of a `HyperlinkOptions` leaves
+    `target` out only when both are null; a null `sheet` alone is sent as
+    `null`, and a null `range` alone is not sent). A null `format` or `options`
+    throws `NullPointerException`.
     JavaScript has no keyword arguments either: the optional keys are the keys
     of an options object, the last argument (`addSheet(name, { position })`,
     `merge(sheet, range, { clearValues })`; those of `style` and
@@ -2014,6 +2019,15 @@ are sent in chunks.
     sent as `null`. Any other value of an optional argument is sent, an empty
     array (`{}`; `[]` for the `$columns` of a row method), an empty string, 0
     and `false` too.
+  - `null` is not sent for an optional argument, so a table with no style is
+    asked for with the `tableStyle` `"none"`, which the engine takes as `null`;
+    one left out is the engine's `TableStyleMedium2`. The `range` of `autoFilter`
+    is required, so null is sent, and removes the filter of the sheet.
+  - The `columns` of `addTable` are sent as a JSON array: an Array in Ruby, a
+    `Sequence` in Python (a `str` is sent as a string, which the engine refuses),
+    an `IEnumerable<string>` in .NET and an `Iterable<String>` in Java, read once.
+    The number of destinations of `hyperlink` is not checked: with none the engine
+    stops at `required`, and with two at `destinations_too_many`.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style

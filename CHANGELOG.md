@@ -15,7 +15,6 @@
   keeps its filter, or the sort beside it, inside an `mc:AlternateContent`
   fails the save with `xml_schema_invalid`, which is reported before a problem
   of its cells (`cell_in_formula`). The reference page is `write-ops-tables`.
-  The SDKs have no method for it yet: send it with the raw op.
 - The write op `addTable` adds a table to a sheet the session added or one the
   workbook had: it writes the header cells, the table part and its
   relationship. Without `lastRow` the table ends at the last row the sheet has
@@ -27,8 +26,7 @@
   `table_columns_too_many`. A worksheet with an `mc:AlternateContent` around
   its filter, or around or inside its tables, merged ranges or rows, takes no
   table: the save fails with `xml_schema_invalid`. The reference page is
-  `write-ops-tables`. The SDKs have no method for it yet: send it with the raw
-  op.
+  `write-ops-tables`.
 - `replaceRows` is accepted on a sheet that has one table, with one header row
   and no totals row, when the row of the header holds the name of each of its
   columns once, in any order; it was `table_header` for every table with a header
@@ -50,8 +48,7 @@
   `hyperlink_sheet_deleted`, `hyperlinks_too_many` and `held_text_too_large`. A
   worksheet that keeps its links inside an `mc:AlternateContent`, or has one
   inside them, takes no link: the save fails with `xml_schema_invalid`. The
-  reference page is `write-ops-links`. The SDKs have no method for it yet: send
-  it with the raw op.
+  reference page is `write-ops-links`.
 - The write op `note` adds a note (what Excel's screen calls a note, not a
   comment with replies) to a cell, on a sheet the session added or one the
   workbook had, with its `text` and `author`, or takes the place of the text and
@@ -61,8 +58,15 @@
   reasons: `note_threaded`, `note_in_strict`, `notes_unsupported` and
   `notes_too_many`. A Strict workbook, and a sheet whose notes or form controls
   are in a part that is not well-formed XML, take no note. It is on the page
-  `write-ops-links` too, and the SDKs have no method for it yet: send it with the
-  raw op.
+  `write-ops-links` too.
+- The sessions of the Ruby, Python, .NET and Java SDKs have a method for each of
+  the ops `autoFilter`, `addTable`, `hyperlink` and `note`: `auto_filter`,
+  `add_table`, `hyperlink` and `note` in Ruby and Python, `AutoFilter`,
+  `AddTable`, `Hyperlink` and `Note` in .NET, and the names of the ops in Java,
+  with the options of `addTable` and `hyperlink` in a `TableOptions` and a
+  `HyperlinkOptions`. A table has no style with the table style `"none"`. The
+  JavaScript, PHP and Go SDKs have no method for them yet: send them with the raw
+  op.
 
 ### Changed
 
