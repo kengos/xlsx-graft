@@ -21,9 +21,9 @@
   relationship. Without `lastRow` the table ends at the last row the sheet has
   when the workbook is saved, so the rows can be written after it, also when
   their number is not known. `tableStyle` takes the styles built into Excel,
-  and `filterButtons` leaves the filter buttons off. New reasons:
-  `column_name_taken`, `table_name_invalid`, `table_name_taken`,
-  `table_overlap`, `table_merge`, `tables_too_many` and
+  or `"none"` (the same as `null`) for no style, and `filterButtons` leaves the
+  filter buttons off. New reasons: `column_name_taken`, `table_name_invalid`,
+  `table_name_taken`, `table_overlap`, `table_merge`, `tables_too_many` and
   `table_columns_too_many`. A worksheet with an `mc:AlternateContent` around
   its filter, or around or inside its tables, merged ranges or rows, takes no
   table: the save fails with `xml_schema_invalid`. The reference page is

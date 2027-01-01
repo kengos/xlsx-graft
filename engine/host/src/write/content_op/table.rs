@@ -141,12 +141,13 @@ fn last_row(root: &Object<'_>, at: CellRef) -> Result<Option<u32>, OpFault> {
 }
 
 /// `tableStyle`: the name of a style built into Excel, spelled as Excel
-/// spells it, or `null` for no style.
+/// spells it, or `"none"` or `null` for no style.
 fn style(root: &Object<'_>) -> Result<Option<String>, OpFault> {
     let fault = |reason, hint| Err(OpFault::at(reason, &root.child("tableStyle"), hint));
     match root.get("tableStyle") {
         None => Ok(Some(DEFAULT_STYLE.to_owned())),
         Some(Value::Null) => Ok(None),
+        Some(Value::String(name)) if name == "none" => Ok(None),
         Some(Value::String(name)) if is_built_in(name) => Ok(Some(name.clone())),
         Some(Value::String(_)) => fault(OpReason::UnknownValue, ""),
         Some(_) => fault(OpReason::WrongType, "a string or null"),

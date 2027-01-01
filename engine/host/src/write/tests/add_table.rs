@@ -202,27 +202,32 @@ fn a_strict_workbook_whose_root_has_a_prefix_gets_strict_parts_and_the_prefix() 
 
 #[test]
 fn a_last_row_that_is_given_stays_and_the_style_and_the_buttons_may_be_left_out() {
-    let keys = r#""name":"Sales","at":"B2","columns":["a","b"],"lastRow":4,"tableStyle":null,"filterButtons":false"#;
     let rows = r#"[{"cells":[1]},{"cells":[2]},{"cells":[3]}]"#;
-    let lines = [
-        CREATE,
-        REPORT,
-        &add("Report", keys),
-        &format!(r#"{{"op":"rows","sheet":"Report","rows":{rows}}}"#),
-        DATES,
-    ];
-    let (report, bytes) = written(&lines, None);
-    assert_eq!(report["sheets"][0]["lastRow"], 5);
-    assert_eq!(
-        part(&bytes, FIRST),
-        format!(
-            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{}{}",
-            format_args!(
-                r#"<table xmlns="{MAIN}" id="1" name="Sales" displayName="Sales" ref="B2:C4" totalsRowShown="0">"#
+    for style in ["null", r#""none""#] {
+        let keys = format!(
+            r#""name":"Sales","at":"B2","columns":["a","b"],"lastRow":4,"tableStyle":{style},"filterButtons":false"#
+        );
+        let lines = [
+            CREATE,
+            REPORT,
+            &add("Report", &keys),
+            &format!(r#"{{"op":"rows","sheet":"Report","rows":{rows}}}"#),
+            DATES,
+        ];
+        let (report, bytes) = written(&lines, None);
+        assert_eq!(report["sheets"][0]["lastRow"], 5);
+        assert_eq!(
+            part(&bytes, FIRST),
+            format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n{}{}",
+                format_args!(
+                    r#"<table xmlns="{MAIN}" id="1" name="Sales" displayName="Sales" ref="B2:C4" totalsRowShown="0">"#
+                ),
+                r#"<tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns></table>"#
             ),
-            r#"<tableColumns count="2"><tableColumn id="1" name="a"/><tableColumn id="2" name="b"/></tableColumns></table>"#
-        )
-    );
+            "{style}"
+        );
+    }
 }
 
 #[test]

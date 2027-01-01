@@ -103,6 +103,20 @@ fn a_table_style_is_one_of_the_sixty_built_into_excel() {
 }
 
 #[test]
+fn none_is_no_style_as_null_is() {
+    let none = table(&json!({"tableStyle": "none"}));
+    assert_eq!(none.style, None);
+    assert_eq!(none, table(&json!({"tableStyle": null})));
+    for style in ["None", "NONE", "none ", " none"] {
+        assert_eq!(
+            fault(&op(&json!({"tableStyle": style}))),
+            is(UnknownValue, "/tableStyle", ""),
+            "{style}"
+        );
+    }
+}
+
+#[test]
 fn each_key_that_is_not_valid_is_a_fault_at_its_place() {
     let units = "1 to 255 UTF-16 code units";
     let control = "no control characters";
