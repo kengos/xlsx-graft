@@ -37,7 +37,7 @@ Adds a table to a sheet: the header row, which the op writes, and the rows below
 | `at` | string, required | The top-left cell of the table, in its header row, such as `A1` |
 | `columns` | array of strings, required | The names of the columns, from the left: one or more, each 1 to 255 UTF-16 code units with no control character (a line break is one), and no two the same, letter case aside |
 | `lastRow` | integer | The last row of the table, at least the row below the header row. When left out, the table ends at the last row the sheet has when the workbook is saved, or at the row below the header row when the sheet has no later one |
-| `tableStyle` | string or null | A table style built into Excel: `TableStyleLight1` to `TableStyleLight21`, `TableStyleMedium1` to `TableStyleMedium28` or `TableStyleDark1` to `TableStyleDark11`, spelled as here. `TableStyleMedium2` when left out; `null` gives the table no style |
+| `tableStyle` | string or null | A table style built into Excel: `TableStyleLight1` to `TableStyleLight21`, `TableStyleMedium1` to `TableStyleMedium28` or `TableStyleDark1` to `TableStyleDark11`, spelled as here. `TableStyleMedium2` when left out; `"none"` gives the table no style, and `null` means the same |
 | `filterButtons` | boolean | `false` leaves the filter buttons off the header cells. `true` when left out |
 
 - **The op writes the header cells**, one text for each of `columns`. Excel repairs a workbook in which a header cell of a table does not hold the name of its column, so no other op writes them.

@@ -1038,12 +1038,12 @@
           "maximum": 1048576
         },
         "tableStyle": {
-          "description": "The name of a table style built into Excel, or null for no style; TableStyleMedium2 when left out.",
+          "description": "The name of a table style built into Excel, or \"none\" for no style (null means the same); TableStyleMedium2 when left out.",
           "type": [
             "string",
             "null"
           ],
-          "pattern": "^TableStyle(Light([1-9]|1[0-9]|2[01])|Medium([1-9]|1[0-9]|2[0-8])|Dark([1-9]|1[01]))$"
+          "pattern": "^(none|TableStyle(Light([1-9]|1[0-9]|2[01])|Medium([1-9]|1[0-9]|2[0-8])|Dark([1-9]|1[01])))$"
         },
         "filterButtons": {
           "description": "Whether the header cells have filter buttons; true when left out.",
