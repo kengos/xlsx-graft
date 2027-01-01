@@ -31,6 +31,7 @@ use super::op::Raw;
 use super::skeleton::Field;
 use serde_json::Value;
 use std::io;
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -191,6 +192,12 @@ pub(super) fn read(
 /// The string `key` holds, which the op needs.
 pub(super) fn text<'v>(root: &Object<'v>, key: &str) -> Result<&'v str, OpFault> {
     root.need(key, root.string(key)?)
+}
+
+/// The cell that `at` names, which the op needs.
+fn cell_at(root: &Object<'_>) -> Result<CellRef, OpFault> {
+    let fault = |_| OpFault::at(OpReason::NotCellReference, &root.child("at"), "");
+    CellRef::parse(text(root, "at")?).map_err(fault)
 }
 
 /// The op whose keys are `keys`, its `sheet` and what `read` makes of the rest.

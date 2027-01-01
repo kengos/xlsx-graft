@@ -7,7 +7,6 @@
 //! their last names.
 
 mod resolved;
-mod size;
 mod written;
 
 use super::stop::Stop;
@@ -17,7 +16,6 @@ use xlsx_graft_write::sheet::{CellRange, Hyperlink, overlap_indices};
 use xlsx_graft_write::structure::{SheetKey, link_location};
 
 pub(super) use resolved::{Refused, resolved};
-pub(super) use size::of_relationships;
 pub(super) use written::written;
 
 /// Where a link goes.

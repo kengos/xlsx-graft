@@ -54,7 +54,7 @@ use self::hyperlink::SheetLinks;
 use self::merges::HeldMerges;
 use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
-use super::links::of_relationships;
+use super::held_size::of_relationships;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;

@@ -1,4 +1,4 @@
-//! What links take of the bytes a session holds, counted before anything is
+//! What links take of the bytes a session holds for its texts, counted before anything is
 //! written. A Relationships part with a long prefix on its root, or with
 //! comments, can take more.
 
@@ -16,13 +16,16 @@ const RELATIONSHIP: usize = 64;
 
 /// What a link takes whose URL is written in a relationship as `target`, and
 /// whose element holds `texts`.
-pub(super) fn of_link<'t>(target: &str, texts: impl Iterator<Item = &'t String>) -> usize {
+pub(in crate::write) fn of_link<'t>(
+    target: &str,
+    texts: impl Iterator<Item = &'t String>,
+) -> usize {
     LINK + attribute(target) + texts.map(|text| xstring(text)).sum::<usize>()
 }
 
 /// What the relationships of the part `index` of `package` take, counted as
 /// those of links are.
-pub(in super::super) fn of_relationships<R: Read + Seek>(
+pub(in crate::write) fn of_relationships<R: Read + Seek>(
     package: &Package<R>,
     index: usize,
 ) -> usize {

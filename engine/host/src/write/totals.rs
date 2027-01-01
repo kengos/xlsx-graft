@@ -192,12 +192,30 @@ impl Totals {
             let reason = OpRefusal::HyperlinksTooMany;
             return Err(too_many(run, "/op", reason, MAX_LINKS));
         }
+        self.hold_text(bytes, replaced, sheet.relationships, run)?;
+        self.links = links;
+        Ok(())
+    }
+
+    /// Counts `bytes` bytes more, for the op `run`, in place of `replaced` ones,
+    /// beside `besides` ones that are not counted.
+    ///
+    /// # Errors
+    ///
+    /// `held_text_too_large` when they are more than the most in all. Nothing is
+    /// counted then.
+    fn hold_text(
+        &mut self,
+        bytes: usize,
+        replaced: Option<usize>,
+        besides: usize,
+        run: &Run<'_>,
+    ) -> Result<(), Stop> {
         let held_text = self.held_text + bytes - replaced.unwrap_or(0);
-        if held_text + sheet.relationships > MAX_HELD_TEXT {
+        if held_text + besides > MAX_HELD_TEXT {
             let reason = OpRefusal::HeldTextTooLarge;
             return Err(too_many(run, "/op", reason, MAX_HELD_TEXT));
         }
-        self.links = links;
         self.held_text = held_text;
         Ok(())
     }
