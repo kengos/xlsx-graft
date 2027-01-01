@@ -1,13 +1,15 @@
 //! [`PackageEdit`]: the changes to make to a package, collected by
 //! [`replace`](PackageEdit::replace), [`add`](PackageEdit::add) (`edit/add.rs`) and
-//! [`remove`](PackageEdit::remove), and written as a new zip by
+//! [`remove`](PackageEdit::remove), and by
+//! [`link_external`](PackageEdit::link_external) and
+//! [`unlink`](PackageEdit::unlink) (`edit/external.rs`), and written as a new zip by
 //! [`finish`](PackageEdit::finish).
 //!
 //! The calls check what the package already tells (a part is there, a name
 //! is free, a relationship's source is known) and keep the changes; nothing
 //! is read from a part or written until `finish` (`edit/finish.rs`), which
 //! plans the output from them (`edit/plan.rs`). A new relationship gets its
-//! `Id` and `Target` when `add` is called (`edit/link.rs`, `edit/ids.rs`). `finish` rewrites the
+//! `Id` and `Target` when it is added (`edit/link.rs`, `edit/ids.rs`). `finish` rewrites the
 //! content types stream (`edit/content_types.rs`) and each Relationships
 //! part the edit changes (`edit/relationships.rs`), both with the same walk
 //! over the children of the root (`edit/children.rs`). The rewriters given for
@@ -17,6 +19,7 @@
 mod add;
 mod children;
 mod content_types;
+mod external;
 mod finish;
 mod ids;
 mod link;
@@ -31,7 +34,7 @@ use crate::part::{PartRewriter, PartWriter};
 use ids::LinkIds;
 use link::Pending;
 use names::{Names, Origin};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Seek};
 use xlsx_graft_package::{ContentType, Package, Part, PartName};
 
@@ -52,7 +55,8 @@ pub(crate) struct Added<'r> {
 ///   is, unless the edit changes it: a part replaced is written from its
 ///   rewriters (the first reads the original part, and each later one the
 ///   output of the one before), a part removed and its Relationships part
-///   are left out, and so are the relationships that target a part removed.
+///   are left out, and so are the relationships that target a part removed
+///   and those [`unlink`](Self::unlink) names.
 ///   The content types stream and a Relationships part that the edit changes
 ///   are read and written again with only the change (the bytes outside it
 ///   as they were).
@@ -68,8 +72,12 @@ pub struct PackageEdit<'r, R> {
     /// rewrite, in the order of the `replace` calls.
     replaced: BTreeMap<usize, Vec<Box<dyn PartRewriter + 'r>>>,
     added: Vec<Added<'r>>,
-    /// The relationships to add, in the order of the calls.
-    links: Vec<Pending>,
+    /// The relationships to add, in the order of the calls, those that follow
+    /// each other with one source together.
+    links: Vec<(LinkSource, Vec<Pending>)>,
+    /// The `Id`s of the relationships of the package to leave out, by the name
+    /// of their Relationships part.
+    unlinked: Vec<(PartName, BTreeSet<String>)>,
     /// The `Id`s the sources of the links have.
     ids: LinkIds,
     /// The part names the written package will hold, and which changed.
@@ -87,6 +95,7 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
             replaced: BTreeMap::new(),
             added: Vec::new(),
             links: Vec::new(),
+            unlinked: Vec::new(),
             ids: LinkIds::default(),
         }
     }

@@ -122,6 +122,13 @@ pub enum WriteError {
         /// The type as the caller gave it.
         rel_type: String,
     },
+    /// The `Target` of an external relationship is empty or has a character
+    /// that XML does not allow. The caller made a mistake.
+    #[error("the relationship target {target:?} is empty or has a character XML does not allow")]
+    RelationshipTargetInvalid {
+        /// The target as the caller gave it.
+        target: String,
+    },
     /// [`RowsWriter::push`](crate::RowsWriter::push) was given a row number
     /// that is not after the number of the last row pushed (a row without
     /// cells included). Nothing was written, and the writer is as it was

@@ -17,7 +17,7 @@ fn what_the_operating_system_says_is_whole_in_the_detail() {
 }
 
 /// The errors that quote the name `name` of the workbook.
-fn named(name: &str) -> [WriteError; 7] {
+fn named(name: &str) -> [WriteError; 8] {
     let name = || name.to_owned();
     [
         WriteError::PartMissing { name: name() },
@@ -25,6 +25,7 @@ fn named(name: &str) -> [WriteError; 7] {
         WriteError::PartReserved { name: name() },
         WriteError::RelationshipsUnknown { name: name() },
         WriteError::RelationshipTypeInvalid { rel_type: name() },
+        WriteError::RelationshipTargetInvalid { target: name() },
         WriteError::CorePropertiesExternal { target: name() },
         WriteError::MetadataUnreadable { name: name() },
     ]

@@ -1,7 +1,7 @@
 //! [`PackageEdit::add`]: a part to add and the relationship to it, once the
 //! names they take are known to be free.
 
-use super::link::{Link, Pending};
+use super::link::{Link, LinkSource, Pending};
 use super::names::Origin;
 use super::{Added, PackageEdit, reserved};
 use crate::error::WriteError;
@@ -76,7 +76,7 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     pub(crate) fn add_linked(&mut self, part: Added<'r>, link: Link) -> Result<String, WriteError> {
         self.addable(&part.name)?;
         let pending = self.pending(link, &part.name)?;
-        let id = pending.id.clone();
+        let id = pending.1.id.clone();
         self.hold(part, Some(pending))?;
         Ok(id)
     }
@@ -111,31 +111,16 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     /// Takes the names of `part` and of the Relationships part that `pending`,
     /// the relationship to it, makes, and holds both. Nothing changes when a
     /// name is not free.
-    fn hold(&mut self, part: Added<'r>, pending: Option<Pending>) -> Result<(), WriteError> {
+    fn hold(
+        &mut self,
+        part: Added<'r>,
+        pending: Option<(LinkSource, Pending)>,
+    ) -> Result<(), WriteError> {
         let mut taking = vec![(part.name.clone(), Origin::Added(self.added.len()))];
-        if let Some(pending) = &pending {
-            // A link writes to the Relationships part of its source when the
-            // table holds one that is a part of the package or was made by an
-            // earlier link. For any other row under that name (an entry the
-            // package refused) `add` takes the name again, so `occupy` refuses
-            // it with `PartExists`. The refusal by `occupy` is not reached
-            // with the package reader as it is: an `Occupied` Relationships
-            // part makes `relationships_known` false, so `pending` returns
-            // `RelationshipsUnknown` first.
-            let rels = pending.source.rels_part();
-            let held = matches!(
-                self.names.get(&rels),
-                Some(Origin::Original(_) | Origin::NewRelationships(_))
-            );
-            if !held {
-                let made = Origin::NewRelationships(pending.source.clone());
-                taking.push((rels, made));
-            }
-        }
+        taking.extend((pending.as_ref()).and_then(|(source, _)| self.made_for(source)));
         self.names.occupy(taking)?;
-        if let Some(pending) = pending {
-            self.ids.take(&pending.source, &pending.id);
-            self.links.push(pending);
+        if let Some((source, pending)) = pending {
+            self.hold_link(source, pending);
         }
         self.added.push(part);
         Ok(())

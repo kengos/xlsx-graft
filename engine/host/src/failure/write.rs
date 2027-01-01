@@ -27,6 +27,7 @@ impl Failure {
             | WriteError::RelationshipsUnknown { .. }
             | WriteError::GraphIncomplete
             | WriteError::RelationshipTypeInvalid { .. }
+            | WriteError::RelationshipTargetInvalid { .. }
             | WriteError::RowOutOfOrder { .. }
             | WriteError::RowOutOfRange { .. }
             | WriteError::RowHeightOutOfRange { .. }

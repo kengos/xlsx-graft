@@ -2,8 +2,10 @@
 //! its `Id` and `Target`, and the name of the Relationships part that
 //! holds it.
 
+use super::names::Origin;
 use super::{PackageEdit, reserved};
 use crate::error::WriteError;
+use std::borrow::Cow;
 use std::io::{Read, Seek};
 use xlsx_graft_package::{Part, PartName};
 use xlsx_graft_xml::is_xml_char;
@@ -32,9 +34,10 @@ pub struct Link {
 /// A relationship to write, with its `Id` and `Target` settled.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Pending {
-    pub(super) source: LinkSource,
     pub(super) id: String,
-    pub(super) rel_type: String,
+    /// The type of an external relationship is most often one the caller has
+    /// in a constant, and there can be tens of thousands.
+    pub(super) rel_type: Cow<'static, str>,
     pub(super) target: Destination,
 }
 
@@ -43,13 +46,16 @@ pub(super) struct Pending {
 pub(super) enum Destination {
     /// A part: the reference to it, relative to the source's folder.
     Part(String),
+    /// Something outside the package: the `Target` of a relationship with
+    /// `TargetMode="External"`, as the caller gave it.
+    External(String),
 }
 
 impl Destination {
     /// The `Target` of the relationship.
     pub(super) fn target(&self) -> &str {
         match self {
-            Self::Part(reference) => reference,
+            Self::Part(reference) | Self::External(reference) => reference,
         }
     }
 }
@@ -76,13 +82,30 @@ impl LinkSource {
 
 impl<R: Read + Seek> PackageEdit<'_, R> {
     /// The relationship `link` to the part `target`, with the `Id` and
-    /// `Target` it gets.
-    pub(super) fn pending(&mut self, link: Link, target: &PartName) -> Result<Pending, WriteError> {
-        let Link { source, rel_type } = link;
+    /// `Target` it gets, and its source.
+    pub(super) fn pending(
+        &mut self,
+        link: Link,
+        target: &PartName,
+    ) -> Result<(LinkSource, Pending), WriteError> {
+        let to = |source: &LinkSource| Destination::Part(relative(source, target));
+        self.settled(link.source, link.rel_type.into(), to)
+    }
+
+    /// A relationship of `source` of the type `rel_type` to what `target` makes
+    /// of the source, with the `Id` it gets, and its source.
+    pub(super) fn settled(
+        &mut self,
+        source: LinkSource,
+        rel_type: Cow<'static, str>,
+        target: impl FnOnce(&LinkSource) -> Destination,
+    ) -> Result<(LinkSource, Pending), WriteError> {
         // `XmlRewriter::write` writes the type into XML and does not check its
         // characters.
         if !rel_type.chars().all(is_xml_char) {
-            return Err(WriteError::RelationshipTypeInvalid { rel_type });
+            return Err(WriteError::RelationshipTypeInvalid {
+                rel_type: rel_type.into_owned(),
+            });
         }
         let source = self.link_source(source)?;
         // A part added by an earlier call has no relationships in the package.
@@ -92,20 +115,44 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
                 (self.package.part_named(name)).map_or(&[][..], Part::relationships)
             }
         };
-        let id = self.ids.free(&source, existing);
-        let target = Destination::Part(relative(&source, target));
-        Ok(Pending {
-            source,
-            id,
+        let pending = Pending {
+            id: self.ids.free(&source, existing),
             rel_type,
-            target,
-        })
+            target: target(&source),
+        };
+        Ok((source, pending))
+    }
+
+    /// The name of the Relationships part that a relationship of `source`
+    /// makes, unless the table of names holds one: a part of the package, or one
+    /// made by an earlier call. For any other row under that name (an entry the
+    /// package refused) the name is taken again, so `occupy` refuses it with
+    /// `PartExists`. That is not reached with the package reader as it is: an
+    /// `Occupied` Relationships part makes `relationships_known` false, so
+    /// [`settled`](Self::settled) returns `RelationshipsUnknown` first.
+    pub(super) fn made_for(&self, source: &LinkSource) -> Option<(PartName, Origin)> {
+        let rels = source.rels_part();
+        let held = matches!(
+            self.names.get(&rels),
+            Some(Origin::Original(_) | Origin::NewRelationships(_))
+        );
+        (!held).then(|| (rels, Origin::NewRelationships(source.clone())))
+    }
+
+    /// Holds `pending`, whose names are taken, with the others of its source
+    /// that came right before it.
+    pub(super) fn hold_link(&mut self, source: LinkSource, pending: Pending) {
+        self.ids.take(&source);
+        match self.links.last_mut() {
+            Some((last, links)) if *last == source => links.push(pending),
+            _ => self.links.push((source, vec![pending])),
+        }
     }
 
     /// `source` as the package, or the call that added it, spells it, so one
     /// part is one source whatever the letter case the caller wrote, once it is
     /// known to be there with all of its relationships known.
-    fn link_source(&self, source: LinkSource) -> Result<LinkSource, WriteError> {
+    pub(super) fn link_source(&self, source: LinkSource) -> Result<LinkSource, WriteError> {
         let (source, known) = match source {
             LinkSource::Package => (LinkSource::Package, self.package.relationships_known()),
             LinkSource::Part(name) => {

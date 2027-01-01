@@ -12,6 +12,7 @@ mod add;
 mod added_source;
 mod chain;
 mod content_types;
+mod external;
 mod failures;
 mod holes;
 mod links;
