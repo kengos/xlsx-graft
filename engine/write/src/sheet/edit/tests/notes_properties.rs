@@ -134,6 +134,40 @@ fn share() -> impl Strategy<Value = usize> {
     prop_oneof![9 => Just(1_000_usize), 1 => 0..1_000_usize]
 }
 
+/// Why the part of the texts of `children`, when `cut` or whole, takes no note.
+fn texts_fault(children: &[Child], cut: bool) -> Option<&'static str> {
+    let held: String = children.iter().map(|child| child.text(None)).collect();
+    let kinds: Vec<bool> = (children.iter())
+        .filter_map(|child| match child {
+            Child::Authors(_) => Some(true),
+            Child::List(_) => Some(false),
+            Child::Wrapped(_) | Child::Other => None,
+        })
+        .collect();
+    let faults = [
+        (cut, "cut"),
+        (held.contains(r#"ref="" ref="#), "an attribute twice"),
+        (held.contains("AlternateContent"), "wrapped"),
+        (
+            kinds != [true, false],
+            "not one authors, then one commentList",
+        ),
+    ];
+    faults.into_iter().find_map(|(is, why)| is.then_some(why))
+}
+
+/// Why the part of the frames that holds `shapes`, when `cut` or whole, takes no
+/// note.
+fn frames_fault(shapes: &[&str], cut: bool) -> Option<&'static str> {
+    let held = shapes.concat();
+    let faults = [
+        (cut, "cut"),
+        (held.contains("_x0000_s99999999999"), "a number too large"),
+        (held.contains(r#"id="_x0000_s" id="#), "an attribute twice"),
+    ];
+    faults.into_iter().find_map(|(is, why)| is.then_some(why))
+}
+
 fn cut(text: &str, share: usize) -> String {
     text[..text.len() * share / 1_000].to_owned()
 }
@@ -154,15 +188,12 @@ proptest! {
         );
         let frames = format!("{start}</xml>");
         let (given, drawn) = (cut(&before, texts_share), cut(&frames, frames_share));
+        let texts_fault = texts_fault(&children, given != before);
+        let frames_fault = frames_fault(&shapes, drawn != frames);
         match noted(both(&given, &drawn), vec![note("A1", "new", "Lee")]) {
             Ok(got) => {
-                // XML that is cut is refused, and so is a part that says too little.
-                prop_assert_eq!((&given, &drawn), (&before, &frames));
-                let is = |text: &str, name: &str| text.starts_with(&format!("<{{p}}{name}>"));
+                prop_assert_eq!((texts_fault, frames_fault), (None, None));
                 let held = concat(None);
-                prop_assert!(!held.contains("AlternateContent"));
-                let count = |name| children.iter().filter(|child| is(&child.text(None), name)).count();
-                prop_assert_eq!((count("authors"), count("commentList")), (1, 1));
                 let authors = held.matches("<{p}author>").count() + held.matches("<{p}author/>").count();
                 let note = format!(
                     r#"<{{p}}comment ref="A1" authorId="{authors}"><{{p}}text><{{p}}t xml:space="preserve">new</{{p}}t></{{p}}text></{{p}}comment>"#
@@ -181,7 +212,13 @@ proptest! {
                 prop_assert_eq!(added.map(|added| added.matches("<v:shape ").count()), Some(usize::from(!replaced)));
             }
             Err(NotesError::Unsupported { part }) => {
-                prop_assert!([TEXTS_PART, FRAMES_PART].contains(&part.as_str()));
+                // The texts are read first.
+                let fault = match (texts_fault, frames_fault) {
+                    (Some(_), _) => Some(TEXTS_PART),
+                    (None, Some(_)) => Some(FRAMES_PART),
+                    (None, None) => None,
+                };
+                prop_assert_eq!(Some(part.as_str()), fault);
             }
             Err(error) => return Err(TestCaseError::fail(error.to_string())),
         }
