@@ -30,7 +30,9 @@ export class TableOps extends ContentOps {
    * names `columns` from the left, which the op writes to the header row. On a
    * sheet the session added, call it before the rows of the table. A
    * `tableStyle` of `'none'` is no style; left out, it is `TableStyleMedium2`.
-   * Without `lastRow` the table ends at the last row of the sheet.
+   * Without `lastRow` the table ends at the last row the sheet has when the
+   * workbook is saved, whatever its columns, and at least at the row below the
+   * header. A `lastRow` that is given is at least the row below the header row.
    */
   addTable(
     sheet: string,

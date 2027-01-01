@@ -421,7 +421,8 @@ const linked = writer.create('linked.xlsx', (book) => {
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets, and each key in braces, is optional:
+  package sends itself. An argument in brackets, and each key in braces, is
+  optional:
 
   ```text
   addSheet(name, [{ position }])               cell(sheet, at, value, [{ style, replaceFormat }])
@@ -446,26 +447,33 @@ const linked = writer.create('linked.xlsx', (book) => {
   [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md),
   [write-ops-content](../../engine/reference/pages/write-ops-content.md),
   [write-ops-tables](../../engine/reference/pages/write-ops-tables.md) and
-  [write-ops-links](../../engine/reference/pages/write-ops-links.md)
-  describe each op. `sheet` is the name of a sheet, the new one after
-  `renameSheet`. `position` is counted from 1, and `state` is `'visible'`,
-  `'hidden'` or `'veryHidden'`. `activateSheet` chooses the sheet Excel shows
-  when it opens the workbook. `columns` of `columnWidth` is `'B'` or `'B:D'` and
-  its `width` is in characters; a `height` is in points. `styleCell` is a `cell`
-  op without a value. A `replaceFormat` of `true` gives the cell the format of
-  the style alone, not laid over its own. An op that has no method is
-  written with `rawOp`, an object with the engine's names as they are.
+  [write-ops-links](../../engine/reference/pages/write-ops-links.md) describe
+  each op. `sheet` is the name of a sheet, the new one after `renameSheet`.
+  `position` is counted from 1, and `state` is `'visible'`, `'hidden'` or
+  `'veryHidden'`. `activateSheet` chooses the sheet Excel shows when it opens
+  the workbook. `columns` of `columnWidth` is `'B'` or `'B:D'` and its `width`
+  is in characters; a `height` is in points. `styleCell` is a `cell` op without
+  a value. A `replaceFormat` of `true` gives the cell the format of the style
+  alone, not laid over its own. An op that has no method is written with
+  `rawOp`, an object with the engine's names as they are.
 - Call `addTable` before the rows of the table on a sheet the session added. A
   `tableStyle` of `'none'` is no style, left out it is `TableStyleMedium2`, and
-  without `lastRow` the table ends at the last row of the sheet. An `autoFilter`
-  of `null` removes the filter. `hyperlink` takes one of `url`, `target`
-  (`{ sheet, range }`) and `definedName`, and writes no text and no format.
-  `note` replaces the note of the cell.
+  without `lastRow` the table ends at the last row the sheet has when the
+  workbook is saved, whatever its columns, and at least at the row below the
+  header: give it when something else is below the table. A `lastRow` that is
+  given is at least the row below the header row. An `autoFilter` of `null`
+  removes the filter. `hyperlink` adds a link to a cell or a range, or replaces
+  the link of the same range; it takes one of `url`, `target` (an object with
+  the key `sheet` and, if wanted, `range`) and `definedName`, and writes no text
+  and no format. A link that shares a cell with another and has not the same
+  range is refused when the workbook is saved (`hyperlink_overlap`). `note`
+  replaces the note of the cell.
 - A key in braces above, or of the options of `style` and `protectSheet`, that
   is `null` or `undefined` is as if it were left out, and a key the method does
-  not have throws a `TypeError`. A key inside a value (of `font`, of a column,
-  of a row or of a cell) is left out only when it is `undefined`: write `{
-  height: h ?? undefined, cells }`, as the engine refuses a `height` of `null`.
+  not have throws a `TypeError`. A key inside a value (of `font`, of `target`,
+  of a column, of a row or of a cell) is left out only when it is `undefined`:
+  write `{ height: h ?? undefined, cells }`, as the engine refuses a `height` of
+  `null`.
   For an argument that is not optional, `null` is sent as `null`
   (`columnWidth('Data', 'B', null)` removes the width of a column of a sheet the
   opened workbook had) and `undefined` throws a `TypeError`.

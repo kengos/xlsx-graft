@@ -26,9 +26,11 @@ export class LinkOps extends TableOps {
   }
 
   /**
-   * Links the cell or the range `range`, such as `'A1'`, to one of `url`,
-   * `target` or `definedName` of the options, or replaces the link that is
-   * there. The op writes no text and no format.
+   * Adds a link to the cell or the range `range`, such as `'A1'`, to one of
+   * `url`, `target` or `definedName` of the options, or replaces the link of
+   * the same range. A link that shares a cell with another and has not the
+   * same range is refused when the workbook is saved (`hyperlink_overlap`).
+   * The op writes no text and no format.
    */
   hyperlink(sheet: string, range: string, options: HyperlinkOptions): void {
     this.#ops.send(() =>
