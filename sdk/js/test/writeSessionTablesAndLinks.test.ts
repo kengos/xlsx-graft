@@ -28,6 +28,7 @@ afterEach(() => {
 });
 
 describe('the line a table, filter, link or note method sends', () => {
+  const none = null as never;
   const table = (members: string): string =>
     `{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":["a"]${members}}`;
   const link = (members: string): string => `{"op":"hyperlink","sheet":"S",${members}}`;
@@ -120,6 +121,21 @@ describe('the line a table, filter, link or note method sends', () => {
       'a note with an author that is null',
       (book) => book.note('S', 'B2', 'a\nb', { author: null }),
       `${note}}`,
+    ],
+    [
+      'addTable, every required argument null',
+      (book) => book.addTable(none, none, none, none),
+      '{"op":"addTable","sheet":null,"name":null,"at":null,"columns":null}',
+    ],
+    [
+      'hyperlink, every required argument null',
+      (book) => book.hyperlink(none, none, {}),
+      '{"op":"hyperlink","sheet":null,"range":null}',
+    ],
+    [
+      'note, every required argument null',
+      (book) => book.note(none, none, none),
+      '{"op":"note","sheet":null,"at":null,"text":null}',
     ],
   ])('is the op of %s', (_, call, sent) => {
     writer.createBytes((book) => {
@@ -215,6 +231,19 @@ describe('a workbook with a table, a filter, a link and a note', () => {
 });
 
 describe('a call the engine refuses', () => {
+  it('counts an addTable whose columns throw as a call', () => {
+    const columns = Object.defineProperty(['a'], 0, {
+      get: (): string => {
+        throw new Error('mine');
+      },
+    });
+    const result = writer.createBytes((book) => {
+      expect(() => book.addTable('S', 'T', 'A1', columns)).toThrow('mine');
+      book.addSheet('');
+    });
+    expect([result.success, result.value?.stop?.call]).toEqual([false, 1]);
+  });
+
   it.each<[string, (book: WriteSession) => void, string, string, string]>([
     ['a link with no destination', (book) => book.hyperlink('S', 'A1', {}), 'required', 'url', ''],
     [
