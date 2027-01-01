@@ -139,6 +139,9 @@ var methodLines = []struct {
 	{"AddTable", func(s *WriteSession) error {
 		return s.AddTable("S", "T", "A1", []string{}, TableOptions{LastRow: new(0), TableStyle: new(""), FilterButtons: new(true)})
 	}, `{"at":"A1","columns":[],"filterButtons":true,"lastRow":0,"name":"T","op":"addTable","sheet":"S","tableStyle":""}`},
+	{"AddTable", func(s *WriteSession) error { return s.AddTable("", "", "", nil, TableOptions{}) }, `{"at":"","columns":[],"name":"","op":"addTable","sheet":""}`},
+	{"Hyperlink", func(s *WriteSession) error { return s.Hyperlink("", "", HyperlinkOptions{}) }, `{"op":"hyperlink","range":"","sheet":""}`},
+	{"Note", func(s *WriteSession) error { return s.Note("", "", "", NoteOptions{}) }, `{"at":"","op":"note","sheet":"","text":""}`},
 	{"Hyperlink", func(s *WriteSession) error { return s.Hyperlink("S", "A1", HyperlinkOptions{}) }, `{"op":"hyperlink","range":"A1","sheet":"S"}`},
 	{"Hyperlink", func(s *WriteSession) error {
 		return s.Hyperlink("S", "A1", HyperlinkOptions{URL: new("https://example.com/"), Tooltip: new("t")})
