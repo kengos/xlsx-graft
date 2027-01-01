@@ -10,7 +10,7 @@ use crate::scanned::{PartReader, scanned};
 use crate::sheet::column_spans::{ColumnSpans, Run, pixels};
 use crate::sheet::edit::SheetEdit;
 use crate::sheet::edit::name::is_main;
-use crate::sheet::edit::tag::attribute;
+use crate::sheet::edit::tag::{attribute, is_true};
 use std::io::{Read, Seek};
 use xlsx_graft_package::{Package, Presence};
 use xlsx_graft_xml::XmlStreamError;
@@ -48,7 +48,7 @@ fn run(col: &BytesStart<'_>) -> Option<Run> {
 
 /// Whether the columns of `col` are hidden.
 fn is_hidden(col: &BytesStart<'_>) -> bool {
-    attribute(col, "hidden").is_some_and(|flag| flag == "1" || flag == "true")
+    attribute(col, "hidden").is_some_and(|flag| is_true(&flag))
 }
 
 /// Reads the part up to its `sheetData`.

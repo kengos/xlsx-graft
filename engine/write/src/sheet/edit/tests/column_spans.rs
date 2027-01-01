@@ -118,7 +118,7 @@ fn the_widths_of_the_calls_come_first() {
 #[test]
 fn a_hidden_column_comes_before_the_widths_of_the_calls() {
     let xml = sheet(
-        r#"<cols><col min="2" max="5" width="9" hidden="1"/><col min="6" max="6" hidden="true"/><col min="7" max="7" width="0"/></cols><sheetData/>"#,
+        r#"<cols><col min="2" max="5" width="9" hidden="1"/><col min="6" max="6" hidden=" true "/><col min="7" max="7" width="0"/></cols><sheetData/>"#,
     );
     let got = spans(&xml, |edit| {
         edit.set_column_width(1, 3, Some(1.4)).unwrap();

@@ -90,7 +90,7 @@ fn a_frame_is_as_wide_as_the_columns_the_worksheet_shows() {
 #[test]
 fn a_hidden_column_has_no_width_whatever_an_op_gives_it() {
     let main = super::auto_filter::MAIN;
-    for hidden in ["1", "true"] {
+    for hidden in ["1", "true", " 1 "] {
         let col = format!(r#"<col min="3" max="6" width="9" customWidth="1" hidden="{hidden}"/>"#);
         let sheet =
             format!(r#"<worksheet xmlns="{main}"><cols>{col}</cols><sheetData/></worksheet>"#);
