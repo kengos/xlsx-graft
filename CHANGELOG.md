@@ -59,14 +59,13 @@
   `notes_too_many`. A Strict workbook, and a sheet whose notes or form controls
   are in a part that is not well-formed XML, take no note. It is on the page
   `write-ops-links` too.
-- The sessions of the Ruby, Python, .NET and Java SDKs have a method for each of
-  the ops `autoFilter`, `addTable`, `hyperlink` and `note`: `auto_filter`,
-  `add_table`, `hyperlink` and `note` in Ruby and Python, `AutoFilter`,
-  `AddTable`, `Hyperlink` and `Note` in .NET, and the names of the ops in Java,
-  with the options of `addTable` and `hyperlink` in a `TableOptions` and a
-  `HyperlinkOptions`. A table has no style with the table style `"none"`. The
-  JavaScript, PHP and Go SDKs have no method for them yet: send them with the raw
-  op.
+- The sessions of every SDK have a method for each of the ops `autoFilter`,
+  `addTable`, `hyperlink` and `note`: `auto_filter`, `add_table`, `hyperlink` and
+  `note` in Ruby and Python, `AutoFilter`, `AddTable`, `Hyperlink` and `Note` in
+  .NET and Go, and the names of the ops in Java, JavaScript and PHP. In Java,
+  JavaScript and Go the options of `addTable` and `hyperlink` are a `TableOptions`
+  and a `HyperlinkOptions`. A table has no style with the table style `"none"`.
+  Go removes a filter with `RemoveAutoFilter`, the others with a null range.
 
 ### Changed
 
