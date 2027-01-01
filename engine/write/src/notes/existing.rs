@@ -37,7 +37,7 @@ enum Child {
 
 /// What the part of the texts holds.
 #[derive(Debug, Default)]
-pub(super) struct Comments {
+pub(crate) struct Comments {
     /// The cells that have a note.
     pub(super) noted: BTreeSet<CellRef>,
     /// Those of them whose note is the text of a comment with replies.
@@ -48,7 +48,7 @@ pub(super) struct Comments {
 
 /// What the part of the frames holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Drawing {
+pub(crate) struct Drawing {
     /// The number the next shape comes after.
     pub(super) base: u32,
     /// Whether the part has the `v:shapetype` of a note.
@@ -73,7 +73,7 @@ fn child_of(name: &Resolved<'_, '_>) -> Option<Child> {
 /// Reads the part of the texts to its end: `None` when its root is not a
 /// `comments`, when it has not one `authors` and after it one `commentList`, or
 /// when an `mc:AlternateContent` is around one of them or a child of it.
-pub(super) fn comments(reader: &mut PartReader<'_>) -> Result<Option<Comments>, XmlStreamError> {
+pub(crate) fn comments(reader: &mut PartReader<'_>) -> Result<Option<Comments>, XmlStreamError> {
     let mut found = Comments::default();
     let mut wrapped = WrappedChildren::default();
     let mut children = Vec::new();
@@ -148,7 +148,7 @@ fn digits(id: &str) -> Option<&str> {
 
 /// Reads the part of the frames to its end: `None` when its root is not an
 /// `xml`, or when no numbers are left for the shapes of notes.
-pub(super) fn drawing(reader: &mut PartReader<'_>) -> Result<Option<Drawing>, XmlStreamError> {
+pub(crate) fn drawing(reader: &mut PartReader<'_>) -> Result<Option<Drawing>, XmlStreamError> {
     let mut found = Drawing {
         base: FIRST_BASE,
         has_type: false,

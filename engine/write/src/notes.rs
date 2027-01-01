@@ -29,6 +29,7 @@ mod parts;
 mod vml;
 
 use crate::WriteError;
+pub(crate) use existing::{comments, drawing};
 pub use found::SheetNotes;
 pub(crate) use found::found;
 pub use parts::NoteParts;

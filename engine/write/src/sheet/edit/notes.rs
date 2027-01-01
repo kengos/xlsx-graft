@@ -4,10 +4,30 @@
 use super::SheetEdit;
 use super::relationship_numbers::Via;
 use crate::error::WriteError;
-use crate::notes::{NotesError, SheetNotes, found};
+use crate::notes::{NotesError, SheetNotes, comments, drawing, found};
+use crate::scanned::{PartReader, scanned};
 use crate::sheet::WorksheetChild;
 use std::io::{Read, Seek};
-use xlsx_graft_package::{Package, Presence};
+use xlsx_graft_package::{Package, PartName, Presence};
+use xlsx_graft_xml::{XmlLimits, XmlStreamError};
+
+/// The name of the part `index` of `package`, when there is one, and what `scan`
+/// makes of it.
+fn part<R: Read + Seek, T>(
+    package: &mut Package<R>,
+    index: Option<usize>,
+    limits: &XmlLimits,
+    scan: fn(&mut PartReader<'_>) -> Result<Option<T>, XmlStreamError>,
+) -> Result<Option<(PartName, T)>, NotesError> {
+    let name = index.and_then(|index| Some((index, package.parts().get(index)?.name().clone())));
+    let Some((index, name)) = name else {
+        return Ok(None);
+    };
+    match scanned(package, index, limits, scan)? {
+        Some(held) => Ok(Some((name, held))),
+        None => Err(NotesError::Unsupported { part: name }),
+    }
+}
 
 impl SheetEdit {
     /// The notes the sheet has, read from `package`, the one the sheet was
@@ -42,11 +62,15 @@ impl SheetEdit {
             let name = name.to_string();
             return Err(WriteError::PartMissing { name }.into());
         };
-        let drawing = self.legacy_drawing.held.map(|via| match via {
+        let named = self.legacy_drawing.held.map(|via| match via {
             Via::Relationship(number) => usize::try_from(number).ok(),
             Via::Nothing | Via::Unknown => None,
         });
-        let parts = found(package.parts(), sheet, drawing).map_err(unsupported)?;
-        SheetNotes::read(package, parts, &self.limits.xml)
+        let parts = found(package.parts(), sheet, named).map_err(unsupported)?;
+        let limits = &self.limits.xml;
+        Ok(SheetNotes {
+            comments: part(package, parts.comments, limits, comments)?,
+            drawing: part(package, parts.drawing, limits, drawing)?,
+        })
     }
 }
