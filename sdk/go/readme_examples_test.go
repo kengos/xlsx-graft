@@ -134,6 +134,30 @@ func editReport(ctx context.Context, writer *xlsxgraft.Writer, input, output str
 	return failure(result)
 }
 
+// addSales writes a sheet with a table, a link and a note to the file output.
+func addSales(ctx context.Context, writer *xlsxgraft.Writer, output string) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.AddSheet("Sales", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		if err := session.AddTable("Sales", "Sales", "A1", []string{"Item", "Amount"}, xlsxgraft.TableOptions{}); err != nil {
+			return err
+		}
+		if err := session.Rows("Sales", xlsxgraft.RowsOf([]any{"tea", 3}, []any{"coffee", 5}), xlsxgraft.RowsOptions{}); err != nil {
+			return err
+		}
+		link := xlsxgraft.HyperlinkOptions{URL: new("https://example.com/tea"), Tooltip: new("About tea")}
+		if err := session.Hyperlink("Sales", "A2", link); err != nil {
+			return err
+		}
+		return session.Note("Sales", "B2", "Check the amounts", xlsxgraft.NoteOptions{Author: new("Kim")})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+
 // copyRows writes the rows of the first sheet of input to a new workbook.
 func copyRows(ctx context.Context, writer *xlsxgraft.Writer, input, output string) error {
 	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {

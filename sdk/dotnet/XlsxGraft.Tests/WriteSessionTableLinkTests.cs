@@ -72,6 +72,27 @@ public sealed class WriteSessionTableLinkTests
     }
 
     [Fact]
+    public void Empty_and_zero_values_and_every_destination_given_are_sent()
+    {
+        writer.CreateBytes(session =>
+        {
+            session.AddTable("S", "T", "A1", ["a"], lastRow: 0, tableStyle: "", filterButtons: false);
+            session.Hyperlink("S", "A1", url: "", target: new JsonObject(), definedName: "", tooltip: "");
+            session.Note("S", "A1", "a", author: "");
+        });
+
+        Assert.Equal(
+            [
+                "{\"op\":\"create\"}",
+                "{\"op\":\"addTable\",\"sheet\":\"S\",\"name\":\"T\",\"at\":\"A1\",\"columns\":[\"a\"],\"lastRow\":0,\"tableStyle\":\"\",\"filterButtons\":false}",
+                "{\"op\":\"hyperlink\",\"sheet\":\"S\",\"range\":\"A1\",\"url\":\"\",\"target\":{},\"definedName\":\"\",\"tooltip\":\"\"}",
+                "{\"op\":\"note\",\"sheet\":\"S\",\"at\":\"A1\",\"text\":\"a\",\"author\":\"\"}",
+                "{\"op\":\"save\"}",
+            ],
+            spy.Lines);
+    }
+
+    [Fact]
     public void A_null_for_every_required_argument_is_sent_as_null()
     {
         writer.CreateBytes(session =>

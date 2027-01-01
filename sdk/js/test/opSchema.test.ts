@@ -10,9 +10,18 @@
 
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { type ProtectOptions, type StyleFormat, Writer, type WriteSession } from '../src/index.js';
+import { HYPERLINK_KEYS } from '../src/hyperlinkOptions.js';
+import {
+  type HyperlinkOptions,
+  type ProtectOptions,
+  type StyleFormat,
+  type TableOptions,
+  Writer,
+  type WriteSession,
+} from '../src/index.js';
 import { PROTECT_KEYS } from '../src/protectOptions.js';
 import { STYLE_KEYS } from '../src/styleFormat.js';
+import { TABLE_KEYS } from '../src/tableOptions.js';
 import { WriteSession as Session } from '../src/writeSession.js';
 import { opSchema } from './support/engine.js';
 import { type Spy, spyOnWrite } from './support/writeSpy.js';
@@ -34,13 +43,14 @@ type ThemeColor = Exclude<Edge['color'], string | undefined>;
 type State = Parameters<WriteSession['setSheetState']>[1];
 type Column = NonNullable<NonNullable<Parameters<WriteSession['rows']>[2]>['columns']>[number];
 type Allow = NonNullable<ProtectOptions['allow']>;
+type Target = NonNullable<HyperlinkOptions['target']>;
 type Union<T> = Record<Extract<T, string>, true>;
 
 /**
  * The ops of the Schema that have no method yet: a caller sends them with
  * `rawOp`. An op here that is given a method fails a test, so it is taken out.
  */
-const WITHOUT_METHOD = ['addTable', 'autoFilter', 'hyperlink', 'note'];
+const WITHOUT_METHOD: readonly string[] = [];
 
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const def = (name: string): Def => schema.$defs[name] as Def;
@@ -266,6 +276,34 @@ describe('the keys of the types', () => {
     expect([sorted(Object.keys(keys)), sorted(PROTECT_KEYS)]).toEqual([expected, expected]);
   });
 
+  it('of TableOptions are those of the `addTable` op', () => {
+    const keys = {
+      lastRow: true,
+      tableStyle: true,
+      filterButtons: true,
+    } satisfies Record<keyof TableOptions, true>;
+    const required = ['op', 'sheet', 'name', 'at', 'columns'];
+    const expected = keysOf('addTableOp').filter((key) => !required.includes(key));
+    expect([sorted(Object.keys(keys)), sorted(TABLE_KEYS)]).toEqual([expected, expected]);
+  });
+
+  it('of HyperlinkOptions are those of the `hyperlink` op', () => {
+    const keys = {
+      url: true,
+      target: true,
+      definedName: true,
+      tooltip: true,
+    } satisfies Record<keyof HyperlinkOptions, true>;
+    const expected = keysOf('hyperlinkOp').filter((key) => !['op', 'sheet', 'range'].includes(key));
+    expect([sorted(Object.keys(keys)), sorted(HYPERLINK_KEYS)]).toEqual([expected, expected]);
+  });
+
+  it('of the target of a link are those of the `hyperlink` op', () => {
+    const keys = { sheet: true, range: true } satisfies Record<keyof Target, true>;
+    const target = def('hyperlinkOp').properties.target as Def;
+    expect(sorted(Object.keys(keys))).toEqual(sorted(Object.keys(target.properties)));
+  });
+
   it('include `pattern` of a fill and `style` of a border edge as required keys', () => {
     // Never called: the calls exist for the type check alone.
     const mistakes = (book: WriteSession): void => {
@@ -279,7 +317,7 @@ describe('the keys of the types', () => {
 });
 
 describe('the methods of a write session', () => {
-  it('include one named after each op the writer does not send itself, but for those with none yet', () => {
+  it('include one named after each op the writer does not send itself', () => {
     const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
     const without = ops.filter((op) => !(op in Session.prototype));
     expect(ops).toHaveLength(24);
@@ -341,6 +379,27 @@ describe('the line a method sends', () => {
         }),
     ],
     ['unprotectSheet', (book) => book.unprotectSheet('S')],
+    [
+      'addTable',
+      (book) =>
+        book.addTable('S', 'T', 'A1', ['a'], {
+          lastRow: 2,
+          tableStyle: 'none',
+          filterButtons: true,
+        }),
+    ],
+    ['autoFilter', (book) => book.autoFilter('S', 'A1:B2')],
+    [
+      'hyperlink',
+      (book) =>
+        book.hyperlink('S', 'A1', {
+          url: 'https://example.com/',
+          target: { sheet: 'S' },
+          definedName: 'N',
+          tooltip: 't',
+        }),
+    ],
+    ['note', (book) => book.note('S', 'A1', 'a', { author: 'Kim' })],
   ];
 
   // The keys of a `cell` op that say what the cell holds are those of a tagged

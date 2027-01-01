@@ -366,6 +366,16 @@ func TestAnArgumentThatIsNoJSONIsAnErrorThatNamesTheCallAndThePlace(t *testing.T
 		`ProtectSheet("A"): allow: a key that is not UTF-8: "sort "`: func(s *WriteSession) error {
 			return s.ProtectSheet("A", ProtectOptions{Allow: map[string]bool{"sort" + bad: true}})
 		},
+		`AutoFilter("A", " "): cells: ` + utf8:  func(s *WriteSession) error { return s.AutoFilter("A", bad) },
+		`RemoveAutoFilter(" "): sheet: ` + utf8: func(s *WriteSession) error { return s.RemoveAutoFilter(bad) },
+		`AddTable("A", "T", "A1"): columns[1]: ` + utf8: func(s *WriteSession) error {
+			return s.AddTable("A", "T", "A1", []string{"a", bad}, TableOptions{})
+		},
+		`Hyperlink("A", " "): cells: ` + utf8: func(s *WriteSession) error { return s.Hyperlink("A", bad, HyperlinkOptions{}) },
+		`Hyperlink("A", "A1"): target.range: ` + utf8: func(s *WriteSession) error {
+			return s.Hyperlink("A", "A1", HyperlinkOptions{Target: &HyperlinkTarget{Sheet: "A", Range: &bad}})
+		},
+		`Note("A", "B2"): text: ` + utf8:                                    func(s *WriteSession) error { return s.Note("A", "B2", bad, NoteOptions{}) },
 		`UnprotectSheet(" "): sheet: ` + utf8:                               func(s *WriteSession) error { return s.UnprotectSheet(bad) },
 		`Merge("` + strings.Repeat("é", 200) + `...", " "): cells: ` + utf8: func(s *WriteSession) error { return s.Merge(long, bad, MergeOptions{}) },
 		// A key of the caller's keeps its name.

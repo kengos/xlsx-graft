@@ -46,8 +46,8 @@ final class OpJson
     /**
      * `$value`, an array given as a named argument (`default`), with each
      * string key written in camelCase, in the arrays inside it too. An empty
-     * array is `{}` at every depth, because no value of these arguments holds
-     * a JSON array.
+     * array is `{}` at every depth; a caller whose value is a JSON array
+     * writes an empty one itself.
      *
      * @param array<mixed> $value
      * @param string $pointer where `$value` is in the line, as a JSON pointer, for the message of the exception

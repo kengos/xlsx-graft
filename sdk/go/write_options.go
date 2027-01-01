@@ -146,3 +146,47 @@ type ProtectOptions struct {
 	// alone is allowed.
 	Allow map[string]bool
 }
+
+// TableOptions are the options of [WriteSession.AddTable].
+type TableOptions struct {
+	// LastRow is the last row of the table, at least the row below the header
+	// row. Nil ends the table at the last row the sheet has when the workbook
+	// is saved, whatever its columns, and at least at the row below the header.
+	LastRow *int
+	// TableStyle is a table style built into Excel, such as
+	// `TableStyleLight1`; `none` is no style. Nil is `TableStyleMedium2`.
+	TableStyle *string
+	// FilterButtons false leaves the filter buttons off the header cells. Nil
+	// is true.
+	FilterButtons *bool
+}
+
+// HyperlinkOptions are where a link of [WriteSession.Hyperlink] goes, one of
+// URL, Target and DefinedName, and what is shown over it.
+type HyperlinkOptions struct {
+	// URL is the address of a page or a mail address: `http://`, `https://` or
+	// `mailto:` and something after it.
+	URL *string
+	// Target are cells of the workbook.
+	Target *HyperlinkTarget
+	// DefinedName is a defined name of the workbook or of the sheet of the
+	// link.
+	DefinedName *string
+	// Tooltip is shown when the pointer is over the link. Nil shows a text of
+	// Excel's own.
+	Tooltip *string
+}
+
+// HyperlinkTarget are the cells of the workbook a link goes to.
+type HyperlinkTarget struct {
+	// Sheet is the name of a worksheet, letter case aside.
+	Sheet string
+	// Range is a cell or a range of the sheet. Nil is `A1`.
+	Range *string
+}
+
+// NoteOptions are the options of [WriteSession.Note].
+type NoteOptions struct {
+	// Author is who wrote the note. Nil leaves it empty.
+	Author *string
+}

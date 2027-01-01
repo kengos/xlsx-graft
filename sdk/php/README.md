@@ -355,6 +355,18 @@ if ($stop !== null) {
 It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 `addSheet` is call 0) and `the row of 2026/01/16`.
 
+A table, a link and a note:
+
+```php
+$linked = $writer->create('linked.xlsx', function (WriteSession $book): void {
+    $book->addSheet('Sales');
+    $book->addTable('Sales', 'Sales', 'A1', ['Item', 'Amount']);
+    $book->rows('Sales', [['tea', 3], ['coffee', 5]]);
+    $book->hyperlink('Sales', 'A2', url: 'https://example.com/tea', tooltip: 'About tea');
+    $book->note('Sales', 'B2', 'Check the amounts', author: 'Kim');
+});
+```
+
 ### Starting and ending a session
 
 - `new Writer(policy: ..., cli: ...)` takes the host's policy, as `Verifier`
@@ -432,8 +444,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `addTable`, `autoFilter`, `hyperlink` and `note`, which
-  have none yet and are written with `rawOp`. An argument in brackets may be left out; give it by name:
+  package sends itself. An argument in brackets may be left out; give it by
+  name:
 
   ```text
   addSheet($name, [position:])                 cell($sheet, $at, $value, [style:, replaceFormat:])
@@ -449,11 +461,17 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   replaceRows($sheet, $rows, [columns:])
   style($name, [font:, fill:, border:, numberFormat:, alignment:, protection:])
   protectSheet($sheet, [password:, salt:, spinCount:, allow:])
+  autoFilter($sheet, $range)
+  addTable($sheet, $name, $at, $columns, [lastRow:, tableStyle:, filterButtons:])
+  hyperlink($sheet, $range, [url:, target:, definedName:, tooltip:])
+  note($sheet, $at, $text, [author:])
   ```
 
   The reference pages
-  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
-  [write-ops-content](../../engine/reference/pages/write-ops-content.md)
+  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md),
+  [write-ops-content](../../engine/reference/pages/write-ops-content.md),
+  [write-ops-tables](../../engine/reference/pages/write-ops-tables.md) and
+  [write-ops-links](../../engine/reference/pages/write-ops-links.md)
   describe each op. `$sheet` is the name of a sheet, the new one after
   `renameSheet`. A position is counted from 1, and `$state` is `'visible'`,
   `'hidden'` or `'veryHidden'`. `activateSheet` chooses the sheet Excel shows
@@ -462,17 +480,29 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   `true` gives the cell the format of the style alone, not laid over its own.
 - The string keys of an array may be snake_case or camelCase (`wrap_text` or
   `wrapText`); two of one array that are the same in camelCase throw an
-  `InvalidArgumentException`. An op that has no method, such as `addTable`
-  ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
-  written with `rawOp`, an array with the engine's names as they are: it renames no key. It refuses
+  `InvalidArgumentException`. An op that has no method is written with `rawOp`,
+  an array with the engine's names as they are: it renames no key. It refuses
   the op `save` with an `InvalidArgumentException` and sends nothing of it: the
   writer saves when `build` returns.
+- Call `addTable` before the rows of the table on a sheet the session added. A
+  `tableStyle` of `'none'` is no style, left out it is `TableStyleMedium2`, and
+  without `lastRow` the table ends at the last row the sheet has when the
+  workbook is saved, whatever its columns, and at least at the row below the
+  header: give it when something else is below the table. A `lastRow` that is
+  given is at least the row below the header row. An `autoFilter` of `null`
+  removes the filter. `hyperlink` adds a link to a cell or a range, or replaces
+  the link of the same range; it takes one of `url`, `target`
+  (`['sheet' => ..., 'range' => ...]`, the range optional) and `definedName`,
+  and writes no text and no format. A link that shares a cell with another and
+  has not the same range is refused when the workbook is saved
+  (`hyperlink_overlap`). `note` replaces the note of the cell.
 - For an argument that may be left out, `null` is the same as leaving it out,
   and an empty array is sent. The `null` of `cell`'s `$value`, `columnWidth`'s
-  `$width` and `rowHeight`'s `$height` is sent, and removes the value, the width
-  or the height. A `null` inside an array is sent too, and the engine refuses it
-  for a key of a style, of `allow` or of a column, and for the `row` or the `height` of a
-  row: leave out a key that has no value.
+  `$width`, `rowHeight`'s `$height` and `autoFilter`'s `$range` is sent, and
+  removes the value, the width, the height or the filter. A `null` inside an
+  array is sent too, and the engine refuses it for a key of a style, of `allow`,
+  of `target` or of a column, and for the `row` or the `height` of a row: leave
+  out a key that has no value.
 - **To write a style alone, call `styleCell`**: `cell` with a `null` value
   empties the cell. PHP reads an array key that does not exist as `null`, with
   only a warning, so a misspelled key empties a cell, or leaves a column empty.
@@ -729,7 +759,8 @@ callback throws, is:
     object with a `then` method
   - in a write session, a row or a cell of a kind that
     [Rows](#rows) and [Cells](#cells) do not list, an argument that cannot be
-    written as JSON or has two keys that are the same in camelCase, a cell array
+    written as JSON or has two keys that are the same in camelCase, `$columns`
+    that are not a list array (keys 0, 1, 2 and so on, in order), a cell array
     with the key `op`, `sheet` or `at`, and a style given both in a cell array
     and as the `style:` of `cell`
 

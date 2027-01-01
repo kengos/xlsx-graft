@@ -474,6 +474,49 @@ func editReport(ctx context.Context, writer *xlsxgraft.Writer, input, output str
   `Result` of a `Formula` you wrote, and `nil` when there is none. When the
   rules name an application other than Excel, all the results are removed.
 
+### A table, a filter, links and notes
+
+```go
+// addSales writes a sheet with a table, a link and a note to the file output.
+func addSales(ctx context.Context, writer *xlsxgraft.Writer, output string) error {
+	result, err := writer.Create(ctx, output, xlsxgraft.WriteCreateOptions{}, func(session *xlsxgraft.WriteSession) error {
+		if err := session.AddSheet("Sales", xlsxgraft.AddSheetOptions{}); err != nil {
+			return err
+		}
+		if err := session.AddTable("Sales", "Sales", "A1", []string{"Item", "Amount"}, xlsxgraft.TableOptions{}); err != nil {
+			return err
+		}
+		if err := session.Rows("Sales", xlsxgraft.RowsOf([]any{"tea", 3}, []any{"coffee", 5}), xlsxgraft.RowsOptions{}); err != nil {
+			return err
+		}
+		link := xlsxgraft.HyperlinkOptions{URL: new("https://example.com/tea"), Tooltip: new("About tea")}
+		if err := session.Hyperlink("Sales", "A2", link); err != nil {
+			return err
+		}
+		return session.Note("Sales", "B2", "Check the amounts", xlsxgraft.NoteOptions{Author: new("Kim")})
+	})
+	if err != nil {
+		return err
+	}
+	return failure(result)
+}
+```
+
+- Call `AddTable` before the rows of the table on a sheet the session added.
+  Without `LastRow` the table ends at the last row the sheet has when the
+  workbook is saved, whatever its columns, and at least at the row below the
+  header: give it when something else is below the table. A `LastRow` that is
+  given is at least the row below the header row. A `TableStyle` of `none` is no
+  style; nil is `TableStyleMedium2`.
+- `AutoFilter` gives a sheet the filter buttons of a range, and
+  `RemoveAutoFilter` removes the filter it has.
+- `Hyperlink` adds a link to a cell or a range, or replaces the link of the same
+  range. It takes one of `URL`, `Target` (a `*HyperlinkTarget`: a sheet and, if
+  wanted, a cell or a range of it) and `DefinedName`, and writes no text and no
+  format. A link that shares a cell with another and has not the same range is
+  refused when the workbook is saved (`hyperlink_overlap`).
+- `Note` replaces the note of the cell.
+
 ### Copying the rows of another workbook
 
 Call `Create` outside and `Open` inside its function:
@@ -750,8 +793,7 @@ func splitOrders(ctx context.Context, writer *xlsxgraft.Writer, output string, f
 [content](../../engine/reference/pages/write-ops-content.md),
 [tables and filters](../../engine/reference/pages/write-ops-tables.md),
 [links and notes](../../engine/reference/pages/write-ops-links.md)). An op that has no
-method yet (`addTable`, `autoFilter`, `hyperlink` and `note`) is written with it. This
-runs the ops of a JSON file:
+method is written with it. This runs the ops of a JSON file:
 
 ```go
 // runOps writes the ops that input holds, JSON objects one after the other.
