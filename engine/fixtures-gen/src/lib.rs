@@ -130,7 +130,7 @@
 //! `AF2000` a value, a value with a style, two styles on one cell, a replaced
 //! format, `null` and a formula, and `save`) and `<stem>-table.<ext>` (`open`,
 //! an `addTable` in `AA1000:AB1001` of its first worksheet, the cells below its
-//! header and `save`) `<stem>-links.<ext>` (`open`, two links on its first
+//! header and `save`), `<stem>-links.<ext>` (`open`, two links on its first
 //! worksheet and `save`) and `<stem>-notes.<ext>` (`open`, two notes on its first
 //! worksheet and `save`), to see whether Excel opens what
 //! the sessions write.

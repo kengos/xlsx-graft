@@ -32,7 +32,7 @@ fn a_frame_is_beside_its_cell_and_within_the_sheet() {
         ("B1048572", &[], "2, 15, 1048570, 10, 4, 15, 1048574, 4"),
         ("XFD5", &[], "16380, 49, 3, 10, 16382, 49, 7, 4"),
         ("B2", &[(1, 16_384, TEN)], "3, 5, 0, 10, 16, 3, 4, 4"),
-        // Only A is seen: the frame is as wide as it.
+        // Only A is seen: the frame is one pixel narrower than it.
         ("A1", &[(2, 16_384, 0.0)], "0, 0, 0, 2, 0, 63, 3, 16"),
         // The right side would be the edge of XFD, which is in no column: the
         // frame is on the left. One pixel more has room for it.

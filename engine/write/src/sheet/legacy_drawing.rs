@@ -1,5 +1,5 @@
-//! The `legacyDrawing` child of the root (ECMA-376-1:2016 §18.3.1.99), which names the
-//! relationship to the VML part that draws the notes of a sheet.
+//! The `legacyDrawing` child of the root, which names the relationship to the VML
+//! part that draws the notes of a sheet.
 
 use super::id_prefix::IdPrefix;
 use std::io::{self, Write};
