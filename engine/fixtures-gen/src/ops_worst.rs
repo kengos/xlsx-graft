@@ -24,8 +24,10 @@
 //! is nearly 1 MiB), and `<dir>/links-worst.ndjson` (`links_session`), the
 //! session that holds the most until it saves: one sheet with 65,530
 //! `hyperlink` ops (the most links a session adds) to URLs that take nearly the
-//! 15 MiB the links of a session take in all. It prints the three paths, one path
-//! per line. Under the
+//! 15 MiB the links and notes of a session take in all, and
+//! `<dir>/notes-worst.ndjson` (`notes_session`): one sheet with 65,536 `note` ops
+//! (the most notes a session adds), each with an author of its own, that take the
+//! 15 MiB. It prints the four paths, one path per line. Under the
 //! default policy the session fails on `formula_too_long`, which is why it
 //! needs this policy. The check of `cli_ops` in bench/ruby/plan.rb requires
 //! the report's `ok` to be true, so a session the CLI refuses is a failed
@@ -66,12 +68,19 @@ const LINKS: usize = 65_530;
 
 /// The bytes of the URL of each link: 240 bytes with the 160 each link counts
 /// besides its texts, and [`LINKS`] times 240 is just below the 15,728,640 bytes
-/// the links of a session take at most.
+/// the links and notes of a session take at most.
 const LINK_URL_BYTES: usize = 80;
 
+/// The most notes a session adds.
+const NOTES: usize = 65_536;
+
+/// The bytes of the text of each note, and of its author: with the 160 each note
+/// counts besides them, [`NOTES`] notes take 15,728,640 bytes.
+const NOTE_TEXT_BYTES: usize = 40;
+
 /// Runs `ops-worst` for `args`, one directory, which is created if it does not
-/// exist; the paths of the session's file, of the policy's and of that of the
-/// session of links are lines of `out`.
+/// exist; the paths of the session's file, of the policy's and of those of the
+/// sessions of links and of notes are lines of `out`.
 pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
     let [dir] = args else {
         return Err(FixturesGenError::Usage);
@@ -84,7 +93,9 @@ pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), Fix
     fs::write(&policy, POLICY).map_err(io(&policy))?;
     let links = dir.join("links-worst.ndjson");
     fs::write(&links, links_session()).map_err(io(&links))?;
-    let paths = [path, policy, links].map(|path| path.display().to_string());
+    let notes = dir.join("notes-worst.ndjson");
+    fs::write(&notes, notes_session()).map_err(io(&notes))?;
+    let paths = [path, policy, links, notes].map(|path| path.display().to_string());
     writeln!(out, "{}", paths.join("\n")).map_err(FixturesGenError::Output)
 }
 
@@ -116,11 +127,21 @@ pub(crate) fn worst_session(sheets: usize, rows_lines: usize) -> String {
 
 /// The NDJSON of the session of the most links.
 fn links_session() -> String {
+    one_sheet("Links", (1..=LINKS).map(link_line))
+}
+
+/// The NDJSON of the session of the most notes.
+fn notes_session() -> String {
+    one_sheet("Notes", (1..=NOTES).map(note_line))
+}
+
+/// The NDJSON of a session that adds the sheet `name`, runs `ops` and saves.
+fn one_sheet(name: &str, ops: impl Iterator<Item = String>) -> String {
     let mut lines = vec![
         String::from(r#"{"op":"create"}"#),
-        String::from(r#"{"op":"addSheet","name":"Links"}"#),
+        format!(r#"{{"op":"addSheet","name":"{name}"}}"#),
     ];
-    lines.extend((1..=LINKS).map(link_line));
+    lines.extend(ops);
     lines.push(String::from(r#"{"op":"save"}"#));
     lines.join("\n") + "\n"
 }
@@ -174,6 +195,13 @@ fn link_line(row: usize) -> String {
     let head = "https://example.com/";
     let url = format!("{head}{row:0>width$}", width = LINK_URL_BYTES - head.len());
     format!(r#"{{"op":"hyperlink","sheet":"Links","range":"A{row}","url":"{url}"}}"#)
+}
+
+/// A `note` op on the cell in column A of the row `row`, whose text and whose
+/// author, of [`NOTE_TEXT_BYTES`] each, no other row has.
+fn note_line(row: usize) -> String {
+    let text = format!("{row:0>NOTE_TEXT_BYTES$}");
+    format!(r#"{{"op":"note","sheet":"Notes","at":"A{row}","text":"{text}","author":"{text}"}}"#)
 }
 
 /// A `style` op that declares a number format of nearly the most a line holds.

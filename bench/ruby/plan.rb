@@ -10,8 +10,9 @@
 # reads that file. The book "ops-worst" is not a workbook but the worst session of
 # ops (`ops-worst` of fixtures-gen writes its NDJSON to OPS_DIR, and the policy
 # it needs, OPS_POLICY), which only cli_ops runs, as the CLI's write session
-# into WRITE_DIR, from the standard input. So is the book "links-worst", the
-# session of the most links, which only cli_links runs (SESSIONS).
+# into WRITE_DIR, from the standard input. So are the books "links-worst" and
+# "notes-worst", the sessions of the most links and of the most notes, which only
+# cli_links and cli_notes run (SESSIONS).
 #
 # The writers and editors of plan/writes.rb (rubyxl_write ... cli_edit) run on
 # the "shared" books only: a writer writes the rows of the book, and an editor
@@ -23,7 +24,7 @@ require_relative "plan/writes"
 
 module Bench
   module Plan
-    BOOKS = %w[rows-100000 rows-1000000 shared-100000 shared-1000000 ops-worst links-worst].freeze
+    BOOKS = %w[rows-100000 rows-1000000 shared-100000 shared-1000000 ops-worst links-worst notes-worst].freeze
     COLUMNS = { "rows" => 5, "shared" => 3 }.freeze
 
     READ_SCRIPT = File.join(__dir__, "read.rb")
@@ -46,7 +47,8 @@ module Bench
       "cli_read" => ["xlsx-graft CLI, read", "cli"],
       "cli_verify" => ["xlsx-graft CLI, verify", "cli"],
       "cli_ops" => ["xlsx-graft CLI, write session of the worst ops", "cli"],
-      "cli_links" => ["xlsx-graft CLI, write session of the most links", "cli"]
+      "cli_links" => ["xlsx-graft CLI, write session of the most links", "cli"],
+      "cli_notes" => ["xlsx-graft CLI, write session of the most notes", "cli"]
     }.merge(Writes::CLI).freeze
     # Writers and editors in a Ruby or Python library (Writes::LIBRARY_READERS,
     # plan/writes.rb) come between the Ruby readers and the CLI's.
@@ -56,7 +58,7 @@ module Bench
     # runs on: the name of the session's file in OPS_DIR, the folder
     # fixtures-gen's `ops-worst` writes the sessions to (fixtures/generated/ is
     # ignored by git), without its extension.
-    SESSIONS = { "cli_ops" => "ops-worst", "cli_links" => "links-worst" }.freeze
+    SESSIONS = { "cli_ops" => "ops-worst", "cli_links" => "links-worst", "cli_notes" => "notes-worst" }.freeze
     OPS_DIR = "fixtures/generated/ops-worst"
     # The policy file the sessions run under (cli_ops needs it).
     OPS_POLICY = File.join(OPS_DIR, "ops-worst-policy.json")
@@ -78,13 +80,13 @@ module Bench
     # The CLI's path, from XLSX_GRAFT_CLI (mk/bench.mk sets it from CLI_LOCAL,
     # so that the path is written in one place).
     def cli
-      ENV.fetch("XLSX_GRAFT_CLI") { abort "XLSX_GRAFT_CLI is not set: it names the xlsx-graft CLI that cli_read, cli_verify, cli_ops, cli_links, cli_write, cli_edit and the run that measures the CLI's loading start" }
+      ENV.fetch("XLSX_GRAFT_CLI") { abort "XLSX_GRAFT_CLI is not set: it names the xlsx-graft CLI that cli_read, cli_verify, cli_ops, cli_links, cli_notes, cli_write, cli_edit and the run that measures the CLI's loading start" }
     end
 
     # The fixtures-gen binary's path, from XLSX_GRAFT_FIXTURES_GEN (mk/bench.mk
     # sets it from FIXTURES_GEN_LOCAL).
     def fixtures_gen
-      ENV.fetch("XLSX_GRAFT_FIXTURES_GEN") { abort "XLSX_GRAFT_FIXTURES_GEN is not set: it names the xlsx-graft-fixtures-gen binary that writes the sessions of `ops-worst` and their policy (cli_ops and cli_links) and the NDJSON of `shared-ops` (cli_write and cli_edit)" }
+      ENV.fetch("XLSX_GRAFT_FIXTURES_GEN") { abort "XLSX_GRAFT_FIXTURES_GEN is not set: it names the xlsx-graft-fixtures-gen binary that writes the sessions of `ops-worst` and their policy (cli_ops, cli_links and cli_notes) and the NDJSON of `shared-ops` (cli_write and cli_edit)" }
     end
 
     # Whether `reader` runs on `book`: the writers and the editors

@@ -140,7 +140,8 @@
 //! whose lines are the most work to read (`src/ops_worst.rs` says which) and
 //! the policy that session needs, which the CLI's `write` runs, so that the
 //! benchmark measures the peak memory of reading the lines of a session, and the
-//! NDJSON of a session of the most links, which are held until it saves.
+//! NDJSON of a session of the most links and of one of the most notes, which are
+//! held until it saves.
 //!
 //! `xlsx-graft-fixtures-gen formulas <fixtures-dir> <dir>` is the thirteenth
 //! command (`make fixtures:formulas`): it writes each workbook of
