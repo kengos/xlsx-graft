@@ -423,6 +423,7 @@ fn a_part_that_is_not_read_as_the_one_it_is_meant_to_be_is_refused() {
         root(&format!("{list}<authors/>")),
         root(&format!("<authors/><authors/>{list}")),
         root(&format!("<authors/>{list}{list}")),
+        root(&format!("<authors/>{list}").repeat(3)),
         root(&format!("{}{list}", wrap("<authors/>"))),
         root(&format!("<authors/>{list}{}", wrap(list))),
         root(&format!("<authors>{}</authors>{list}", wrap("<author/>"))),

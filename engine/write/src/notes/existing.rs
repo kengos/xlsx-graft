@@ -35,6 +35,9 @@ enum Child {
     CommentList,
 }
 
+/// Those a `comments` has, in order.
+const KINDS: [Child; 2] = [Child::Authors, Child::CommentList];
+
 /// What the part of the texts holds.
 #[derive(Debug, Default)]
 pub(crate) struct Comments {
@@ -76,6 +79,8 @@ fn child_of(name: &Resolved<'_, '_>) -> Option<Child> {
 pub(crate) fn comments(reader: &mut PartReader<'_>) -> Result<Option<Comments>, XmlStreamError> {
     let mut found = Comments::default();
     let mut wrapped = WrappedChildren::default();
+    // The children that hold notes, in order; no more than say that there are more
+    // than the two.
     let mut children = Vec::new();
     // The child of the root the reader is in.
     let mut inside = None;
@@ -110,7 +115,9 @@ pub(crate) fn comments(reader: &mut PartReader<'_>) -> Result<Option<Comments>, 
         match depth {
             0 => is_root = is_main(&name, "comments"),
             1 => {
-                children.extend(kind);
+                if children.len() <= KINDS.len() {
+                    children.extend(kind);
+                }
                 inside = kind;
             }
             2 if inside == Some(Child::Authors) && is_main(&name, "author") => {
@@ -128,8 +135,7 @@ pub(crate) fn comments(reader: &mut PartReader<'_>) -> Result<Option<Comments>, 
         }
         depth += usize::from(opened);
     }
-    let kinds = [Child::Authors, Child::CommentList];
-    let whole = is_root && children == kinds && wrapped.first_of(&kinds).is_none();
+    let whole = is_root && children == KINDS && wrapped.first_of(&KINDS).is_none();
     Ok(whole.then_some(found))
 }
 
