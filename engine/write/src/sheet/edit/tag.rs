@@ -11,7 +11,9 @@ use xlsx_graft_xml::XmlVersion;
 use xlsx_graft_xml::events::BytesStart;
 
 /// The value of the attribute `key` (without a prefix, as written) of
-/// `start`, as the XML reader normalizes it.
+/// `start`, as the XML reader normalizes it. It searches from the first
+/// attribute, so a loop over the attributes of an element reads the value of the
+/// one in hand instead.
 pub(crate) fn attribute(start: &BytesStart<'_>, key: &str) -> Option<String> {
     let found = start.attributes().flatten();
     let found = found.into_iter().find(|a| a.key.as_ref() == key);

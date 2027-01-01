@@ -6,7 +6,7 @@
 mod stream;
 
 use super::SheetEdit;
-use super::relationship_numbers::Via;
+use super::relationship_numbers::{Via, is_external_link};
 use crate::edit::{LinkSource, PackageEdit};
 use crate::error::WriteError;
 use crate::sheet::hyperlinks::write_hyperlinks;
@@ -14,7 +14,7 @@ use crate::sheet::id_prefix::IdPrefix;
 use crate::sheet::{CellRange, Hyperlink};
 use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, Write};
-use xlsx_graft_package::{Part, PartName, Relationship, Target};
+use xlsx_graft_package::{Part, PartName};
 
 /// A `hyperlink` of the part.
 #[derive(Debug)]
@@ -37,8 +37,10 @@ pub(super) struct HyperlinksEdit {
     /// removed, so that calls for a range look at each of its entries once: made
     /// by the first call that looks for one.
     by_range: Option<BTreeSet<(CellRange, usize)>>,
-    /// The numbers of the relationships that something other than a link of the
-    /// part names.
+    /// The relationships to what is outside the package, of the type of a link,
+    /// that something other than a `hyperlink` of the part names, by their
+    /// numbers; an attribute of a `hyperlink` other than its `r:id` is not looked
+    /// at.
     named_elsewhere: BTreeSet<u32>,
     /// How many of `entries` are removed.
     removed: usize,
@@ -150,12 +152,6 @@ impl HyperlinksEdit {
         }
         Ok(())
     }
-}
-
-/// Whether `relationship` is that of a link to what is outside the package.
-fn is_external_link(relationship: &Relationship) -> bool {
-    let types = [false, true].map(Hyperlink::relationship_type);
-    types.contains(&relationship.rel_type()) && matches!(relationship.target(), Target::External(_))
 }
 
 impl SheetEdit {

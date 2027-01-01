@@ -303,3 +303,49 @@ fn only_an_attribute_of_the_relationships_keeps_a_relationship_of_a_link_removed
     let part = output.part(RELS);
     assert!(part.contains(&format!(">{kept}</Relationships>")), "{part}");
 }
+
+#[test]
+fn each_of_the_relationships_one_element_names_stays() {
+    let held: String = (1..=4)
+        .map(|n| format!(r#"<hyperlink ref="A1" r:id="rId{n}"/>"#))
+        .collect();
+    let others = r#"<extLst><ext r:embed="rId1" n="1" r:link="rId2" r:id="rId4"/></extLst>"#;
+    let xml = |links: &str| sheet(&format!("<sheetData/>{links}{others}"));
+    let rels = ["rId1", "rId2", "rId3", "rId4"].map(|id| external(id, "hyperlink"));
+    let before = linked(
+        &xml(&format!("<hyperlinks>{held}</hyperlinks>")),
+        &rels.concat(),
+    );
+    let output = run_in(before, |edit| {
+        assert_eq!(edit.remove_hyperlinks(r("A1")), 4);
+    });
+    assert_eq!(output.sheet(), xml(""));
+    let [first, second, _, last] = &rels;
+    let part = output.part(RELS);
+    assert!(
+        part.contains(&format!(">{first}{second}{last}</Relationships>")),
+        "{part}"
+    );
+}
+
+#[test]
+fn a_sheet_with_no_relationship_to_take_out_keeps_all_it_has() {
+    let others = r#"<drawing r:id="rId1"/><legacyDrawing r:id="rId2"/>"#;
+    let held = r#"<hyperlink ref="A1" r:id="rId2"/>"#;
+    let xml = |links: &str| {
+        sheet(&format!(
+            "<sheetData/><hyperlinks>{links}</hyperlinks>{others}"
+        ))
+    };
+    let inside =
+        format!(r#"<Relationship Id="rId1" Type="{R}/hyperlink" Target="/xl/workbook.xml"/>"#);
+    let rels = inside + &external("rId2", "oleObject");
+    let output = run_in(linked(&xml(held), &rels), |edit| {
+        assert!(edit.hyperlink_has_relationship(r("A1")));
+        assert_eq!(edit.remove_hyperlinks(r("A1")), 1);
+        add(edit);
+    });
+    assert_eq!(output.sheet(), xml(NEW));
+    let part = output.part(RELS);
+    assert!(part.contains(&format!(">{rels}</Relationships>")), "{part}");
+}

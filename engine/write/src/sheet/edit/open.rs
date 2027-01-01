@@ -68,8 +68,9 @@ struct Scan {
     merges: Vec<Entry>,
     /// The `ref` of each `hyperlink`, and what its `r:id` names.
     hyperlinks: Vec<(Option<CellRange>, Via)>,
-    /// The relationships of the sheet that an element other than a `hyperlink`
-    /// names, by their numbers.
+    /// The relationships to what is outside the package, of the type of a link,
+    /// that an element other than a `hyperlink` names, by their numbers; an
+    /// attribute of a `hyperlink` other than its `r:id` is not looked at.
     named_elsewhere: BTreeSet<u32>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
