@@ -20,12 +20,11 @@ use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight, WorksheetChild};
-use crate::structure::RELATIONSHIPS;
+use crate::structure::is_relationship_id;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, Part, PartName, Presence};
 use xlsx_graft_xml::events::{BytesStart, Event};
-use xlsx_graft_xml::name::{Namespace, ResolveResult};
 use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// Which child of the root the scan is in.
@@ -166,10 +165,8 @@ fn relationship_id<R: std::io::BufRead>(
     start: &BytesStart<'_>,
 ) -> Option<String> {
     (start.attributes().flatten()).find_map(|held| {
-        let (namespace, local) = reader.resolve_attribute(held.key);
-        let ours =
-            matches!(namespace, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(&ns));
-        (ours && local.as_ref() == "id").then(|| attribute(start, held.key.as_ref()))?
+        let found = is_relationship_id(&reader.resolve_attribute(held.key));
+        found.then(|| attribute(start, held.key.as_ref()))?
     })
 }
 

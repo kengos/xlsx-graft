@@ -6,7 +6,7 @@
 //! under a child `cacheSource` of the root (the schema allows one
 //! `cacheSource`), so the memory does not depend on the size of the part.
 
-use crate::structure::{MAIN, RELATIONSHIPS};
+use crate::structure::{MAIN, is_relationship_id};
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::name::{Namespace, ResolveResult};
 use xlsx_graft_xml::{XmlStreamError, XmlStreamReader, XmlVersion};
@@ -107,12 +107,8 @@ fn source<R: std::io::BufRead>(
     reader: &XmlStreamReader<R>,
     start: &BytesStart<'_>,
 ) -> Option<Source> {
-    let external = start.attributes().flatten().any(|attribute| {
-        let (resolved, local) = reader.resolve_attribute(attribute.key);
-        let relationship =
-            matches!(resolved, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(&ns));
-        relationship && local.as_ref() == "id"
-    });
+    let mut attributes = start.attributes().flatten();
+    let external = attributes.any(|held| is_relationship_id(&reader.resolve_attribute(held.key)));
     (!external).then(|| Source {
         name: attribute(start, "name"),
         sheet: attribute(start, "sheet"),
