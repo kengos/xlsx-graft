@@ -22,9 +22,9 @@ MUTANTS_JOBS ?= 2
 # cargo-mutants over the lines of engine/ that changed since BASE, the working
 # tree included. Not a member of engine:verify or make verify: what it mutates
 # changes with BASE and the working tree, and its time with the size of the
-# diff, so it is a tool to run by hand, once the review comments on a change are
-# addressed and then on a later fix alone (BASE=<the commit before it>), not a
-# bar every commit must pass.
+# diff, so it is a tool to run by hand, once the review comments on the code of a
+# change are addressed and before its tests are reviewed, then on a later fix
+# alone (BASE=<the commit before it>), not a bar every commit must pass.
 #
 # Exit codes: the FAIL line always says `exit 2`, the code make itself ends
 # with when a recipe fails. The N of `make[...]: *** [...] Error N` in the log
