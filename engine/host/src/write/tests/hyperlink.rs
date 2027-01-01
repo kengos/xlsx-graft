@@ -397,3 +397,28 @@ fn a_relationship_that_something_else_of_the_sheet_names_stays_when_its_link_is_
     );
     assert_eq!(relationships_of(&bytes), related[1..].concat());
 }
+
+#[test]
+fn a_url_of_each_scheme_passes_the_verification_of_the_workbook_written() {
+    let urls = [
+        "http://example.com/",
+        "https://example.com/",
+        "mailto:a@example.com",
+        "HTTP://example.com/",
+        "Https://example.com/",
+        "MAILTO:a@example.com",
+    ];
+    let mut lines = vec![OPEN.to_owned()];
+    lines.extend((1..).zip(urls).map(|(row, url)| {
+        let rest = format!(r#""url":"{url}""#);
+        link(&format!("A{row}"), &rest)
+    }));
+    lines.push(SAVE.to_owned());
+    let lines: Vec<&str> = lines.iter().map(String::as_str).collect();
+    // `written` asserts that the session is `ok` with no diagnostic.
+    let (_, bytes) = written(&lines, Some(&linked("", "")));
+    let related: String = ((1..).zip(urls))
+        .map(|(n, url)| link_rel(&format!("rId{n}"), url))
+        .collect();
+    assert_eq!(relationships_of(&bytes), related);
+}
