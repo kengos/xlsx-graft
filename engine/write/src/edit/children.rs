@@ -18,6 +18,10 @@ pub(super) struct Children<'a> {
     pub(super) name: &'a str,
 }
 
+/// The attributes of each child to add, one child at a time: there can be tens
+/// of thousands.
+pub(super) type Attributes<'a> = dyn Iterator<Item = Vec<(&'a str, &'a str)>> + 'a;
+
 /// Reads `original` and writes it to `out`, leaving out each child of the
 /// root named as `children` says that `leave_out` is true for, and after
 /// the last child of the root writing one more child for each list of
@@ -35,7 +39,7 @@ pub(super) fn rewrite(
     limits: &XmlLimits,
     children: &Children<'_>,
     leave_out: impl Fn(&BytesStart<'_>) -> bool,
-    add: &[Vec<(&str, &str)>],
+    add: &mut Attributes<'_>,
 ) -> Result<(), WriteError> {
     let mut rewriter = XmlRewriter::new(original, out, limits);
     let mut buf = Vec::new();
@@ -108,14 +112,14 @@ fn insert<R: BufRead, W: Write>(
     rewriter: &mut XmlRewriter<R, W>,
     root: &str,
     children: &Children<'_>,
-    add: &[Vec<(&str, &str)>],
+    add: &mut Attributes<'_>,
 ) -> Result<(), WriteError> {
     let prefix = root
         .rfind(':')
         .map_or("", |at| root.get(..=at).unwrap_or_default());
     for attributes in add {
         let name = format!("{prefix}{}", children.name);
-        let element = BytesStart::new(name).with_attributes(attributes.iter().copied());
+        let element = BytesStart::new(name).with_attributes(attributes);
         rewriter.write(Event::Empty(element))?;
     }
     Ok(())

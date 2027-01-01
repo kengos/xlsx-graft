@@ -12,21 +12,13 @@ use xlsx_graft_package::{Package, PartName, RelationshipSource};
 /// The media type of a Relationships part (ECMA-376-2:2021 §6.5.2.1).
 const RELATIONSHIPS: &str = "application/vnd.openxmlformats-package.relationships+xml";
 
-/// A relationship to write.
-#[derive(Debug)]
-pub(super) struct NewRelationship {
-    pub(super) id: String,
-    pub(super) rel_type: String,
-    pub(super) target: String,
-}
-
 /// What changes in one Relationships part.
 #[derive(Debug, Default)]
 pub(super) struct RelsChange {
     /// The `Id`s of the relationships to leave out.
     pub(super) drop: BTreeSet<String>,
     /// The relationships to add, after the others.
-    pub(super) add: Vec<NewRelationship>,
+    pub(super) add: Vec<Pending>,
 }
 
 /// The entries of the zip that change and how.
@@ -40,7 +32,7 @@ pub(super) struct Plan {
     /// The Relationships parts to make, for a source that has none: the
     /// part's name and the relationships to write, in the order of the
     /// first link to each source.
-    pub(super) new_rels: Vec<(PartName, Vec<NewRelationship>)>,
+    pub(super) new_rels: Vec<(PartName, Vec<Pending>)>,
     /// The keys of the names of the `Override`s to leave out: every name the
     /// edit occupied or vacated.
     pub(super) drop_overrides: BTreeSet<String>,
@@ -55,8 +47,9 @@ impl Plan {
         !(self.drop_overrides.is_empty() && self.add_overrides.is_empty())
     }
 
-    /// The plan for `edit`.
-    pub(super) fn build<R: Read + Seek>(edit: &PackageEdit<'_, R>) -> Self {
+    /// The plan for `edit`, which takes the relationships to add out of it.
+    pub(super) fn build<R: Read + Seek>(edit: &mut PackageEdit<'_, R>) -> Self {
+        let links = std::mem::take(&mut edit.links);
         let (package, names) = (&edit.package, &edit.names);
         let mut plan = Self {
             removed: names.vacated().clone(),
@@ -68,7 +61,7 @@ impl Plan {
                 plan.drop_relationship(package, names, incoming.source, incoming.index);
             }
         }
-        for pending in &edit.links {
+        for pending in links {
             plan.add_relationship(names, pending);
         }
         for added in &edit.added {
@@ -119,22 +112,17 @@ impl Plan {
     /// source: the one the package has, or the one to make. When the written
     /// package holds neither, because the source is vacated, nothing is
     /// written.
-    fn add_relationship(&mut self, names: &Names, pending: &Pending) {
+    fn add_relationship(&mut self, names: &Names, pending: Pending) {
         let rels = pending.source.rels_part();
-        let new = NewRelationship {
-            id: pending.id.clone(),
-            rel_type: pending.rel_type.clone(),
-            target: pending.target.clone(),
-        };
         match names.get(&rels) {
             Some(Origin::Original(entry)) => {
-                self.rels.entry(*entry).or_default().add.push(new);
+                self.rels.entry(*entry).or_default().add.push(pending);
             }
             Some(Origin::NewRelationships(_)) => {
                 let at = (self.new_rels.iter()).position(|(name, _)| name.key() == rels.key());
                 match at.and_then(|at| self.new_rels.get_mut(at)) {
-                    Some((_, adds)) => adds.push(new),
-                    None => self.new_rels.push((rels, vec![new])),
+                    Some((_, adds)) => adds.push(pending),
+                    None => self.new_rels.push((rels, vec![pending])),
                 }
             }
             _ => {}

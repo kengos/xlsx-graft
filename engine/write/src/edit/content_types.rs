@@ -34,18 +34,16 @@ pub(super) fn rewrite(
     drop: &BTreeSet<String>,
     add: &[(String, String)],
 ) -> Result<(), WriteError> {
-    let attributes: Vec<Vec<(&str, &str)>> = (add.iter())
-        .map(|(name, content_type)| {
-            vec![("PartName", name.as_str()), ("ContentType", content_type)]
-        })
-        .collect();
+    let mut attributes = add.iter().map(|(name, content_type)| {
+        vec![("PartName", name.as_str()), ("ContentType", content_type)]
+    });
     children::rewrite(
         original,
         out,
         limits,
         &CHILDREN,
         |start| names(start, drop),
-        &attributes,
+        &mut attributes,
     )
 }
 

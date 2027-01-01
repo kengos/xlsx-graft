@@ -35,8 +35,23 @@ pub(super) struct Pending {
     pub(super) source: LinkSource,
     pub(super) id: String,
     pub(super) rel_type: String,
-    /// The target, a reference relative to the source's folder.
-    pub(super) target: String,
+    pub(super) target: Destination,
+}
+
+/// What a relationship to write points to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) enum Destination {
+    /// A part: the reference to it, relative to the source's folder.
+    Part(String),
+}
+
+impl Destination {
+    /// The `Target` of the relationship.
+    pub(super) fn target(&self) -> &str {
+        match self {
+            Self::Part(reference) => reference,
+        }
+    }
 }
 
 impl LinkSource {
@@ -78,7 +93,7 @@ impl<R: Read + Seek> PackageEdit<'_, R> {
             }
         };
         let id = self.ids.free(&source, existing);
-        let target = relative(&source, target);
+        let target = Destination::Part(relative(&source, target));
         Ok(Pending {
             source,
             id,
