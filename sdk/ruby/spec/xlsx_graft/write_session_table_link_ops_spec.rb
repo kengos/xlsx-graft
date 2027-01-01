@@ -114,6 +114,23 @@ RSpec.describe XlsxGraft::WriteSession do
     end
   end
 
+  describe "keywords that are empty or zero" do
+    it "sends each as it is, and every destination given" do
+      on_sheet do |book|
+        book.add_table("S", "T", "A1", ["a"], last_row: 0, table_style: "", filter_buttons: false)
+        book.hyperlink("S", "A1", url: "", target: {}, defined_name: "", tooltip: "")
+        book.note("S", "A1", "a", author: "")
+      end
+      expect(lines_sent).to eq(
+        ['{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":["a"],"lastRow":0,' \
+         '"tableStyle":"","filterButtons":false}',
+         '{"op":"hyperlink","sheet":"S","range":"A1","url":"","target":{},"definedName":"",' \
+         '"tooltip":""}',
+         '{"op":"note","sheet":"S","at":"A1","text":"a","author":""}']
+      )
+    end
+  end
+
   describe "a nil for every value the op needs" do
     it "is sent as null" do
       on_sheet do |book|

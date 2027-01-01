@@ -106,6 +106,35 @@ class WriteSessionTableLinkTest {
   }
 
   @Test
+  void emptyAndZeroValuesAndEveryDestinationGivenAreSent() {
+    writer.createBytes(
+        session -> {
+          session.addTable(
+              "S",
+              "T",
+              "A1",
+              Arrays.asList("a"),
+              TableOptions.none().lastRow(0).tableStyle("").filterButtons(false));
+          session.hyperlink(
+              "S",
+              "A1",
+              HyperlinkOptions.none().url("").target("", "").definedName("").tooltip(""));
+          session.note("S", "A1", "a", "");
+        });
+
+    assertEquals(
+        Arrays.asList(
+            "{\"op\":\"create\"}",
+            "{\"op\":\"addTable\",\"sheet\":\"S\",\"name\":\"T\",\"at\":\"A1\",\"columns\":[\"a\"],"
+                + "\"lastRow\":0,\"tableStyle\":\"\",\"filterButtons\":false}",
+            "{\"op\":\"hyperlink\",\"sheet\":\"S\",\"range\":\"A1\","
+                + "\"url\":\"\",\"target\":{\"sheet\":\"\",\"range\":\"\"},\"definedName\":\"\",\"tooltip\":\"\"}",
+            "{\"op\":\"note\",\"sheet\":\"S\",\"at\":\"A1\",\"text\":\"a\",\"author\":\"\"}",
+            "{\"op\":\"save\"}"),
+        spy.lines());
+  }
+
+  @Test
   void aNullForEveryRequiredArgumentIsSentAsNull() {
     writer.createBytes(
         session -> {

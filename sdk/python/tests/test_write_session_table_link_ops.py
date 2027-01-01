@@ -182,6 +182,24 @@ def test_note_sends_the_author_only_when_it_is_given(writer: Writer, spy: Spy) -
     ]
 
 
+def test_empty_and_zero_values_and_every_destination_given_are_sent(
+    writer: Writer, spy: Spy
+) -> None:
+    def build(book: WriteSession) -> None:
+        book.add_table("S", "T", "A1", ["a"], last_row=0, table_style="", filter_buttons=False)
+        book.hyperlink("S", "A1", url="", target={}, defined_name="", tooltip="")
+        book.note("S", "A1", "a", author="")
+
+    on_sheet(writer, build)
+    assert sent_by(spy) == [
+        '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":["a"],"lastRow":0,'
+        '"tableStyle":"","filterButtons":false}',
+        '{"op":"hyperlink","sheet":"S","range":"A1","url":"","target":{},"definedName":"",'
+        '"tooltip":""}',
+        '{"op":"note","sheet":"S","at":"A1","text":"a","author":""}',
+    ]
+
+
 def test_a_none_for_every_value_the_op_needs_is_sent_as_null(writer: Writer, spy: Spy) -> None:
     nothing: Any = None
 
