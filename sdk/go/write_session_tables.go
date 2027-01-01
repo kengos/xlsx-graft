@@ -6,8 +6,10 @@ package xlsxgraft
 // AddTable adds the table name with its header cell at at (`A1`) and the names
 // columns from the left, which the op writes to the header row. On a sheet the
 // session added, call it before the rows of the table. Without options.LastRow
-// the table ends at the last row of the sheet. A nil columns is sent as an
-// empty one, which the engine refuses in the [Result], as it does a name that
+// the table ends at the last row the sheet has when the workbook is saved,
+// whatever its columns, and at least at the row below the header; a LastRow
+// that is given is at least the row below the header row. A nil columns is sent
+// as an empty one, which the engine refuses in the [Result], as it does a name that
 // is taken.
 func (s *WriteSession) AddTable(sheet, name, at string, columns []string, options TableOptions) error {
 	names := make([]any, len(columns))
@@ -27,8 +29,8 @@ func (s *WriteSession) AutoFilter(sheet, cells string) error {
 	return s.write(callOf("AutoFilter", sheet, cells), opLine{"op": "autoFilter", "sheet": sheet, "range": cells})
 }
 
-// RemoveAutoFilter removes the filter of sheet. It does nothing on a sheet that
-// has none.
+// RemoveAutoFilter removes the filter of sheet and the defined name Excel keeps
+// for it, and does nothing on a sheet that has neither.
 func (s *WriteSession) RemoveAutoFilter(sheet string) error {
 	return s.write(callOf("RemoveAutoFilter", sheet), opLine{"op": "autoFilter", "sheet": sheet, "range": nil})
 }

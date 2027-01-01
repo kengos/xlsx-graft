@@ -149,8 +149,9 @@ type ProtectOptions struct {
 
 // TableOptions are the options of [WriteSession.AddTable].
 type TableOptions struct {
-	// LastRow is the last row of the table. Nil ends it at the last row of the
-	// sheet.
+	// LastRow is the last row of the table, at least the row below the header
+	// row. Nil ends the table at the last row the sheet has when the workbook
+	// is saved, whatever its columns, and at least at the row below the header.
 	LastRow *int
 	// TableStyle is a table style built into Excel, such as
 	// `TableStyleLight1`; `none` is no style. Nil is `TableStyleMedium2`.

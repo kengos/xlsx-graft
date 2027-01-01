@@ -503,13 +503,18 @@ func addSales(ctx context.Context, writer *xlsxgraft.Writer, output string) erro
 ```
 
 - Call `AddTable` before the rows of the table on a sheet the session added.
-  Without `LastRow` the table ends at the last row of the sheet. A `TableStyle`
-  of `none` is no style; nil is `TableStyleMedium2`.
+  Without `LastRow` the table ends at the last row the sheet has when the
+  workbook is saved, whatever its columns, and at least at the row below the
+  header: give it when something else is below the table. A `LastRow` that is
+  given is at least the row below the header row. A `TableStyle` of `none` is no
+  style; nil is `TableStyleMedium2`.
 - `AutoFilter` gives a sheet the filter buttons of a range, and
   `RemoveAutoFilter` removes the filter it has.
-- `Hyperlink` takes one of `URL`, `Target` (a `*HyperlinkTarget`: a sheet and,
-  if wanted, a cell or a range of it) and `DefinedName`. It writes no text and no
-  format.
+- `Hyperlink` adds a link to a cell or a range, or replaces the link of the same
+  range. It takes one of `URL`, `Target` (a `*HyperlinkTarget`: a sheet and, if
+  wanted, a cell or a range of it) and `DefinedName`, and writes no text and no
+  format. A link that shares a cell with another and has not the same range is
+  refused when the workbook is saved (`hyperlink_overlap`).
 - `Note` replaces the note of the cell.
 
 ### Copying the rows of another workbook
