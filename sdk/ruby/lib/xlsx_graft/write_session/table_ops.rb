@@ -37,8 +37,10 @@ module XlsxGraft
       # @param name [String] the table's name, which formulas use
       # @param at [String] the top-left cell of the table, such as `"A1"`
       # @param columns [Array<String>] the names of the columns, from the left
-      # @param last_row [Integer, nil] the last row of the table; the table ends
-      #   at the last row of the sheet when nil
+      # @param last_row [Integer, nil] the last row of the table, at least the
+      #   row below the header row; when nil, the table ends at the last row the
+      #   sheet has when the workbook is saved, whatever its columns, and at
+      #   least at the row below the header
       # @param table_style [String, nil] a table style built into Excel, or
       #   `"none"` for no style; `TableStyleMedium2` when nil
       # @param filter_buttons [Boolean, nil] false leaves the filter buttons off

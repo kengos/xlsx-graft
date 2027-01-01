@@ -14,9 +14,11 @@ module XlsxGraft
     #
     # @api private
     module LinkOps
-      # Adds a link to a cell or a range, or replaces the link that is there.
-      # Give one of `url`, `target` and `defined_name`. The op writes no text
-      # and no format: give the cell those with the ops of the content.
+      # Adds a link to a cell or a range, or replaces the link of the same range.
+      # A link that shares a cell with another and has not the same range is
+      # refused when the workbook is saved (`hyperlink_overlap`). Give one of
+      # `url`, `target` and `defined_name`. The op writes no text and no format:
+      # give the cell those with the ops of the content.
       #
       # @param sheet [String] the sheet
       # @param range [String] the cell or the range, such as `"A1"` or `"A2:B2"`

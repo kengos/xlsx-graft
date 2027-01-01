@@ -62,9 +62,11 @@ class TableOps:
 
         ``name`` is the table's name, which formulas use, ``at`` its top-left
         cell (such as ``"A1"``) and ``columns`` the names of the columns, from
-        the left. ``last_row`` is the last row of the table; without it the
-        table ends at the last row of the sheet. ``table_style`` is a table
-        style built into Excel, or ``"none"`` for no style; left out it is
+        the left. ``last_row`` is the last row of the table, at least the row
+        below the header row; without it the table ends at the last row the
+        sheet has when the workbook is saved, whatever its columns, and at
+        least at the row below the header. ``table_style`` is a table style
+        built into Excel, or ``"none"`` for no style; left out it is
         ``TableStyleMedium2``. ``filter_buttons`` false leaves the filter
         buttons off the header cells.
         """

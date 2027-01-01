@@ -244,28 +244,34 @@ On a sheet the session added, call `add_table` before the rows of the table.
   a session. The book has no `save` or `close`, and a book used after its
   block ended raises `XlsxGraft::ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
-  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`,
-  `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
+  `save`: `add_sheet`, `rename_sheet`, `delete_sheet`, `move_sheet`,
+  `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,
   `cell`, `merge`, `unmerge`, `column_width`, `row_height`, `freeze_panes`,
   `protect_sheet`, `unprotect_sheet`, `add_table`, `auto_filter`, `hyperlink`
-  and `note`. A value the op needs is a positional
-  argument, in the order of the op's table in the reference pages
-  `write-ops-workbook`, `write-ops-content`, `write-ops-tables` and
-  `write-ops-links` (`xlsx-graft reference <page>`);
-  a key it may leave out is a keyword. A keyword left out or nil is not sent,
-  and a positional nil is sent as `null` (`column_width("Data", "B", nil)`
-  removes the width, and `auto_filter("Data", nil)` the filter). The keys of a
-  Hash such as `font:`, `allow:` or `target:` may be snake_case or camelCase. A method returns nil. The gem does not check the
-  content of a value (only an `XlsxGraft::TimeOfDay` checks its parts, when it
-  is made); the engine does, and stops the session for one it does not take. An
-  op that has no method is written with `raw_op(hash)`, with the engine's names
-  as they are.
+  and `note`. A value the op needs is a positional argument, in the order of
+  the op's table in the reference pages `write-ops-workbook`,
+  `write-ops-content`, `write-ops-tables` and `write-ops-links`
+  (`xlsx-graft reference <page>`); a key it may leave out is a keyword. A
+  keyword left out or nil is not sent, and a positional nil is sent as `null`
+  (`column_width("Data", "B", nil)` removes the width, and
+  `auto_filter("Data", nil)` the filter). The keys of a Hash such as `font:`,
+  `allow:` or `target:` may be snake_case or camelCase. A method returns nil.
+  The gem does not check the content of a value (only an
+  `XlsxGraft::TimeOfDay` checks its parts, when it is made); the engine does,
+  and stops the session for one it does not take. An op that has no method is
+  written with `raw_op(hash)`, with the engine's names as they are.
 - `add_table` writes the header row of a table: without `last_row:` the table
-  ends at the last row of the sheet, `table_style: "none"` is no style and left
-  out is `TableStyleMedium2`. `auto_filter` with nil removes the filter.
-  `hyperlink` takes one of `url:`, `target:` and `defined_name:`, and writes no
-  text and no format. `note` replaces the note of the cell.
+  ends at the last row the sheet has when the workbook is saved, whatever its
+  columns, and at least at the row below the header (give it when something
+  else is below the table; a given one is at least the row below the header
+  row), `table_style: "none"` is no style and left out is `TableStyleMedium2`.
+  `auto_filter` with nil removes the filter. `hyperlink` takes one of `url:`,
+  `target:` and `defined_name:`, and writes no text and no format; it adds a
+  link to a cell or a range, or replaces the link of the same range, and a
+  link that shares a cell with another and has not the same range is refused
+  when the workbook is saved (`hyperlink_overlap`). `note` replaces the note
+  of the cell.
 - `rows`, `append_rows` and `replace_rows` take rows: anything with `each`,
   read one at a time, each row an Array of cells, or a Hash
   `{ row: 2, height: 30, cells: [...] }`. `columns:` is an Array of

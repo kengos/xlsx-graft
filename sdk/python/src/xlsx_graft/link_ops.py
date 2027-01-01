@@ -42,7 +42,9 @@ class LinkOps:
         tooltip: str | None = None,
     ) -> None:
         """Adds a link to ``range``, a cell or a range such as ``"A2:B2"``, or
-        replaces the link that is there. Give one of ``url``, ``target`` and
+        replaces the link of the same range. A link that shares a cell with
+        another and has not the same range is refused when the workbook is
+        saved (``hyperlink_overlap``). Give one of ``url``, ``target`` and
         ``defined_name``. The op writes no text and no format: give the cell
         those with the ops of the content.
 
