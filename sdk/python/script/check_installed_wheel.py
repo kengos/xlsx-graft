@@ -49,11 +49,15 @@ def check_writing_examples() -> None:
     """Runs the code read from the README, so the README and the code that is run
     are always the same.
 
-    The second example opens the workbook the first one wrote and uses its
-    `writer`, so both run in one namespace.
+    The second example opens the workbook the first one wrote, and the second and
+    the third use its `writer`, so all run in one namespace.
     """
     examples = writing_examples()
-    expected = [("result", "out.xlsx"), ("edited", "edited.xlsx")]
+    expected = [
+        ("result", "out.xlsx"),
+        ("edited", "edited.xlsx"),
+        ("reported", "report.xlsx"),
+    ]
     if len(examples) != len(expected):
         sys.exit(f"§ Writing a workbook has {len(examples)} examples, not {len(expected)}")
 
