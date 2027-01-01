@@ -22,12 +22,15 @@ final class OpLine
      *
      * @param array<string, mixed> $required
      * @param array<string, mixed> $given
+     * @param string|null $list the key of `$required` or `$given` whose array is a JSON array, which has to be a
+     *                          list array; an empty one is written as `[]`
      *
-     * @throws \InvalidArgumentException for a value that JSON cannot write, at the pointer of its key
+     * @throws \InvalidArgumentException for a value that JSON cannot write, at the pointer of its key, and for an
+     *                                   array of `$list` that is not a list array
      */
-    public static function text(string $op, array $required, array $given = []): string
+    public static function text(string $op, array $required, array $given = [], ?string $list = null): string
     {
-        return self::head($op, $required, $given).'}';
+        return self::head($op, $required, $given, $list).'}';
     }
 
     /**
@@ -39,13 +42,31 @@ final class OpLine
      *
      * @throws \InvalidArgumentException as {@see self::text()} does
      */
-    public static function head(string $op, array $required, array $given = []): string
+    public static function head(string $op, array $required, array $given = [], ?string $list = null): string
     {
         $line = "{\"op\":\"{$op}\"";
         foreach ([...$required, ...array_filter($given, static fn(mixed $value): bool => $value !== null)] as $key => $value) {
-            $line .= ','.(is_array($value) ? "\"{$key}\":".OpJson::named($value, "/{$key}") : OpJson::members([$key => $value], '')[$key]);
+            $line .= ','.match (true) {
+                !is_array($value) => OpJson::members([$key => $value], '')[$key],
+                $key === $list => "\"{$key}\":".self::list($value, "/{$key}"),
+                default => "\"{$key}\":".OpJson::named($value, "/{$key}"),
+            };
         }
 
         return $line;
+    }
+
+    /**
+     * The list array `$values` as a JSON array, its values unchanged.
+     *
+     * @param array<mixed> $values
+     *
+     * @throws \InvalidArgumentException for an array that is not a list array, and as {@see OpJson::line()} does
+     */
+    private static function list(array $values, string $pointer): string
+    {
+        array_is_list($values) || throw OpJson::refused($pointer, OpJson::NOT_IN_ORDER.", but the columns of a table are a list array of names, such as ['Item', 'Amount']");
+
+        return $values === [] ? '[]' : OpJson::line($values, $pointer);
     }
 }

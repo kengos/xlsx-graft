@@ -11,8 +11,9 @@ namespace XlsxGraft;
  *
  * Each method but {@see self::rawOp()} and {@see self::stopped()} writes the op
  * of the same name ({@see self::styleCell()} writes a `cell` op), which the
- * engine's reference pages `write-ops-workbook` and `write-ops-content`
- * describe (`xlsx-graft reference write-ops-content`). Give the arguments that
+ * engine's reference pages `write-ops-workbook`, `write-ops-content`,
+ * `write-ops-tables` and `write-ops-links` describe
+ * (`xlsx-graft reference write-ops-content`). Give the arguments that
  * may be left out by name. One that is null is not sent, and any other value
  * is, an empty array or an empty string too. The string keys of an array may be
  * snake_case or camelCase.
@@ -318,6 +319,67 @@ final class WriteSession
     public function unprotectSheet(string $sheet): void
     {
         $this->ops->send(static fn(): string => OpLine::text('unprotectSheet', ['sheet' => $sheet]));
+    }
+
+    /**
+     * Gives the sheet the filter buttons of `$range`, such as `'A1:D10'`, in
+     * place of the filter it has. Null removes the filter.
+     */
+    public function autoFilter(string $sheet, ?string $range): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('autoFilter', ['sheet' => $sheet, 'range' => $range]));
+    }
+
+    /**
+     * Adds the table `$name` with its header cell at `$at`, such as `'A1'`, and
+     * the names `$columns` from the left, which the op writes to the header
+     * row. On a sheet the session added, call it before the rows of the table.
+     * Without `$lastRow` the table ends at the last row of the sheet.
+     *
+     * @param array<mixed> $columns the names of the columns, a list array
+     * @param string|null $tableStyle a table style built into Excel; `'none'` is no style, and left out is
+     *                                `TableStyleMedium2`
+     * @param bool|null $filterButtons false leaves the filter buttons off the header cells
+     *
+     * @throws \InvalidArgumentException for `$columns` that are not a list array, and as every method does
+     * @throws ClosedException as every method does
+     */
+    public function addTable(string $sheet, string $name, string $at, array $columns, ?int $lastRow = null, ?string $tableStyle = null, ?bool $filterButtons = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('addTable', ['sheet' => $sheet, 'name' => $name, 'at' => $at, 'columns' => $columns], [
+            'lastRow' => $lastRow,
+            'tableStyle' => $tableStyle,
+            'filterButtons' => $filterButtons,
+        ], list: 'columns'));
+    }
+
+    /**
+     * Links the cell or the range `$range`, such as `'A1'`, to one of `$url`,
+     * `$target` or `$definedName`, or replaces the link that is there. The op
+     * writes no text and no format.
+     *
+     * @param string|null $url `http://`, `https://` or `mailto:` and something after it
+     * @param array<mixed>|null $target cells of the workbook: `['sheet' => 'My Data', 'range' => 'B2']`, the range
+     *                                  optional
+     * @param string|null $tooltip what is shown when the pointer is over the link
+     */
+    public function hyperlink(string $sheet, string $range, ?string $url = null, ?array $target = null, ?string $definedName = null, ?string $tooltip = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('hyperlink', ['sheet' => $sheet, 'range' => $range], [
+            'url' => $url,
+            'target' => $target,
+            'definedName' => $definedName,
+            'tooltip' => $tooltip,
+        ]));
+    }
+
+    /**
+     * Gives the cell `$at`, such as `'B2'`, the note `$text`, by `$author` if
+     * given. It replaces the note of the cell.
+     */
+    public function note(string $sheet, string $at, string $text, ?string $author = null): void
+    {
+        $this->ops->send(static fn(): string => OpLine::text('note', ['sheet' => $sheet, 'at' => $at, 'text' => $text], ['author' => $author]));
     }
 
     /**

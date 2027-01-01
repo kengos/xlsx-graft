@@ -94,6 +94,19 @@ final class SessionUsageTest extends TestCase
         $book->replaceRows('Sheet1', [['row' => 2, 'cells' => ['replaced']], ['next', 1.5]]);
     }
 
+    /** Adds a table, a filter, a link and a note to a new workbook. */
+    private static function decorate(WriteSession $book): void
+    {
+        $book->addSheet('Sales');
+        $book->addTable('Sales', 'Sales', 'A1', ['Item', 'Count']);
+        $book->rows('Sales', [['tea', 3]]);
+        $book->hyperlink('Sales', 'A2', url: 'https://example.com/tea');
+        $book->note('Sales', 'B2', 'Check');
+        $book->addSheet('List');
+        $book->rows('List', [['Item'], ['tea']]);
+        $book->autoFilter('List', 'A1:A2');
+    }
+
     /** @return \Generator<int, list<string|int|CalendarDate>> */
     private static function sales(): \Generator
     {
@@ -180,6 +193,17 @@ final class SessionUsageTest extends TestCase
         ], self::read($workbook));
     }
 
+    public function testACallerAddsATableALinkAndANoteAndReadsThemBack(): void
+    {
+        $result = (new Writer())->createBytes(self::decorate(...));
+
+        self::assertSame([true, []], [$result->success, $result->diagnostics]);
+        self::assertSameValue([
+            [new SheetInfo(0, 'Sales', SheetKind::Worksheet, SheetState::Visible), [new Row(1, ['Item', 'Count']), new Row(2, ['tea', 3.0])]],
+            [new SheetInfo(1, 'List', SheetKind::Worksheet, SheetState::Visible), [new Row(1, ['Item']), new Row(2, ['tea'])]],
+        ], self::read($result->value->workbook ?? ''));
+    }
+
     public function testACallerFindsTheRecordTheEngineStoppedAt(): void
     {
         $records = array_map(static fn(int $i): array => ['id' => 1000 + $i, 'sold' => $i === 6789 ? '2026-13-23' : '2026-12-23'], range(0, 9999));
@@ -198,13 +222,13 @@ final class SessionUsageTest extends TestCase
         self::assertSame(['id' => 7789, 'sold' => '2026-13-23'], $records[$item]);
     }
 
-    /** That the three sessions above call every op method, so a method that is added is used here too. */
+    /** That the four sessions above call every op method, so a method that is added is used here too. */
     public function testTheSessionsOfTheseTestsCallEveryOpMethod(): void
     {
         $lines = file(__FILE__);
         self::assertIsArray($lines);
         $used = [];
-        foreach (['fill', 'edit', 'replace'] as $name) {
+        foreach (['fill', 'edit', 'replace', 'decorate'] as $name) {
             $body = new \ReflectionMethod(self::class, $name);
             $source = '<?php '.implode('', array_slice($lines, (int) $body->getStartLine(), (int) $body->getEndLine() - (int) $body->getStartLine()));
             // Tokens, so that a call in a comment is not counted.
@@ -221,7 +245,7 @@ final class SessionUsageTest extends TestCase
         sort($used);
         sort($methods);
 
-        self::assertCount(21, $methods);
+        self::assertCount(25, $methods);
         self::assertSame($methods, $used);
     }
 

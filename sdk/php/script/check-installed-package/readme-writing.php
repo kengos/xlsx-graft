@@ -36,7 +36,7 @@ function run(string $project): void
         [$stdout, $stderr] = runProgram($directory);
         $results = unserialize((string) file_get_contents("{$directory}/results"));
         check(is_array($results), 'the examples ended before their last line');
-        foreach (['result', 'edited', 'imported'] as $name) {
+        foreach (['result', 'edited', 'imported', 'linked'] as $name) {
             $saved = result($results, $name);
             equal([$saved->success, $saved->error, $saved->diagnostics], [true, null, []], "\${$name}");
         }
@@ -63,7 +63,7 @@ function run(string $project): void
  * The README as a PHP file: only the lines inside its ```php blocks are kept,
  * each at its line number in the README, so that an error of PHP names the
  * README's line. The other lines are empty, but for the first, which loads the
- * package, and one added at the end, which writes the four results to a file.
+ * package, and one added at the end, which writes the five results to a file.
  * A ```text block holds no code to run and is skipped. A code block that starts
  * any other way (```PHP, ~~~, an indented ```php) fails the check: it may hold
  * an example, which would not be run.
@@ -103,8 +103,8 @@ function exampleProgram(string $readme, string $autoload): string
         }
     }
     check($end === null, 'a code block does not end');
-    check($blocks === 4, "it has {$blocks} ```php blocks, not 4");
-    $code[] = "file_put_contents('results', serialize(['result' => \$result, 'edited' => \$edited, 'imported' => \$imported, 'refused' => \$refused]));";
+    check($blocks === 5, "it has {$blocks} ```php blocks, not 5");
+    $code[] = "file_put_contents('results', serialize(['result' => \$result, 'edited' => \$edited, 'imported' => \$imported, 'linked' => \$linked, 'refused' => \$refused]));";
 
     return implode("\n", $code)."\n";
 }
@@ -155,6 +155,7 @@ function checkWorkbooks(string $directory): void
     // example gave its formula, also after C2 changed.
     equal(contents("{$directory}/edited.xlsx"), [['Report', [$header, [2, ['a', $first, 4200.0]], $second, $total]]], 'edited.xlsx');
     equal(contents("{$directory}/imported.xlsx"), [['Items', [[1, ['a', 1.0]], [2, ['b', 2.0]]]]], 'imported.xlsx');
+    equal(contents("{$directory}/linked.xlsx"), [['Sales', [[1, ['Item', 'Amount']], [2, ['tea', 3.0]], [3, ['coffee', 5.0]]]]], 'linked.xlsx');
 }
 
 /** Each sheet of the workbook at `$path` as its name and, for each of its rows, the row's number and values. */
