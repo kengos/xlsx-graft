@@ -230,7 +230,7 @@ fn every_op_reason_prints_as_its_wire_string() {
             r#""formula_prefix_unknown","formula_space_before_paren","#,
             r#""formula_required_after_optional","formula_spill_operator","#,
             r#""formula_implicit_intersection","formula_too_long","array_not_at_cell","#,
-            r#""column_name_taken"]"#
+            r#""column_name_taken","destinations_too_many","url_invalid"]"#
         ),
     );
 }
@@ -255,7 +255,7 @@ fn every_op_refusal_prints_as_its_wire_string() {
             r#""unprotect_on_added_sheet","metadata_unreadable","cell_in_formula","#,
             r#""rows_on_added_sheet","row_in_appended_rows","rows_replaced","rows_edited","table_header","table_array","#,
             r#""auto_filter_table","table_name_invalid","table_name_taken","table_overlap","#,
-            r#""table_merge","tables_too_many","table_columns_too_many"]"#
+            r#""table_merge","tables_too_many","table_columns_too_many","hyperlink_overlap","hyperlink_sheet_deleted","hyperlinks_too_many","held_text_too_large"]"#
         ),
     );
 }

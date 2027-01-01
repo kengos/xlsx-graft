@@ -1,7 +1,9 @@
 //! The message of `op_refused`, one for each reason of `reason/op/refusal.rs`.
-//! Those about a table are in `refused/table.rs`, and those that give row numbers
+//! Those about a table are in `refused/table.rs`, those about a link in
+//! `refused/link.rs`, and those that give row numbers
 //! in `refused/rows.rs`.
 
+mod link;
 mod rows;
 mod table;
 
@@ -21,9 +23,9 @@ pub(crate) fn refused_message(
         OpRefusal::CorePropertiesExternal => format!(
             "the core properties relationship targets `{hint}`, outside the package, so the dates cannot be written"
         ),
-        OpRefusal::RelationshipsUnknown => format!(
-            "the relationships of `{hint}` are not all known, so a relationship cannot be added to them"
-        ),
+        OpRefusal::RelationshipsUnknown => {
+            format!("the relationships of `{hint}` are not all known, so they cannot be changed")
+        }
         OpRefusal::PositionFromOne => {
             String::from("positions count from 1, so 0 is not a position")
         }
@@ -146,6 +148,10 @@ pub(crate) fn refused_message(
         OpRefusal::TableMerge => table::merge(op, hint),
         OpRefusal::TablesTooMany => table::too_many(max),
         OpRefusal::TableColumnsTooMany => table::columns_too_many(max),
+        OpRefusal::HyperlinkOverlap => link::overlap(hint),
+        OpRefusal::HyperlinkSheetDeleted => link::sheet_deleted(),
+        OpRefusal::HyperlinksTooMany => link::too_many(max),
+        OpRefusal::HeldTextTooLarge => link::too_large(max),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),

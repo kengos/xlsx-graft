@@ -70,6 +70,12 @@ pub(crate) fn invalid_message(
         OpReason::ColumnNameTaken => {
             format!("the column name is that of an earlier column, `{hint}`, letter case aside")
         }
+        OpReason::DestinationsTooMany => {
+            format!("the link has more than one destination; give one of {hint}")
+        }
+        OpReason::UrlInvalid => {
+            format!("the URL is not one a link can hold; it must have {hint}")
+        }
         OpReason::NotColor => format!("the op has a color that is not written as {hint}"),
         OpReason::StyleUndeclared => {
             String::from("the op names a style that no earlier `style` op declared")

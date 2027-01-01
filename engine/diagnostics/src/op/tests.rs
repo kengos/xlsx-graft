@@ -141,7 +141,7 @@ fn every_op_refusal_has_a_sentence_that_names_what_the_engine_found() {
     );
     assert_eq!(
         said(RelationshipsUnknown, "/_rels/.rels"),
-        "the relationships of `/_rels/.rels` are not all known, so a relationship cannot be added to them"
+        "the relationships of `/_rels/.rels` are not all known, so they cannot be changed"
     );
     assert_eq!(
         said(PositionFromOne, ""),
@@ -292,6 +292,14 @@ fn the_op_reasons_of_rows_cells_ranges_and_styles_have_a_sentence() {
     assert_eq!(
         said(ColumnNameTaken, "Item"),
         "the column name is that of an earlier column, `Item`, letter case aside"
+    );
+    assert_eq!(
+        said(DestinationsTooMany, "url, target or definedName"),
+        "the link has more than one destination; give one of url, target or definedName"
+    );
+    assert_eq!(
+        said(UrlInvalid, "at most one #"),
+        "the URL is not one a link can hold; it must have at most one #"
     );
 }
 
@@ -447,6 +455,35 @@ fn the_op_refusals_of_the_tables_added_have_a_sentence() {
         (
             most(TableColumnsTooMany, 16384),
             "the tables the session adds would have more than 16384 columns in all",
+        ),
+    ] {
+        assert_eq!(found, expected);
+    }
+}
+
+#[test]
+fn the_op_refusals_of_links_have_a_sentence() {
+    use OpRefusal::*;
+    let most = |reason, max| {
+        let (op, hint) = (Echo::new("hyperlink"), Echo::new(""));
+        refused_message(reason, &op, &hint, some(max), RowArgs::default())
+    };
+    for (found, expected) in [
+        (
+            refused(HyperlinkOverlap, "A1:B2"),
+            "the range shares a cell with the link of `A1:B2`",
+        ),
+        (
+            refused(HyperlinkSheetDeleted, ""),
+            "a later op deleted the sheet the link goes to",
+        ),
+        (
+            most(HyperlinksTooMany, 65_530),
+            "the sheet or the session would have more than 65530 links",
+        ),
+        (
+            most(HeldTextTooLarge, 15_728_640),
+            "the links of the session would take more than 15728640 bytes",
         ),
     ] {
         assert_eq!(found, expected);
