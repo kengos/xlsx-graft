@@ -141,6 +141,13 @@ var methodLines = []struct {
 	}, `{"at":"A1","columns":[],"filterButtons":true,"lastRow":0,"name":"T","op":"addTable","sheet":"S","tableStyle":""}`},
 	{"AddTable", func(s *WriteSession) error { return s.AddTable("", "", "", nil, TableOptions{}) }, `{"at":"","columns":[],"name":"","op":"addTable","sheet":""}`},
 	{"Hyperlink", func(s *WriteSession) error { return s.Hyperlink("", "", HyperlinkOptions{}) }, `{"op":"hyperlink","range":"","sheet":""}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A1", HyperlinkOptions{URL: new(""), DefinedName: new(""), Tooltip: new("")})
+	}, `{"definedName":"","op":"hyperlink","range":"A1","sheet":"S","tooltip":"","url":""}`},
+	{"Hyperlink", func(s *WriteSession) error {
+		return s.Hyperlink("S", "A1", HyperlinkOptions{URL: new("https://example.com/"), Target: &HyperlinkTarget{Sheet: "My Data"}, DefinedName: new("Total"), Tooltip: new("t")})
+	}, `{"definedName":"Total","op":"hyperlink","range":"A1","sheet":"S","target":{"sheet":"My Data"},"tooltip":"t","url":"https://example.com/"}`},
+	{"Note", func(s *WriteSession) error { return s.Note("S", "B2", "a", NoteOptions{Author: new("")}) }, `{"at":"B2","author":"","op":"note","sheet":"S","text":"a"}`},
 	{"Note", func(s *WriteSession) error { return s.Note("", "", "", NoteOptions{}) }, `{"at":"","op":"note","sheet":"","text":""}`},
 	{"Hyperlink", func(s *WriteSession) error { return s.Hyperlink("S", "A1", HyperlinkOptions{}) }, `{"op":"hyperlink","range":"A1","sheet":"S"}`},
 	{"Hyperlink", func(s *WriteSession) error {

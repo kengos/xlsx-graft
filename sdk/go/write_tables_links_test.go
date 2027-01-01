@@ -1,7 +1,6 @@
 package xlsxgraft
 
 import (
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -17,12 +16,22 @@ func TestTheTableAndLinkMethodsWriteTheirPartsAndRemoveAutoFilterRemovesTheFilte
 
 	result := written(t, createTo(writer, path, WriteCreateOptions{}), do(
 		func(s *WriteSession) error { return s.AddSheet("S", AddSheetOptions{}) },
+		func(s *WriteSession) error { return s.AddSheet("My Data", AddSheetOptions{}) },
+		func(s *WriteSession) error {
+			return s.SetDefinedName("Total", "'My Data'!$B$2", DefinedNameOptions{})
+		},
 		func(s *WriteSession) error {
 			return s.AddTable("S", "Sales", "A1", []string{"Item", "Amount"}, TableOptions{})
 		},
 		func(s *WriteSession) error { return s.Rows("S", RowsOf([]any{"tea", 3}), RowsOptions{}) },
 		func(s *WriteSession) error {
 			return s.Hyperlink("S", "A2", HyperlinkOptions{URL: new("https://example.com/guide")})
+		},
+		func(s *WriteSession) error {
+			return s.Hyperlink("S", "D3:E3", HyperlinkOptions{Target: &HyperlinkTarget{Sheet: "My Data", Range: new("B2")}})
+		},
+		func(s *WriteSession) error {
+			return s.Hyperlink("S", "D4", HyperlinkOptions{DefinedName: new("Total")})
 		},
 		func(s *WriteSession) error { return s.Note("S", "B2", "Check", NoteOptions{Author: new("Kim")}) },
 		func(s *WriteSession) error { return s.AddSheet("F", AddSheetOptions{}) },
@@ -38,7 +47,7 @@ func TestTheTableAndLinkMethodsWriteTheirPartsAndRemoveAutoFilterRemovesTheFilte
 	holds(t, path, "xl/tables/table1.xml", `name="Sales"`)
 	holds(t, path, "xl/comments1.xml", `Check`, `Kim`)
 	first := sheetPath(t, path, "S")
-	holds(t, path, first, `<hyperlink ref="A2"`)
+	holds(t, path, first, `<hyperlink ref="A2"`, `<hyperlink ref="D3:E3" location="'My Data'!B2"`, `<hyperlink ref="D4" location="Total"`)
 	holds(t, path, strings.Replace(first, "worksheets/", "worksheets/_rels/", 1)+".rels", `Target="https://example.com/guide"`)
 	holds(t, path, sheetPath(t, path, "F"), `<autoFilter ref="A1:B2"`)
 
@@ -51,9 +60,6 @@ func TestTheTableAndLinkMethodsWriteTheirPartsAndRemoveAutoFilterRemovesTheFilte
 	}
 	if sheet := entry(t, edited, sheetPath(t, edited, "F")); strings.Contains(sheet, "<autoFilter") {
 		t.Errorf("the filter is still there: %s", sheet)
-	}
-	if _, err := os.Stat(edited); err != nil {
-		t.Fatal(err)
 	}
 }
 
