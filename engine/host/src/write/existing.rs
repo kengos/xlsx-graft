@@ -50,10 +50,11 @@ mod rows;
 mod tables;
 
 use self::formats::PendingFormats;
+use self::hyperlink::SheetLinks;
 use self::merges::HeldMerges;
 use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
-use super::links::{HeldLinks, of_relationships};
+use super::links::of_relationships;
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
@@ -96,9 +97,7 @@ pub(super) struct ExistingSheet<'s> {
     /// The tables `addTable` ops added.
     tables: HeldTables,
     /// The links `hyperlink` ops added.
-    links: HeldLinks,
-    /// The bytes the relationships of the part take.
-    relationships: usize,
+    links: SheetLinks,
     /// The table parts of the workbook that another worksheet targets too,
     /// which the rows of the sheet do not change.
     shared: Rc<SharedTables>,
@@ -142,8 +141,7 @@ impl<'s> ExistingSheet<'s> {
             merges: HeldMerges::default(),
             filter_line: None,
             tables: HeldTables::default(),
-            links: HeldLinks::default(),
-            relationships: 0,
+            links: SheetLinks::default(),
             shared,
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
@@ -177,7 +175,7 @@ impl<'s> ExistingSheet<'s> {
         let opened = SheetEdit::open(package, &part, limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
         let mut sheet = Self::new(opened, part, made);
-        sheet.relationships = of_relationships(package, index);
+        sheet.links.relationships = of_relationships(package, index);
         Ok(sheet)
     }
 
@@ -235,8 +233,8 @@ impl<'s> ExistingSheet<'s> {
             row_heights: self.heights.len(),
             tables: self.tables.count(),
             table_columns: self.tables.column_count(),
-            links: self.links.count(),
-            held_text: self.links.bytes(),
+            links: self.links.held.count(),
+            held_text: self.links.held.bytes(),
         }
     }
 }

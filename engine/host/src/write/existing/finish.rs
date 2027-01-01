@@ -83,7 +83,7 @@ impl ExistingSheet<'_> {
         }
         around.check(&tables)?;
         let had: Vec<CellRange> = edit.hyperlink_ranges().collect();
-        let links = self.links.placed(&had)?;
+        let links = self.links.held.placed(&had)?;
         let mut table_edits = following(&edit, rows.as_ref(), &tables, &self.shared);
         table_edits.extend(replaced.map(|replaced| replaced.table_edit));
         Ok(Finished {
