@@ -196,6 +196,7 @@ mod checked;
 pub mod core_properties;
 mod deflate;
 mod edit;
+mod entity;
 mod error;
 pub mod formula;
 mod inflate;

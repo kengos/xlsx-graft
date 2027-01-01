@@ -1,4 +1,4 @@
-//! The text a reference stands for, inside a `definedName`.
+//! [`resolve`]: the text that a reference (`&amp;`, `&#65;`) stands for.
 
 use xlsx_graft_xml::events::BytesRef;
 
@@ -13,10 +13,10 @@ const ENTITIES: [(&str, char); 5] = [
 ];
 
 /// The text a reference the XML reader admitted stands for.
-pub(super) fn resolve(reference: &BytesRef<'_>) -> String {
+pub(crate) fn resolve(reference: &BytesRef<'_>) -> String {
     let named = ENTITIES.iter().find(|(name, _)| *name == &**reference);
     let c = reference.resolve_char_ref().ok().flatten();
-    (c.or(named.map(|&(_, c)| c)))
+    c.or(named.map(|&(_, c)| c))
         .map(String::from)
         .unwrap_or_default()
 }
