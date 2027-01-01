@@ -2,10 +2,11 @@
 //! wire strings it may and may not use.
 
 use crate::{
-    Code, DecidedBy, Diagnostic, Diagnostics, Echo, EncodingReason, FormulaMalformedReason,
-    FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal, OptionalNumber, PartKind,
-    PartNameReason, RowArgs, SchemaReason, SettingReason, Severity, SheetNameReason, TargetApp,
-    TargetFallback, TargetList, TargetReason, ZipDirectoryReason, ZipHeaderField,
+    Code, DataLimit, DataReason, DecidedBy, Diagnostic, Diagnostics, Echo, EncodingReason,
+    FormulaMalformedReason, FunctionDenial, InflateReason, Limit, Location, OpReason, OpRefusal,
+    OptionalNumber, PartKind, PartNameReason, RowArgs, SchemaReason, SettingReason, Severity,
+    SheetNameReason, TargetApp, TargetFallback, TargetList, TargetReason, ZipDirectoryReason,
+    ZipHeaderField,
 };
 
 /// Every wire string a code once had and no longer has. A removed code's
@@ -756,6 +757,64 @@ fn sample(code: Code) -> (Diagnostic, Location) {
                 .with_line(4)
                 .with_pointer("/rows/2/cells/1")
                 .with_place("B3"),
+        ),
+        Code::DefinitionsInvalid => (
+            Diagnostic::DefinitionsInvalid {
+                key: Echo::new("type"),
+                reason: DataReason::NotAllowed,
+                detail: Echo::new("the definitions root must be `type: object` with `properties`"),
+                line: OptionalNumber(None),
+                column: OptionalNumber(None),
+            },
+            Location::default(),
+        ),
+        Code::ParamsInvalid => (
+            Diagnostic::ParamsInvalid {
+                key: Echo::new("a"),
+                reason: DataReason::NonFinite,
+                detail: Echo::new("the number `NaN` is not finite"),
+                line: OptionalNumber(Some(1)),
+                column: OptionalNumber(Some(4)),
+            },
+            Location::default(),
+        ),
+        Code::DefinitionsTooLarge => (
+            Diagnostic::DefinitionsTooLarge {
+                length: 1_048_577,
+                limit: Limit::default_of(1_048_576),
+            },
+            Location::default(),
+        ),
+        Code::ParamsTooLarge => (
+            Diagnostic::ParamsTooLarge {
+                length: 9,
+                limit: Limit::policy_of(8),
+            },
+            Location::default(),
+        ),
+        Code::DefinitionsLimitExceeded => (
+            Diagnostic::DefinitionsLimitExceeded {
+                key: Echo::new("properties.a.properties.b"),
+                exceeded: DataLimit::SchemaDepth,
+                detail: Echo::new("schema nests deeper than 1 levels"),
+                needed: 2,
+                limit: Limit::policy_of(1),
+                line: OptionalNumber(None),
+                column: OptionalNumber(None),
+            },
+            Location::default(),
+        ),
+        Code::ParamsLimitExceeded => (
+            Diagnostic::ParamsLimitExceeded {
+                key: Echo::new(""),
+                exceeded: DataLimit::TextBytes,
+                detail: Echo::new("the text of the document is over 8 bytes in all"),
+                needed: 9,
+                limit: Limit::policy_of(8),
+                line: OptionalNumber(Some(1)),
+                column: OptionalNumber(Some(1)),
+            },
+            Location::default(),
         ),
     }
 }

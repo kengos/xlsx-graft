@@ -1,0 +1,22 @@
+[package]
+name = "xlsx-graft-template"
+description = "xlsx-graft template: reads the data a template is filled with (params.json) and the document that describes it (definitions.yml), under limits the host sets, and reports what is wrong with either as diagnostics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+# Reads definitions.yml and params.json. No other crate calls it.
+docdefs = { workspace = true }
+# The type `Data::params` returns, which docdefs reads the params into.
+serde_json = { workspace = true }
+# Every problem in the two documents is returned as a Diagnostic.
+xlsx-graft-diagnostics = { workspace = true }
+
+[dev-dependencies]
+# The property tests: no bytes, documents or limits make the read panic.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

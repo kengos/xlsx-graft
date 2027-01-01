@@ -9,6 +9,7 @@ use crate::arg::ArgValue;
 use serde::{Serialize, Serializer};
 use std::fmt;
 
+pub use data::{DataLimit, DataReason};
 pub use op::{OpReason, OpRefusal};
 pub use target::{TargetApp, TargetFallback, TargetList, TargetReason};
 
@@ -281,6 +282,7 @@ reasons! {
 }
 
 // After the macro: a `macro_rules!` is in scope only below its definition.
+mod data;
 mod op;
 mod target;
 

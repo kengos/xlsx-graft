@@ -2116,5 +2116,127 @@
     "decidedBy": null,
     "fix": null,
     "origin": "<origin>"
+  },
+  {
+    "code": "definitions_invalid",
+    "severity": "error",
+    "message": "the definitions cannot be read at `type`: the definitions root must be `type: object` with `properties`",
+    "args": {
+      "key": "type",
+      "reason": "not_allowed",
+      "detail": "the definitions root must be `type: object` with `properties`"
+    },
+    "location": {},
+    "decidedBy": null,
+    "fix": null,
+    "origin": "<origin>"
+  },
+  {
+    "code": "params_invalid",
+    "severity": "error",
+    "message": "the params cannot be read (line 1, column 4): the number `NaN` is not finite",
+    "args": {
+      "key": "a",
+      "reason": "non_finite",
+      "detail": "the number `NaN` is not finite",
+      "line": 1,
+      "column": 4
+    },
+    "location": {},
+    "decidedBy": null,
+    "fix": null,
+    "origin": "<origin>"
+  },
+  {
+    "code": "definitions_too_large",
+    "severity": "error",
+    "message": "the definitions are 1048577 bytes; the limit is 1048576",
+    "args": {
+      "length": 1048577,
+      "limit": 1048576
+    },
+    "location": {},
+    "decidedBy": {
+      "kind": "limit",
+      "name": "maxDefinitionsBytes",
+      "value": 1048576,
+      "source": "default"
+    },
+    "fix": {
+      "in": "policy",
+      "line": "maxDefinitionsBytes: 1048577"
+    },
+    "origin": "<origin>"
+  },
+  {
+    "code": "params_too_large",
+    "severity": "error",
+    "message": "the params are 9 bytes; the limit is 8",
+    "args": {
+      "length": 9,
+      "limit": 8
+    },
+    "location": {},
+    "decidedBy": {
+      "kind": "limit",
+      "name": "maxParamsBytes",
+      "value": 8,
+      "source": "policy"
+    },
+    "fix": {
+      "in": "policy",
+      "line": "maxParamsBytes: 9"
+    },
+    "origin": "<origin>"
+  },
+  {
+    "code": "definitions_limit_exceeded",
+    "severity": "error",
+    "message": "the definitions are over a limit at `properties.a.properties.b`: schema nests deeper than 1 levels",
+    "args": {
+      "key": "properties.a.properties.b",
+      "exceeded": "schema_depth",
+      "detail": "schema nests deeper than 1 levels",
+      "needed": 2,
+      "limit": 1
+    },
+    "location": {},
+    "decidedBy": {
+      "kind": "limit",
+      "name": "maxSchemaDepth",
+      "value": 1,
+      "source": "policy"
+    },
+    "fix": {
+      "in": "policy",
+      "line": "maxSchemaDepth: 2"
+    },
+    "origin": "<origin>"
+  },
+  {
+    "code": "params_limit_exceeded",
+    "severity": "error",
+    "message": "the params are over a limit (line 1, column 1): the text of the document is over 8 bytes in all",
+    "args": {
+      "key": "",
+      "exceeded": "text_bytes",
+      "detail": "the text of the document is over 8 bytes in all",
+      "needed": 9,
+      "limit": 8,
+      "line": 1,
+      "column": 1
+    },
+    "location": {},
+    "decidedBy": {
+      "kind": "limit",
+      "name": "maxParamsBytes",
+      "value": 8,
+      "source": "policy"
+    },
+    "fix": {
+      "in": "policy",
+      "line": "maxParamsBytes: 9"
+    },
+    "origin": "<origin>"
   }
 ]

@@ -17,6 +17,7 @@ members = [
     "reference",
     "spool",
     "style",
+    "template",
     "verify",
     "write",
     "xml",
@@ -92,6 +93,12 @@ clap = { version = "4", default-features = false, features = [
 # near f64::MAX can be refused as out of range. It brings no dependency.
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+# Reads definitions.yml and params.json (engine/template), the two documents
+# shojiku reads too, so that both read them the same way. It bounds a
+# document's size, nesting, values and alias expansion, and names the limit a
+# document is over. Its YAML parser is serde-saphyr, which only docdefs may
+# use (deny.toml), and serde_path_to_error keeps the path of a wrong key.
+docdefs = "0.2.0"
 # The XML parser under engine/xml. No features: `encoding` would pull in
 # encoding_rs for every legacy encoding, and package XML may only be UTF-8 or
 # UTF-16 (ECMA-376-2:2021 §6.2.5), which the xml crate decodes with std. It
