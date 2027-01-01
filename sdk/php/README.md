@@ -444,7 +444,8 @@ $linked = $writer->create('linked.xlsx', function (WriteSession $book): void {
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself. An argument in brackets may be left out; give it by name:
+  package sends itself. An argument in brackets may be left out; give it by
+  name:
 
   ```text
   addSheet($name, [position:])                 cell($sheet, $at, $value, [style:, replaceFormat:])
@@ -479,22 +480,29 @@ $linked = $writer->create('linked.xlsx', function (WriteSession $book): void {
   `true` gives the cell the format of the style alone, not laid over its own.
 - The string keys of an array may be snake_case or camelCase (`wrap_text` or
   `wrapText`); two of one array that are the same in camelCase throw an
-  `InvalidArgumentException`. An op that has no method is
-  written with `rawOp`, an array with the engine's names as they are: it renames no key. It refuses
+  `InvalidArgumentException`. An op that has no method is written with `rawOp`,
+  an array with the engine's names as they are: it renames no key. It refuses
   the op `save` with an `InvalidArgumentException` and sends nothing of it: the
   writer saves when `build` returns.
 - Call `addTable` before the rows of the table on a sheet the session added. A
   `tableStyle` of `'none'` is no style, left out it is `TableStyleMedium2`, and
-  without `lastRow` the table ends at the last row of the sheet. An `autoFilter`
-  of `null` removes the filter. `hyperlink` takes one of `url`, `target`
+  without `lastRow` the table ends at the last row the sheet has when the
+  workbook is saved, whatever its columns, and at least at the row below the
+  header: give it when something else is below the table. A `lastRow` that is
+  given is at least the row below the header row. An `autoFilter` of `null`
+  removes the filter. `hyperlink` adds a link to a cell or a range, or replaces
+  the link of the same range; it takes one of `url`, `target`
   (`['sheet' => ..., 'range' => ...]`, the range optional) and `definedName`,
-  and writes no text and no format. `note` replaces the note of the cell.
+  and writes no text and no format. A link that shares a cell with another and
+  has not the same range is refused when the workbook is saved
+  (`hyperlink_overlap`). `note` replaces the note of the cell.
 - For an argument that may be left out, `null` is the same as leaving it out,
   and an empty array is sent. The `null` of `cell`'s `$value`, `columnWidth`'s
-  `$width` and `rowHeight`'s `$height` is sent, and removes the value, the width
-  or the height. A `null` inside an array is sent too, and the engine refuses it
-  for a key of a style, of `allow` or of a column, and for the `row` or the `height` of a
-  row: leave out a key that has no value.
+  `$width`, `rowHeight`'s `$height` and `autoFilter`'s `$range` is sent, and
+  removes the value, the width, the height or the filter. A `null` inside an
+  array is sent too, and the engine refuses it for a key of a style, of `allow`,
+  of `target` or of a column, and for the `row` or the `height` of a row: leave
+  out a key that has no value.
 - **To write a style alone, call `styleCell`**: `cell` with a `null` value
   empties the cell. PHP reads an array key that does not exist as `null`, with
   only a warning, so a misspelled key empties a cell, or leaves a column empty.
