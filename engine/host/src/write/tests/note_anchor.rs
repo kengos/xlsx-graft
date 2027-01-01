@@ -86,3 +86,27 @@ fn a_frame_is_as_wide_as_the_columns_the_worksheet_shows() {
     let all = r#"<cols><col min="1" max="16384" hidden="1"/></cols>"#;
     assert_eq!(anchor(all, "B2"), "0, 0, 0, 10, 0, 0, 4, 4");
 }
+
+#[test]
+fn a_hidden_column_has_no_width_whatever_an_op_gives_it() {
+    let main = super::auto_filter::MAIN;
+    for hidden in ["1", "true"] {
+        let col = format!(r#"<col min="3" max="6" width="9" customWidth="1" hidden="{hidden}"/>"#);
+        let sheet =
+            format!(r#"<worksheet xmlns="{main}"><cols>{col}</cols><sheetData/></worksheet>"#);
+        let input = book(&sheet, &rels(""));
+        for width in ["20", "null"] {
+            let op =
+                format!(r#"{{"op":"columnWidth","sheet":"Data","columns":"C:F","width":{width}}}"#);
+            let (_, bytes) = written(&[OPEN, &op, &note("B2", "a", ""), SAVE], Some(&input));
+            assert_eq!(
+                anchors(&bytes),
+                ["6, 15, 0, 10, 8, 15, 4, 4"],
+                "hidden={hidden:?} width={width}"
+            );
+            // The op leaves the columns hidden.
+            let hidden = format!(r#"hidden="{hidden}""#);
+            assert!(part(&bytes, "xl/worksheets/sheet1.xml").contains(&hidden));
+        }
+    }
+}

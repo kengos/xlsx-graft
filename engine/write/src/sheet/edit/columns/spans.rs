@@ -1,6 +1,7 @@
-//! [`SheetEdit::column_spans`]: how wide each column is shown: as the table of
-//! widths says, then the `cols` of the part, then its `sheetFormatPr`. The part
-//! is read again, up to its `sheetData`, and only for the caller that asks.
+//! [`SheetEdit::column_spans`]: how wide each column is shown: not at all when the
+//! part hides it, then as the table of widths says, then the `cols` of the part,
+//! then its `sheetFormatPr`. The part is read again, up to its `sheetData`, and
+//! only for the caller that asks.
 
 use super::ColumnOps;
 use super::stream::columns_of;
@@ -23,6 +24,8 @@ struct Given {
     /// The `col`s in ascending order: one that does not start after those before
     /// it is left out.
     cols: Vec<Run>,
+    /// The first column of each of the `cols` that is hidden, in ascending order.
+    hidden: Vec<u16>,
 }
 
 /// The pixels of the width that the attribute `key` of `start` gives, `None`
@@ -32,16 +35,20 @@ fn width(start: &BytesStart<'_>, key: &str) -> Option<Option<u32>> {
     Some(text.trim().parse().ok().and_then(pixels))
 }
 
-/// The columns of `col`, hidden ones having no pixels; `None` for a `col` that is
-/// not for columns in order, or whose `width` is none that Excel takes.
+/// The columns of `col`; `None` for a `col` that is not for columns in order, or
+/// whose `width` is none that Excel takes.
 fn run(col: &BytesStart<'_>) -> Option<Run> {
     let (first, last) = columns_of(col)?;
     let pixels = match width(col, "width") {
         Some(pixels) => Some(pixels?),
         None => None,
     };
-    let hidden = attribute(col, "hidden").is_some_and(|flag| flag == "1" || flag == "true");
-    Some((first, last, if hidden { Some(0) } else { pixels }))
+    Some((first, last, pixels))
+}
+
+/// Whether the columns of `col` are hidden.
+fn is_hidden(col: &BytesStart<'_>) -> bool {
+    attribute(col, "hidden").is_some_and(|flag| flag == "1" || flag == "true")
 }
 
 /// Reads the part up to its `sheetData`.
@@ -73,7 +80,10 @@ fn scan(reader: &mut PartReader<'_>) -> Result<Option<Given>, XmlStreamError> {
             }
             2 if in_cols && is("col") => {
                 let after = given.cols.last().map_or(0, |(_, last, _)| *last);
-                given.cols.extend(run(&start).filter(|run| run.0 > after));
+                let run = run(&start).filter(|run| run.0 > after);
+                let hidden = run.filter(|_| is_hidden(&start));
+                given.hidden.extend(hidden.map(|(first, ..)| first));
+                given.cols.extend(run);
             }
             _ => {}
         }
@@ -82,14 +92,23 @@ fn scan(reader: &mut PartReader<'_>) -> Result<Option<Given>, XmlStreamError> {
 }
 
 impl ColumnOps {
-    /// The columns of `given` with the widths of the table laid over them.
+    /// The columns of `given` with the widths of the table laid over them, but for
+    /// those that are hidden: a width set leaves a `col` hidden.
     fn over(&self, given: Given) -> ColumnSpans {
-        let Given { default, cols } = given;
+        let Given {
+            default,
+            cols,
+            hidden,
+        } = given;
+        let is_hidden = |first: u16| hidden.binary_search(&first).is_ok();
         let under = ColumnSpans::new(cols, default);
         let runs = under.iter().flat_map(|span| {
+            // A span begins where the `col` it is of does.
+            let is_hidden = is_hidden(span.first);
             let pieces = self.pieces(span.first, span.last).into_iter();
             pieces.map(move |piece| {
                 let pixels = match piece.width {
+                    _ if is_hidden => Some(0),
                     Some(width) => width.and_then(pixels),
                     None => Some(span.pixels),
                 };
@@ -101,11 +120,12 @@ impl ColumnOps {
 }
 
 impl SheetEdit {
-    /// How wide each column of the sheet is once the calls are applied: the
+    /// How wide each column of the sheet is once the calls are applied: 0 for one
+    /// that the `cols` of the part hide, whatever width a call gave it, then the
     /// width [`set_column_width`](Self::set_column_width) gave it, or that of the
-    /// `cols` of the part (0 for a hidden column), or that of its
-    /// `sheetFormatPr`, or 64 pixels. A `width` that Excel does not take is as if
-    /// it were not there. `package` is the one the sheet was opened from.
+    /// `cols`, or that of the `sheetFormatPr` of the part, or 64 pixels.
+    /// A `width` that Excel does not take is as if it were not there. `package` is
+    /// the one the sheet was opened from.
     ///
     /// # Errors
     ///

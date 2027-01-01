@@ -116,6 +116,24 @@ fn the_widths_of_the_calls_come_first() {
 }
 
 #[test]
+fn a_hidden_column_comes_before_the_widths_of_the_calls() {
+    let xml = sheet(
+        r#"<cols><col min="2" max="5" width="9" hidden="1"/><col min="6" max="6" hidden="true"/><col min="7" max="7" width="0"/></cols><sheetData/>"#,
+    );
+    let got = spans(&xml, |edit| {
+        edit.set_column_width(1, 3, Some(1.4)).unwrap();
+        edit.set_column_width(5, 7, None).unwrap();
+    });
+    let pixels = |column: u16| {
+        let mut spans = got.iter();
+        let span = spans.find(|(first, last, _)| (*first..=*last).contains(&column));
+        span.unwrap().2
+    };
+    let first: Vec<u32> = (1..=8).map(pixels).collect();
+    assert_eq!(first, [10, 0, 0, 0, 0, 0, 64, 64]);
+}
+
+#[test]
 fn a_part_that_is_not_in_the_package_has_the_widths_of_the_calls() {
     let edit = super::open(&sheet(r#"<cols><col min="1" max="1" width="0"/></cols>"#));
     let mut other = package(zip(&[], &[]));
