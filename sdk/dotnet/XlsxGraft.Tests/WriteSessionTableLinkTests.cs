@@ -72,6 +72,27 @@ public sealed class WriteSessionTableLinkTests
     }
 
     [Fact]
+    public void A_null_for_every_required_argument_is_sent_as_null()
+    {
+        writer.CreateBytes(session =>
+        {
+            session.AddTable(null!, null!, null!, null!);
+            session.Hyperlink(null!, null!);
+            session.Note(null!, null!, null!);
+        });
+
+        Assert.Equal(
+            [
+                "{\"op\":\"create\"}",
+                "{\"op\":\"addTable\",\"sheet\":null,\"name\":null,\"at\":null,\"columns\":null}",
+                "{\"op\":\"hyperlink\",\"sheet\":null,\"range\":null}",
+                "{\"op\":\"note\",\"sheet\":null,\"at\":null,\"text\":null}",
+                "{\"op\":\"save\"}",
+            ],
+            spy.Lines);
+    }
+
+    [Fact]
     public void Hyperlink_sends_the_keys_of_the_target_in_camelCase()
     {
         var target = new JsonObject { ["a_b"] = 1 };
@@ -88,6 +109,20 @@ public sealed class WriteSessionTableLinkTests
         writer.CreateBytes(session => Assert.Throws<ArgumentException>(() => session.AddTable("S", "T", "A1", ["\uD800"])));
 
         Assert.Equal(["{\"op\":\"create\"}", "{\"op\":\"save\"}"], spy.Lines);
+    }
+
+    [Fact]
+    public void A_call_of_AddTable_whose_columns_throw_is_counted()
+    {
+        var throwing = Enumerable.Range(0, 1).Select<int, string>(_ => throw new NotSupportedException());
+
+        var result = writer.CreateBytes(session =>
+        {
+            Assert.Throws<NotSupportedException>(() => session.AddTable("S", "T", "A1", throwing));
+            session.AddSheet("");
+        });
+
+        Assert.Equal(new WriteOutputStop(1, null), result.Value!.Stop);
     }
 
     [Fact]
