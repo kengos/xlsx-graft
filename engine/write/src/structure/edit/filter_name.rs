@@ -4,8 +4,7 @@
 use super::StructureEdit;
 use super::state::{Scope, State};
 use crate::sheet::CellRange;
-use crate::structure::names::has_forbidden;
-use crate::structure::{SheetNameFault, StructureError, sheet_prefix};
+use crate::structure::{StructureError, sheet_prefix};
 use xlsx_graft_cell::CellRef;
 
 /// The name Excel keeps the range of a sheet's filter in, scoped to the sheet
@@ -40,9 +39,10 @@ impl StructureEdit<'_> {
     /// [`StructureError::SheetMissing`], and for a range:
     ///
     /// - [`StructureError::SheetNameInvalid`] with
-    ///   [`SheetNameFault::Character`] when the name the workbook gives the
-    ///   sheet holds one of `[ ] : * ? / \`, so that no formula can name the
-    ///   sheet. A name that breaks another rule is taken;
+    ///   [`SheetNameFault::Character`](crate::structure::SheetNameFault::Character)
+    ///   when the name the workbook gives the sheet holds one of
+    ///   `[ ] : * ? / \`, so that no formula can name the sheet. A name that
+    ///   breaks another rule is taken;
     /// - [`StructureError::DefinedNameTable`] when a table has the name, letter
     ///   case aside;
     /// - [`StructureError::DefinedNamesTooMany`] for a name to add when the
@@ -66,27 +66,22 @@ impl State<'_> {
         sheet: &str,
         range: Option<CellRange>,
     ) -> Result<(), StructureError> {
-        let (_, entry) = self.find_sheet(sheet)?;
-        let scope = Scope::Sheet(entry.key);
         match range {
             Some(range) => {
-                if has_forbidden(&entry.name) {
-                    return Err(StructureError::SheetNameInvalid {
-                        name: entry.name.clone(),
-                        reason: SheetNameFault::Character,
-                    });
-                }
+                let entry = self.find_referable(sheet)?;
+                let scope = Scope::Sheet(entry.key);
+                let formula = absolute(&entry.name, range);
                 if let Some(table) = self.tables.find(FILTER_NAME) {
                     return Err(StructureError::DefinedNameTable {
                         name: FILTER_NAME.to_owned(),
                         table: table.to_owned(),
                     });
                 }
-                let formula = absolute(&entry.name, range);
                 self.put_name(FILTER_NAME, FILTER_NAME, scope, &formula)
             }
             None => {
-                self.drop_names(FILTER_NAME, scope);
+                let (_, entry) = self.find_sheet(sheet)?;
+                self.drop_names(FILTER_NAME, Scope::Sheet(entry.key));
                 Ok(())
             }
         }

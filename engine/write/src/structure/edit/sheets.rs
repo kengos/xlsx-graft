@@ -7,7 +7,8 @@ use super::change::{Change, Deleted};
 use super::state::{Origin, Scope, SheetEntry, State};
 use crate::PartWriter;
 use crate::structure::model::SheetState;
-use crate::structure::{StructureError, check_sheet_name};
+use crate::structure::names::has_forbidden;
+use crate::structure::{SheetNameFault, StructureError, check_sheet_name};
 
 impl<'r> State<'r> {
     /// Adds a sheet named `name` at position `at` (after the last sheet when
@@ -127,5 +128,24 @@ impl<'r> State<'r> {
             .ok_or_else(|| StructureError::SheetMissing {
                 name: name.to_owned(),
             })
+    }
+
+    /// The entry of the sheet `name`, as [`find_sheet`](Self::find_sheet) finds
+    /// it, when a reference can name the sheet.
+    ///
+    /// # Errors
+    ///
+    /// [`StructureError::SheetMissing`], and
+    /// [`StructureError::SheetNameInvalid`] with [`SheetNameFault::Character`]
+    /// when the name the workbook gives the sheet holds one of `[ ] : * ? / \`.
+    pub(super) fn find_referable(&self, name: &str) -> Result<&SheetEntry, StructureError> {
+        let (_, entry) = self.find_sheet(name)?;
+        if has_forbidden(&entry.name) {
+            return Err(StructureError::SheetNameInvalid {
+                name: entry.name.clone(),
+                reason: SheetNameFault::Character,
+            });
+        }
+        Ok(entry)
     }
 }

@@ -5,8 +5,7 @@
 use super::StructureEdit;
 use super::state::Scope;
 use crate::sheet::CellRange;
-use crate::structure::names::has_forbidden;
-use crate::structure::{SheetNameFault, StructureError, sheet_prefix};
+use crate::structure::{StructureError, sheet_prefix};
 
 /// The identity of a sheet in a [`StructureEdit`]: it stays that of the sheet
 /// when the sheet is renamed or moved, and is never given to another sheet.
@@ -19,17 +18,12 @@ impl StructureEdit<'_> {
     /// # Errors
     ///
     /// [`StructureError::SheetMissing`], and
-    /// [`StructureError::SheetNameInvalid`] with [`SheetNameFault::Character`]
+    /// [`StructureError::SheetNameInvalid`] with
+    /// [`SheetNameFault::Character`](crate::structure::SheetNameFault::Character)
     /// when the name the workbook gives the sheet holds one of `[ ] : * ? / \`,
     /// so that no reference can name the sheet.
     pub fn sheet_key(&self, name: &str) -> Result<SheetKey, StructureError> {
-        let (_, entry) = self.state.find_sheet(name)?;
-        if has_forbidden(&entry.name) {
-            return Err(StructureError::SheetNameInvalid {
-                name: entry.name.clone(),
-                reason: SheetNameFault::Character,
-            });
-        }
+        let entry = self.state.find_referable(name)?;
         Ok(SheetKey(entry.key))
     }
 
