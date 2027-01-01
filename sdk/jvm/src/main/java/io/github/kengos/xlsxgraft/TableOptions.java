@@ -1,7 +1,6 @@
 package io.github.kengos.xlsxgraft;
 
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
@@ -72,12 +71,6 @@ public final class TableOptions {
   }
 
   private TableOptions with(String key, Object value) {
-    Map<String, Object> copy = new LinkedHashMap<>(members);
-    if (value == null) {
-      copy.remove(key);
-    } else {
-      copy.put(key, value);
-    }
-    return new TableOptions(Collections.unmodifiableMap(copy));
+    return new TableOptions(OpMap.with(members, key, value));
   }
 }

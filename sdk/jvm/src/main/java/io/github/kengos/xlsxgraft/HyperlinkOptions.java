@@ -107,12 +107,6 @@ public final class HyperlinkOptions {
   }
 
   private HyperlinkOptions with(String key, Object value) {
-    Map<String, Object> copy = new LinkedHashMap<>(members);
-    if (value == null) {
-      copy.remove(key);
-    } else {
-      copy.put(key, value);
-    }
-    return new HyperlinkOptions(Collections.unmodifiableMap(copy));
+    return new HyperlinkOptions(OpMap.with(members, key, value));
   }
 }
