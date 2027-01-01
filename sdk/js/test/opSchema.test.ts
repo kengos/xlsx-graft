@@ -282,7 +282,7 @@ describe('the methods of a write session', () => {
   it('include one named after each op the writer does not send itself, but for those with none yet', () => {
     const ops = schema.properties.op.enum.filter((op) => !['create', 'open', 'save'].includes(op));
     const without = ops.filter((op) => !(op in Session.prototype));
-    expect(ops).toHaveLength(22);
+    expect(ops).toHaveLength(23);
     expect(without).toEqual(WITHOUT_METHOD);
   });
 });

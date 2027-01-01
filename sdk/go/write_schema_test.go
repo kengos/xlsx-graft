@@ -191,7 +191,7 @@ func schemaObjects(t *testing.T) (ops, defs map[string]schemaObject) {
 	// A Formula is the tagged cell whose tag is `formula`, so it needs that key.
 	ops["cellTags"] = schemaObject{Properties: tags.Properties, Required: []string{"formula"}}
 	ops["column"], ops["row"] = schema.Defs["column"], schema.Defs["row"]
-	if len(ops) != 28 || len(cell.Properties) != 17 {
+	if len(ops) != 29 || len(cell.Properties) != 17 {
 		t.Fatalf("%d ops, and `cell` has %d keys", len(ops), len(cell.Properties))
 	}
 	return ops, schema.Defs
