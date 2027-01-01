@@ -3,9 +3,10 @@
 
 use super::NewWorksheet;
 use super::columns::ColumnWidth;
+use xlsx_graft_cell::CellRef;
 
 /// The last column, XFD.
-const LAST: u16 = 16_384;
+const LAST: u16 = CellRef::MAX_COLUMN;
 
 /// The pixels of a column that nothing gives a width: those of Excel for the
 /// font Calibri 11.
