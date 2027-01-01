@@ -1,4 +1,4 @@
-//! `sheet_key`, `sheet_name`, `names_by_key`, `has_defined_name` and `link_location`: what a
+//! `sheet_key`, `names_by_key`, `has_defined_name` and `link_location`: what a
 //! link inside the workbook goes to, before and after the sheets change.
 
 use super::open;
@@ -13,16 +13,14 @@ fn at(sheet: &str, range: &str) -> String {
 fn a_key_names_the_same_sheet_after_a_rename_and_a_move_and_none_after_a_delete() {
     let mut edit = open(&["A", "B"], "");
     edit.add_sheet("New", Some(2), None).unwrap();
-    let keys = ["a", "B", "NEW"].map(|name| edit.sheet_key(name).unwrap());
+    let keys = ["a", "B", "NEW"].map(|name| edit.sheet_key(name).unwrap().0);
     let names = |edit: &crate::structure::StructureEdit<'_>| {
-        let named = keys.map(|key| edit.sheet_name(key).map(str::to_owned));
         let by_key = edit.names_by_key();
         assert_eq!(by_key.len(), edit.sheet_names().count());
-        let found = keys.map(|key| by_key.get(&key).map(|name| (*name).to_owned()));
-        assert_eq!(found, named);
-        named
+        keys.map(|key| by_key.get(&key).map(|name| (*name).to_owned()))
     };
     let some = |names: [&str; 3]| names.map(|name| Some(name.to_owned()));
+    assert_eq!(edit.sheet_key("NEW"), Ok((keys[2], "New")));
     assert_eq!(names(&edit), some(["A", "B", "New"]));
     edit.rename_sheet("A", "First").unwrap();
     edit.move_sheet("First", 2).unwrap();

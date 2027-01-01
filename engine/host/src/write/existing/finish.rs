@@ -82,7 +82,11 @@ impl ExistingSheet<'_> {
             around.check_replaced(replaced.range, replaced.line)?;
         }
         around.check(&tables)?;
-        let had: Vec<CellRange> = edit.hyperlink_ranges().collect();
+        // Only a link added is compared with those the part has.
+        let had: Vec<CellRange> = match self.links.held.count() {
+            0 => Vec::new(),
+            _ => edit.hyperlink_ranges().collect(),
+        };
         let links = self.links.held.placed(&had)?;
         let mut table_edits = following(&edit, rows.as_ref(), &tables, &self.shared);
         table_edits.extend(replaced.map(|replaced| replaced.table_edit));

@@ -14,7 +14,8 @@ use std::collections::HashMap;
 pub struct SheetKey(usize);
 
 impl StructureEdit<'_> {
-    /// The key of the sheet `name` (letter case aside), for a link to it.
+    /// The key of the sheet `name` (letter case aside), for a link to it, and the
+    /// name the workbook gives it now.
     ///
     /// # Errors
     ///
@@ -23,17 +24,9 @@ impl StructureEdit<'_> {
     /// [`SheetNameFault::Character`](crate::structure::SheetNameFault::Character)
     /// when the name the workbook gives the sheet holds one of `[ ] : * ? / \`,
     /// so that no reference can name the sheet.
-    pub fn sheet_key(&self, name: &str) -> Result<SheetKey, StructureError> {
+    pub fn sheet_key(&self, name: &str) -> Result<(SheetKey, &str), StructureError> {
         let entry = self.state.find_referable(name)?;
-        Ok(SheetKey(entry.key))
-    }
-
-    /// The name the sheet of `key` has now, `None` once the sheet was deleted.
-    #[must_use]
-    pub fn sheet_name(&self, key: SheetKey) -> Option<&str> {
-        let mut sheets = self.state.sheets.iter();
-        let sheet = sheets.find(|sheet| sheet.key == key.0)?;
-        Some(&sheet.name)
+        Ok((SheetKey(entry.key), &entry.name))
     }
 
     /// The name each sheet has now, by its key, for many links at once. A sheet

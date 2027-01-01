@@ -76,7 +76,6 @@ fn cells(
         return Err(refused(OpRefusal::NotWorksheet, ""));
     }
     let character = refused(OpRefusal::SheetNameInvalid, "character");
-    let key = key.map_err(|_| character)?;
-    let name = edit.sheet_name(key).unwrap_or(sheet);
+    let (key, name) = key.map_err(|_| character)?;
     Ok((Goes::Cells(key, range), Some(link_location(name, range))))
 }
