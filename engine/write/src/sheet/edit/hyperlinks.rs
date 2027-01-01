@@ -1,6 +1,6 @@
 //! The links of a `SheetEdit`: the `hyperlink`s the part has, those
 //! `remove_hyperlinks` removed and those `add_hyperlink` added, and the
-//! relationships that no link uses any more. `hyperlinks/stream.rs` writes
+//! relationships that nothing names any more. `hyperlinks/stream.rs` writes
 //! them.
 
 mod stream;
@@ -37,6 +37,9 @@ pub(super) struct HyperlinksEdit {
     /// removed, so that calls for a range look at each of its entries once: made
     /// by the first call that looks for one.
     by_range: Option<BTreeSet<(CellRange, usize)>>,
+    /// The numbers of the relationships that something other than a link of the
+    /// part names.
+    named_elsewhere: BTreeSet<u32>,
     /// How many of `entries` are removed.
     removed: usize,
     added: Vec<Hyperlink>,
@@ -44,8 +47,9 @@ pub(super) struct HyperlinksEdit {
 
 impl HyperlinksEdit {
     /// `held` is the `ref` of each `hyperlink` of the part and what its `r:id`
-    /// names.
-    pub(super) fn new(held: Vec<(Option<CellRange>, Via)>) -> Self {
+    /// names; `named_elsewhere` is the relationships that something else of the
+    /// part names.
+    pub(super) fn new(held: Vec<(Option<CellRange>, Via)>, named_elsewhere: BTreeSet<u32>) -> Self {
         let entries = held.into_iter().map(|(range, via)| Entry {
             range,
             via,
@@ -53,6 +57,7 @@ impl HyperlinksEdit {
         });
         Self {
             entries: entries.collect(),
+            named_elsewhere,
             by_range: None,
             removed: 0,
             added: Vec::new(),
@@ -112,7 +117,7 @@ impl HyperlinksEdit {
         };
         let mut released: BTreeSet<u32> = numbers(true).collect();
         if !released.is_empty() {
-            for number in numbers(false) {
+            for number in numbers(false).chain(self.named_elsewhere.iter().copied()) {
                 released.remove(&number);
             }
         }
@@ -181,8 +186,8 @@ impl SheetEdit {
 
     /// Removes the links of the part with the corners of `range`, and returns
     /// how many. [`apply`](Self::apply) also leaves out of the package the
-    /// relationship to what is outside the workbook that no link of the sheet
-    /// uses any more. A link that [`add_hyperlink`](Self::add_hyperlink) added is
+    /// relationship to what is outside the workbook that nothing of the sheet
+    /// names any more. A link that [`add_hyperlink`](Self::add_hyperlink) added is
     /// not removed.
     pub fn remove_hyperlinks(&mut self, range: CellRange) -> usize {
         self.hyperlinks.remove(range)

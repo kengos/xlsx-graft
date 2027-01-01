@@ -3,8 +3,8 @@
 //! not kept.
 
 use super::tag::attribute;
-use crate::structure::is_relationship_id;
-use std::collections::HashMap;
+use crate::structure::{in_relationships, is_relationship_id};
+use std::collections::{BTreeSet, HashMap};
 use std::io::BufRead;
 use xlsx_graft_package::Relationship;
 use xlsx_graft_xml::XmlStreamReader;
@@ -47,5 +47,27 @@ impl RelationshipNumbers {
             let number = attribute(start, id.key.as_ref()).and_then(|id| self.0.get(&id));
             number.map_or(Via::Unknown, |&number| Via::Relationship(number))
         })
+    }
+
+    /// Adds to `named` the relationships that the attributes of `start`, read by
+    /// `reader`, in the namespace of the relationships name: an `r:id`, an
+    /// `r:embed` or another.
+    pub(super) fn note<R: BufRead>(
+        &self,
+        reader: &XmlStreamReader<R>,
+        start: &BytesStart<'_>,
+        named: &mut BTreeSet<u32>,
+    ) {
+        // An attribute with no prefix is in no namespace: nothing is looked up
+        // for the cells of a sheet, which have none.
+        if self.0.is_empty() || !start.attributes_raw().contains(':') {
+            return;
+        }
+        for held in start.attributes().flatten() {
+            if in_relationships(&reader.resolve_attribute(held.key).0) {
+                let value = attribute(start, held.key.as_ref());
+                named.extend(value.and_then(|id| self.0.get(&id)));
+            }
+        }
     }
 }

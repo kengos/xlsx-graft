@@ -38,11 +38,15 @@ pub(super) const WORKSHEET_MEDIA: &str =
 pub(crate) const PIVOT_CACHE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotcachedefinition+xml";
 
+/// Whether the namespace is that of the relationships, Transitional or Strict.
+pub(crate) fn in_relationships(namespace: &ResolveResult<'_>) -> bool {
+    matches!(namespace, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(ns))
+}
+
 /// Whether the attribute is an `r:id`: an `id` in the namespace of the
 /// relationships, Transitional or Strict, whatever its prefix.
 pub(crate) fn is_relationship_id((namespace, name): &(ResolveResult<'_>, LocalName<'_>)) -> bool {
-    name.as_ref() == "id"
-        && matches!(namespace, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(ns))
+    name.as_ref() == "id" && in_relationships(namespace)
 }
 
 /// The flavor of a workbook: 1 for Strict.

@@ -22,6 +22,7 @@ use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight, WorksheetChild};
+use std::collections::BTreeSet;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, Part, PartName, Presence};
@@ -67,6 +68,9 @@ struct Scan {
     merges: Vec<Entry>,
     /// The `ref` of each `hyperlink`, and what its `r:id` names.
     hyperlinks: Vec<(Option<CellRange>, Via)>,
+    /// The relationships of the sheet that an element other than a `hyperlink`
+    /// names, by their numbers.
+    named_elsewhere: BTreeSet<u32>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
@@ -93,6 +97,12 @@ impl Scan {
             (self.depth, opened),
             reader.offset(),
         );
+        let in_links = self.depth == 2 && self.section == Some(Section::Hyperlinks);
+        if in_links && is("hyperlink") {
+            (self.hyperlinks).push((range_of(start), numbers.via(reader, start)));
+        } else {
+            numbers.note(reader, start, &mut self.named_elsewhere);
+        }
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
@@ -110,9 +120,6 @@ impl Scan {
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
                 self.merges.push(Entry::new(range_of(start)));
-            }
-            2 if self.section == Some(Section::Hyperlinks) && is("hyperlink") => {
-                (self.hyperlinks).push((range_of(start), numbers.via(reader, start)));
             }
             2 if self.section == Some(Section::TableParts) && is("tablePart") => {
                 self.table_parts += 1;
@@ -235,7 +242,7 @@ impl SheetEdit {
             // diagnostic already; any other is one of the host.
             Err(error) => return if stopped { Ok(None) } else { Err(error.into()) },
         };
-        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks);
+        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks, scan.named_elsewhere);
         let Some(tables) = tables::read(package, index, &limits.xml, diagnostics)? else {
             return Ok(None);
         };

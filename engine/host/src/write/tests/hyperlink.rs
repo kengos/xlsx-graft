@@ -370,3 +370,30 @@ fn a_link_and_a_table_on_a_sheet_that_writes_its_elements_with_r_are_read_back()
         )
     );
 }
+
+#[test]
+fn a_relationship_that_something_else_of_the_sheet_names_stays_when_its_link_is_replaced() {
+    let others = concat!(
+        r#"<extLst><ext uri="{1}"><x:a xmlns:x="urn:x" n="1"><x:b r:embed="rId2"/></x:a></ext>"#,
+        r#"<ext uri="{2}"><x:a xmlns:x="urn:x" xmlns:s="http://purl.oclc.org/ooxml/officeDocument/relationships" s:id="rId3"/></ext></extLst>"#,
+    );
+    let held: String = (1..=3)
+        .map(|n| format!(r#"<hyperlink ref="A{n}" r:id="rId{n}"/>"#))
+        .collect();
+    let related = ["rId1", "rId2", "rId3"].map(|id| link_rel(id, "https://example.com/old"));
+    let input = linked(
+        &format!("<hyperlinks>{held}</hyperlinks>{others}"),
+        &related.concat(),
+    );
+    let ops = ["A1", "A2", "A3"].map(|at| link(at, r#""definedName":"Total""#));
+    let lines = [OPEN, &ops[0], &ops[1], &ops[2], SAVE];
+    let (_, bytes) = written(&lines, Some(&input));
+    let links: String = (1..=3)
+        .map(|n| format!(r#"<hyperlink ref="A{n}" location="Total"/>"#))
+        .collect();
+    assert_eq!(
+        links_of(&bytes),
+        format!("<hyperlinks>{links}</hyperlinks>{others}")
+    );
+    assert_eq!(relationships_of(&bytes), related[1..].concat());
+}

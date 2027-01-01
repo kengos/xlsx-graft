@@ -286,3 +286,20 @@ fn a_link_never_declares_the_relationships_with_the_prefix_of_its_element() {
         ))
     );
 }
+
+#[test]
+fn only_an_attribute_of_the_relationships_keeps_a_relationship_of_a_link_removed() {
+    let held = r#"<hyperlink ref="A1" r:id="rId1"/><hyperlink ref="A1" r:id="rId2"/>"#;
+    // A `hyperlink` that is not in the `hyperlinks` is something else.
+    let others = r#"<extLst><ext xmlns:x="urn:x" id="rId1" x:id="rId1"><hyperlink r:link="rId2"/></ext></extLst>"#;
+    let xml = |links: &str| sheet(&format!("<sheetData/>{links}{others}"));
+    let rels = external("rId1", "hyperlink") + &external("rId2", "hyperlink");
+    let before = linked(&xml(&format!("<hyperlinks>{held}</hyperlinks>")), &rels);
+    let output = run_in(before, |edit| {
+        assert_eq!(edit.remove_hyperlinks(r("A1")), 2);
+    });
+    assert_eq!(output.sheet(), xml(""));
+    let kept = external("rId2", "hyperlink");
+    let part = output.part(RELS);
+    assert!(part.contains(&format!(">{kept}</Relationships>")), "{part}");
+}
