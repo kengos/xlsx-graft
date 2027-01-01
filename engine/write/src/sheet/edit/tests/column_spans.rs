@@ -111,6 +111,25 @@ fn a_hidden_col_has_no_pixels_whatever_its_width() {
 }
 
 #[test]
+fn the_base_width_makes_the_default_when_no_default_width_can_be_read() {
+    for (format, pixels) in [
+        (r#"baseColWidth="0""#, 8),
+        (r#"baseColWidth="8""#, 64),
+        (r#"baseColWidth=" 9 ""#, 72),
+        (r#"baseColWidth="255""#, 1_792),
+        (r#"baseColWidth="10" defaultColWidth="256""#, 80),
+        (r#"baseColWidth="10" defaultColWidth="0""#, 0),
+        (r#"baseColWidth="256""#, 64),
+        (r#"baseColWidth="1.5""#, 64),
+        (r#"baseColWidth="-1""#, 64),
+        (r#"baseColWidth="""#, 64),
+    ] {
+        let format = format!("<sheetFormatPr {format}/>");
+        assert_eq!(of(&format), [(1, 16_384, pixels)], "{format}");
+    }
+}
+
+#[test]
 fn the_widths_of_the_calls_come_first() {
     let xml = sheet(
         r#"<sheetFormatPr defaultColWidth="11.25"/><cols><col min="2" max="6" width="0"/></cols><sheetData/>"#,

@@ -7,7 +7,7 @@ use super::ColumnOps;
 use super::stream::columns_of;
 use crate::error::WriteError;
 use crate::scanned::{PartReader, scanned};
-use crate::sheet::column_spans::{ColumnSpans, Run, pixels};
+use crate::sheet::column_spans::{ColumnSpans, Run, base_pixels, pixels};
 use crate::sheet::edit::SheetEdit;
 use crate::sheet::edit::name::is_main;
 use crate::sheet::edit::tag::{attribute, is_true};
@@ -50,6 +50,14 @@ fn run(col: &BytesStart<'_>) -> Option<(Run, bool)> {
     Some(((first, last, pixels), false))
 }
 
+/// The pixels of a column no `col` is for, as `format`, a `sheetFormatPr`, gives
+/// them: its `defaultColWidth`, or what its `baseColWidth` makes.
+fn default_of(format: &BytesStart<'_>) -> Option<u32> {
+    let base = || attribute(format, "baseColWidth")?.trim().parse().ok();
+    let width = width(format, "defaultColWidth").flatten();
+    width.or_else(|| base().map(base_pixels))
+}
+
 /// Reads the part up to its `sheetData`.
 fn scan(reader: &mut PartReader<'_>) -> Result<Option<Given>, XmlStreamError> {
     let mut given = Given::default();
@@ -73,8 +81,7 @@ fn scan(reader: &mut PartReader<'_>) -> Result<Option<Given>, XmlStreamError> {
             1 => {
                 in_cols = is("cols");
                 if is("sheetFormatPr") {
-                    let pixels = width(&start, "defaultColWidth").flatten();
-                    given.default = given.default.or(pixels);
+                    given.default = given.default.or_else(|| default_of(&start));
                 }
             }
             2 if in_cols && is("col") => {
@@ -122,9 +129,10 @@ impl SheetEdit {
     /// How wide each column of the sheet is once the calls are applied: 0 for one
     /// that the `cols` of the part hide, whatever width a call gave it, then the
     /// width [`set_column_width`](Self::set_column_width) gave it, or that of the
-    /// `cols`, or that of the `sheetFormatPr` of the part, or 64 pixels.
-    /// A `width` that Excel does not take is as if it were not there. `package` is
-    /// the one the sheet was opened from.
+    /// `cols`, or that of the `sheetFormatPr` of the part (its `defaultColWidth`, or
+    /// what its `baseColWidth` makes), or 64 pixels. A `width` that Excel does
+    /// not take is as if it were not there. `package` is the one the sheet was
+    /// opened from.
     ///
     /// # Errors
     ///

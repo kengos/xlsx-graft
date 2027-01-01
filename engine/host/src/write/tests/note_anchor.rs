@@ -132,3 +132,25 @@ fn a_hidden_column_has_no_width_whatever_its_own() {
         );
     }
 }
+
+#[test]
+fn a_column_without_a_width_has_the_one_the_base_width_makes() {
+    for (given, expected) in [
+        // 80 pixels: 75 rounded up to a multiple of 8.
+        (r#"baseColWidth="10""#, "2, 15, 0, 10, 3, 63, 4, 4"),
+        // 8 pixels: 5 rounded up.
+        (r#"baseColWidth="0""#, "3, 7, 0, 10, 19, 7, 4, 4"),
+        // The default width wins, 10 pixels.
+        (
+            r#"baseColWidth="10" defaultColWidth="1.4285""#,
+            "3, 5, 0, 10, 16, 3, 4, 4",
+        ),
+    ] {
+        let format = format!(r#"<sheetFormatPr {given} defaultRowHeight="15"/>"#);
+        assert_eq!(anchor_on(&format, "B2", None), expected, "{given}");
+        // A width that an op takes away is the same one.
+        let cols = r#"<cols><col min="1" max="16384" width="50" customWidth="1"/></cols>"#;
+        let both = format!("{format}{cols}");
+        assert_eq!(anchor_on(&both, "B2", Some("null")), expected, "{given}");
+    }
+}

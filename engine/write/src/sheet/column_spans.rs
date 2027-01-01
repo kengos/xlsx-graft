@@ -24,7 +24,10 @@ pub(crate) struct ColumnSpan {
 /// `None` for as many as a column that nothing gives a width.
 pub(in crate::sheet) type Run = (u16, u16, Option<u32>);
 
-/// How wide every column of a sheet is, in pixels: what a note is placed by.
+/// How wide every column of a sheet is, in pixels: what a note is placed by. That a
+/// column has no width is exact. The other widths are an estimate, for a font whose
+/// widest digit is 7 pixels, as Calibri 11 has at 100%: the font of the workbook is
+/// not read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnSpans {
     /// Runs of columns that follow one another from A to XFD.
@@ -33,10 +36,17 @@ pub struct ColumnSpans {
 
 /// The pixels of a column `width` characters wide, for a font whose widest digit
 /// is 7 pixels (Calibri 11; ECMA-376-1:2016 §18.3.1.13); `None` for a width that
-/// Excel does not take, one that is not 0 to 255.
+/// Excel does not take, one that is not 0 to 255. The 0 of a width of 0 is exact,
+/// and the others are an estimate: the widest digit of another font is not 7 pixels.
 pub(in crate::sheet) fn pixels(width: f64) -> Option<u32> {
     let pixels = || ((256.0 * width + 18.0) / 256.0 * 7.0) as u32;
     (0.0..=255.0).contains(&width).then(pixels)
+}
+
+/// The pixels of a column of a sheet whose `baseColWidth` is `characters`, for the
+/// same font: Excel adds 5 pixels and rounds up to a multiple of 8.
+pub(in crate::sheet) fn base_pixels(characters: u8) -> u32 {
+    (u32::from(characters) * 7 + 5).next_multiple_of(8)
 }
 
 impl ColumnSpans {
