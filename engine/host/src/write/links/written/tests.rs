@@ -3,14 +3,17 @@
 
 use super::written;
 use crate::failure::Failure;
+use crate::write::book::SheetPlace;
 use crate::write::links::{Goes, HeldLinks, Link};
 use crate::write::stop::Stop;
+use xlsx_graft_package::PartName;
 use xlsx_graft_write::sheet::CellRange;
 
 #[test]
 fn a_link_with_no_structure_is_an_error_and_a_sheet_with_no_link_is_not() {
+    let place = || SheetPlace::Existing(0, PartName::parse("/xl/a.xml").unwrap());
     let placed = |links: HeldLinks| links.placed(&[]).ok().unwrap();
-    let none = vec![("A", placed(HeldLinks::default()))];
+    let none = vec![(place(), placed(HeldLinks::default()))];
     let kept = written(none, None).ok().unwrap();
     assert!(kept.iter().all(|(_, links)| links.is_empty()));
 
@@ -22,7 +25,10 @@ fn a_link_with_no_structure_is_an_error_and_a_sheet_with_no_link_is_not() {
         bytes: 0,
     };
     held.hold(3, link);
-    let links = vec![("A", placed(HeldLinks::default())), ("B", placed(held))];
+    let links = vec![
+        (place(), placed(HeldLinks::default())),
+        (place(), placed(held)),
+    ];
     let Err(Stop::Failed(error)) = written(links, None) else {
         panic!("not an error of the engine");
     };

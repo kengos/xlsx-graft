@@ -2,6 +2,7 @@
 //! saves, once no op changes the sheets any more.
 
 use super::{PlacedLink, WrittenLink};
+use crate::write::book::SheetPlace;
 use crate::write::stop::Stop;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::structure::StructureEdit;
@@ -16,10 +17,10 @@ use xlsx_graft_write::structure::StructureEdit;
 /// - `Stop::Failed` for a link with no `structure`: a `hyperlink` op opens it, so
 ///   a link without one is a mistake of the engine, and it is not left out
 ///   without a word.
-pub(in super::super) fn written<P>(
-    links: Vec<(P, Vec<PlacedLink>)>,
+pub(in super::super) fn written(
+    links: Vec<(SheetPlace, Vec<PlacedLink>)>,
     structure: Option<&StructureEdit<'_>>,
-) -> Result<Vec<(P, Vec<WrittenLink>)>, Stop> {
+) -> Result<Vec<(SheetPlace, Vec<WrittenLink>)>, Stop> {
     let Some(structure) = structure else {
         let missing = "a link cannot be added: no op opened the structure of the workbook";
         let held = links.iter().any(|(_, links)| !links.is_empty());
