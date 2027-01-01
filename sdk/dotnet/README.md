@@ -310,7 +310,7 @@ value, in this example the formula in B4.
   session used after `build` returned throws `ObjectDisposedException`.
 - There is one method on the session for each op except `create`, `open` and
   `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`) and
-  `hyperlink` (`write-ops-links`), which have none yet and are written with
+  `hyperlink` and `note` (`write-ops-links`), which have none yet and are written with
   `RawOp`: `AddSheet`, `RenameSheet`, `DeleteSheet`,
   `MoveSheet`, `SetSheetState`, `ActivateSheet`, `SetDefinedName`,
   `RemoveDefinedName`, `Style`, `Rows`, `AppendRows`, `ReplaceRows`, `Cell`,

@@ -46,7 +46,7 @@ impl<R: Read + Seek> Book<'_, R> {
         };
         let (sheet, outcome) = if let Some(added) = self.added.get_mut(&sheet) {
             let structure = self.structure.as_ref();
-            let outcome = match accepted(op, |link| resolved(link, &sheet, structure)) {
+            let outcome = match accepted(op, strict, |link| resolved(link, &sheet, structure)) {
                 Err((pointer, reason, hint)) => {
                     Err(Stop::refused(line, name, pointer, reason, hint))
                 }

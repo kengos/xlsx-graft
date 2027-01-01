@@ -52,6 +52,17 @@
   inside them, takes no link: the save fails with `xml_schema_invalid`. The
   reference page is `write-ops-links`. The SDKs have no method for it yet: send
   it with the raw op.
+- The write op `note` adds a note (what Excel's screen calls a note, not a
+  comment with replies) to a cell, on a sheet the session added or one the
+  workbook had, with its `text` and `author`, or takes the place of the text and
+  the author of the note that is there. The form controls, the pictures of the
+  header and the other notes of the sheet are kept as they are. The notes and the
+  links a session adds share the limit of 15 MiB of `held_text_too_large`. New
+  reasons: `note_threaded`, `note_in_strict`, `notes_unsupported` and
+  `notes_too_many`. A Strict workbook, and a sheet whose notes or form controls
+  are in a part that is not well-formed XML, take no note. It is on the page
+  `write-ops-links` too, and the SDKs have no method for it yet: send it with the
+  raw op.
 
 ### Changed
 

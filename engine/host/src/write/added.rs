@@ -1,6 +1,6 @@
 //! [`AddedSheet`]: a sheet the session added, which the `rows`, `cell`,
 //! `merge`, `columnWidth`, `freezePanes`, `autoFilter`, `addTable`,
-//! `hyperlink` and `protectSheet` ops write to.
+//! `hyperlink`, `note` and `protectSheet` ops write to.
 //!
 //! The rows are pushed to a [`RowsWriter`](xlsx_graft_write::RowsWriter) as
 //! the ops give them, by `row_stream`, and the rest of the layout is held in
@@ -9,10 +9,10 @@
 //! was added, which the session shares with the sheet through [`Shared`].
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter`,
-//! `addTable`, `hyperlink` and `protectSheet` write to the sheet they name as `sheet` (letter case aside) when the
+//! `addTable`, `hyperlink`, `note` and `protectSheet` write to the sheet they name as `sheet` (letter case aside) when the
 //! session added it with `addSheet` and has not deleted it; a `renameSheet`
 //! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
-//! before the session is refused as `rows_on_existing_sheet`; the other eight
+//! before the session is refused as `rows_on_existing_sheet`; the other nine
 //! write to such a sheet too, as
 //! [`ExistingSheet`](super::existing::ExistingSheet) says. A name that is no
 //! sheet of the workbook is `sheet_missing`. A sheet the session added holds
@@ -30,6 +30,7 @@ mod shared;
 mod tables;
 
 use super::links::{HeldLinks, Link, PlacedLink};
+use super::notes::HeldNotes;
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
@@ -37,6 +38,7 @@ use super::tables::{HeldTables, PlacedTable};
 use super::totals::{Held, LinkedSheet, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
+use xlsx_graft_write::notes::Note;
 use xlsx_graft_write::sheet::CellRange;
 
 pub(super) use refusal::{AddedOp, accepted};
@@ -55,6 +57,8 @@ pub(super) struct AddedSheet<'s> {
     tables: HeldTables,
     /// The links `hyperlink` ops added.
     links: HeldLinks,
+    /// The notes `note` ops added.
+    notes: HeldNotes,
 }
 
 /// An [`AddedSheet`] when the session saves it.
@@ -70,6 +74,8 @@ pub(super) struct Finished {
     pub(super) tables: Vec<PlacedTable>,
     /// The links to add to the sheet, in the order they are written.
     pub(super) links: Vec<PlacedLink>,
+    /// The notes to add to the sheet, in the order of their ops.
+    pub(super) notes: Vec<Note>,
 }
 
 impl<'s> AddedSheet<'s> {
@@ -83,6 +89,7 @@ impl<'s> AddedSheet<'s> {
             layout: Layout::default(),
             tables: HeldTables::default(),
             links: HeldLinks::default(),
+            notes: HeldNotes::default(),
         }
     }
 
@@ -97,7 +104,8 @@ impl<'s> AddedSheet<'s> {
             tables: self.tables.count(),
             table_columns: self.tables.column_count(),
             links: self.links.count(),
-            held_text: self.links.bytes(),
+            notes: self.notes.count(),
+            held_text: self.links.bytes() + self.notes.bytes(),
         }
     }
 
@@ -163,7 +171,8 @@ impl<'s> AddedSheet<'s> {
     ///
     /// The `Stop` of the op, as [`rows`](Self::rows), [`cell`](Self::cell),
     /// [`merge`](Self::merge), [`column_width`](Self::column_width),
-    /// [`add_table`](Self::add_table) and [`hyperlink`](Self::hyperlink) say.
+    /// [`add_table`](Self::add_table), [`hyperlink`](Self::hyperlink) and
+    /// [`HeldNotes::hold`] say.
     pub(in super::super) fn apply(
         &mut self,
         run: &mut Run<'_>,
@@ -188,6 +197,7 @@ impl<'s> AddedSheet<'s> {
             }
             AddedOp::AddTable(table) => self.add_table(run, table, totals),
             AddedOp::Hyperlink(link) => self.hyperlink(run, link, totals),
+            AddedOp::Note(note) => self.notes.hold(run, note, totals),
             AddedOp::Protect(protection) => {
                 self.layout.protect(protection);
                 Ok(())
@@ -221,6 +231,7 @@ impl<'s> AddedSheet<'s> {
             shared: self.shared,
             tables,
             links: self.links.placed(&[])?,
+            notes: self.notes.given(),
         })
     }
 }

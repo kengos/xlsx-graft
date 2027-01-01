@@ -15,6 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_package::PartName;
+use xlsx_graft_write::notes::{Note, SheetNotes};
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::table::TableEdit;
 
@@ -35,6 +36,9 @@ pub(in super::super) struct Finished {
     pub(in super::super) tables: Vec<PlacedTable>,
     /// The links to add to the sheet, in the order they are written.
     pub(in super::super) links: Vec<PlacedLink>,
+    /// The notes to add to the sheet, in the order of their ops, and those it has;
+    /// `None` when no op gave one.
+    pub(in super::super) notes: Option<(SheetNotes, Vec<Note>)>,
     /// The changes to the parts of the tables the sheet had.
     pub(in super::super) table_edits: Vec<TableEdit>,
 }
@@ -44,7 +48,7 @@ impl ExistingSheet<'_> {
     /// `replaceRows` given to it and the ranges held merged, when the session
     /// saves: the part, the last op that wrote a value to each
     /// cell, the ranges the `merge` ops with `clearValues` cleared, the
-    /// rows written, the tables and the links to add come with it. A table whose op gave
+    /// rows written, the tables, the links and the notes to add come with it. A table whose op gave
     /// no `lastRow` ends at the last row of the sheet, the rows appended
     /// included. The tables the sheet had that cover the rows appended, and the one
     /// whose rows were replaced, are given their new range.
@@ -98,6 +102,7 @@ impl ExistingSheet<'_> {
             rows,
             tables,
             links,
+            notes: self.notes.had.map(|had| (had, self.notes.held.given())),
             table_edits,
         })
     }

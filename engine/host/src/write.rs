@@ -155,6 +155,7 @@ mod fields;
 mod held_size;
 mod lines;
 mod links;
+mod notes;
 mod op;
 mod op_run;
 mod report;

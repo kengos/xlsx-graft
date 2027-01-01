@@ -462,7 +462,7 @@ fn the_op_refusals_of_the_tables_added_have_a_sentence() {
 }
 
 #[test]
-fn the_op_refusals_of_links_have_a_sentence() {
+fn the_op_refusals_of_links_and_notes_have_a_sentence() {
     use OpRefusal::*;
     let most = |reason, max| {
         let (op, hint) = (Echo::new("hyperlink"), Echo::new(""));
@@ -481,9 +481,22 @@ fn the_op_refusals_of_links_have_a_sentence() {
             most(HyperlinksTooMany, 65_530),
             "the sheet or the session would have more than 65530 links",
         ),
+        (refused(NoteThreaded, ""), "the cell has a threaded comment"),
+        (
+            refused(NoteInStrict, ""),
+            "a Strict workbook cannot hold a note",
+        ),
+        (
+            refused(NotesUnsupported, "/xl/comments1.xml"),
+            "a note cannot be added to `/xl/comments1.xml`",
+        ),
+        (
+            most(NotesTooMany, 65_536),
+            "the session would add more than 65536 notes",
+        ),
         (
             most(HeldTextTooLarge, 15_728_640),
-            "the links of the session would take more than 15728640 bytes",
+            "the links and notes of the session would take more than 15728640 bytes",
         ),
     ] {
         assert_eq!(found, expected);

@@ -7,6 +7,7 @@ mod check;
 mod dates;
 mod edited;
 mod links;
+mod notes;
 mod output;
 mod tables;
 

@@ -21,7 +21,7 @@ const SECTION_PAGES: [&str; 5] = [
 ];
 
 /// Every op a write session reads, in byte order.
-const OPS: [&str; 26] = [
+const OPS: [&str; 27] = [
     "activateSheet",
     "addSheet",
     "addTable",
@@ -35,6 +35,7 @@ const OPS: [&str; 26] = [
     "hyperlink",
     "merge",
     "moveSheet",
+    "note",
     "open",
     "protectSheet",
     "removeDefinedName",

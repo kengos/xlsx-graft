@@ -1,6 +1,6 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `hyperlink`,
+//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `hyperlink`, `note`,
 //! `protectSheet` and `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
@@ -26,14 +26,15 @@
 //! `addTable` op writes the header cells of its table, and the table is held
 //! until the session saves (`tables.rs`). A `hyperlink` op removes the links of
 //! its range from the edit, and its link is held until the session saves
-//! (`hyperlink.rs`).
+//! (`hyperlink.rs`). The first `note` op reads the notes the sheet has, and a note
+//! is held until the session saves (`note.rs`).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
 //! `clearValues` not yet merged, and those with `clearValues`, merged when
 //! the op is applied), the runs of columns an op gave a width (a `null` width
 //! is a run too), the rows an op gave a height (a `null` height too), the
-//! tables added and their columns, the links added and the bytes they take, and
+//! tables added and their columns, the links and the notes added and the bytes they take, and
 //! the sheets the session writes rows to.
 
 mod accepted;
@@ -46,12 +47,14 @@ mod headers;
 mod hyperlink;
 mod layout;
 mod merges;
+mod note;
 mod rows;
 mod tables;
 
 use self::formats::PendingFormats;
 use self::hyperlink::SheetLinks;
 use self::merges::HeldMerges;
+use self::note::NotedSheet;
 use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
 use super::held_size::of_relationships;
@@ -98,6 +101,8 @@ pub(super) struct ExistingSheet<'s> {
     tables: HeldTables,
     /// The links `hyperlink` ops added.
     links: SheetLinks,
+    /// The notes `note` ops added.
+    notes: NotedSheet,
     /// The table parts of the workbook that another worksheet targets too,
     /// which the rows of the sheet do not change.
     shared: Rc<SharedTables>,
@@ -142,6 +147,7 @@ impl<'s> ExistingSheet<'s> {
             filter_line: None,
             tables: HeldTables::default(),
             links: SheetLinks::default(),
+            notes: NotedSheet::default(),
             shared,
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
@@ -212,6 +218,7 @@ impl<'s> ExistingSheet<'s> {
             }
             ExistingOp::AddTable(table) => self.add_table(run, table, totals),
             ExistingOp::Hyperlink(link) => self.hyperlink(run, link, totals),
+            ExistingOp::Note(note) => self.note(run, note, totals),
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -234,7 +241,8 @@ impl<'s> ExistingSheet<'s> {
             tables: self.tables.count(),
             table_columns: self.tables.column_count(),
             links: self.links.held.count(),
-            held_text: self.links.held.bytes(),
+            notes: self.notes.held.count(),
+            held_text: self.links.held.bytes() + self.notes.held.bytes(),
         }
     }
 }
