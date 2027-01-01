@@ -6,17 +6,17 @@
 use super::super::SheetEdit;
 use super::super::append::Appended;
 use super::super::dimension;
+use super::super::id_prefix::of_root;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
-use super::super::table_parts::id_prefix;
 use super::super::tag::{name_of, write_end};
 use super::super::wrapped::classify;
 use super::Rw;
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::part::PartRewriter;
-use crate::sheet::table_parts::IdPrefix;
+use crate::sheet::id_prefix::IdPrefix;
 use crate::sheet::{ChildPlacer, Due, RootChild, Slot, WorksheetChild};
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
@@ -29,7 +29,7 @@ pub(super) struct SheetRewriter {
     placer: ChildPlacer,
     /// The root's prefix and `:`, or `""`, for the elements written new.
     prefix: String,
-    /// How a `tablePart` written new names its relationship.
+    /// How an element written new names its relationship.
     id_prefix: IdPrefix,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
@@ -45,7 +45,7 @@ impl SheetRewriter {
             placer: ChildPlacer::new(edit.wanted()),
             edit,
             prefix: String::new(),
-            id_prefix: IdPrefix::declared(),
+            id_prefix: IdPrefix::r(),
             seen: BTreeSet::new(),
             col_elements: 0,
             covered: 0,
@@ -59,7 +59,7 @@ impl SheetRewriter {
 
     /// Notes the root's prefix, and the one it binds to the relationships.
     fn root(&mut self, rw: &Rw<'_>, root: &BytesStart<'_>) {
-        self.id_prefix = id_prefix(rw, root);
+        self.id_prefix = of_root(rw, root);
         let name = name_of(root);
         self.prefix =
             (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));
@@ -91,6 +91,9 @@ impl SheetRewriter {
             WorksheetChild::SheetViews if !due.found => edit.panes.write_new(out, prefix)?,
             WorksheetChild::AutoFilter => edit.filter.write_new(out, prefix)?,
             WorksheetChild::SheetProtection => edit.protection.write_new(out, prefix)?,
+            WorksheetChild::Hyperlinks if !due.found => {
+                edit.hyperlinks.write_new(out, prefix, &self.id_prefix)?;
+            }
             WorksheetChild::TableParts if !due.found => {
                 edit.table_parts.write_new(out, prefix, &self.id_prefix)?;
             }
@@ -159,6 +162,9 @@ impl SheetRewriter {
                 dimension::stream(rw, edit.dimension_change(), (start, opened))
             }
             WorksheetChild::SheetViews => edit.panes.stream(rw, prefix, (start, opened)),
+            WorksheetChild::Hyperlinks => {
+                (edit.hyperlinks).stream(rw, &self.id_prefix, (start, opened))
+            }
             WorksheetChild::TableParts => {
                 (edit.table_parts).stream(rw, &self.id_prefix, (start, opened))
             }

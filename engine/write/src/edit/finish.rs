@@ -64,13 +64,13 @@ impl<'r, R: Read + Seek> PackageEdit<'r, R> {
     /// reader of the original), or one a rewriter returns that is not a
     /// problem of the workbook.
     pub fn finish<W: Write>(
-        self,
+        mut self,
         out: W,
         spools: &mut dyn SpoolFactory,
         limits: &WriteLimits,
         diagnostics: &mut Diagnostics,
     ) -> Result<Option<W>, WriteError> {
-        let plan = Plan::build(&self);
+        let plan = Plan::build(&mut self);
         if refuse_unreadable(&self.package, &plan, diagnostics) {
             return Ok(None);
         }

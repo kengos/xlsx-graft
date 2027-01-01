@@ -1,7 +1,9 @@
 //! The namespaces, relationship types and media types `apply` reads and
 //! writes and [`NewWorksheet`](crate::sheet::NewWorksheet) writes,
 //! Transitional and Strict (ECMA-376-1:2016 §8.1, ECMA-376-4:2016
-//! §8.1). A flavor is an index into each pair: 0 Transitional, 1 Strict.
+//! §8.1), and which attribute is an `r:id`. A flavor is an index into each pair: 0 Transitional, 1 Strict.
+
+use xlsx_graft_xml::name::{LocalName, Namespace, ResolveResult};
 
 /// SpreadsheetML.
 pub(crate) const MAIN: [&str; 2] = [
@@ -35,6 +37,17 @@ pub(super) const WORKSHEET_MEDIA: &str =
 /// `ContentType::essence` gives it.
 pub(crate) const PIVOT_CACHE: &str =
     "application/vnd.openxmlformats-officedocument.spreadsheetml.pivotcachedefinition+xml";
+
+/// Whether the namespace is that of the relationships, Transitional or Strict.
+pub(crate) fn in_relationships(namespace: &ResolveResult<'_>) -> bool {
+    matches!(namespace, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(ns))
+}
+
+/// Whether the attribute is an `r:id`: an `id` in the namespace of the
+/// relationships, Transitional or Strict, whatever its prefix.
+pub(crate) fn is_relationship_id((namespace, name): &(ResolveResult<'_>, LocalName<'_>)) -> bool {
+    name.as_ref() == "id" && in_relationships(namespace)
+}
 
 /// The flavor of a workbook: 1 for Strict.
 pub(crate) fn flavor(strict: bool) -> usize {

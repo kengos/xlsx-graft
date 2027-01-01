@@ -6,7 +6,9 @@ mod cells;
 mod check;
 mod dates;
 mod edited;
+mod links;
 mod output;
+mod tables;
 
 use super::book::{Book, Saved};
 use super::op::Properties;

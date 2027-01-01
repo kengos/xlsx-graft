@@ -12,10 +12,12 @@ reasons! {
         /// package, so there is no part to write the dates to; `hint` is its
         /// target.
         CorePropertiesExternal => "core_properties_external",
-        /// The relationships of the package, or of the part an op adds a
-        /// relationship to (the workbook part for the styles, the worksheet
-        /// for a table), are not all known, so one cannot be added without
-        /// risking a repeated `Id`; `hint` is the Relationships part.
+        /// The relationships of the package, or of the part an op changes the
+        /// relationships of (the workbook part for the styles, the worksheet
+        /// for a table and for a link to a URL or in place of one with a
+        /// relationship), are not all known, so one cannot be added without
+        /// risking a repeated `Id`, nor one be known to have no other use;
+        /// `hint` is the Relationships part.
         RelationshipsUnknown => "relationships_unknown",
         /// A position is 0, and positions count from 1.
         PositionFromOne => "position_from_one",
@@ -220,5 +222,22 @@ reasons! {
         /// The tables the session adds would have more columns in all than
         /// they may, those of a deleted sheet not counted; `max` is the most.
         TableColumnsTooMany => "table_columns_too_many",
+        /// The `range` of a `hyperlink` op shares a cell with that of another
+        /// link of the sheet and is not the same; `hint` is the range of the
+        /// other, the earlier op's of two that the session adds. Found when the
+        /// workbook is saved.
+        HyperlinkOverlap => "hyperlink_overlap",
+        /// The sheet that the `target` of a `hyperlink` op names was deleted by
+        /// a later op. Found when the workbook is saved.
+        HyperlinkSheetDeleted => "hyperlink_sheet_deleted",
+        /// The session would add more links than a sheet may have in Excel to the
+        /// sheets that are not deleted, or the sheet would have more, those it
+        /// had included; `max` is the most.
+        HyperlinksTooMany => "hyperlinks_too_many",
+        /// The links the session adds to the sheets that are not deleted would
+        /// take more bytes than the session holds for them, or, for a link to a
+        /// URL on a sheet the workbook had, with the relationships the sheet
+        /// had; `max` is the most.
+        HeldTextTooLarge => "held_text_too_large",
     }
 }

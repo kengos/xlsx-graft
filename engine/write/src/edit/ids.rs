@@ -16,8 +16,10 @@ pub(super) struct LinkIds {
 
 /// The `Id`s of one source.
 struct SourceIds {
+    /// Those of the relationships in the package.
     taken: BTreeSet<String>,
-    /// The number to look for a free `Id` from: `taken` has every one below.
+    /// The number to look for a free `Id` from: every one below is taken, by
+    /// `taken` or by a call of [`take`](LinkIds::take).
     next: usize,
 }
 
@@ -39,10 +41,11 @@ impl LinkIds {
         id(ids.next)
     }
 
-    /// Takes `id`, which [`free`](Self::free) gave for `source`.
-    pub(super) fn take(&mut self, source: &LinkSource, id: &str) {
+    /// Takes the `Id` that [`free`](Self::free) gave last for `source`.
+    pub(super) fn take(&mut self, source: &LinkSource) {
         let ids = self.sources.get_mut(&key(source));
-        ids.map(|ids| ids.taken.insert(id.to_owned()));
+        ids.into_iter()
+            .for_each(|ids| ids.next = ids.next.saturating_add(1));
     }
 }
 

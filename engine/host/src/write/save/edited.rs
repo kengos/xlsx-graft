@@ -1,7 +1,8 @@
 //! The package edit of a `save`: when the session wrote a value to a worksheet
 //! the workbook had, the workbook is read for the pivot cache definitions (before the
 //! package is given to the edit), the sheet ops are applied, the parts of the
-//! tables that `addTable` ops added are added, then the edits of
+//! tables that `addTable` ops added are added, then the relationships of the
+//! links that `hyperlink` ops added, then the edits of
 //! the worksheets the workbook had (the sheet ops first, as the engine's
 //! `SheetEdit::apply` asks), then the changes to the parts of the tables the
 //! workbook had, the cached values of the formulas of the
@@ -13,12 +14,13 @@
 //! metadata of the dynamic arrays is added, then the dates of the core
 //! properties are set.
 
-use super::super::book::{Edits, SheetTable, TablePlace};
+use super::super::book::Edits;
 use super::super::op::Properties;
 use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::dates::{refusal, set_dates};
-use std::collections::HashMap;
+use super::links::add_links;
+use super::tables::{AddedParts, add_tables};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
@@ -37,11 +39,12 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
 /// for its pivot cache definitions, the sheet ops, the parts of the tables
-/// added, the worksheet edits, the changes to the parts of the tables the
+/// and the relationships of the links added, the worksheet edits, the changes to the parts of the tables the
 /// workbook had, the removal of the cached values, the styles
 /// part, the pivot cache definitions or the metadata part. When more than one step fails, the error returned is
 /// that of the first in this order: the reading of the workbook, the sheet
-/// ops, the parts of the tables added, the worksheet edits, the parts of the
+/// ops, the parts of the tables added, the relationships of the links added,
+/// the worksheet edits, the parts of the
 /// tables the workbook had, the cached values,
 /// the styles part, the pivot cache definitions, the metadata, the dates. A workbook that
 /// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
@@ -59,6 +62,7 @@ pub(super) fn edited<R: Read + Seek>(
         mut package,
         structure,
         tables,
+        links,
         mut sheet_edits,
         table_edits,
         cached,
@@ -67,7 +71,15 @@ pub(super) fn edited<R: Read + Seek>(
     } = edits;
     let pivots = open_pivots(&mut package, &refreshed, limits).map_err(Stop::from)?;
     let mut edit = PackageEdit::new(package);
-    let failed = apply_structure(structure, tables, &mut sheet_edits, &mut edit)
+    let parts = structure.as_ref().map(StructureEdit::table_parts);
+    let strict = structure.as_ref().is_some_and(StructureEdit::strict);
+    let failed = apply_structure(structure, &mut edit)
+        .map_err(Stop::from)
+        .and_then(|added| {
+            add_tables(parts, tables, &added, &mut sheet_edits, &mut edit)?;
+            let links = add_links(links, strict, &added, &mut sheet_edits, &mut edit);
+            links.map_err(Stop::from)
+        })
         .err()
         .or_else(|| {
             apply_sheets(sheet_edits, &mut edit)
@@ -87,49 +99,18 @@ pub(super) fn edited<R: Read + Seek>(
 }
 
 /// Applies the sheet ops `structure` holds to `edit`, when a sheet op ran, and
-/// then adds the part of each of `tables`, in their order, whose sheet names
-/// it: the worksheet of a sheet the session added, or the edit of
-/// `sheet_edits` for a worksheet the workbook had.
-///
-/// # Errors
-///
-/// `Stop::Failed` for the error of the sheet ops or of a part added, and for a
-/// table with no structure edit: an `addTable` op opens it, so a table without
-/// one is a mistake of the engine, and it is not left out without a word.
+/// returns the part of each sheet added, by the name of the sheet.
 fn apply_structure<R: Read + Seek>(
     structure: Option<StructureEdit<'static>>,
-    tables: Vec<SheetTable>,
-    sheet_edits: &mut [SheetEdit],
     edit: &mut PackageEdit<'static, R>,
-) -> Result<(), Stop> {
+) -> Result<AddedParts, WriteError> {
     let Some(structure) = structure else {
-        let missing = "a table cannot be added: no op opened the structure of the workbook";
-        let table = tables.first().map(|_| Stop::io(missing.to_owned()));
-        return table.map_or(Ok(()), Err);
+        return Ok(AddedParts::new());
     };
-    let mut parts = structure.table_parts();
     let report = structure.apply(edit)?;
-    let added: HashMap<&str, &PartName> = (report.added_sheets().iter())
-        .map(|sheet| (sheet.sheet(), sheet.part()))
-        .collect();
-    for SheetTable { place, table, .. } in tables {
-        match place {
-            TablePlace::Added(name, shared) => {
-                let part = added.get(name.as_str());
-                let part = part.ok_or(WriteError::PartMissing { name })?;
-                let id = parts.add(edit, part, table)?;
-                shared.borrow_mut().table_parts.push(id);
-            }
-            TablePlace::Existing(index, part) => {
-                let id = parts.add(edit, &part, table)?;
-                let name = part.to_string();
-                let sheet = sheet_edits.get_mut(index);
-                let sheet = sheet.ok_or(WriteError::PartMissing { name })?;
-                sheet.add_table_part(id);
-            }
-        }
-    }
-    Ok(())
+    Ok((report.added_sheets().iter())
+        .map(|sheet| (sheet.sheet().to_owned(), sheet.part().clone()))
+        .collect())
 }
 
 /// Applies the edits `sheet_edits` of the worksheets the workbook had to

@@ -2,7 +2,7 @@
 
 use super::edited;
 use crate::failure::Failure;
-use crate::write::book::{Edits, SheetTable, TablePlace};
+use crate::write::book::{Edits, SheetPlace, SheetTable};
 use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
@@ -110,6 +110,7 @@ fn edits(deleted: bool) -> Edits<Cursor<Vec<u8>>> {
         package,
         structure: Some(structure),
         tables: Vec::new(),
+        links: Vec::new(),
         sheet_edits: vec![sheet],
         table_edits: Vec::new(),
         cached: Vec::new(),
@@ -228,7 +229,7 @@ fn the_failure_to_change_a_table_comes_after_that_of_a_worksheet_and_before_the_
 fn table_to_add() -> SheetTable {
     SheetTable {
         line: 3,
-        place: TablePlace::Existing(0, PartName::parse(PART).unwrap()),
+        place: SheetPlace::Existing(0, PartName::parse(PART).unwrap()),
         table: NewTable {
             name: "Sales".to_owned(),
             range: CellRange::parse("A1:A2").unwrap(),
@@ -407,6 +408,7 @@ fn poisoned_edits(written: bool, poison: impl FnOnce(&[u8]) -> (u64, u64)) -> Ed
         package: package.unwrap().unwrap(),
         structure: None,
         tables: Vec::new(),
+        links: Vec::new(),
         sheet_edits: Vec::new(),
         table_edits: Vec::new(),
         cached: Vec::new(),

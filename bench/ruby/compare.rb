@@ -19,7 +19,8 @@
 # run of the pair writes a new file.
 # The book `ops-worst` is a write session of the worst ops, which only the
 # reader cli_ops runs, as the CLI's write on its standard input under a policy
-# (compare.rb has fixtures-gen write the session and the policy first).
+# (compare.rb has fixtures-gen write the session and the policy first), and
+# `links-worst` one of the most links, which cli_links runs the same way.
 # `make bench:compare` and `make bench:cli` run it in the image bench/ruby builds.
 #
 # Each pair of a book (fixtures/generated/) and a reader (plan.rb) runs RUNS
@@ -76,13 +77,13 @@ module Bench
 
     private
 
-    # Has fixtures-gen write the worst session of ops (Plan::OPS_FILE) and its
-    # policy (Plan::OPS_POLICY) when a reader is to run it.
+    # Has fixtures-gen write the sessions of Plan::SESSIONS and their policy
+    # (Plan::OPS_POLICY) when a reader is to run one.
     def prepare_ops
-      return unless @books.include?(Plan::OPS_BOOK) && @readers.include?("cli_ops")
+      return unless Plan::SESSIONS.any? { |reader, book| @books.include?(book) && @readers.include?(reader) }
 
       ok = system(Plan.fixtures_gen, "ops-worst", Plan::OPS_DIR, out: File::NULL)
-      abort "ops-worst failed: the session and the policy cli_ops runs were not written" unless ok
+      abort "ops-worst failed: the sessions and the policy cli_ops and cli_links run were not written" unless ok
     end
 
     # Creates Plan::WRITE_DIR, and has fixtures-gen write the NDJSON the CLI's

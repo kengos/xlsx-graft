@@ -1,7 +1,7 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `table_parts`, `dimension`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `hyperlinks`, `table_parts`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
@@ -32,6 +32,7 @@ impl SheetEdit {
             || self.panes.changed()
             || self.filter.changed()
             || self.protection.changed()
+            || self.hyperlinks.changed()
             || self.table_parts.changed()
     }
 
@@ -71,6 +72,7 @@ impl SheetEdit {
             (self.filter.changed(), WorksheetChild::AutoFilter),
             (self.filter.changed(), WorksheetChild::SortState),
             (self.protection.changed(), WorksheetChild::SheetProtection),
+            (self.hyperlinks.changed(), WorksheetChild::Hyperlinks),
             (self.table_parts.changed(), WorksheetChild::TableParts),
         ];
         (kinds.into_iter())
@@ -81,11 +83,13 @@ impl SheetEdit {
     /// Refuses the part when a kind the calls depend on is veiled
     /// ([`veiled`](Self::veiled)), at the first one in the order of the part:
     /// the kinds of [`FILTER`] for a filter that changes, those of
-    /// [`BESIDE_TABLE`] for a table added. The rewriter asks before it writes.
+    /// [`BESIDE_TABLE`] for a table added, the `hyperlinks` for a link added or
+    /// removed. The rewriter asks before it writes.
     fn refuse_veiled(&self) -> Result<(), WriteError> {
         let asked = [
             (self.filter.changed(), &FILTER[..]),
             (self.table_parts.changed(), &BESIDE_TABLE[..]),
+            (self.hyperlinks.changed(), &[WorksheetChild::Hyperlinks][..]),
         ];
         let kinds: Vec<WorksheetChild> = (asked.into_iter().filter(|(asks, _)| *asks))
             .flat_map(|(_, kinds)| kinds.iter().copied())
@@ -157,18 +161,26 @@ impl SheetEdit {
     /// the same edit: the recalculation, the table headers, `sharedStrings`
     /// and `PivotRefresh`).
     ///
+    /// # The links
+    ///
+    /// The `hyperlink`s that `remove_hyperlinks` removed are left out, and those
+    /// that `add_hyperlink` added are written after the others; a `hyperlinks`
+    /// left with none is not written. Each relationship of the sheet to what is
+    /// outside the package, of the type of a link, that only links removed name
+    /// is left out of the package ([`PackageEdit::unlink`]).
+    ///
     /// # A part that is refused
     ///
     /// The part is refused when an element of a kind the calls changed
     /// (`mergeCells`, `cols`, `sheetData`, `sheetViews`, `sheetProtection`,
-    /// `tableParts`, `autoFilter` with the `sortState` beside it or
+    /// `hyperlinks`, `tableParts`, `autoFilter` with the `sortState` beside it or
     /// `dimension`, only the ones this edit changes: `dimension` when a cell
     /// is written, the appended rows have a cell or the rows are replaced) is
     /// out of the schema's order (it comes after the place its kind was written), is wrapped in
     /// `mc:AlternateContent` (only the first element of the first `mc:Choice`
     /// is looked at), or is a second element of a kind that does not
     /// repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-    /// `tableParts`, `autoFilter`, `sortState`, `dimension`; see
+    /// `hyperlinks`, `tableParts`, `autoFilter`, `sortState`, `dimension`; see
     /// `WorksheetChild::repeats`): the rewriter returns [`WriteError::Invalid`]
     /// (`xml_schema_invalid`, `unexpected_element`, naming the kind, at the
     /// offset of the element or of the wrapper in the part it reads), so
@@ -181,7 +193,8 @@ impl SheetEdit {
     /// any place ([`veiled`](Self::veiled)): one around the `autoFilter` or the
     /// `sortState` when the filter is set, or removed from a sheet that has one;
     /// one around the `autoFilter`, or around or inside the `tableParts`, the
-    /// `mergeCells` or the `sheetData`, when a table is added. The offset is
+    /// `mergeCells` or the `sheetData`, when a table is added; one around the
+    /// `hyperlinks`, or a child of it, when a link is added or removed. The offset is
     /// that of the outermost `mc:AlternateContent` in the part that was
     /// opened. The calls that write the other kinds do not ask this.
     ///
@@ -207,6 +220,8 @@ impl SheetEdit {
     ///
     /// [`WriteError::PartMissing`] when the calls changed the part and it is
     /// not in `edit`: it was removed (`StructureEdit` deleted its sheet).
+    /// [`WriteError::RelationshipsUnknown`] when a relationship that only links
+    /// removed name is to be left out and those of the sheet are not all known.
     /// While `edit` is written, [`WriteError::Invalid`] (an
     /// `xml_schema_invalid` with `invalid_value` for `r`) in two cases.
     /// The `r` of a `row` is checked in every `row` of the `sheetData` when
@@ -235,6 +250,7 @@ impl SheetEdit {
             return Ok(());
         }
         let part = self.part.clone();
+        self.hyperlinks.unlink(edit, &part)?;
         edit.replace(&part, Box::new(SheetRewriter::new(self)))
     }
 }

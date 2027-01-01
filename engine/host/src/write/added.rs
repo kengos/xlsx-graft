@@ -1,6 +1,6 @@
 //! [`AddedSheet`]: a sheet the session added, which the `rows`, `cell`,
-//! `merge`, `columnWidth`, `freezePanes`, `autoFilter`, `addTable` and
-//! `protectSheet` ops write to.
+//! `merge`, `columnWidth`, `freezePanes`, `autoFilter`, `addTable`,
+//! `hyperlink` and `protectSheet` ops write to.
 //!
 //! The rows are pushed to a [`RowsWriter`](xlsx_graft_write::RowsWriter) as
 //! the ops give them, by `row_stream`, and the rest of the layout is held in
@@ -9,10 +9,10 @@
 //! was added, which the session shares with the sheet through [`Shared`].
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter`,
-//! `addTable` and `protectSheet` write to the sheet they name as `sheet` (letter case aside) when the
+//! `addTable`, `hyperlink` and `protectSheet` write to the sheet they name as `sheet` (letter case aside) when the
 //! session added it with `addSheet` and has not deleted it; a `renameSheet`
 //! keeps what the sheet holds. A `rows` op that names a sheet the workbook had
-//! before the session is refused as `rows_on_existing_sheet`; the other seven
+//! before the session is refused as `rows_on_existing_sheet`; the other eight
 //! write to such a sheet too, as
 //! [`ExistingSheet`](super::existing::ExistingSheet) says. A name that is no
 //! sheet of the workbook is `sheet_missing`. A sheet the session added holds
@@ -29,11 +29,12 @@ mod refusal;
 mod shared;
 mod tables;
 
+use super::links::{HeldLinks, Link, PlacedLink};
 use super::op_run::Run;
 use super::row_stream::{Maker, Stream};
 use super::stop::Stop;
 use super::tables::{HeldTables, PlacedTable};
-use super::totals::{Held, Totals};
+use super::totals::{Held, LinkedSheet, Totals};
 use crate::rows::Lookups;
 use layout::Layout;
 use xlsx_graft_write::sheet::CellRange;
@@ -52,6 +53,8 @@ pub(super) struct AddedSheet<'s> {
     layout: Layout,
     /// The tables `addTable` ops added.
     tables: HeldTables,
+    /// The links `hyperlink` ops added.
+    links: HeldLinks,
 }
 
 /// An [`AddedSheet`] when the session saves it.
@@ -65,6 +68,8 @@ pub(super) struct Finished {
     pub(super) shared: Shared,
     /// The tables to add to the sheet, in the order of their ops.
     pub(super) tables: Vec<PlacedTable>,
+    /// The links to add to the sheet, in the order they are written.
+    pub(super) links: Vec<PlacedLink>,
 }
 
 impl<'s> AddedSheet<'s> {
@@ -77,6 +82,7 @@ impl<'s> AddedSheet<'s> {
             stream: None,
             layout: Layout::default(),
             tables: HeldTables::default(),
+            links: HeldLinks::default(),
         }
     }
 
@@ -90,6 +96,8 @@ impl<'s> AddedSheet<'s> {
             row_heights: 0,
             tables: self.tables.count(),
             table_columns: self.tables.column_count(),
+            links: self.links.count(),
+            held_text: self.links.bytes(),
         }
     }
 
@@ -131,14 +139,31 @@ impl<'s> AddedSheet<'s> {
         totals.count_column_runs(before, self.layout.run_count(), run)
     }
 
+    /// Holds `link`, in place of the one an earlier op gave the same range.
+    /// `totals` counts the links of the session's sheets and the bytes they
+    /// take.
+    ///
+    /// # Errors
+    ///
+    /// The refusals of [`Totals::add_link`].
+    fn hyperlink(&mut self, run: &Run<'_>, link: Link, totals: &mut Totals) -> Result<(), Stop> {
+        // The session adds every link of the sheet, so what it holds in all says
+        // enough.
+        let sheet = LinkedSheet::default();
+        let replaced = self.links.bytes_at(link.range);
+        totals.add_link(link.bytes, replaced, &sheet, run)?;
+        self.links.hold(run.line, link);
+        Ok(())
+    }
+
     /// Applies the op `op`. `lookups` gives the cell format of a style name;
     /// `totals` counts what the session's sheets hold in all.
     ///
     /// # Errors
     ///
     /// The `Stop` of the op, as [`rows`](Self::rows), [`cell`](Self::cell),
-    /// [`merge`](Self::merge), [`column_width`](Self::column_width) and
-    /// [`add_table`](Self::add_table) say.
+    /// [`merge`](Self::merge), [`column_width`](Self::column_width),
+    /// [`add_table`](Self::add_table) and [`hyperlink`](Self::hyperlink) say.
     pub(in super::super) fn apply(
         &mut self,
         run: &mut Run<'_>,
@@ -162,6 +187,7 @@ impl<'s> AddedSheet<'s> {
                 Ok(())
             }
             AddedOp::AddTable(table) => self.add_table(run, table, totals),
+            AddedOp::Hyperlink(link) => self.hyperlink(run, link, totals),
             AddedOp::Protect(protection) => {
                 self.layout.protect(protection);
                 Ok(())
@@ -178,7 +204,8 @@ impl<'s> AddedSheet<'s> {
     ///
     /// The `Stop` of the writer failing, `merge_overlap` at the line of
     /// the op whose range overlaps one before it, and the refusals of a table
-    /// that shares a cell with something else (`tables/overlaps.rs`).
+    /// that shares a cell with something else (`tables/overlaps.rs`); then
+    /// `hyperlink_overlap` of two links that share a cell.
     pub(super) fn finish(mut self) -> Result<Finished, Stop> {
         let mut rows = None;
         if let Some(stream) = self.stream.take() {
@@ -193,6 +220,7 @@ impl<'s> AddedSheet<'s> {
             name: self.name,
             shared: self.shared,
             tables,
+            links: self.links.placed(&[])?,
         })
     }
 }

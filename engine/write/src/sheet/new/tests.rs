@@ -5,8 +5,8 @@
 use super::NewWorksheet;
 use crate::sheet::tests::{range, written};
 use crate::sheet::{
-    AutoFilter, ColumnWidth, Columns, Due, FrozenPanes, MergedCells, SheetFormat, SheetProtection,
-    WorksheetChild,
+    AutoFilter, ColumnWidth, Columns, Due, FrozenPanes, Hyperlink, MergedCells, SheetFormat,
+    SheetProtection, WorksheetChild,
 };
 use crate::tests::{Sink, Unreadables};
 use crate::{PartWriter, Row, RowCell, RowsWriter, SpooledRows, WriteError};
@@ -64,6 +64,12 @@ fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
     sheet.merges = Some(MergedCells::new(vec![range("D1:E2")]).unwrap());
     sheet.auto_filter = Some(AutoFilter::new(range("A1:B9")));
     sheet.protection = Some(SheetProtection::default());
+    sheet.hyperlinks = vec![Hyperlink {
+        range: range("B2"),
+        relationship_id: Some("rId3".to_owned()),
+        location: None,
+        tooltip: Some("a\"b".to_owned()),
+    }];
     sheet.table_parts = vec!["rId1".to_owned(), "rId2".to_owned()];
     sheet
 }
@@ -95,6 +101,8 @@ fn every_field_is_written_in_the_order_of_the_schema() {
         written(|out| sheet.protection.as_ref().unwrap().write(out, "")),
         r#"<autoFilter ref="A1:B9"/>"#.to_owned(),
         written(|out| sheet.merges.as_ref().unwrap().write(out, "")),
+        r#"<hyperlinks><hyperlink ref="B2" r:id="rId3" tooltip="a&quot;b"/></hyperlinks>"#
+            .to_owned(),
         r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#
             .to_owned(),
         "</worksheet>".to_owned(),

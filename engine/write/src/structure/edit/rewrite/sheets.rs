@@ -8,9 +8,9 @@
 
 use super::SheetOut;
 use super::insert::with_attributes;
-use super::run::{Run, Section, namespace};
+use super::run::{Run, Section};
 use crate::WriteError;
-use crate::structure::edit::ns::RELATIONSHIPS;
+use crate::structure::edit::ns::is_relationship_id;
 use xlsx_graft_xml::XmlVersion;
 use xlsx_graft_xml::events::{BytesStart, Event};
 
@@ -96,10 +96,8 @@ impl Run<'_> {
         if !sheet || std::mem::replace(&mut self.sheets.taken, true) {
             return;
         }
-        let ours = |uri: Option<&str>| RELATIONSHIPS.iter().any(|ns| uri == Some(*ns));
         let key = start.attributes().flatten().find_map(|attribute| {
-            let (resolved, local) = self.rw.resolve_attribute(attribute.key);
-            let found = local.as_ref() == "id" && ours(namespace(&resolved));
+            let found = is_relationship_id(&self.rw.resolve_attribute(attribute.key));
             found.then(|| attribute.key.as_ref().to_owned())
         });
         let found = key.map(|key| {

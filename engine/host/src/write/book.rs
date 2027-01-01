@@ -17,6 +17,7 @@
 //! What is left of the book when the session saves is in `saved.rs`.
 
 mod added_sheets;
+mod asked;
 mod content;
 mod existing;
 mod refusal;
@@ -34,7 +35,7 @@ use super::stop::Stop;
 use super::totals::Totals;
 use added_sheets::AddedSheets;
 use refusal::Refusal;
-pub(super) use saved::{CellLines, Edits, Saved, SheetTable, TablePlace, Written};
+pub(super) use saved::{CellLines, Edits, Saved, SheetPlace, SheetTable, Written};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use std::rc::Rc;

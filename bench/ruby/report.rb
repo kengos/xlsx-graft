@@ -42,7 +42,7 @@ module Bench
     ].freeze
 
     def write?(reader)
-      reader.end_with?("_write") || reader == "cli_ops"
+      reader.end_with?("_write") || Plan::SESSIONS.key?(reader)
     end
 
     def edit?(reader)
@@ -105,9 +105,9 @@ module Bench
     # CLI's time includes.
     def writing_note(readers)
       note = +""
-      # cli_ops runs on ops-worst, not on a shared-<rows> book.
-      if readers.any? { |r| r != "cli_ops" }
-        every = readers.include?("cli_ops") ? "Every writer but the CLI's write session of the worst ops" : "Every writer"
+      # A reader of SESSIONS does not run on a shared-<rows> book.
+      if readers.any? { |r| !Plan::SESSIONS.key?(r) }
+        every = readers.intersect?(Plan::SESSIONS.keys) ? "Every writer but the CLI's write sessions" : "Every writer"
         note << " #{every} writes the workbook of a shared-<rows> book: a header row and <rows> rows of one number and two strings."
       end
       note += " rubyXL writes with RubyXL::Workbook and its default options." if readers.include?("rubyxl_write")
@@ -116,6 +116,7 @@ module Bench
       note += " openpyxl is used in write_only mode (with lxml)." if readers.include?("openpyxl_write")
       note += " The CLI's write reads and parses the NDJSON of the rows and verifies the workbook it wrote before it keeps it, both inside its time." if readers.include?("cli_write")
       note += " The CLI's write session of the worst ops runs the NDJSON of ops-worst (lines of nearly 1 MiB that would take the most memory for a parser that builds a tree of JSON values of each line) with a policy that raises maxFormulaBytes to 1 MiB." if readers.include?("cli_ops")
+      note += " The CLI's write session of the most links runs the NDJSON of links-worst (65,530 hyperlink ops whose links take nearly 15 MiB)." if readers.include?("cli_links")
       note
     end
 

@@ -144,7 +144,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   each other, one with a dark style, no filter buttons and a header that needs
   `_xHHHH_` escapes, one with a `lastRow` and no style, an `autoFilter` beside
   them, a `cell` op of a formula that names the table `Sales`, and `save` with
-  created and modified dates), and
+  created and modified dates), `ops-links.xlsx` (`create`, `addSheet` of `Links`
+  and `My Data`, a `setDefinedName`, a `style` of a blue underlined font, a `rows`
+  op in each sheet, in `Links` seven `hyperlink` ops: to a URL with a `tooltip`,
+  one with a `#`, one with `[ ]` and Japanese, a mail address, a cell and a range
+  of `My Data` and the defined name, a `renameSheet` of `My Data` after them, and
+  `save` with created and modified dates), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
@@ -170,7 +175,10 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   out `row`, and `save` with a new modified date) and `<stem>-table.<ext>`
   (`open`, then on its first worksheet an `addTable` of a table `Added_Table`
   at `AA1000` without a `lastRow`, `cell` ops in `AA1001` and `AB1001`, the row
-  below its header, and `save` with a new modified date) and `chart-replace.xlsx`
+  below its header, and `save` with a new modified date) and `<stem>-links.<ext>`
+  (`open`, then on its first worksheet a `hyperlink` op on `AA1000:AB1000` to a URL
+  and one on `AA1001` to its `A1`, a `cell` op of a text in each, and `save` with a
+  new modified date) and `chart-replace.xlsx`
   (`chart.xlsx`: `open`, a `replaceRows` op on its first worksheet and `save`
   with a new modified date) and `pivot-ops.xlsx` (`pivot.xlsx`: `open`, a
   `style` declaration, a `cell` op of a number in each of `B2` to `B5` of its
@@ -261,7 +269,11 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   `ops-worst-policy.json`, the default policy but for `maxFormulaBytes`, raised
   to 1 MiB) and the CLI's `write --policy` runs it from its standard input with
   the default limits, verifying the workbook it writes; its peak RSS must stay
-  under `BENCH_MEMORY_OPS_PEAK_MIB` (32). It checks no
+  under `BENCH_MEMORY_OPS_PEAK_MIB` (32). `ops-worst` also writes
+  `links-worst.ndjson`, a session of 65,530 `hyperlink` ops whose links take
+  nearly the 15 MiB they may, which the CLI's `write` runs the same way
+  (`cli_links`); its peak RSS must stay under `BENCH_MEMORY_LINKS_PEAK_MIB`
+  (80). It checks no
   time. The limits and how they
   were chosen are in [docs/benchmarks.md](docs/benchmarks.md); change them
   only with that page's table measured again.

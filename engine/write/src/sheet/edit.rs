@@ -1,6 +1,6 @@
 //! [`SheetEdit`]: changes to a worksheet that is already in a package: merge
 //! and unmerge cells, set column widths and row heights, freeze panes,
-//! set or remove its filter, protect the sheet, add a table, write the value and the format of cells, clear the
+//! set or remove its filter, protect the sheet, add and remove links, add a table, write the value and the format of cells, clear the
 //! values a merged range hides, append rows at the end of the sheet, and
 //! replace the rows of the sheet.
 //!
@@ -10,7 +10,7 @@
 //! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that
 //! streams the part and writes what the calls changed, each kind of element by its
 //! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`,
-//! `table_parts`, and
+//! `hyperlinks`, `table_parts`, and
 //! `dimension`, widened to hold the cells written), and every other byte as
 //! it was. An `mc:AlternateContent` is looked ahead to know
 //! the kind it wraps, and the kinds that one hides are kept
@@ -21,7 +21,8 @@
 //! `edit/merges.rs`, `set_column_width` in `edit/columns.rs`, `set_row_height`
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `set_auto_filter` and
 //! `remove_auto_filter` in `edit/auto_filter.rs`, `protect` and
-//! `unprotect` in `edit/protection.rs`, `add_table_part` in
+//! `unprotect` in `edit/protection.rs`, `add_hyperlink` and
+//! `remove_hyperlinks` in `edit/hyperlinks.rs`, `add_table_part` in
 //! `edit/table_parts.rs`, `set_cell` and `set_cell_style` in
 //! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`,
 //! `append_rows` and `last_row` in `edit/append.rs`, `replace_rows` in
@@ -41,6 +42,8 @@ mod cells;
 mod columns;
 mod dimension;
 mod formats;
+mod hyperlinks;
+mod id_prefix;
 mod merges;
 pub(in crate::sheet) mod name;
 mod open;
@@ -48,6 +51,7 @@ mod panes;
 mod pass;
 mod protection;
 mod refuse;
+mod relationship_numbers;
 mod replace;
 mod rows;
 mod table_parts;
@@ -64,6 +68,7 @@ use append::Appended;
 use auto_filter::FilterEdit;
 use cells::CellOps;
 use columns::ColumnOps;
+use hyperlinks::HyperlinksEdit;
 pub use merges::MergeAllError;
 use merges::Merges;
 pub(crate) use name::{Resolved, is_main};
@@ -90,7 +95,7 @@ use xlsx_graft_package::{Package, PartName};
 /// A part whose edited element (a kind a call changes) is out of the schema's
 /// order, wrapped in `mc:AlternateContent`, or a second element of a kind that
 /// does not repeat (`sheetViews`, `sheetData`, `mergeCells`, `sheetProtection`,
-/// `tableParts`, `autoFilter` with the `sortState` beside it,
+/// `hyperlinks`, `tableParts`, `autoFilter` with the `sortState` beside it,
 /// and `dimension` when a cell is written: it is read to be widened) cannot be
 /// edited: `apply` passes `PackageEdit::replace` a rewriter that
 /// refuses it, so `finish` reports an `xml_schema_invalid` at the part and
@@ -98,7 +103,8 @@ use xlsx_graft_package::{Package, PartName};
 /// is refused too when an `mc:AlternateContent` is around its `autoFilter`, or
 /// around or inside its `tableParts`, `mergeCells` or `sheetData`, and one whose
 /// filter is set or removed when it is around the `autoFilter` or the
-/// `sortState` ([`veiled`](Self::veiled)).
+/// `sortState`, and one whose links change when it is around the `hyperlinks` or
+/// a child of it ([`veiled`](Self::veiled)).
 ///
 /// The cells the calls write (`set_cell`, `set_cell_style`), the cells a
 /// `clear_merged_values` clears and the rows `append_rows` appends are applied
@@ -111,7 +117,9 @@ use xlsx_graft_package::{Package, PartName};
 /// written, so a `t="s"` cell that is overwritten leaves its `<si>` in the
 /// table and the `count` of the `sst` as it was. The memory of the edit is in
 /// proportion to the number of the cells written, the lengths of their
-/// strings, the number of ranges cleared (a range is held as its corners) and
+/// strings, the number of ranges cleared (a range is held as its corners), the
+/// number of links of the sheet (one is held as its corners and the number of
+/// its relationship) and
 /// the number of tables of the sheet (the names of their columns are not held);
 /// the appended rows and the rows that replace the part's rows are held
 /// deflated, in memory or in a spool, as the `RowsWriter` that made them held
@@ -134,6 +142,7 @@ pub struct SheetEdit {
     panes: PaneEdit,
     filter: FilterEdit,
     protection: ProtectionEdit,
+    hyperlinks: HyperlinksEdit,
     table_parts: TablePartsEdit,
     /// The kinds of child that an `mc:AlternateContent` of the part veils.
     wrapped: WrappedChildren<WorksheetChild>,

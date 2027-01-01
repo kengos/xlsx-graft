@@ -129,5 +129,14 @@ reasons! {
         /// A name of the `columns` of an `addTable` op is that of an earlier
         /// column, letter case aside; `hint` is the earlier one.
         ColumnNameTaken => "column_name_taken",
+        /// A `hyperlink` op has more than one of `url`, `target` and
+        /// `definedName`; `hint` is those keys.
+        DestinationsTooMany => "destinations_too_many",
+        /// The `url` of a `hyperlink` op is not one a link can hold; `hint` is
+        /// the first rule it breaks: the scheme (`http://`, `https://` or
+        /// `mailto:`, and something after it), no white space or control
+        /// characters, the characters that are to be percent-encoded, at most
+        /// one `#`.
+        UrlInvalid => "url_invalid",
     }
 }

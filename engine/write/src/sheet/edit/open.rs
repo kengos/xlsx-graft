@@ -2,15 +2,18 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, how many `tablePart`s it has, the kinds of child that an `mc:AlternateContent`
-//! veils, and the greatest row number of the `sheetData`'s rows.
+//! `autoFilter`, how many `tablePart`s it has, the `ref` of each
+//! `hyperlink` and the relationship its `r:id` names, the kinds of child that an
+//! `mc:AlternateContent` veils, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
+use super::hyperlinks::HyperlinksEdit;
 use super::merges::{Entry, Merges};
 use super::name::{child_kind, is_main};
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
+use super::relationship_numbers::{RelationshipNumbers, Via};
 use super::table_parts::TablePartsEdit;
 use super::tables;
 use super::tag::attribute;
@@ -19,15 +22,17 @@ use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight, WorksheetChild};
+use std::collections::BTreeSet;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
-use xlsx_graft_package::{Package, PartName, Presence};
+use xlsx_graft_package::{Package, Part, PartName, Presence};
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// Which child of the root the scan is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Section {
+    Hyperlinks,
     MergeCells,
     SheetData,
     SheetViews,
@@ -61,6 +66,12 @@ struct Scan {
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
+    /// The `ref` of each `hyperlink`, and what its `r:id` names.
+    hyperlinks: Vec<(Option<CellRange>, Via)>,
+    /// The relationships to what is outside the package, of the type of a link,
+    /// that an element other than a `hyperlink` names, by their numbers; an
+    /// attribute of a `hyperlink` other than its `r:id` is not looked at.
+    named_elsewhere: BTreeSet<u32>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
@@ -71,12 +82,12 @@ struct Scan {
 
 impl Scan {
     /// The element `start` starts at the current depth; `opened` is whether
-    /// it has an end tag.
+    /// it has an end tag, and `numbers` the relationships of the sheet.
     fn enter<R: std::io::BufRead>(
         &mut self,
         reader: &XmlStreamReader<R>,
-        start: &BytesStart<'_>,
-        opened: bool,
+        (start, opened): (&BytesStart<'_>, bool),
+        numbers: &RelationshipNumbers,
     ) -> Result<(), XmlStreamError> {
         let name = reader.resolve_element(start.name());
         let is = |local| is_main(&name, local);
@@ -87,11 +98,18 @@ impl Scan {
             (self.depth, opened),
             reader.offset(),
         );
+        let in_links = self.depth == 2 && self.section == Some(Section::Hyperlinks);
+        if in_links && is("hyperlink") {
+            (self.hyperlinks).push((range_of(start), numbers.via(reader, start)));
+        } else {
+            numbers.note(reader, start, &mut self.named_elsewhere);
+        }
         match self.depth {
             0 if !is("worksheet") => return Err(not_a_worksheet(reader, start)),
             1 if is("mergeCells") => {
                 self.section = opened.then_some(Section::MergeCells);
             }
+            1 if is("hyperlinks") => self.section = opened.then_some(Section::Hyperlinks),
             1 if is("sheetViews") => self.section = opened.then_some(Section::SheetViews),
             1 if is("sheetData") => self.section = opened.then_some(Section::SheetData),
             1 if is("tableParts") => self.section = opened.then_some(Section::TableParts),
@@ -163,17 +181,20 @@ fn not_a_worksheet<R: std::io::BufRead>(
     })
 }
 
-/// Reads the part to its end.
-fn scan<R: std::io::BufRead>(reader: &mut XmlStreamReader<R>) -> Result<Scan, XmlStreamError> {
+/// Reads the part to its end; `numbers` is the relationships of the sheet.
+fn scan<R: std::io::BufRead>(
+    reader: &mut XmlStreamReader<R>,
+    numbers: &RelationshipNumbers,
+) -> Result<Scan, XmlStreamError> {
     let mut scan = Scan::default();
     let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf)? {
             Event::Start(start) => {
-                scan.enter(reader, &start, true)?;
+                scan.enter(reader, (&start, true), numbers)?;
                 scan.depth += 1;
             }
-            Event::Empty(start) => scan.enter(reader, &start, false)?,
+            Event::Empty(start) => scan.enter(reader, (&start, false), numbers)?,
             Event::End(_) => {
                 scan.depth = scan.depth.saturating_sub(1);
                 scan.leave();
@@ -202,12 +223,14 @@ impl SheetEdit {
                 name: part.to_string(),
             });
         };
+        let relationships = (package.parts().get(index)).map_or(&[][..], Part::relationships);
+        let numbers = RelationshipNumbers::new(relationships);
         let (scanned, stopped) = {
             let Some(entry) = package.open_part(index, diagnostics)? else {
                 return Ok(None);
             };
             let mut reader = XmlStreamReader::new(BufReader::new(entry), &limits.xml);
-            let scanned = scan(&mut reader);
+            let scanned = scan(&mut reader, &numbers);
             (scanned, reader.get_ref().get_ref().is_stopped())
         };
         let scan = match scanned {
@@ -220,6 +243,7 @@ impl SheetEdit {
             // diagnostic already; any other is one of the host.
             Err(error) => return if stopped { Ok(None) } else { Err(error.into()) },
         };
+        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks, scan.named_elsewhere);
         let Some(tables) = tables::read(package, index, &limits.xml, diagnostics)? else {
             return Ok(None);
         };
@@ -236,6 +260,7 @@ impl SheetEdit {
             panes: PaneEdit::new(scan.has_pane, scan.has_views),
             filter: FilterEdit::new((scan.has_filter, scan.filter_range), &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
+            hyperlinks,
             table_parts: TablePartsEdit::new(scan.table_parts),
             wrapped: scan.wrapped,
             appended: None,

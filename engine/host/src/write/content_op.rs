@@ -1,7 +1,8 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
 //! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
-//! `addTable`, `protectSheet` and `unprotectSheet`. Each names its `sheet`.
+//! `addTable`, `hyperlink`, `protectSheet` and `unprotectSheet`. Each names its
+//! `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
 //! whole: the keys the op does not take are reported first, the first in byte
@@ -19,7 +20,9 @@
 //! `not_cell_reference`.
 
 mod cell;
+mod hyperlink;
 mod layout;
+mod plain_text;
 mod protect;
 mod table;
 
@@ -32,11 +35,14 @@ use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
+pub(super) use hyperlink::{Destination, HyperlinkOp};
 pub(super) use table::TableOp;
-// The keys of a `cell` op and of a `protectSheet` op's `allow`, for the tests
+// The keys of a `cell` op, of a `hyperlink` op's `target` and of a `protectSheet` op's `allow`, for the tests
 // that compare them with the JSON Schema of the ops.
 #[cfg(test)]
 pub(in crate::write) use cell::CELL_KEYS;
+#[cfg(test)]
+pub(in crate::write) use hyperlink::TARGET_KEYS;
 #[cfg(test)]
 pub(in crate::write) use protect::ALLOW;
 
@@ -68,6 +74,17 @@ pub(in crate::write) const ADD_TABLE_KEYS: &[&str] = &[
     "lastRow",
     "tableStyle",
     "filterButtons",
+];
+
+/// The keys a `hyperlink` op takes.
+pub(in crate::write) const HYPERLINK_KEYS: &[&str] = &[
+    "op",
+    "sheet",
+    "range",
+    "url",
+    "target",
+    "definedName",
+    "tooltip",
 ];
 
 /// The keys an `unprotectSheet` op takes.
@@ -134,6 +151,8 @@ pub(super) enum ContentOp {
     AutoFilter(Option<CellRange>),
     /// `addTable`.
     AddTable(TableOp),
+    /// `hyperlink`.
+    Hyperlink(HyperlinkOp),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -159,6 +178,7 @@ pub(super) fn read(
         "freezePanes" => keyed(&raw.value, FREEZE_PANES_KEYS, layout::freeze)?,
         "autoFilter" => keyed(&raw.value, AUTO_FILTER_KEYS, layout::auto_filter)?,
         "addTable" => keyed(&raw.value, ADD_TABLE_KEYS, table::add)?,
+        "hyperlink" => keyed(&raw.value, HYPERLINK_KEYS, hyperlink::read)?,
         "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)

@@ -47,6 +47,17 @@
 //!   and an `autoFilter` beside them, a `cell` op of a formula that names the
 //!   first table (`SUM(Sales[Amount])`), a `renameSheet` of `Report`, and
 //!   `save` with the dates: three tables.
+//! - `ops-links.xlsx` (`ops-links.ndjson`): `create`, `addSheet` of `Links` and
+//!   `My Data`, a defined name, a `style` of a blue underlined font, a `rows` op in
+//!   each sheet, in `Links` seven `hyperlink` ops (to a URL with a `tooltip`, one
+//!   with a `#`, one with `[ ]` and Japanese, a mail address, a cell of the other
+//!   sheet from a range, a range of it and the defined name), a `renameSheet` of
+//!   `My Data` after them, and `save` with the dates.
+//! - `<stem>-links.<ext>` (`ops-links-opened.ndjson`) for each workbook of the
+//!   fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in the
+//!   session stands for its name) a `hyperlink` op on `AA1000:AB1000` to a URL and
+//!   one on `AA1001` to its `A1`, a `cell` op that writes a text in each, and
+//!   `save` with the modified date.
 //! - `<stem>-table.<ext>` (`ops-table-opened.ndjson`) for each workbook of the
 //!   fixtures folder: `open`, and on its first worksheet (`{{SHEET}}` in the
 //!   session stands for its name) an `addTable` in `AA1000:AB1001` whose
@@ -133,7 +144,7 @@
 //!   reads it adds up the new rows when the workbook is opened.
 
 /// The workbooks made by `create`, and the session each is written by.
-pub(super) const CREATED: [(&str, &str); 7] = [
+pub(super) const CREATED: [(&str, &str); 8] = [
     ("ops-create.xlsx", include_str!("ops-create.ndjson")),
     (
         "ops-create-font.xlsx",
@@ -147,6 +158,7 @@ pub(super) const CREATED: [(&str, &str); 7] = [
         include_str!("ops-auto-filter.ndjson"),
     ),
     ("ops-add-table.xlsx", include_str!("ops-add-table.ndjson")),
+    ("ops-links.xlsx", include_str!("ops-links.ndjson")),
 ];
 
 /// The sessions that open a workbook, and the suffix of the name each writes
@@ -155,9 +167,9 @@ pub(super) const CREATED: [(&str, &str); 7] = [
 /// that changes the layout of its first worksheet, one that adds a sheet
 /// of formulas for targets that include an application other than Excel, one
 /// that writes cells and cell formats on its first worksheet, one
-/// that clears merged values and appends rows on its first worksheet, and one
-/// that adds a table to its first worksheet.
-pub(super) const OPENED: [(&str, &str); 8] = [
+/// that clears merged values and appends rows on its first worksheet, one
+/// that adds a table to its first worksheet, and one that adds links to it.
+pub(super) const OPENED: [(&str, &str); 9] = [
     ("opened", include_str!("ops-opened.ndjson")),
     ("sheets", include_str!("ops-sheets-opened.ndjson")),
     ("rows", include_str!("ops-rows-opened.ndjson")),
@@ -166,6 +178,7 @@ pub(super) const OPENED: [(&str, &str); 8] = [
     ("cells", include_str!("ops-cells-opened.ndjson")),
     ("append", include_str!("ops-append-opened.ndjson")),
     ("table", include_str!("ops-table-opened.ndjson")),
+    ("links", include_str!("ops-links-opened.ndjson")),
 ];
 
 /// The workbooks of the fixtures folder that one session opens, each with the

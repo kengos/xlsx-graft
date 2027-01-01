@@ -41,6 +41,18 @@
   `table_array`; a merged range or a filter the workbook had over the new range is
   `table_merge` or `auto_filter_table`.
 
+- The write op `hyperlink` adds a link to a cell or a range, on a sheet the
+  session added or one the workbook had: to a `url` (`http://`, `https://` or
+  `mailto:`), to the cells of a `target`, or to a `definedName`. It replaces the
+  links of the same range, with the relationship that only they used. A link to
+  cells follows its sheet when a later op renames it. New reasons:
+  `destinations_too_many`, `url_invalid`, `hyperlink_overlap`,
+  `hyperlink_sheet_deleted`, `hyperlinks_too_many` and `held_text_too_large`. A
+  worksheet that keeps its links inside an `mc:AlternateContent`, or has one
+  inside them, takes no link: the save fails with `xml_schema_invalid`. The
+  reference page is `write-ops-links`. The SDKs have no method for it yet: send
+  it with the raw op.
+
 ### Changed
 
 - `appendRows` extends a table of the sheet over the rows it writes right under
@@ -57,4 +69,7 @@
 - The text of the refusal `table_header` says, for a `replaceRows` op, which
   table can take other rows.
 - The text of the refusal `relationships_unknown` speaks of any relationship an
-  op adds, and no longer of the one to the core properties alone.
+  op adds or takes out, and no longer of the one to the core properties alone.
+- A hyperlink to a Web page or a mail address whose `tooltip`, `location` or
+  `display` is the same text as its relationship's `Id` (`rId1`) is no longer
+  found to be an `external_link`.

@@ -66,6 +66,17 @@ impl CellRange {
         self.first == self.last
     }
 
+    /// The range as a `ref` gives one that can be one cell: `A1` for one cell,
+    /// `A1:B2` for more.
+    #[must_use]
+    pub fn reference(self) -> String {
+        if self.is_single_cell() {
+            self.first.to_string()
+        } else {
+            self.to_string()
+        }
+    }
+
     /// The smallest range that holds both ranges.
     pub(crate) fn union(self, other: Self) -> Self {
         // The first cell of each range is its smallest column and row and

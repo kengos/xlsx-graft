@@ -27,6 +27,17 @@ pub(super) const MAX_TABLES: usize = 1_024;
 /// UTF-16 code units, until it saves.
 pub(super) const MAX_TABLE_COLUMNS: usize = 16_384;
 
+/// The most links that `hyperlink` ops add to the sheets of a session in all,
+/// and that one sheet they add one to holds: the most a sheet may hold in Excel.
+pub(super) const MAX_LINKS: usize = 65_530;
+
+/// The most bytes the links that `hyperlink` ops add to the sheets of a session
+/// take in all, each [`Link::bytes`](super::links::Link::bytes), and with them
+/// the relationships an existing sheet has when a link adds one to it: the
+/// session keeps each link until it saves, and its own verification reads no
+/// Relationships part past 16 MiB.
+pub(super) const MAX_HELD_TEXT: usize = 15 * 1024 * 1024;
+
 /// The most sheets of a session that are written rows at once: each holds the
 /// state of a compressor and a buffer, about 0.45 MiB, until the session
 /// saves.
@@ -48,6 +59,21 @@ pub(super) struct Totals {
     pub(super) tables: usize,
     /// The columns of those tables.
     pub(super) table_columns: usize,
+    /// The links that `hyperlink` ops added.
+    pub(super) links: usize,
+    /// The bytes those links take.
+    pub(super) held_text: usize,
+}
+
+/// What the sheet a link is added to holds besides the links the session
+/// counts.
+#[derive(Default)]
+pub(super) struct LinkedSheet {
+    /// The links of the sheet, the one added included.
+    pub(super) links: usize,
+    /// The bytes of the relationships the sheet had, when the link adds one to
+    /// them.
+    pub(super) relationships: usize,
 }
 
 /// What one sheet of a session holds: the counts [`Totals`] adds up.
@@ -64,6 +90,10 @@ pub(super) struct Held {
     pub(super) tables: usize,
     /// The columns of those tables.
     pub(super) table_columns: usize,
+    /// The links that `hyperlink` ops added.
+    pub(super) links: usize,
+    /// The bytes those links take.
+    pub(super) held_text: usize,
 }
 
 impl Totals {
@@ -76,6 +106,8 @@ impl Totals {
         self.row_heights -= held.row_heights;
         self.tables -= held.tables;
         self.table_columns -= held.table_columns;
+        self.links -= held.links;
+        self.held_text -= held.held_text;
     }
 
     /// Counts one more merged range, for the op `run`.
@@ -135,6 +167,38 @@ impl Totals {
         }
         self.tables += 1;
         self.table_columns += columns;
+        Ok(())
+    }
+
+    /// Counts a link of `bytes` bytes, for the op `run`, in place of one of
+    /// `replaced` bytes that an earlier op added, on a sheet that then holds
+    /// `sheet`.
+    ///
+    /// # Errors
+    ///
+    /// `hyperlinks_too_many` when the links the session adds, or those of the
+    /// sheet, are more than the most; then `held_text_too_large` when the links
+    /// the session adds, with the relationships of the sheet, take more than the
+    /// most bytes. Nothing is counted then.
+    pub(super) fn add_link(
+        &mut self,
+        bytes: usize,
+        replaced: Option<usize>,
+        sheet: &LinkedSheet,
+        run: &Run<'_>,
+    ) -> Result<(), Stop> {
+        let links = self.links + 1 - usize::from(replaced.is_some());
+        if links.max(sheet.links) > MAX_LINKS {
+            let reason = OpRefusal::HyperlinksTooMany;
+            return Err(too_many(run, "/op", reason, MAX_LINKS));
+        }
+        let held_text = self.held_text + bytes - replaced.unwrap_or(0);
+        if held_text + sheet.relationships > MAX_HELD_TEXT {
+            let reason = OpRefusal::HeldTextTooLarge;
+            return Err(too_many(run, "/op", reason, MAX_HELD_TEXT));
+        }
+        self.links = links;
+        self.held_text = held_text;
         Ok(())
     }
 

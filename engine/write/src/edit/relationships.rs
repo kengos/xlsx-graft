@@ -1,9 +1,9 @@
 //! [`rewrite`] and [`create`]: a Relationships part written again without
-//! the relationships to a part removed and with those to a part added, and
-//! a new one (ECMA-376-2:2021 §6.5).
+//! the relationships left out (those to a part removed, those unlinked) and
+//! with those added, and a new one (ECMA-376-2:2021 §6.5).
 
 use super::children::{self, Children, attribute};
-use super::plan::NewRelationship;
+use super::link::{Destination, Pending};
 use crate::error::WriteError;
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
@@ -37,21 +37,23 @@ pub(super) fn rewrite(
     out: &mut dyn Write,
     limits: &XmlLimits,
     drop: &BTreeSet<String>,
-    add: &[NewRelationship],
+    add: &[Pending],
 ) -> Result<(), WriteError> {
-    let attributes: Vec<Vec<(&str, &str)>> = (add.iter())
-        .map(|new| {
-            vec![
-                ("Id", new.id.as_str()),
-                ("Type", new.rel_type.as_str()),
-                ("Target", new.target.as_str()),
-            ]
-        })
-        .collect();
+    let mut attributes = add.iter().map(|new| {
+        let mut attributes = vec![
+            ("Id", new.id.as_str()),
+            ("Type", new.rel_type.as_ref()),
+            ("Target", new.target.target()),
+        ];
+        if matches!(new.target, Destination::External(_)) {
+            attributes.push(("TargetMode", "External"));
+        }
+        attributes
+    });
     let leave_out = |start: &BytesStart<'_>| {
         attribute(start, "Id").is_some_and(|id| drop.contains(&collapse(&id)))
     };
-    children::rewrite(original, out, limits, &CHILDREN, leave_out, &attributes)
+    children::rewrite(original, out, limits, &CHILDREN, leave_out, &mut attributes)
 }
 
 /// Writes to `out` a new Relationships part of the relationships `add`.
@@ -62,7 +64,7 @@ pub(super) fn rewrite(
 pub(super) fn create(
     out: &mut dyn Write,
     limits: &XmlLimits,
-    add: &[NewRelationship],
+    add: &[Pending],
 ) -> Result<(), WriteError> {
     rewrite(&mut EMPTY.as_bytes(), out, limits, &BTreeSet::new(), add)
 }

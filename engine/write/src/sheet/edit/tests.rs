@@ -32,6 +32,8 @@ mod dimension;
 mod edges;
 mod formats;
 mod headers;
+mod hyperlinks;
+mod hyperlinks_properties;
 mod merge_all;
 mod merges;
 mod open;

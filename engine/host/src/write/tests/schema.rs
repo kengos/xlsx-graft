@@ -11,8 +11,9 @@ use crate::support::played;
 use crate::walk::{KeyPath, Reporter, Side};
 use crate::write::apply::VALID;
 use crate::write::content_op::{
-    ADD_TABLE_KEYS, AUTO_FILTER_KEYS, COLUMN_WIDTH_KEYS, FREEZE_PANES_KEYS, MERGE_KEYS,
-    PROTECT_SHEET_KEYS, ROW_HEIGHT_KEYS, UNMERGE_KEYS, UNPROTECT_SHEET_KEYS,
+    ADD_TABLE_KEYS, AUTO_FILTER_KEYS, COLUMN_WIDTH_KEYS, FREEZE_PANES_KEYS, HYPERLINK_KEYS,
+    MERGE_KEYS, PROTECT_SHEET_KEYS, ROW_HEIGHT_KEYS, TARGET_KEYS, UNMERGE_KEYS,
+    UNPROTECT_SHEET_KEYS,
 };
 use crate::write::content_op::{ALLOW, CELL_KEYS};
 use crate::write::op::{
@@ -122,6 +123,7 @@ fn the_keys_of_each_object_of_the_schema_are_the_keys_its_decoder_takes() {
         ("freezePanesOp", FREEZE_PANES_KEYS),
         ("addTableOp", ADD_TABLE_KEYS),
         ("autoFilterOp", AUTO_FILTER_KEYS),
+        ("hyperlinkOp", HYPERLINK_KEYS),
         ("protectSheetOp", PROTECT_SHEET_KEYS),
         ("unprotectSheetOp", UNPROTECT_SHEET_KEYS),
         ("allow", &allow),
@@ -163,6 +165,13 @@ fn the_enums_of_the_schema_are_the_names_the_decoder_takes() {
     for (name, key, taken) in table {
         assert_eq!(enum_of(&schema, name, key), taken, "$defs/{name}/{key}");
     }
+}
+
+#[test]
+fn the_keys_of_the_target_of_the_hyperlink_op_of_the_schema_are_the_keys_its_decoder_takes() {
+    let target = &schema()["$defs"]["hyperlinkOp"]["properties"]["target"]["properties"];
+    let keys: BTreeSet<String> = target.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(keys, set(TARGET_KEYS));
 }
 
 #[test]
@@ -420,7 +429,12 @@ fn examples(name: &str) -> Vec<String> {
 #[test]
 fn the_example_sessions_of_the_pages_are_ok() {
     let mut run = 0;
-    for name in ["write-ops", "write-ops-content", "write-ops-tables"] {
+    for name in [
+        "write-ops",
+        "write-ops-content",
+        "write-ops-tables",
+        "write-ops-links",
+    ] {
         let sessions = examples(name);
         assert_eq!(sessions.len(), 1, "{name}");
         for text in sessions {
@@ -431,5 +445,5 @@ fn the_example_sessions_of_the_pages_are_ok() {
             run += 1;
         }
     }
-    assert_eq!(run, 3);
+    assert_eq!(run, 4);
 }

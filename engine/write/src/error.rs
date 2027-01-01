@@ -1,5 +1,8 @@
 //! [`WriteError`]: the failures that writing a zip or editing a package can
-//! end in.
+//! end in. What makes one of the errors of the layers below is in
+//! `error/from.rs`.
+
+mod from;
 
 use crate::sheet::CellRange;
 use std::fmt;
@@ -7,9 +10,8 @@ use std::io;
 use thiserror::Error;
 use xlsx_graft_cell::{CellError, CellRef};
 use xlsx_graft_diagnostics::Diagnostic;
-use xlsx_graft_package::{PackageError, PartName};
+use xlsx_graft_package::PartName;
 use xlsx_graft_spool::SpoolError;
-use xlsx_graft_xml::XmlStreamError;
 
 /// The kind of a formula that owns the value of the cells in its `ref`
 /// (`f@t`, ECMA-376-1:2016 §18.3.1.40). A kind can be added later, so a
@@ -119,6 +121,13 @@ pub enum WriteError {
     RelationshipTypeInvalid {
         /// The type as the caller gave it.
         rel_type: String,
+    },
+    /// The `Target` of an external relationship is empty or has a character
+    /// that XML does not allow. The caller made a mistake.
+    #[error("the relationship target {target:?} is empty or has a character XML does not allow")]
+    RelationshipTargetInvalid {
+        /// The target as the caller gave it.
+        target: String,
     },
     /// [`RowsWriter::push`](crate::RowsWriter::push) was given a row number
     /// that is not after the number of the last row pushed (a row without
@@ -260,36 +269,4 @@ pub enum WriteError {
     /// `Ok(None)`.
     #[error("the content of a part is refused ({}): {}", .0.code(), .0.message())]
     Invalid(Diagnostic),
-}
-
-impl From<PackageError> for WriteError {
-    fn from(error: PackageError) -> Self {
-        let PackageError::Io(error) = error;
-        Self::from(error)
-    }
-}
-
-impl From<io::Error> for WriteError {
-    /// The [`WriteError`] that `error` carries, when it carries one (as the
-    /// errors of [`DeflateWriter`](crate::DeflateWriter)'s `write` do); any
-    /// other [`io::Error`] as [`WriteError::Io`].
-    fn from(error: io::Error) -> Self {
-        match error.downcast::<Self>() {
-            Ok(carried) => carried,
-            Err(error) => Self::Io(error),
-        }
-    }
-}
-
-impl From<XmlStreamError> for WriteError {
-    /// [`WriteError::Invalid`] for an XML problem of the part, so a
-    /// rewriter can pass it on with `?`; for a failure of the reader or
-    /// writer underneath, what [`WriteError::from`] makes of its
-    /// [`io::Error`].
-    fn from(error: XmlStreamError) -> Self {
-        match error {
-            XmlStreamError::Invalid(diagnostic) => Self::Invalid(diagnostic),
-            XmlStreamError::Io(error) => Self::from(error),
-        }
-    }
 }

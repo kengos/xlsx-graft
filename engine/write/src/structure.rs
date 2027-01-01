@@ -52,9 +52,11 @@ mod report;
 
 pub(crate) use edit::apply::media;
 pub(crate) use edit::free_part::free_part;
-pub(crate) use edit::ns::{MAIN, PIVOT_CACHE, RELATIONSHIPS, flavor};
+pub(crate) use edit::ns::{
+    MAIN, PIVOT_CACHE, RELATIONSHIPS, flavor, in_relationships, is_relationship_id,
+};
 pub(crate) use edit::rewrite::with_attributes;
-pub use edit::{APPLICATION_NAME, StructureEdit};
+pub use edit::{APPLICATION_NAME, SheetKey, StructureEdit, link_location};
 pub use error::{DefinedNameFault, SheetNameFault, StructureError, TableNameError};
 use names::builtin_spelling;
 pub use names::{check_defined_name, check_sheet_name};

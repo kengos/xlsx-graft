@@ -3,6 +3,7 @@
 
 use super::super::added::Shared;
 use super::super::existing::{Finished, Writer};
+use super::super::links::{WrittenLink, written};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
@@ -24,7 +25,7 @@ use xlsx_graft_write::structure::model::SheetKind;
 use xlsx_graft_write::table::{NewTable, TableEdit};
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the tables added to its sheets, then the edits
+/// when no sheet op ran), then the tables and the links added to its sheets, then the edits
 /// of the worksheets the workbook had,
 /// in the order of their parts, then those of the parts of their tables, then the
 /// removal of the cached values of the
@@ -36,6 +37,9 @@ pub(in super::super) struct Edits<R> {
     /// The tables to add once the sheet ops are applied, before the edits of
     /// the worksheets, in the order of their ops.
     pub(in super::super) tables: Vec<SheetTable>,
+    /// The links to add to each sheet that is given one, after the tables and
+    /// before the edits of the worksheets.
+    pub(in super::super) links: Vec<(SheetPlace, Vec<WrittenLink>)>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The changes to the parts of the tables the workbook had, by the order of
     /// the worksheets; a part that two of them share has none.
@@ -60,13 +64,13 @@ pub(in super::super) struct Edits<R> {
 pub(in super::super) struct SheetTable {
     /// The line of its `addTable` op.
     pub(in super::super) line: u64,
-    pub(in super::super) place: TablePlace,
+    pub(in super::super) place: SheetPlace,
     pub(in super::super) table: NewTable,
 }
 
-/// The sheet a table is added to.
+/// The sheet something is added to when the workbook is saved.
 #[derive(Clone)]
-pub(in super::super) enum TablePlace {
+pub(in super::super) enum SheetPlace {
     /// The sheet of the name, which the session added, and its worksheet.
     Added(String, Shared),
     /// The worksheet of the position in [`Edits::sheet_edits`], and its part.
@@ -74,7 +78,7 @@ pub(in super::super) enum TablePlace {
 }
 
 /// The tables `tables` of the sheet `place`.
-fn placed(tables: Vec<PlacedTable>, place: &TablePlace) -> impl Iterator<Item = SheetTable> {
+fn placed(tables: Vec<PlacedTable>, place: &SheetPlace) -> impl Iterator<Item = SheetTable> {
     tables.into_iter().map(|placed| SheetTable {
         line: placed.line,
         place: place.clone(),
@@ -118,7 +122,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// The `Stop` of a sheet added that cannot be finished, and of a worksheet
     /// the workbook had whose cell formats or merged ranges are refused. The
     /// worksheets are taken in the order of their parts, so the first that has
-    /// a fault is the one reported.
+    /// a fault is the one reported. Then the refusal of a link to a sheet that
+    /// was deleted.
     pub(in super::super) fn saved(
         mut self,
         styles: &mut Styles,
@@ -127,12 +132,14 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
         let mut tables = Vec::new();
+        let mut links = Vec::new();
         // The first and last row written to each sheet added.
         let mut rows = BTreeMap::new();
         for sheet in self.added.finish()? {
             rows.insert(key(&sheet.name), sheet.rows);
-            let place = TablePlace::Added(sheet.name, sheet.shared);
+            let place = SheetPlace::Added(sheet.name, sheet.shared);
             tables.extend(placed(sheet.tables, &place));
+            links.push((place, sheet.links));
         }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
@@ -154,8 +161,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             if wrote_values(&finished) {
                 refreshed.push(finished.part.clone());
             }
-            let place = TablePlace::Existing(sheet_edits.len(), finished.part.clone());
+            let place = SheetPlace::Existing(sheet_edits.len(), finished.part.clone());
             tables.extend(placed(finished.tables, &place));
+            links.push((place, finished.links));
             let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
@@ -172,6 +180,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             None => names_without_sheet_ops(&mut self.package, limits),
         };
         let structure = self.structure.as_ref();
+        let links = written(links, structure)?;
         let sheets: Vec<SheetEntry> = names
             .into_iter()
             .map(|name| match rows.get(&key(&name)) {
@@ -188,6 +197,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 package: self.package,
                 structure: self.structure,
                 tables,
+                links,
                 sheet_edits,
                 table_edits,
                 cached,

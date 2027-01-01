@@ -75,7 +75,7 @@ Writes rows in place of the rows of a sheet the workbook had.
 | `rows` | array, required | As for `rows` |
 
 - The first row of the first `replaceRows` op that leaves out `row` is row 1, and the rows of a later `replaceRows` op follow the last row of the one before it.
-- After it, `cell`, `rowHeight`, `appendRows`, `addTable` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`, `protectSheet` and `unprotectSheet` are accepted.
+- After it, `cell`, `rowHeight`, `appendRows`, `addTable` and `merge` with `clearValues` for the sheet are `rows_replaced`. `merge`, `unmerge`, `columnWidth`, `freezePanes`, `autoFilter`, `hyperlink`, `protectSheet` and `unprotectSheet` are accepted.
 - On a sheet that has a table with a header row, the rows must hold the names of its columns in the row of the header. The table then covers the new rows; `write-ops-tables` says which tables can take other rows. On a sheet whose tables have no header row, the tables stay as they are.
 - Refusals: `rows_on_added_sheet`, `rows_edited` (an earlier `cell`, `rowHeight`, `appendRows`, `addTable` or `merge` with `clearValues` changed the sheet's rows), `table_header` (the sheet has a table with a header row that cannot take the rows; the hint is the table's `ref`), `row_out_of_order`, `date_out_of_range`, `sheets_with_rows_too_many`, `not_worksheet`. When the workbook is saved, for the table: `table_header`, `table_array`, `table_merge` and `auto_filter_table`.
 

@@ -21,7 +21,11 @@
 //!
 //! It also writes `<dir>/ops-worst-policy.json` (`POLICY`), the default policy
 //! but for `maxFormulaBytes`, raised to 1 MiB (the formula of the defined name
-//! is nearly 1 MiB), and prints the two paths, one path per line. Under the
+//! is nearly 1 MiB), and `<dir>/links-worst.ndjson` (`links_session`), the
+//! session that holds the most until it saves: one sheet with 65,530
+//! `hyperlink` ops (the most links a session adds) to URLs that take nearly the
+//! 15 MiB the links of a session take in all. It prints the three paths, one path
+//! per line. Under the
 //! default policy the session fails on `formula_too_long`, which is why it
 //! needs this policy. The check of `cli_ops` in bench/ruby/plan.rb requires
 //! the report's `ok` to be true, so a session the CLI refuses is a failed
@@ -57,9 +61,17 @@ const COLUMNS: usize = 16_384;
 /// written as.
 const ESCAPED_A: &str = "\\u0061";
 
+/// The most links a session adds.
+const LINKS: usize = 65_530;
+
+/// The bytes of the URL of each link: 240 bytes with the 160 each link counts
+/// besides its texts, and [`LINKS`] times 240 is just below the 15,728,640 bytes
+/// the links of a session take at most.
+const LINK_URL_BYTES: usize = 80;
+
 /// Runs `ops-worst` for `args`, one directory, which is created if it does not
-/// exist; the paths of the session's file and of the policy's are lines of
-/// `out`.
+/// exist; the paths of the session's file, of the policy's and of that of the
+/// session of links are lines of `out`.
 pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), FixturesGenError> {
     let [dir] = args else {
         return Err(FixturesGenError::Usage);
@@ -70,7 +82,10 @@ pub(crate) fn generate(args: &[OsString], out: &mut dyn Write) -> Result<(), Fix
     fs::write(&path, worst_session(SHEETS, 2)).map_err(io(&path))?;
     let policy = dir.join("ops-worst-policy.json");
     fs::write(&policy, POLICY).map_err(io(&policy))?;
-    writeln!(out, "{}\n{}", path.display(), policy.display()).map_err(FixturesGenError::Output)
+    let links = dir.join("links-worst.ndjson");
+    fs::write(&links, links_session()).map_err(io(&links))?;
+    let paths = [path, policy, links].map(|path| path.display().to_string());
+    writeln!(out, "{}", paths.join("\n")).map_err(FixturesGenError::Output)
 }
 
 fn io(path: &Path) -> impl FnOnce(std::io::Error) -> FixturesGenError {
@@ -95,6 +110,17 @@ pub(crate) fn worst_session(sheets: usize, rows_lines: usize) -> String {
     }
     lines.push(style_line());
     lines.push(defined_name_line());
+    lines.push(String::from(r#"{"op":"save"}"#));
+    lines.join("\n") + "\n"
+}
+
+/// The NDJSON of the session of the most links.
+fn links_session() -> String {
+    let mut lines = vec![
+        String::from(r#"{"op":"create"}"#),
+        String::from(r#"{"op":"addSheet","name":"Links"}"#),
+    ];
+    lines.extend((1..=LINKS).map(link_line));
     lines.push(String::from(r#"{"op":"save"}"#));
     lines.join("\n") + "\n"
 }
@@ -140,6 +166,14 @@ fn long_strings_line(sheet: &str) -> String {
 fn columns_line(sheet: &str) -> String {
     let columns = vec![r#"{"type":"auto"}"#; COLUMNS].join(",");
     format!(r#"{{"op":"rows","sheet":"{sheet}","columns":[{columns}],"rows":[]}}"#)
+}
+
+/// A `hyperlink` op on the cell in column A of the row `row`, to a URL of
+/// [`LINK_URL_BYTES`] that no other row has.
+fn link_line(row: usize) -> String {
+    let head = "https://example.com/";
+    let url = format!("{head}{row:0>width$}", width = LINK_URL_BYTES - head.len());
+    format!(r#"{{"op":"hyperlink","sheet":"Links","range":"A{row}","url":"{url}"}}"#)
 }
 
 /// A `style` op that declares a number format of nearly the most a line holds.

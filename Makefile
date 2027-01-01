@@ -290,7 +290,10 @@
 #                               each, one renamed), ops-add-table.xlsx
 #                               (create, three tables on two sheets, one
 #                               whose rows are written after it, and a
-#                               formula that names it), and for each workbook of
+#                               formula that names it), ops-links.xlsx
+#                               (create, links to URLs, cells and a defined
+#                               name on one of two sheets, the other renamed
+#                               after them), and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
 #                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at
@@ -310,7 +313,9 @@
 #                               that clears values, two appendRows ops, and
 #                               save), <stem>-table.<ext> (open, an addTable on
 #                               its first worksheet, the cells below its
-#                               header, and save), chart-replace.xlsx (chart.xlsx:
+#                               header, and save), <stem>-links.<ext> (open,
+#                               two hyperlink ops on its first worksheet, and
+#                               save), chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
 #                               worksheet, and save), pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in

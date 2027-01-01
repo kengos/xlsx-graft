@@ -6,7 +6,7 @@
 //! with its `name`: neither is touched.
 
 use super::super::change::Change;
-use super::super::ns::RELATIONSHIPS;
+use super::super::ns::is_relationship_id;
 use super::super::rewrite::with_attributes;
 use super::text::{Context, attribute};
 use crate::xstring::escaped;
@@ -15,7 +15,6 @@ use std::sync::Arc;
 use xlsx_graft_cell::unescaped;
 use xlsx_graft_xml::XmlRewriter;
 use xlsx_graft_xml::events::BytesStart;
-use xlsx_graft_xml::name::{Namespace, ResolveResult};
 
 /// What the changes do to a `worksheetSource`.
 pub(super) enum Source {
@@ -36,12 +35,8 @@ pub(super) fn source<R: BufRead, W: Write>(
     start: &BytesStart<'_>,
     context: &Context,
 ) -> Source {
-    let external = start.attributes().flatten().any(|attribute| {
-        let (resolved, local) = rw.resolve_attribute(attribute.key);
-        let relationship =
-            matches!(resolved, ResolveResult::Bound(Namespace(ns)) if RELATIONSHIPS.contains(&ns));
-        relationship && local.as_ref() == "id"
-    });
+    let mut attributes = start.attributes().flatten();
+    let external = attributes.any(|held| is_relationship_id(&rw.resolve_attribute(held.key)));
     let written = attribute(start, "sheet").filter(|_| !external);
     let Some(mut name) = written.map(|value| unescaped(&value)) else {
         return Source::Keep;

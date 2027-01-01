@@ -3,7 +3,7 @@
 //! data is on a worksheet the session wrote a value to (a `cell` op with a
 //! tag, `merge` with `clearValues`, `appendRows`, `replaceRows`), by the root's
 //! `refreshOnLoad="1"` of its part, and left as it was when the session only
-//! changed formats, heights, merged ranges, widths, panes or protections, or
+//! changed formats, heights, merged ranges, widths, panes, links or protections, or
 //! wrote nothing. It also covers a sheet renamed before the op that writes the
 //! value, and a sheet deleted after it. The expected values are literals.
 
@@ -118,7 +118,7 @@ fn every_kind_of_op_that_writes_a_value_sets_the_cache() {
 }
 
 #[test]
-fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_or_protections_sets_no_cache()
+fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_links_or_protections_sets_no_cache()
  {
     let ops = [
         cell("B2", r#","style":"Bold""#),
@@ -130,6 +130,11 @@ fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_or_pro
         op("columnWidth", "Ledger", r#","columns":"B","width":12"#),
         op("freezePanes", "Ledger", r#","rows":1"#),
         op("autoFilter", "Ledger", r#","range":"G1:H9""#),
+        op(
+            "hyperlink",
+            "Ledger",
+            r#","range":"B2","target":{"sheet":"Notes"}"#,
+        ),
         op("protectSheet", "Ledger", ""),
         op("unprotectSheet", "Ledger", ""),
     ];
