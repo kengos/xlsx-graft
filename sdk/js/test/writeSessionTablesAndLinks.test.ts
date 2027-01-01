@@ -81,6 +81,27 @@ describe('the line a table, filter, link or note method sends', () => {
       table(''),
     ],
     [
+      'a table with options that are zero, empty or false',
+      (book) =>
+        book.addTable('S', 'T', 'A1', ['a'], { lastRow: 0, tableStyle: '', filterButtons: false }),
+      table(',"lastRow":0,"tableStyle":"","filterButtons":false'),
+    ],
+    [
+      'a link with options that are empty',
+      (book) => book.hyperlink('S', 'A1', { url: '', definedName: '', tooltip: '' }),
+      link('"range":"A1","url":"","definedName":"","tooltip":""'),
+    ],
+    [
+      'a link to a target with a key that is not known',
+      (book) => book.hyperlink('S', 'A2', { target: { sheet: 'My Data', a_b: 1 } as never }),
+      link('"range":"A2","target":{"sheet":"My Data","a_b":1}'),
+    ],
+    [
+      'a note with an author that is empty',
+      (book) => book.note('S', 'B2', 'a\nb', { author: '' }),
+      `${note},"author":""}`,
+    ],
+    [
       'a link to a URL',
       (book) => book.hyperlink('S', 'A1', { url: 'https://example.com/', tooltip: 't' }),
       link('"range":"A1","url":"https://example.com/","tooltip":"t"'),
@@ -121,6 +142,11 @@ describe('the line a table, filter, link or note method sends', () => {
       'a note with an author that is null',
       (book) => book.note('S', 'B2', 'a\nb', { author: null }),
       `${note}}`,
+    ],
+    [
+      'autoFilter, a sheet that is null',
+      (book) => book.autoFilter(none, null),
+      '{"op":"autoFilter","sheet":null,"range":null}',
     ],
     [
       'addTable, every required argument null',
@@ -197,9 +223,13 @@ describe('a workbook with a table, a filter, a link and a note', () => {
 
   const build = (book: WriteSession): void => {
     book.addSheet('S');
+    book.addSheet('My Data');
+    book.setDefinedName('Total', "'My Data'!$B$2");
     book.addTable('S', 'Sales', 'A1', ['Item', 'Amount'], options);
     book.rows('S', [['tea', 3]]);
     book.hyperlink('S', 'A2', url);
+    book.hyperlink('S', 'D3:E3', { target: { sheet: 'My Data', range: 'B2' } });
+    book.hyperlink('S', 'D4', { definedName: 'Total' });
     book.note('S', 'B2', 'Check', { author: 'Kim' });
     book.addSheet('F');
     book.rows('F', [
@@ -217,20 +247,25 @@ describe('a workbook with a table, a filter, a link and a note', () => {
     expect(found.get('xl/tables/table1.xml')).toContain('name="Sales"');
     expect(found.get('xl/comments1.xml')).toContain('Check');
     expect(found.get('xl/comments1.xml')).toContain('Kim');
+    expect(found.get('xl/tables/table1.xml')).not.toContain('<tableStyleInfo');
     expect(found.get('xl/worksheets/sheet2.xml')).toContain('<hyperlink ref="A2"');
+    expect(found.get('xl/worksheets/sheet2.xml')).toContain(
+      '<hyperlink ref="D3:E3" location="\'My Data\'!B2"',
+    );
+    expect(found.get('xl/worksheets/sheet2.xml')).toContain('<hyperlink ref="D4" location="Total"');
     expect(found.get('xl/worksheets/_rels/sheet2.xml.rels')).toContain(
       'Target="https://example.com/guide"',
     );
-    expect(found.get('xl/worksheets/sheet3.xml')).toContain('<autoFilter ref="A1:B2"');
+    expect(found.get('xl/worksheets/sheet4.xml')).toContain('<autoFilter ref="A1:B2"');
 
     const edited = writer.openBytes(saved, (book) => book.autoFilter('F', null));
     expect([edited.success, edited.diagnostics]).toEqual([true, []]);
     const changed = parts(edited.value?.workbook as Uint8Array);
-    expect(changed.get('xl/worksheets/sheet3.xml')).not.toContain('<autoFilter');
+    expect(changed.get('xl/worksheets/sheet4.xml')).not.toContain('<autoFilter');
   });
 });
 
-describe('a call the engine refuses', () => {
+describe('a call that throws', () => {
   it('counts an addTable whose columns throw as a call', () => {
     const columns = Object.defineProperty(['a'], 0, {
       get: (): string => {
@@ -243,7 +278,9 @@ describe('a call the engine refuses', () => {
     });
     expect([result.success, result.value?.stop?.call]).toEqual([false, 1]);
   });
+});
 
+describe('a call the engine refuses', () => {
   it.each<[string, (book: WriteSession) => void, string, string, string]>([
     ['a link with no destination', (book) => book.hyperlink('S', 'A1', {}), 'required', 'url', ''],
     [
