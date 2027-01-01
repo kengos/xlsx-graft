@@ -107,12 +107,19 @@ fn a_part_that_cannot_be_read_takes_no_note() {
         let input = both(&texts, &vml(frames));
         assert_eq!(refusal(&input), unsupported(FRAMES_PART), "{frames}");
     }
+    let input = both(&texts, &vml("").replace("xml", "html"));
+    assert_eq!(refusal(&input), unsupported(FRAMES_PART));
     for texts in [
         "",
         "<comments",
         "not xml",
         &texts.replace("</comments>", ""),
         &texts.replace("<commentList></commentList>", ""),
+        &texts.replace("comments", "sst"),
+        &texts.replace(
+            "<authors></authors><commentList></commentList>",
+            "<commentList></commentList><authors></authors>",
+        ),
         &texts.replace(
             "<commentList></commentList>",
             &format!(r#"<mc:AlternateContent xmlns:mc="{MC}"><mc:Choice Requires="x"><commentList/></mc:Choice></mc:AlternateContent>"#),
@@ -155,6 +162,7 @@ fn relationships_that_name_no_one_part_of_the_sheet_take_no_note() {
         (LEGACY, texts_rel("rId2", "../comments1.xml"), SHEET_RELS),
         (LEGACY, texts_rel("rId1", "../comments1.xml"), SHEET_RELS),
         (LEGACY, external("vmlDrawing", "rId1"), SHEET_RELS),
+        (&LEGACY.repeat(2), both_rels(), SHEET_RELS),
         (&hidden, both_rels(), "/xl/worksheets/sheet1.xml"),
     ] {
         let input = noted((after, &related), (Some(&texts), Some("<xml/>")), &[]);

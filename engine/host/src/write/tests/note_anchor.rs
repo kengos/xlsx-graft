@@ -84,10 +84,10 @@ fn anchor_on(before: &str, cell: &str, width: Option<&str>) -> String {
 #[test]
 fn a_frame_is_as_wide_as_the_columns_the_worksheet_shows() {
     let anchor = |before: &str, cell: &str| anchor_on(before, cell, None);
-    // A width that an op takes away is that of the sheet.
     let narrow_columns =
         r#"<cols><col min="1" max="16384" width="1.4285" customWidth="1"/></cols>"#;
     assert_eq!(anchor(narrow_columns, "B2"), "3, 5, 0, 10, 16, 3, 4, 4");
+    // A width that an op takes away is that of the sheet.
     assert_eq!(
         anchor_on(narrow_columns, "B2", Some("null")),
         "2, 15, 0, 10, 4, 15, 4, 4"

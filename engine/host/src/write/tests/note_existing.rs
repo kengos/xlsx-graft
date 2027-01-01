@@ -1,13 +1,13 @@
 //! The `note` op end to end on a sheet the workbook had: its parts are made or
 //! added to, and every byte the op does not change is as it was.
 
-use super::auto_filter::{OPEN, R, SAVE, changed, written};
+use super::auto_filter::{MAIN, OPEN, R, SAVE, changed, written};
 use super::hyperlink_book::{DATA, DATA_RELS, links_of, part, relationships_of};
 use super::note_book::{
     FRAMES, LEGACY, TEXTS, TYPE, b2, both, both_rels, comment, comments, frame, frames_rel, map,
     new_comments, note, note_on, noted, texts_rel, vml,
 };
-use crate::support::rel_of;
+use crate::support::{rel_of, rels, zip_entry};
 use serde_json::json;
 
 const KIM: &str = "<author>Kim</author>";
@@ -181,18 +181,26 @@ fn a_note_goes_with_a_sheet_renamed_moved_or_deleted() {
     );
     assert!(part(&bytes, DATA_RELS).contains("../comments1.xml"));
 
-    let lines = [
-        OPEN,
-        &note("B2", "new", "Kim"),
-        r#"{"op":"setDefinedName","name":"Total","formula":"1"}"#,
-        r#"{"op":"removeDefinedName","name":"Own","scope":"Data"}"#,
-        r#"{"op":"removeDefinedName","name":"Other","scope":"My Data"}"#,
-        r#"{"op":"deleteSheet","sheet":"Data"}"#,
-        SAVE,
-    ];
-    let (_, bytes) = written(&lines, Some(&input));
-    assert!(crate::support::zip_entry(&bytes, TEXTS).is_none());
-    assert!(!part(&bytes, "[Content_Types].xml").contains(&format!("{R}/comments")));
+    // Those the workbook had go too.
+    let texts = comments(LEE, &comment("A1", 0, "old"));
+    let held = vml(&(map("1") + TYPE + &frame(1025, "1, 15, 0, 2, 3, 15, 3, 16", (0, 0))));
+    for input in [input, both(&texts, &held)] {
+        let lines = [
+            OPEN,
+            &note("B2", "new", "Kim"),
+            r#"{"op":"setDefinedName","name":"Total","formula":"1"}"#,
+            r#"{"op":"removeDefinedName","name":"Own","scope":"Data"}"#,
+            r#"{"op":"removeDefinedName","name":"Other","scope":"My Data"}"#,
+            r#"{"op":"deleteSheet","sheet":"Data"}"#,
+            SAVE,
+        ];
+        let (_, bytes) = written(&lines, Some(&input));
+        let types = part(&bytes, "[Content_Types].xml");
+        for name in [TEXTS, FRAMES] {
+            assert!(zip_entry(&bytes, name).is_none(), "{name}");
+            assert!(!types.contains(name), "{types}");
+        }
+    }
 }
 
 #[test]
@@ -275,4 +283,40 @@ fn a_comment_among_the_authors_is_no_note_of_the_cell() {
         part(&bytes, TEXTS),
         comments(&format!("{LEE}{odd}{KIM}"), &comment("B2", 1, "new"))
     );
+}
+
+#[test]
+fn two_sheets_the_workbook_had_are_given_notes_and_a_third_is_not() {
+    let input = noted(("", ""), (None, None), &[]);
+    let freeze = r#"{"op":"freezePanes","sheet":"Data","rows":1}"#;
+    let on = |sheet: &str| note_on(sheet, "B2", &format!(r#""text":"{sheet}""#));
+    let lines = [OPEN, freeze, &on("My Data"), &on("Odd[1]"), SAVE];
+    let (_, bytes) = written(&lines, Some(&input));
+    // What `freezePanes` alone makes of it.
+    let (_, frozen) = written(&[OPEN, freeze, SAVE], Some(&input));
+    let data = part(&bytes, DATA);
+    assert_eq!(data, part(&frozen, DATA));
+    assert!(!data.contains("legacyDrawing"), "{data}");
+    let declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n";
+    for (sheet, n, name) in [(2, 1, "My Data"), (3, 2, "Odd[1]")] {
+        assert_eq!(
+            part(&bytes, &format!("xl/worksheets/sheet{sheet}.xml")),
+            format!(
+                r#"<worksheet xmlns="{MAIN}"><sheetData/><legacyDrawing xmlns:r="{R}" r:id="rId2"/></worksheet>"#
+            )
+        );
+        let related = texts_rel("rId1", &format!("../comments{n}.xml"))
+            + &frames_rel("rId2", &format!("../drawings/vmlDrawing{n}.vml"));
+        assert_eq!(
+            part(
+                &bytes,
+                &format!("xl/worksheets/_rels/sheet{sheet}.xml.rels")
+            ),
+            declaration.to_owned() + &rels(&related)
+        );
+        assert_eq!(
+            part(&bytes, &format!("xl/comments{n}.xml")),
+            new_comments("<author></author>", &comment("B2", 0, name))
+        );
+    }
 }
