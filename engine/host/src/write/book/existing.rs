@@ -6,6 +6,7 @@
 
 use super::super::content_op::ContentOp;
 use super::super::existing::{ExistingOp, ExistingSheet, accepted, overlay_of};
+use super::super::links::resolved;
 use super::super::op_run::Run;
 use super::super::row_stream::Maker;
 use super::super::stop::Stop;
@@ -31,8 +32,10 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ///
     /// `sheet_missing` for a name that is no sheet of the workbook;
     /// `rows_on_existing_sheet` and `not_worksheet` for the ops the sheet
-    /// refuses (checked in that order), `relationships_unknown` for an
-    /// `addTable` op and a sheet whose relationships are not all known, the
+    /// refuses (checked in that order), the refusals of [`resolved`] for
+    /// a `hyperlink` op, `relationships_unknown` for an `addTable` op, and for a
+    /// `hyperlink` op that adds or may leave out a relationship, on a sheet whose
+    /// relationships are not all known, the
     /// refusals of the ops that
     /// change the layout, write a cell or write rows, and the failure to read
     /// the part.
@@ -53,13 +56,20 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             let missing = OpRefusal::SheetMissing;
             return Err(Stop::refused(run.line, run.op, "/sheet", missing, ""));
         };
-        let op = match accepted(op, kind == SheetKind::Worksheet) {
+        let op = match accepted(op, kind == SheetKind::Worksheet, |link| {
+            resolved(link, sheet, structure)
+        }) {
             Ok(op) => op,
-            Err((pointer, reason)) => {
-                return Err(Stop::refused(run.line, run.op, pointer, reason, ""));
+            Err((pointer, reason, hint)) => {
+                return Err(Stop::refused(run.line, run.op, pointer, reason, hint));
             }
         };
-        if let ExistingOp::AddTable(_) = &op {
+        let adds = match &op {
+            ExistingOp::AddTable(_) => true,
+            ExistingOp::Hyperlink(link) => link.is_external(),
+            _ => false,
+        };
+        if adds {
             relationships_known(&self.package, index, run)?;
         }
         let existing = match self.existing.entry(index) {
@@ -72,6 +82,11 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 vacant.insert(opened?)
             }
         };
+        if let ExistingOp::Hyperlink(link) = &op
+            && existing.replaces_relationship(link.range)
+        {
+            relationships_known(&self.package, index, run)?;
+        }
         let overlay = overlay_of(&op, styles);
         let open = Open {
             package: &mut self.package,
@@ -91,8 +106,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
 }
 
 /// Refuses the op `run`, which adds a relationship to the part `index` of
-/// `package`, when the relationships of the part are not all known: the `Id`
-/// of the new one could be that of one left out.
+/// `package` or leaves one out, when the relationships of the part are not all
+/// known: the `Id` of a new one could be that of one that was not read.
 ///
 /// # Errors
 ///

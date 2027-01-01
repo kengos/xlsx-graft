@@ -20,6 +20,7 @@
         "create",
         "deleteSheet",
         "freezePanes",
+        "hyperlink",
         "merge",
         "moveSheet",
         "open",
@@ -382,6 +383,21 @@
       },
       "then": {
         "$ref": "#/$defs/autoFilterOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "hyperlink"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/hyperlinkOp"
       }
     },
     {
@@ -1043,6 +1059,79 @@
           ]
         }
       }
+    },
+    "hyperlinkOp": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "range"
+      ],
+      "properties": {
+        "op": {
+          "const": "hyperlink"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "range": {
+          "description": "The cell or the range that has the link, such as A1 or A1:B2.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The address the link goes to: http://, https:// or mailto: and something after it, at most 2,079 UTF-16 code units, with at most one # and with white space and the characters < > \" \\ ^ { } ` percent-encoded.",
+          "type": "string",
+          "maxLength": 2079,
+          "pattern": "^([Hh][Tt][Tt][Pp][Ss]?://|[Mm][Aa][Ii][Ll][Tt][Oo]:)[^#<>\"\\\\^{}`\\s]+(#[^#<>\"\\\\^{}`\\s]*)?$"
+        },
+        "target": {
+          "description": "The cells of the workbook the link goes to.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "sheet"
+          ],
+          "properties": {
+            "sheet": {
+              "description": "The name of a worksheet of the workbook, letter case aside; the link follows the sheet when it is renamed.",
+              "type": "string"
+            },
+            "range": {
+              "description": "The cell or the range of the sheet, such as B2 or A1:D10; A1 when left out.",
+              "type": "string"
+            }
+          }
+        },
+        "definedName": {
+          "description": "The defined name the link goes to: one scoped to the workbook or to the sheet, letter case aside.",
+          "type": "string"
+        },
+        "tooltip": {
+          "description": "The text shown when the pointer is over the link, at most 255 UTF-16 code units and without control characters.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        }
+      },
+      "oneOf": [
+        {
+          "required": [
+            "url"
+          ]
+        },
+        {
+          "required": [
+            "target"
+          ]
+        },
+        {
+          "required": [
+            "definedName"
+          ]
+        }
+      ]
     },
     "protectSheetOp": {
       "type": "object",

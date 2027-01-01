@@ -3,6 +3,7 @@
 
 use super::super::added::Shared;
 use super::super::existing::{Finished, Writer};
+use super::super::links::{PlacedLink, WrittenLink};
 use super::super::report::SheetEntry;
 use super::super::spools::Spools;
 use super::super::stop::Stop;
@@ -14,7 +15,7 @@ use super::added_sheets::key;
 use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Seek};
 use xlsx_graft_cell::CellRef;
-use xlsx_graft_diagnostics::Diagnostics;
+use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
@@ -24,7 +25,7 @@ use xlsx_graft_write::structure::model::SheetKind;
 use xlsx_graft_write::table::{NewTable, TableEdit};
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the tables added to its sheets, then the edits
+/// when no sheet op ran), then the tables and the links added to its sheets, then the edits
 /// of the worksheets the workbook had,
 /// in the order of their parts, then those of the parts of their tables, then the
 /// removal of the cached values of the
@@ -36,6 +37,9 @@ pub(in super::super) struct Edits<R> {
     /// The tables to add once the sheet ops are applied, before the edits of
     /// the worksheets, in the order of their ops.
     pub(in super::super) tables: Vec<SheetTable>,
+    /// The links to add to each sheet that is given one, after the tables and
+    /// before the edits of the worksheets.
+    pub(in super::super) links: Vec<(SheetPlace, Vec<WrittenLink>)>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The changes to the parts of the tables the workbook had, by the order of
     /// the worksheets; a part that two of them share has none.
@@ -82,6 +86,36 @@ fn placed(tables: Vec<PlacedTable>, place: &SheetPlace) -> impl Iterator<Item = 
     })
 }
 
+/// What is written of `links`, those of each sheet, the sheets they go to named
+/// as `structure` does; `None` has no link, as the op that adds one opens it.
+///
+/// # Errors
+///
+/// `hyperlink_sheet_deleted` at the first op, in the order of the lines, whose
+/// link goes to a sheet that was deleted.
+fn written(
+    links: Vec<(SheetPlace, Vec<PlacedLink>)>,
+    structure: Option<&StructureEdit<'_>>,
+) -> Result<Vec<(SheetPlace, Vec<WrittenLink>)>, Stop> {
+    let Some(structure) = structure else {
+        return Ok(Vec::new());
+    };
+    let all = links.iter().flat_map(|(_, links)| links);
+    let lost = all.filter(|link| link.is_lost(structure));
+    if let Some(line) = lost.map(|link| link.line).min() {
+        let reason = OpRefusal::HyperlinkSheetDeleted;
+        let pointer = "/target/sheet";
+        return Err(Stop::refused(line, "hyperlink", pointer, reason, ""));
+    }
+    let written = |links: Vec<PlacedLink>| {
+        let links = links.into_iter().map(|link| link.written(structure));
+        links.collect()
+    };
+    Ok((links.into_iter())
+        .map(|(place, links)| (place, written(links)))
+        .collect())
+}
+
 /// What the ops wrote to a worksheet the workbook had, to find the line and
 /// the op a `cell_in_formula` refusal is reported at.
 pub(in super::super) struct Written {
@@ -118,7 +152,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     /// The `Stop` of a sheet added that cannot be finished, and of a worksheet
     /// the workbook had whose cell formats or merged ranges are refused. The
     /// worksheets are taken in the order of their parts, so the first that has
-    /// a fault is the one reported.
+    /// a fault is the one reported. Then the refusal of a link to a sheet that
+    /// was deleted.
     pub(in super::super) fn saved(
         mut self,
         styles: &mut Styles,
@@ -127,12 +162,14 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ) -> Result<Saved<'s, R>, Stop> {
         let cached = self.cached();
         let mut tables = Vec::new();
+        let mut links = Vec::new();
         // The first and last row written to each sheet added.
         let mut rows = BTreeMap::new();
         for sheet in self.added.finish()? {
             rows.insert(key(&sheet.name), sheet.rows);
             let place = SheetPlace::Added(sheet.name, sheet.shared);
             tables.extend(placed(sheet.tables, &place));
+            links.push((place, sheet.links));
         }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
         // In the order of the parts, so the edits are applied in that order.
@@ -156,6 +193,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             }
             let place = SheetPlace::Existing(sheet_edits.len(), finished.part.clone());
             tables.extend(placed(finished.tables, &place));
+            links.push((place, finished.links));
             let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
             written_rows.extend(
@@ -172,6 +210,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             None => names_without_sheet_ops(&mut self.package, limits),
         };
         let structure = self.structure.as_ref();
+        let links = written(links, structure)?;
         let sheets: Vec<SheetEntry> = names
             .into_iter()
             .map(|name| match rows.get(&key(&name)) {
@@ -188,6 +227,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 package: self.package,
                 structure: self.structure,
                 tables,
+                links,
                 sheet_edits,
                 table_edits,
                 cached,

@@ -1,7 +1,8 @@
 //! [`ExistingOp`]: the content ops a sheet the workbook had takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp, TableOp};
+use crate::write::content_op::{CellOp, ContentOp, HyperlinkOp, TableOp};
+use crate::write::links::{Link, Refused};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -35,6 +36,8 @@ pub(in super::super) enum ExistingOp {
     AutoFilter(Option<CellRange>),
     /// `addTable`.
     AddTable(TableOp),
+    /// `hyperlink`.
+    Hyperlink(Link),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -42,16 +45,18 @@ pub(in super::super) enum ExistingOp {
 }
 
 /// The op `op` as an [`ExistingOp`], or, for an op a sheet the workbook had
-/// refuses before the session reads its part, the place in the op and the
-/// reason: `rows` writes only to a sheet the session added, and a sheet that
-/// is not a worksheet has no cells, rows or layout (`worksheet` is `false`).
+/// refuses before the session reads its part, the place in the op, the
+/// reason and the hint: `rows` writes only to a sheet the session added, and a sheet that
+/// is not a worksheet has no cells, rows or layout (`worksheet` is `false`). `link`
+/// looks up where a link goes in the workbook, for a worksheet.
 pub(in super::super) fn accepted(
     op: ContentOp,
     worksheet: bool,
-) -> Result<ExistingOp, (&'static str, OpRefusal)> {
+    link: impl FnOnce(HyperlinkOp) -> Result<Link, Refused>,
+) -> Result<ExistingOp, Refused> {
     match op {
-        ContentOp::Rows(_) => Err(("/sheet", OpRefusal::RowsOnExistingSheet)),
-        _ if !worksheet => Err(("/sheet", OpRefusal::NotWorksheet)),
+        ContentOp::Rows(_) => Err(("/sheet", OpRefusal::RowsOnExistingSheet, "")),
+        _ if !worksheet => Err(("/sheet", OpRefusal::NotWorksheet, "")),
         ContentOp::AppendRows(line) => Ok(ExistingOp::AppendRows(line)),
         ContentOp::ReplaceRows(line) => Ok(ExistingOp::ReplaceRows(line)),
         ContentOp::Cell(cell) => Ok(ExistingOp::Cell(cell)),
@@ -68,6 +73,7 @@ pub(in super::super) fn accepted(
         ContentOp::Freeze(panes) => Ok(ExistingOp::Freeze(panes)),
         ContentOp::AutoFilter(range) => Ok(ExistingOp::AutoFilter(range)),
         ContentOp::AddTable(table) => Ok(ExistingOp::AddTable(table)),
+        ContentOp::Hyperlink(given) => link(given).map(ExistingOp::Hyperlink),
         ContentOp::Protect(protection) => Ok(ExistingOp::Protect(protection)),
         ContentOp::Unprotect => Ok(ExistingOp::Unprotect),
     }

@@ -1,7 +1,8 @@
 //! [`AddedOp`]: the content ops a sheet the session added takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp, TableOp};
+use crate::write::content_op::{CellOp, ContentOp, HyperlinkOp, TableOp};
+use crate::write::links::{Link, Refused};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -22,15 +23,19 @@ pub(in super::super) enum AddedOp {
     AutoFilter(Option<CellRange>),
     /// `addTable`.
     AddTable(TableOp),
+    /// `hyperlink`.
+    Hyperlink(Link),
     /// `protectSheet`.
     Protect(SheetProtection),
 }
 
 /// The op `op` as an [`AddedOp`], or, for an op a sheet the session added
-/// refuses, the pointer of what is refused, the refusal and the hint.
+/// refuses, the pointer of what is refused, the refusal and the hint. `link`
+/// looks up where a link goes in the workbook.
 pub(in super::super) fn accepted(
     op: ContentOp,
-) -> Result<AddedOp, (&'static str, OpRefusal, &'static str)> {
+    link: impl FnOnce(HyperlinkOp) -> Result<Link, Refused>,
+) -> Result<AddedOp, Refused> {
     match op {
         ContentOp::Rows(line) => Ok(AddedOp::Rows(line)),
         ContentOp::AppendRows(_) | ContentOp::ReplaceRows(_) => {
@@ -58,6 +63,7 @@ pub(in super::super) fn accepted(
         ContentOp::Freeze(panes) => Ok(AddedOp::Freeze(panes)),
         ContentOp::AutoFilter(range) => Ok(AddedOp::AutoFilter(range)),
         ContentOp::AddTable(table) => Ok(AddedOp::AddTable(table)),
+        ContentOp::Hyperlink(given) => link(given).map(AddedOp::Hyperlink),
         ContentOp::Protect(protection) => Ok(AddedOp::Protect(protection)),
     }
 }

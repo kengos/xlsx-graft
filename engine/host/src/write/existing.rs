@@ -1,7 +1,7 @@
 //! [`ExistingSheet`]: a worksheet the workbook had, which the `cell`,
 //! `appendRows`, `replaceRows`, `merge`, `unmerge`, `columnWidth`,
-//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `protectSheet` and
-//! `unprotectSheet` ops change.
+//! `rowHeight`, `freezePanes`, `autoFilter`, `addTable`, `hyperlink`,
+//! `protectSheet` and `unprotectSheet` ops change.
 //!
 //! The sheet is opened as a [`SheetEdit`] when the first of these ops names it,
 //! and each op other than `appendRows`, `replaceRows` and a `merge` without
@@ -24,14 +24,17 @@
 //! one when the op is applied (`merges.rs`). The `appendRows` and `replaceRows`
 //! ops write rows (`rows.rs`); a `rows` op is refused (see [`accepted`]). An
 //! `addTable` op writes the header cells of its table, and the table is held
-//! until the session saves (`tables.rs`).
+//! until the session saves (`tables.rs`). A `hyperlink` op removes the links of
+//! its range from the edit, and its link is held until the session saves
+//! (`hyperlink.rs`).
 //!
 //! The session counts what its sheets hold in [`Totals`], so that the limits
 //! are on the session: the ranges of the `merge` ops (those without
 //! `clearValues` not yet merged, and those with `clearValues`, merged when
 //! the op is applied), the runs of columns an op gave a width (a `null` width
 //! is a run too), the rows an op gave a height (a `null` height too), the
-//! tables added and their columns, and the sheets the session writes rows to.
+//! tables added and their columns, the links added and the bytes they take, and
+//! the sheets the session writes rows to.
 
 mod accepted;
 mod auto_filter;
@@ -40,6 +43,7 @@ mod finish;
 mod follow;
 mod formats;
 mod headers;
+mod hyperlink;
 mod layout;
 mod merges;
 mod rows;
@@ -49,6 +53,7 @@ use self::formats::PendingFormats;
 use self::merges::HeldMerges;
 use self::rows::SheetRows;
 use super::column_runs::ColumnRuns;
+use super::links::{HeldLinks, of_relationships};
 use super::op_run::Run;
 use super::row_stream::Maker;
 use super::stop::Stop;
@@ -90,6 +95,10 @@ pub(super) struct ExistingSheet<'s> {
     filter_line: Option<u64>,
     /// The tables `addTable` ops added.
     tables: HeldTables,
+    /// The links `hyperlink` ops added.
+    links: HeldLinks,
+    /// The bytes the relationships of the part take.
+    relationships: usize,
     /// The table parts of the workbook that another worksheet targets too,
     /// which the rows of the sheet do not change.
     shared: Rc<SharedTables>,
@@ -133,6 +142,8 @@ impl<'s> ExistingSheet<'s> {
             merges: HeldMerges::default(),
             filter_line: None,
             tables: HeldTables::default(),
+            links: HeldLinks::default(),
+            relationships: 0,
             shared,
             widths: ColumnRuns::default(),
             heights: BTreeSet::new(),
@@ -165,7 +176,9 @@ impl<'s> ExistingSheet<'s> {
         let part = part.ok_or(missing)?;
         let opened = SheetEdit::open(package, &part, limits, diagnostics);
         let opened = opened.map_err(Stop::from)?.ok_or(Stop::Closed)?;
-        Ok(Self::new(opened, part, made))
+        let mut sheet = Self::new(opened, part, made);
+        sheet.relationships = of_relationships(package, index);
+        Ok(sheet)
     }
 
     /// Applies the op `op` of `run`. `reading` is what a `cell` op is read with
@@ -200,6 +213,7 @@ impl<'s> ExistingSheet<'s> {
                 Ok(())
             }
             ExistingOp::AddTable(table) => self.add_table(run, table, totals),
+            ExistingOp::Hyperlink(link) => self.hyperlink(run, link, totals),
             ExistingOp::Protect(protection) => {
                 self.edit.protect(protection);
                 Ok(())
@@ -221,6 +235,8 @@ impl<'s> ExistingSheet<'s> {
             row_heights: self.heights.len(),
             tables: self.tables.count(),
             table_columns: self.tables.column_count(),
+            links: self.links.count(),
+            held_text: self.links.bytes(),
         }
     }
 }

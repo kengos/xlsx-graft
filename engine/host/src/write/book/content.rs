@@ -7,6 +7,7 @@
 
 use super::super::added::accepted;
 use super::super::content_op::Content;
+use super::super::links::resolved;
 use super::super::op_run::Run;
 use super::super::stop::Stop;
 use super::super::styles::{Styles, styled};
@@ -44,7 +45,8 @@ impl<R: Read + Seek> Book<'_, R> {
             formulas: false,
         };
         let (sheet, outcome) = if let Some(added) = self.added.get_mut(&sheet) {
-            let outcome = match accepted(op) {
+            let structure = self.structure.as_ref();
+            let outcome = match accepted(op, |link| resolved(link, &sheet, structure)) {
                 Err((pointer, reason, hint)) => {
                     Err(Stop::refused(line, name, pointer, reason, hint))
                 }

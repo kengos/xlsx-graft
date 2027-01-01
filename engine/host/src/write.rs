@@ -66,10 +66,10 @@
 //! # The ops that write the content of a sheet
 //!
 //! `rows`, `cell`, `merge`, `columnWidth`, `freezePanes`, `autoFilter`,
-//! `addTable` and `protectSheet` write to a sheet the session added with
+//! `addTable`, `hyperlink` and `protectSheet` write to a sheet the session added with
 //! `addSheet`; `cell`, `merge`, `unmerge`, `columnWidth`, `rowHeight`,
-//! `freezePanes`, `autoFilter`, `addTable`, `protectSheet`, `unprotectSheet`,
-//! `appendRows` and `replaceRows` change a sheet the workbook had. Each op and the faults it gives are described in the file
+//! `freezePanes`, `autoFilter`, `addTable`, `hyperlink`, `protectSheet`,
+//! `unprotectSheet`, `appendRows` and `replaceRows` change a sheet the workbook had. Each op and the faults it gives are described in the file
 //! that applies it:
 //!
 //! - which ops write to which sheet, and the refusals of an op for the wrong
@@ -150,6 +150,7 @@ mod content_op;
 mod existing;
 mod fields;
 mod lines;
+mod links;
 mod op;
 mod op_run;
 mod report;

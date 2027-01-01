@@ -1,8 +1,9 @@
 //! `accepted`: the ops refused for a sheet the workbook had, and the ops
 //! accepted as an `ExistingOp`.
 
-use super::{ExistingOp, accepted};
+use super::ExistingOp;
 use crate::write::content_op::{CellOp, ContentOp};
+use crate::write::links::Refused;
 use serde_json::json;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpRefusal;
@@ -20,7 +21,12 @@ fn cell() -> ContentOp {
     })
 }
 
-fn refusal(op: ContentOp, worksheet: bool) -> Option<(&'static str, OpRefusal)> {
+/// The op taken, no link of which is looked up.
+fn accepted(op: ContentOp, worksheet: bool) -> Result<ExistingOp, Refused> {
+    super::accepted(op, worksheet, |_| unreachable!("a link was looked up"))
+}
+
+fn refusal(op: ContentOp, worksheet: bool) -> Option<Refused> {
     accepted(op, worksheet).err()
 }
 
@@ -33,20 +39,20 @@ fn the_rows_op_and_the_sheets_that_are_not_worksheets_are_refused_before_the_par
     };
     assert_eq!(
         refusal(rows(), true),
-        Some(("/sheet", OpRefusal::RowsOnExistingSheet))
+        Some(("/sheet", OpRefusal::RowsOnExistingSheet, ""))
     );
     assert_eq!(
         refusal(rows(), false),
-        Some(("/sheet", OpRefusal::RowsOnExistingSheet))
+        Some(("/sheet", OpRefusal::RowsOnExistingSheet, ""))
     );
     assert_eq!(
         refusal(cell(), false),
-        Some(("/sheet", OpRefusal::NotWorksheet))
+        Some(("/sheet", OpRefusal::NotWorksheet, ""))
     );
     assert!(refusal(cell(), true).is_none());
     assert_eq!(
         refusal(keep(), false),
-        Some(("/sheet", OpRefusal::NotWorksheet))
+        Some(("/sheet", OpRefusal::NotWorksheet, ""))
     );
     assert_eq!(refusal(keep(), true), None);
     assert_eq!(refusal(ContentOp::Unprotect, true), None);
@@ -72,7 +78,7 @@ fn the_ops_that_write_rows_and_the_merge_that_clears_values_are_accepted_on_a_wo
         accepted(clear(), true),
         Ok(ExistingOp::ClearMerge(clear)) if clear == range("A1:B2")
     ));
-    let not_worksheet = Some(("/sheet", OpRefusal::NotWorksheet));
+    let not_worksheet = Some(("/sheet", OpRefusal::NotWorksheet, ""));
     assert_eq!(refusal(ContentOp::AppendRows(line()), false), not_worksheet);
     assert_eq!(
         refusal(ContentOp::ReplaceRows(line()), false),

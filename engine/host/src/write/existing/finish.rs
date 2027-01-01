@@ -6,6 +6,7 @@
 use super::follow::{following, replace_table};
 use super::rows::RowsWritten;
 use super::{ExistingSheet, Writer};
+use crate::write::links::PlacedLink;
 use crate::write::stop::Stop;
 use crate::write::styles::Styles;
 use crate::write::styles_part::Open;
@@ -32,6 +33,8 @@ pub(in super::super) struct Finished {
     pub(in super::super) rows: Option<RowsWritten>,
     /// The tables to add to the sheet, in the order of their ops.
     pub(in super::super) tables: Vec<PlacedTable>,
+    /// The links to add to the sheet, in the order they are written.
+    pub(in super::super) links: Vec<PlacedLink>,
     /// The changes to the parts of the tables the sheet had.
     pub(in super::super) table_edits: Vec<TableEdit>,
 }
@@ -41,7 +44,7 @@ impl ExistingSheet<'_> {
     /// `replaceRows` given to it and the ranges held merged, when the session
     /// saves: the part, the last op that wrote a value to each
     /// cell, the ranges the `merge` ops with `clearValues` cleared, the
-    /// rows written and the tables to add come with it. A table whose op gave
+    /// rows written, the tables and the links to add come with it. A table whose op gave
     /// no `lastRow` ends at the last row of the sheet, the rows appended
     /// included. The tables the sheet had that cover the rows appended, and the one
     /// whose rows were replaced, are given their new range.
@@ -52,7 +55,10 @@ impl ExistingSheet<'_> {
     /// [`SheetRows::finish`](super::rows::SheetRows::finish),
     /// [`replace_table`],
     /// [`HeldMerges::merge_into`](super::merges::HeldMerges::merge_into),
-    /// [`Around::check_replaced`] and [`Around::check`], in this order.
+    /// [`Around::check_replaced`], [`Around::check`] and [`HeldLinks::placed`],
+    /// in this order.
+    ///
+    /// [`HeldLinks::placed`]: crate::write::links::HeldLinks::placed
     pub(in super::super) fn finish<R: Read + Seek>(
         self,
         styles: &mut Styles,
@@ -76,6 +82,8 @@ impl ExistingSheet<'_> {
             around.check_replaced(replaced.range, replaced.line)?;
         }
         around.check(&tables)?;
+        let had: Vec<CellRange> = edit.hyperlink_ranges().collect();
+        let links = self.links.placed(&had)?;
         let mut table_edits = following(&edit, rows.as_ref(), &tables, &self.shared);
         table_edits.extend(replaced.map(|replaced| replaced.table_edit));
         Ok(Finished {
@@ -85,6 +93,7 @@ impl ExistingSheet<'_> {
             clears: self.clears,
             rows,
             tables,
+            links,
             table_edits,
         })
     }
