@@ -231,3 +231,66 @@ fn a_link_whose_id_is_no_relationship_is_taken_over() {
         r#"<hyperlinks><hyperlink ref="A1" r:id="rId2"/></hyperlinks>"#
     );
 }
+
+#[test]
+fn relationships_that_are_not_all_known_are_refused_before_the_limits() {
+    let held = r#"<hyperlink ref="A1" location="Total"/>"#.repeat(65_530);
+    let input = unknown(&format!("<hyperlinks>{held}</hyperlinks>"));
+    let op = link("B1", r#""url":"https://example.com/""#);
+    let hint = "/xl/worksheets/_rels/sheet1.xml.rels";
+    assert_eq!(
+        last(&[OPEN, &op, SAVE], &input),
+        refused("relationships_unknown", hint, 2, "/sheet")
+    );
+}
+
+#[test]
+fn a_link_that_shares_its_relationship_is_refused_when_not_all_are_known() {
+    let links = r#"<hyperlinks><hyperlink ref="A1" r:id="rId1"/><hyperlink ref="A2" r:id="rId1"/></hyperlinks>"#;
+    let related = link_rel("rId1", "https://example.com/") + "<Relationship/>";
+    let op = link("A1", r#""definedName":"Total""#);
+    let hint = "/xl/worksheets/_rels/sheet1.xml.rels";
+    // `rId1` would stay, as the link of `A2` names it.
+    assert_eq!(
+        last(&[OPEN, &op, SAVE], &linked(links, &related)),
+        refused("relationships_unknown", hint, 2, "/sheet")
+    );
+}
+
+#[test]
+fn an_overlap_of_a_link_replaced_is_reported_at_the_line_of_the_op_that_replaced_it() {
+    let name = r#""definedName":"Total""#;
+    let (first, wide) = (link("A1", name), link("A1:B1", name));
+    let input = linked("", "");
+    assert_eq!(
+        found(&[OPEN, &first, &wide, &first, SAVE], Some(&input)),
+        refused("hyperlink_overlap", "A1:B1", 4, "/range")
+    );
+}
+
+#[test]
+fn a_wrapper_directly_inside_the_links_is_refused_at_its_place() {
+    let mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+    let before = format!(r#"{HEAD}<hyperlinks><hyperlink ref="A1" location="Total"/>"#);
+    let input = book(
+        &format!(
+            r#"{before}<mc:AlternateContent xmlns:mc="{mc}"><mc:Choice Requires="r"><hyperlink ref="A2" location="Total"/></mc:Choice></mc:AlternateContent></hyperlinks></worksheet>"#
+        ),
+        &rels(""),
+    );
+    for range in ["A1", "A2", "A5"] {
+        let op = link(range, r#""definedName":"Total""#);
+        assert_eq!(
+            found(&[OPEN, &op, SAVE], Some(&input)),
+            json!({
+                "code": "xml_schema_invalid",
+                "args": {
+                    "offset": before.len(),
+                    "reason": "unexpected_element",
+                    "name": "hyperlinks",
+                },
+                "location": {"part": format!("/{DATA}")},
+            })
+        );
+    }
+}

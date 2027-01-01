@@ -25,6 +25,7 @@ mod following;
 mod formulas;
 mod hyperlink;
 mod hyperlink_book;
+mod hyperlink_invalid;
 mod hyperlink_limits;
 mod hyperlink_refused;
 mod layout;

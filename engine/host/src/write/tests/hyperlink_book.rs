@@ -1,8 +1,8 @@
 //! The workbook the tests of the `hyperlink` op open, and what they read of a
 //! workbook written.
 
-use super::auto_filter::R;
-use crate::support::{main_rels, rel_of, rels, zip, zip_entry};
+use super::auto_filter::{MAIN, R, STRICT};
+use crate::support::{main_rels, rel_of, rels, zip, zip_entry, zip_names};
 
 /// The part of the sheet `Data` and its Relationships part.
 pub(super) const DATA: &str = "xl/worksheets/sheet1.xml";
@@ -111,4 +111,21 @@ pub(super) fn relationships_of(bytes: &[u8]) -> String {
         .strip_prefix(&start)
         .unwrap_or_else(|| panic!("{text}"));
     held.strip_suffix("</Relationships>").unwrap().to_owned()
+}
+
+/// The namespace of the relationships of a Strict workbook.
+pub(super) const STRICT_R: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+
+/// The workbook `bytes` with the namespaces and the types of a Strict one.
+pub(super) fn strict(bytes: &[u8]) -> Vec<u8> {
+    let parts: Vec<(String, String)> = (zip_names(bytes).into_iter())
+        .map(|name| {
+            let text = part(bytes, &name);
+            (name, text.replace(MAIN, STRICT).replace(R, STRICT_R))
+        })
+        .collect();
+    let parts: Vec<(&str, &str)> = (parts.iter())
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect();
+    zip(&parts)
 }

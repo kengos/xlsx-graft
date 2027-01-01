@@ -98,3 +98,29 @@ fn the_merges_of_a_sheet_the_session_added_come_before_its_tables_and_its_filter
     let ops = ops.map(String::as_str).to_vec();
     assert_in_order(&[CREATE, ADD], ops, &kinds, None);
 }
+
+#[test]
+fn the_links_of_a_sheet_come_after_every_other_overlap() {
+    let input = workbook(&sheet("<sheetData/>"), "");
+    let link = |name: &str, range: &str| {
+        let to = json!({"sheet": name});
+        json!({"op": "hyperlink", "sheet": name, "range": range, "target": to}).to_string()
+    };
+    for (name, start, input) in [
+        ("Sheet1", &[CREATE, ADD][..], None),
+        ("Data", &[OPEN][..], Some(&*input)),
+    ] {
+        let (one, two) = (link(name, "A1"), link(name, "A1:B1"));
+        let (first, second) = (over(name, "merge", "P1:Q1"), over(name, "merge", "Q1:R1"));
+        let filter = over(name, "autoFilter", "A9:C20");
+        let of_filter = table(name, "One", "A5", 9);
+        let ops = [&one, &two, &filter, &of_filter, &first, &second];
+        let kinds = [
+            (&*second, "merge_overlap", "P1:Q1", "/range"),
+            (&*filter, "auto_filter_table", "A5:B9", "/range"),
+            (&*two, "hyperlink_overlap", "A1", "/range"),
+        ];
+        let ops = ops.map(String::as_str).to_vec();
+        assert_in_order(start, ops, &kinds, input);
+    }
+}

@@ -189,3 +189,36 @@ fn the_bytes_of_a_link_replaced_and_of_a_sheet_deleted_are_free_again() {
     let sheet = part(&bytes, "xl/worksheets/sheet2.xml");
     assert_eq!(sheet.matches("<hyperlink ").count(), 1);
 }
+
+/// The ops that add to the sheet `Data` the most links a session adds, which
+/// take the most bytes.
+fn both_limits() -> Vec<String> {
+    let even = MAX_BYTES / MAX_LINKS;
+    let last = MAX_BYTES - even * (MAX_LINKS - 1);
+    let even = taking(even);
+    let mut ops: Vec<String> = (1..MAX_LINKS)
+        .map(|row| link(&format!("A{row}"), &even))
+        .collect();
+    ops.push(link(&format!("A{MAX_LINKS}"), &taking(last)));
+    ops
+}
+
+#[test]
+fn a_link_past_both_limits_is_one_link_too_many_and_a_sheet_deleted_frees_both() {
+    let input = linked("", "");
+    let mut ops = both_limits();
+    let more = largest();
+    ops.push(link("B1", &more));
+    assert_eq!(
+        found(&session(&[OPEN], &ops), Some(&input)),
+        limit("hyperlinks_too_many", MAX_LINKS, MAX_LINKS + 2)
+    );
+    ops.pop();
+    // The workbook had the sheet `Data`.
+    let delete = r#"{"op":"deleteSheet","sheet":"Data"}"#;
+    let on_other = link("B1", &more).replace("Data", "My Data");
+    ops.extend([delete.to_owned(), on_other]);
+    let (_, bytes) = written(&session(&[OPEN], &ops), Some(&input));
+    let sheet = part(&bytes, "xl/worksheets/sheet2.xml");
+    assert_eq!(sheet.matches("<hyperlink ").count(), 1);
+}

@@ -4,7 +4,10 @@
 
 use super::auto_filter::{ADDED, OPEN, SAVE, STRICT, written};
 use super::existing_cells::workbook_with;
-use super::hyperlink_book::{book, link, link_rel, linked, links_of, part, relationships_of};
+use super::hyperlink_book::{
+    DATA_RELS, LINK, STRICT_R, book, link, link_rel, linked, links_of, part, relationships_of,
+    strict,
+};
 use super::{ADD, CREATE, DATES};
 use crate::support::{rels, zip_entry, zip_names};
 use serde_json::json;
@@ -407,6 +410,7 @@ fn a_url_of_each_scheme_passes_the_verification_of_the_workbook_written() {
         "HTTP://example.com/",
         "Https://example.com/",
         "MAILTO:a@example.com",
+        "https://example.com/[a]|'(b)%20日本語",
     ];
     let mut lines = vec![OPEN.to_owned()];
     lines.extend((1..).zip(urls).map(|(row, url)| {
@@ -418,7 +422,7 @@ fn a_url_of_each_scheme_passes_the_verification_of_the_workbook_written() {
     // `written` asserts that the session is `ok` with no diagnostic.
     let (_, bytes) = written(&lines, Some(&linked("", "")));
     let related: String = ((1..).zip(urls))
-        .map(|(n, url)| link_rel(&format!("rId{n}"), url))
+        .map(|(n, url)| link_rel(&format!("rId{n}"), &url.replace('\'', "&apos;")))
         .collect();
     assert_eq!(relationships_of(&bytes), related);
 }
@@ -443,4 +447,102 @@ fn an_element_inside_a_link_is_not_a_link_of_the_sheet() {
             r#"<hyperlinks>{held}<hyperlink ref="C1" location="Own"/><hyperlink ref="B1" location="Total"/></hyperlinks>"#
         )
     );
+}
+
+#[test]
+fn the_relationship_of_a_link_replaced_is_left_out_of_a_strict_workbook_too() {
+    let held = |id: &str| format!(r#"<hyperlinks><hyperlink ref="A1" r:id="{id}"/></hyperlinks>"#);
+    let input = linked(&held("rId1"), &link_rel("rId1", "https://example.com/old"));
+    let op = link("A1", r#""url":"https://example.com/new""#);
+    let (_, bytes) = written(&[OPEN, &op, SAVE], Some(&strict(&input)));
+    let new = link_rel("rId2", "https://example.com/new");
+    assert_eq!(
+        part(&bytes, DATA_RELS),
+        rels(&new.replace(LINK, &format!("{STRICT_R}/hyperlink")))
+    );
+    assert!(part(&bytes, super::hyperlink_book::DATA).contains(&held("rId2")));
+}
+
+#[test]
+fn a_link_is_added_before_and_after_the_rows_of_a_sheet_and_changes_none() {
+    let rows =
+        |n: u8| format!(r#"{{"op":"rows","sheet":"Sheet1","rows":[{{"row":{n},"cells":["a"]}}]}}"#);
+    let to = |range: &str| {
+        format!(
+            r#"{{"op":"hyperlink","sheet":"Sheet1","range":"{range}","target":{{"sheet":"Sheet1"}}}}"#
+        )
+    };
+    let (second, third) = (rows(2), rows(3));
+    let sheet = |lines: &[&str]| {
+        let lines = [&[CREATE, ADD], lines, &[SAVE]].concat();
+        part(&written(&lines, None).1, "xl/worksheets/sheet2.xml")
+    };
+    // `A1` is above the rows written, and `A2` and `A9` are not.
+    let linked = sheet(&[&to("A9"), &second, &to("A2"), &to("A1"), &third]);
+    let links: String = ["A1", "A2", "A9"]
+        .map(|at| format!(r#"<hyperlink ref="{at}" location="Sheet1!A1"/>"#))
+        .concat();
+    let plain = sheet(&[&second, &third]);
+    assert_eq!(
+        linked.replace(&format!("<hyperlinks>{links}</hyperlinks>"), ""),
+        plain
+    );
+    assert_ne!(linked, plain);
+}
+
+#[test]
+fn rows_appended_move_no_link() {
+    let held = r#"<hyperlink ref="A2" location="Total"/>"#;
+    let input = linked(&format!("<hyperlinks>{held}</hyperlinks>"), "");
+    let name = r#""definedName":"Own""#;
+    let append = r#"{"op":"appendRows","sheet":"Data","rows":[{"cells":[1]},{"cells":[2]}]}"#;
+    let lines = [OPEN, &link("A3", name), append, &link("A4", name), SAVE];
+    let (_, bytes) = written(&lines, Some(&input));
+    let sheet = part(&bytes, super::hyperlink_book::DATA);
+    let (rows, after) = sheet.split_once("</sheetData>").unwrap();
+    assert!(rows.contains(r#"<c r="A3"><v>2</v></c>"#), "{rows}");
+    assert_eq!(
+        after,
+        format!(
+            r#"<hyperlinks>{held}<hyperlink ref="A3" location="Own"/><hyperlink ref="A4" location="Own"/></hyperlinks></worksheet>"#
+        )
+    );
+}
+
+#[test]
+fn a_link_does_not_count_its_sheet_toward_those_written_rows() {
+    let names: Vec<String> = (1..=9).map(|n| format!("S{n}")).collect();
+    let on =
+        |op: &str, name: &str, keys: &str| format!(r#"{{"op":"{op}","sheet":"{name}",{keys}}}"#);
+    let to = r#""range":"A1","target":{"sheet":"S1"}"#;
+    let one = r#""rows":[{"cells":[1]}]"#;
+    let empty = format!(
+        r#"<worksheet xmlns="{}"><sheetData/></worksheet>"#,
+        super::auto_filter::MAIN
+    );
+    let sheets: Vec<(&str, &str)> = names.iter().map(|name| (name.as_str(), &*empty)).collect();
+    let input = workbook_with(&sheets, None, ("", false));
+    let adds = names
+        .iter()
+        .map(|name| format!(r#"{{"op":"addSheet","name":"{name}"}}"#));
+    for (first, op, input) in [
+        (
+            [CREATE.to_owned()].into_iter().chain(adds).collect(),
+            "rows",
+            None,
+        ),
+        (vec![OPEN.to_owned()], "appendRows", Some(&*input)),
+    ] {
+        let mut lines: Vec<String> = first;
+        // The sheets are at the most that are written rows, and all have a link.
+        lines.extend(names.iter().map(|name| on("hyperlink", name, to)));
+        lines.extend(names[..8].iter().map(|name| on(op, name, one)));
+        lines.push(on(
+            "hyperlink",
+            "S9",
+            r#""range":"A2","target":{"sheet":"S1"}"#,
+        ));
+        lines.push(SAVE.to_owned());
+        written(&lines.iter().map(String::as_str).collect::<Vec<_>>(), input);
+    }
 }
