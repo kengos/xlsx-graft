@@ -7,6 +7,7 @@ use super::tag::attribute;
 use crate::sheet::id_prefix::IdPrefix;
 use crate::structure::{RELATIONSHIPS, flavor};
 use std::borrow::Cow;
+use xlsx_graft_xml::XmlVersion;
 use xlsx_graft_xml::events::BytesStart;
 
 /// The namespace of the relationships of the flavor (Transitional or Strict)
@@ -21,12 +22,10 @@ fn namespace(rw: &Rw<'_>, element: &BytesStart<'_>) -> &'static str {
 /// none.
 pub(super) fn of_root(rw: &Rw<'_>, root: &BytesStart<'_>) -> IdPrefix {
     let namespace = namespace(rw, root);
-    let keys: Vec<String> = (root.attributes().flatten())
-        .map(|attribute| attribute.key.as_ref().to_owned())
-        .collect();
-    let bound = (keys.iter()).find_map(|key| {
-        let prefix = key.strip_prefix("xmlns:")?;
-        (attribute(root, key).as_deref() == Some(namespace)).then(|| prefix.to_owned())
+    let bound = (root.attributes().flatten()).find_map(|held| {
+        let prefix = held.key.as_ref().strip_prefix("xmlns:")?;
+        let value = held.normalized_value(XmlVersion::Implicit1_0).ok()?;
+        (value == namespace).then(|| prefix.to_owned())
     });
     bound.map_or(IdPrefix::Declared(namespace), IdPrefix::Bound)
 }
