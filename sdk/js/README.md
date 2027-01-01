@@ -318,6 +318,21 @@ if (stop) {
 It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 `addSheet` is call 0) and `the row of 2026/01/16`.
 
+A table, a link and a note:
+
+```js
+const linked = writer.create('linked.xlsx', (book) => {
+  book.addSheet('Sales');
+  book.addTable('Sales', 'Sales', 'A1', ['Item', 'Amount']);
+  book.rows('Sales', [
+    ['tea', 3],
+    ['coffee', 5],
+  ]);
+  book.hyperlink('Sales', 'A2', { url: 'https://example.com/tea', tooltip: 'About tea' });
+  book.note('Sales', 'B2', 'Check the amounts', { author: 'Kim' });
+});
+```
+
 ### Starting and ending a session
 
 - `new Writer({ policy, addon })` takes the host's policy, as `Verifier` does,
@@ -406,8 +421,7 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `addTable`, `autoFilter`, `hyperlink` and `note`, which
-  have none yet and are written with `rawOp`. An argument in brackets, and each key in braces, is optional:
+  package sends itself. An argument in brackets, and each key in braces, is optional:
 
   ```text
   addSheet(name, [{ position }])               cell(sheet, at, value, [{ style, replaceFormat }])
@@ -422,20 +436,31 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
   rows(sheet, rows, [{ columns }])             rawOp(op)
   appendRows(sheet, rows, [{ columns }])       stopped
   replaceRows(sheet, rows, [{ columns }])
+  autoFilter(sheet, range)
+  addTable(sheet, name, at, columns, [{ lastRow, tableStyle, filterButtons }])
+  hyperlink(sheet, range, { url, target, definedName, tooltip })
+  note(sheet, at, text, [{ author }])
   ```
 
   `stopped` is a property. The reference pages
-  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md) and
-  [write-ops-content](../../engine/reference/pages/write-ops-content.md)
+  [write-ops-workbook](../../engine/reference/pages/write-ops-workbook.md),
+  [write-ops-content](../../engine/reference/pages/write-ops-content.md),
+  [write-ops-tables](../../engine/reference/pages/write-ops-tables.md) and
+  [write-ops-links](../../engine/reference/pages/write-ops-links.md)
   describe each op. `sheet` is the name of a sheet, the new one after
   `renameSheet`. `position` is counted from 1, and `state` is `'visible'`,
   `'hidden'` or `'veryHidden'`. `activateSheet` chooses the sheet Excel shows
   when it opens the workbook. `columns` of `columnWidth` is `'B'` or `'B:D'` and
   its `width` is in characters; a `height` is in points. `styleCell` is a `cell`
   op without a value. A `replaceFormat` of `true` gives the cell the format of
-  the style alone, not laid over its own. An op that has no method, such as
-  `addTable` ([write-ops-tables](../../engine/reference/pages/write-ops-tables.md)), is
+  the style alone, not laid over its own. An op that has no method is
   written with `rawOp`, an object with the engine's names as they are.
+- Call `addTable` before the rows of the table on a sheet the session added. A
+  `tableStyle` of `'none'` is no style, left out it is `TableStyleMedium2`, and
+  without `lastRow` the table ends at the last row of the sheet. An `autoFilter`
+  of `null` removes the filter. `hyperlink` takes one of `url`, `target`
+  (`{ sheet, range }`) and `definedName`, and writes no text and no format.
+  `note` replaces the note of the cell.
 - A key in braces above, or of the options of `style` and `protectSheet`, that
   is `null` or `undefined` is as if it were left out, and a key the method does
   not have throws a `TypeError`. A key inside a value (of `font`, of a column,

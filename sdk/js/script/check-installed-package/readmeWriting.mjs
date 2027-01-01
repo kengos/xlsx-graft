@@ -60,8 +60,8 @@ function examplesModule(readme) {
     }
   }
   check(open === null, 'a code block does not end');
-  check(blocks === 4, `it has ${blocks} \`\`\`js blocks, not 4`);
-  return `${code.join('\n')}\nexport { result, edited, imported, refused };\n`;
+  check(blocks === 5, `it has ${blocks} \`\`\`js blocks, not 5`);
+  return `${code.join('\n')}\nexport { result, edited, imported, linked, refused };\n`;
 }
 
 // Imports the module at `path`, and returns what it exports and the lines it
@@ -124,8 +124,8 @@ export async function checkReadmeWriting(project) {
   }
 }
 
-function checkSaved({ result, edited, imported }) {
-  for (const [name, saved] of Object.entries({ result, edited, imported })) {
+function checkSaved({ result, edited, imported, linked }) {
+  for (const [name, saved] of Object.entries({ result, edited, imported, linked })) {
     equal(
       { success: saved.success, error: saved.error, diagnostics: saved.diagnostics },
       { success: true, error: null, diagnostics: [] },
@@ -162,6 +162,20 @@ function checkWorkbooks() {
       ],
     ],
     'imported.xlsx',
+  );
+  equal(
+    contents('linked.xlsx'),
+    [
+      [
+        'Sales',
+        [
+          [1, ['Item', 'Amount']],
+          [2, ['tea', 3]],
+          [3, ['coffee', 5]],
+        ],
+      ],
+    ],
+    'linked.xlsx',
   );
 }
 

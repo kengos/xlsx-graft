@@ -44,9 +44,11 @@ export {
   XlsxGraftError,
 } from './errors.js';
 export { Grid, GridCell, GridRow, GridTruncated } from './grid.js';
+export type { HyperlinkOptions } from './hyperlinkOptions.js';
 export type { ProtectOptions } from './protectOptions.js';
 export { Result } from './result.js';
 export type { StyleFormat } from './styleFormat.js';
+export type { TableOptions } from './tableOptions.js';
 export { Tree, TreePart, TreeRelationship, TreeTarget } from './tree.js';
 export {
   Row,

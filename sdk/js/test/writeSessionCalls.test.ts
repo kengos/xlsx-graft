@@ -110,6 +110,10 @@ describe('a session used after build ended', () => {
     ['freezePanes', (book) => book.freezePanes('S')],
     ['protectSheet', (book) => book.protectSheet('S')],
     ['unprotectSheet', (book) => book.unprotectSheet('S')],
+    ['addTable', (book) => book.addTable('S', 'T', 'A1', ['a'])],
+    ['autoFilter', (book) => book.autoFilter('S', null)],
+    ['hyperlink', (book) => book.hyperlink('S', 'A1', {})],
+    ['note', (book) => book.note('S', 'A1', 'a')],
     ['rawOp', (book) => book.rawOp({})],
     ['stopped', (book) => book.stopped],
   ];

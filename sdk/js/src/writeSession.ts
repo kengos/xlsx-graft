@@ -1,6 +1,6 @@
 /** The session a `Writer` gives the `build` of one of its calls. */
 
-import { ContentOps } from './contentOps.js';
+import { LinkOps } from './linkOps.js';
 import * as opJson from './opJson.js';
 import type { OpSender } from './opSender.js';
 
@@ -48,7 +48,7 @@ import type { OpSender } from './opSender.js';
  * });
  * ```
  */
-export class WriteSession extends ContentOps {
+export class WriteSession extends LinkOps {
   readonly #ops: OpSender;
 
   constructor(ops: OpSender) {
