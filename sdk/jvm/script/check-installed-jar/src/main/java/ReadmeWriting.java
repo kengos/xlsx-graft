@@ -1,12 +1,13 @@
-// The code of the four ```java blocks of ../../../../../README.md § Writing a
+// The code of the five ```java blocks of ../../../../../README.md § Writing a
 // workbook. CheckInstalledJar runs the code against the published jar.
 // ReadmeTest checks that the non-empty lines of each block, trimmed, equal the
 // non-empty lines, trimmed, between that block's "Begin" and "End" comments in
-// this file. The `import` lines of the four blocks are the `import` lines at
+// this file. The `import` lines of the five blocks are the `import` lines at
 // the top of this file, outside those comments.
 
 import io.github.kengos.xlsxgraft.Cell;
 import io.github.kengos.xlsxgraft.Diagnostic;
+import io.github.kengos.xlsxgraft.HyperlinkOptions;
 import io.github.kengos.xlsxgraft.Result;
 import io.github.kengos.xlsxgraft.StyleFormat;
 import io.github.kengos.xlsxgraft.WriteCreateOptions;
@@ -132,5 +133,24 @@ final class ReadmeWriting {
     // End: README.md § Writing a workbook, code block 4
 
     return refused;
+  }
+
+  static Result<WriteOutput> linked(Writer writer) {
+    // Begin: README.md § Writing a workbook, code block 5
+    Result<WriteOutput> linked =
+        writer.create(
+            Paths.get("linked.xlsx"),
+            session -> {
+              session.addSheet("Report");
+              session.addTable("Report", "Sales", "A1", Arrays.asList("Item", "Total"));
+              session.cell("Report", "D1", "Guide");
+              session.rows("Report", Arrays.asList(new Object[] {"a", 1}, new Object[] {"b", 2}));
+              session.hyperlink(
+                  "Report", "D1", HyperlinkOptions.none().url("https://example.com/guide"));
+              session.note("Report", "B2", "Check this", "Kim");
+            });
+    // End: README.md § Writing a workbook, code block 5
+
+    return linked;
   }
 }

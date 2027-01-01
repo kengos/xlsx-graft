@@ -462,6 +462,12 @@ class WriteSessionOpsTest {
               session.protectSheet("A");
               session.protectSheet("A", ProtectOptions.none());
               session.unprotectSheet("A");
+              session.addTable("A", "T", "A1", Collections.singletonList("a"));
+              session.addTable("A", "T", "A1", Collections.singletonList("a"), TableOptions.none());
+              session.autoFilter("A", "A1:B1");
+              session.hyperlink("A", "A1", HyperlinkOptions.none());
+              session.note("A", "A1", "x");
+              session.note("A", "A1", "x", "Kim");
             });
 
     assertEquals(Arrays.asList("{\"op\":\"create\"}", "{\"op\":\"addSheet\"}"), spy.lines());
@@ -517,9 +523,14 @@ class WriteSessionOpsTest {
             "public void WriteSession.activateSheet(java.lang.String)",
             "public void WriteSession.addSheet(java.lang.String)",
             "public void WriteSession.addSheet(java.lang.String,java.lang.Integer)",
+            "public void WriteSession.addTable(java.lang.String,java.lang.String,java.lang.String,"
+                + "java.lang.Iterable<java.lang.String>)",
+            "public void WriteSession.addTable(java.lang.String,java.lang.String,java.lang.String,"
+                + "java.lang.Iterable<java.lang.String>,TableOptions)",
             "public void WriteSession.appendRows(java.lang.String,java.util.stream.Stream<?>)",
             "public void WriteSession.appendRows(java.lang.String,java.util.stream.Stream<?>,"
                 + "java.lang.Iterable<? extends java.util.Map<java.lang.String, ?>>)",
+            "public void WriteSession.autoFilter(java.lang.String,java.lang.String)",
             "public void WriteSession.cell(java.lang.String,java.lang.String,java.lang.Object)",
             "public void WriteSession.cell(java.lang.String,java.lang.String,java.lang.Object,"
                 + "java.lang.String)",
@@ -530,9 +541,13 @@ class WriteSessionOpsTest {
             "public void WriteSession.deleteSheet(java.lang.String)",
             "public void WriteSession.freezePanes(java.lang.String,java.lang.Integer,"
                 + "java.lang.Integer)",
+            "public void WriteSession.hyperlink(java.lang.String,java.lang.String,HyperlinkOptions)",
             "public void WriteSession.merge(java.lang.String,java.lang.String)",
             "public void WriteSession.merge(java.lang.String,java.lang.String,java.lang.Boolean)",
             "public void WriteSession.moveSheet(java.lang.String,int)",
+            "public void WriteSession.note(java.lang.String,java.lang.String,java.lang.String)",
+            "public void WriteSession.note(java.lang.String,java.lang.String,java.lang.String,"
+                + "java.lang.String)",
             "public void WriteSession.protectSheet(java.lang.String)",
             "public void WriteSession.protectSheet(java.lang.String,ProtectOptions)",
             "public void WriteSession.rawOp(java.util.Map<java.lang.String, ?>)",

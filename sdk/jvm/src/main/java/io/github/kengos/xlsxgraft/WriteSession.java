@@ -1,5 +1,7 @@
 package io.github.kengos.xlsxgraft;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Supplier;
@@ -874,6 +876,134 @@ public final class WriteSession {
     send(() -> OpMap.of("unprotectSheet").required("sheet", sheet));
   }
 
+  /**
+   * Adds a table, whose header row the op writes ({@code addTable}).
+   *
+   * <p>On a sheet the session added, call this before the rows of the table: the rows written after
+   * it are below its header. The table ends at the last row of the sheet and has the style {@code
+   * TableStyleMedium2}.
+   *
+   * @param sheet the sheet
+   * @param name the table's name, which formulas use
+   * @param at the top-left cell of the table, in its header row, such as {@code A1}
+   * @param columns the names of the columns, from the left, read when this method is called; null
+   *     is sent as {@code null}, which the engine refuses
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void addTable(String sheet, String name, String at, Iterable<String> columns) {
+    addTable(sheet, name, at, columns, TableOptions.none());
+  }
+
+  /**
+   * Adds a table with a last row, a style or no filter buttons ({@code addTable}).
+   *
+   * <p>On a sheet the session added, call this before the rows of the table: the rows written after
+   * it are below its header. Without {@link TableOptions#lastRow lastRow} the table ends at the
+   * last row of the sheet. The style {@code none} is no style; a style left out is {@code
+   * TableStyleMedium2}.
+   *
+   * @param sheet the sheet
+   * @param name the table's name, which formulas use
+   * @param at the top-left cell of the table, in its header row, such as {@code A1}
+   * @param columns the names of the columns, from the left, read when this method is called; null
+   *     is sent as {@code null}, which the engine refuses
+   * @param options the last row, the style and the filter buttons
+   * @throws NullPointerException {@code options} is null
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void addTable(
+      String sheet, String name, String at, Iterable<String> columns, TableOptions options) {
+    send(
+        () -> {
+          Objects.requireNonNull(options, "options");
+          return OpMap.of("addTable")
+              .required("sheet", sheet)
+              .required("name", name)
+              .required("at", at)
+              .required("columns", list(columns))
+              .all(options.members);
+        });
+  }
+
+  /**
+   * Gives the sheet the filter buttons of a range, or removes the filter it has ({@code
+   * autoFilter}).
+   *
+   * @param sheet the sheet
+   * @param range the range, from the row of the headers to the last row, such as {@code A1:D10};
+   *     null is sent as {@code null}, which removes the filter
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void autoFilter(String sheet, String range) {
+    send(() -> OpMap.of("autoFilter").required("sheet", sheet).required("range", range));
+  }
+
+  /**
+   * Adds a link to a cell or a range ({@code hyperlink}).
+   *
+   * <p>The options give one of {@code url}, {@code target} and {@code definedName}. The op writes
+   * no text and no format: write the cell's text with {@link #cell(String, String, Object) cell}.
+   *
+   * @param sheet the sheet
+   * @param range the cell or the range that has the link, such as {@code A1}
+   * @param options where the link goes, and its tooltip
+   * @throws NullPointerException {@code options} is null
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void hyperlink(String sheet, String range, HyperlinkOptions options) {
+    send(
+        () -> {
+          Objects.requireNonNull(options, "options");
+          return OpMap.of("hyperlink")
+              .required("sheet", sheet)
+              .required("range", range)
+              .all(options.members);
+        });
+  }
+
+  /**
+   * Adds a note to a cell, or replaces the cell's note ({@code note}).
+   *
+   * @param sheet the sheet
+   * @param at the cell, such as {@code B2}
+   * @param text the note's text, with {@code \n} for a line break
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void note(String sheet, String at, String text) {
+    note(sheet, at, text, null);
+  }
+
+  /**
+   * Adds a note with its author to a cell, or replaces the cell's note ({@code note}).
+   *
+   * @param sheet the sheet
+   * @param at the cell, such as {@code B2}
+   * @param text the note's text, with {@code \n} for a line break
+   * @param author who wrote it; null to leave the key {@code author} out of the op
+   * @throws IllegalArgumentException a string holds text that cannot be encoded as UTF-8 (an
+   *     unpaired surrogate)
+   * @throws IllegalStateException the {@code WriteBuild} has returned
+   */
+  public void note(String sheet, String at, String text, String author) {
+    send(
+        () ->
+            OpMap.of("note")
+                .required("sheet", sheet)
+                .required("at", at)
+                .required("text", text)
+                .optional("author", author));
+  }
+
   // Sends the op that `op` makes. The number of the call is taken first, so a call for which `op`
   // throws is counted too.
   private void send(Supplier<OpMap> op) {
@@ -903,6 +1033,18 @@ public final class WriteSession {
   // not closed.
   private static <T> Iterable<T> each(Stream<T> rows) {
     return rows == null ? null : rows::iterator;
+  }
+
+  // The elements of `values`, which may be read once only, or null.
+  private static List<String> list(Iterable<String> values) {
+    if (values == null) {
+      return null;
+    }
+    List<String> list = new ArrayList<>();
+    for (String value : values) {
+      list.add(value);
+    }
+    return list;
   }
 
   private static Number number(Number value, String name) {

@@ -181,6 +181,8 @@ public final class CheckInstalledJar {
             + ", value "
             + refused.value());
     check(!Files.exists(Paths.get("refused.xlsx")), "the README's fourth example wrote a file");
+
+    checkSaved(ReadmeWriting.linked(writer), "the README's fifth example", "linked.xlsx");
   }
 
   private static void checkSaved(Result<WriteOutput> saved, String call, String output) {
