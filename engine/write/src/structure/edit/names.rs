@@ -14,6 +14,7 @@ use crate::formula::{is_blank, starts_with_equals};
 use crate::structure::model::MAX_DEFINED_NAMES;
 use crate::structure::{StructureError, builtin_spelling, check_defined_name};
 use crate::xstring::escaped;
+use std::sync::Arc;
 use xlsx_graft_formula::analyze;
 
 impl State<'_> {
@@ -44,7 +45,7 @@ impl State<'_> {
         scope: Scope,
         formula: &str,
     ) -> Result<(), StructureError> {
-        let folded = name.to_lowercase();
+        let folded: Arc<str> = name.to_lowercase().into();
         let hidden = written == FILTER_NAME;
         let existing =
             (self.names.iter_mut()).rfind(|entry| entry.scope == scope && entry.folded == folded);
@@ -61,6 +62,7 @@ impl State<'_> {
                 if count >= MAX_DEFINED_NAMES {
                     return Err(StructureError::DefinedNamesTooMany);
                 }
+                self.names_held.insert((scope, Arc::clone(&folded)));
                 self.names.push(NameEntry {
                     written: written.to_owned(),
                     folded,
@@ -97,15 +99,36 @@ impl State<'_> {
     /// scope `scope`, and returns whether there was one.
     pub(super) fn drop_names(&mut self, name: &str, scope: Scope) -> bool {
         let folded = name.to_lowercase();
+        self.drop_where(|entry| entry.scope == scope && *entry.folded == *folded)
+    }
+
+    /// Removes every defined name scoped to the sheet of the key `key`.
+    pub(super) fn drop_names_of(&mut self, key: usize) {
+        self.drop_where(|entry| entry.scope == Scope::Sheet(key));
+    }
+
+    /// Removes the defined names that are `dropped`, which takes all those of
+    /// one name and scope or none, and returns whether there was one.
+    fn drop_where(&mut self, dropped: impl Fn(&NameEntry) -> bool) -> bool {
         let before = self.names.len();
         self.names.retain(|entry| {
-            let found = entry.scope == scope && entry.folded == folded;
+            let found = dropped(entry);
             if found {
                 self.removed_names.extend(entry.origin);
+                let held = (entry.scope, Arc::clone(&entry.folded));
+                self.names_held.remove(&held);
             }
             !found
         });
         self.names.len() != before
+    }
+
+    /// Whether the name `name`, letter case aside, has a definition of one of
+    /// the scopes `scopes`.
+    pub(super) fn has_name(&self, name: &str, scopes: [Scope; 2]) -> bool {
+        let folded: Arc<str> = name.to_lowercase().into();
+        let mut held = scopes.into_iter().map(|scope| (scope, Arc::clone(&folded)));
+        held.any(|name| self.names_held.contains(&name))
     }
 
     /// The scope of the sheet `sheet`, the workbook's for `None`.

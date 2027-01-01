@@ -89,7 +89,7 @@ impl State<'_> {
         }
         let folded = name.to_lowercase();
         let defined = || {
-            let entry = self.names.iter().find(|entry| entry.folded == folded)?;
+            let entry = self.names.iter().find(|entry| *entry.folded == *folded)?;
             Some(unescaped(&entry.written))
         };
         let other = self.tables.find(name).map(str::to_owned);

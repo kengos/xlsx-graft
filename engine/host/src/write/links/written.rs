@@ -29,15 +29,16 @@ pub(in super::super) fn written<P>(
             Ok(Vec::new())
         };
     };
+    let sheets = structure.names_by_key();
     let all = links.iter().flat_map(|(_, links)| links);
-    let lost = all.filter(|link| link.is_lost(structure));
+    let lost = all.filter(|link| link.is_lost(&sheets));
     if let Some(line) = lost.map(|link| link.line).min() {
         let reason = OpRefusal::HyperlinkSheetDeleted;
         let pointer = "/target/sheet";
         return Err(Stop::refused(line, "hyperlink", pointer, reason, ""));
     }
     let written = |links: Vec<PlacedLink>| {
-        let links = links.into_iter().map(|link| link.written(structure));
+        let links = links.into_iter().map(|link| link.written(&sheets));
         links.collect()
     };
     Ok((links.into_iter())

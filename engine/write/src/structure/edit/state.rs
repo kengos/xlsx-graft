@@ -13,7 +13,7 @@ use super::change::{Change, SheetIds};
 use super::table_names::TableNames;
 use crate::PartWriter;
 use crate::structure::model::{SheetKind, SheetState, Workbook};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::sync::Arc;
 use xlsx_graft_cell::unescaped;
 
@@ -58,7 +58,7 @@ pub(super) struct SheetEntry {
 }
 
 /// The sheet a defined name is scoped to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Scope {
     /// The workbook.
     Book,
@@ -89,7 +89,7 @@ pub(super) struct NameEntry {
     /// The name in lower case, its `_xHHHH_` escapes undone, which a call
     /// finds the entry by: kept, because a workbook may have 65,536 names
     /// and each call compares them all.
-    pub(super) folded: String,
+    pub(super) folded: Arc<str>,
     /// The sheet it is scoped to.
     pub(super) scope: Scope,
     /// Its formula.
@@ -149,6 +149,10 @@ pub(super) struct State<'r> {
     pub(super) added: Vec<Option<Box<dyn PartWriter + 'r>>>,
     /// The defined names, in the order they are written.
     pub(super) names: Vec<NameEntry>,
+    /// The scope and the folded name of each of `names`, so that whether a name
+    /// is there is found without comparing them all. `names.rs` alone adds and
+    /// removes names, and keeps the two the same.
+    pub(super) names_held: HashSet<(Scope, Arc<str>)>,
     /// The indexes in `Workbook::defined_names` of the defined names removed.
     pub(super) removed_names: BTreeSet<usize>,
     /// The workbook views, in order.
@@ -191,10 +195,10 @@ impl State<'_> {
                 },
             })
             .collect();
-        let names = (book.defined_names().iter().enumerate())
+        let names: Vec<NameEntry> = (book.defined_names().iter().enumerate())
             .map(|(index, name)| NameEntry {
                 written: name.name().to_owned(),
-                folded: unescaped(name.name()).to_lowercase(),
+                folded: unescaped(name.name()).to_lowercase().into(),
                 scope: name
                     .local_sheet_id()
                     .map_or(Scope::Book, |id| scope_of(id, len)),
@@ -223,6 +227,9 @@ impl State<'_> {
             next_sheet_id: (book.sheets().iter().map(|sheet| sheet.sheet_id()).max())
                 .map_or(Some(1), |most| most.checked_add(1)),
             added: Vec::new(),
+            names_held: (names.iter())
+                .map(|entry| (entry.scope, Arc::clone(&entry.folded)))
+                .collect(),
             names,
             removed_names: BTreeSet::new(),
             views,

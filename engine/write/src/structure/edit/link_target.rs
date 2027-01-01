@@ -6,10 +6,11 @@ use super::StructureEdit;
 use super::state::Scope;
 use crate::sheet::CellRange;
 use crate::structure::{StructureError, sheet_prefix};
+use std::collections::HashMap;
 
 /// The identity of a sheet in a [`StructureEdit`]: it stays that of the sheet
 /// when the sheet is renamed or moved, and is never given to another sheet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SheetKey(usize);
 
 impl StructureEdit<'_> {
@@ -35,6 +36,16 @@ impl StructureEdit<'_> {
         Some(&sheet.name)
     }
 
+    /// The name each sheet has now, by its key, for many links at once. A sheet
+    /// that was deleted is not in it.
+    #[must_use]
+    pub fn names_by_key(&self) -> HashMap<SheetKey, &str> {
+        let sheets = self.state.sheets.iter();
+        sheets
+            .map(|sheet| (SheetKey(sheet.key), sheet.name.as_str()))
+            .collect()
+    }
+
     /// Whether the workbook has the defined name `name` (letter case aside) that
     /// a link on the sheet `sheet` can go to: one scoped to the workbook, or to
     /// that sheet. The name of a table is not a defined name.
@@ -45,10 +56,7 @@ impl StructureEdit<'_> {
     pub fn has_defined_name(&self, name: &str, sheet: &str) -> Result<bool, StructureError> {
         let (_, entry) = self.state.find_sheet(sheet)?;
         let own = Scope::Sheet(entry.key);
-        let folded = name.to_lowercase();
-        let mut names = self.state.names.iter();
-        Ok(names
-            .any(|held| held.folded == folded && (held.scope == Scope::Book || held.scope == own)))
+        Ok(self.state.has_name(name, [Scope::Book, own]))
     }
 }
 

@@ -11,10 +11,10 @@ mod size;
 mod written;
 
 use super::stop::Stop;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, Hyperlink, overlap_indices};
-use xlsx_graft_write::structure::{SheetKey, StructureEdit, link_location};
+use xlsx_graft_write::structure::{SheetKey, link_location};
 
 pub(super) use resolved::{Refused, resolved};
 pub(super) use size::of_relationships;
@@ -135,16 +135,17 @@ fn overlap(had: &[CellRange], ranges: &[CellRange], lines: &[u64]) -> Option<Sto
 }
 
 impl PlacedLink {
-    /// Whether the link goes to a sheet that `structure` has no more.
-    pub(super) fn is_lost(&self, structure: &StructureEdit<'_>) -> bool {
+    /// Whether the link goes to a sheet that `sheets`, the sheets of the
+    /// workbook, has no more.
+    fn is_lost(&self, sheets: &HashMap<SheetKey, &str>) -> bool {
         match self.link.goes {
-            Goes::Cells(sheet, _) => structure.sheet_name(sheet).is_none(),
+            Goes::Cells(sheet, _) => !sheets.contains_key(&sheet),
             Goes::Url(_) | Goes::Name(_) => false,
         }
     }
 
-    /// What is written of the link, its sheet named as `structure` does now.
-    pub(super) fn written(self, structure: &StructureEdit<'_>) -> WrittenLink {
+    /// What is written of the link, its sheet named as in `sheets`.
+    fn written(self, sheets: &HashMap<SheetKey, &str>) -> WrittenLink {
         let Link {
             range,
             goes,
@@ -154,7 +155,7 @@ impl PlacedLink {
         let (location, target) = match goes {
             Goes::Name(name) => (Some(name), None),
             Goes::Cells(sheet, cells) => {
-                let sheet = structure.sheet_name(sheet);
+                let sheet = sheets.get(&sheet);
                 (sheet.map(|sheet| link_location(sheet, cells)), None)
             }
             Goes::Url(mut url) => {
