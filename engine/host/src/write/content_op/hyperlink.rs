@@ -100,7 +100,8 @@ fn check_url(url: &str, pointer: &str) -> Result<(), OpFault> {
     });
     // What is after the `#` is not in the target of the link.
     let empty = after.is_none_or(|after| after.is_empty() || after.starts_with('#'));
-    let blank = |c: char| c.is_whitespace() || is_control(c);
+    // The `\s` of the JSON Schema of the op takes U+FEFF for white space too.
+    let blank = |c: char| c.is_whitespace() || c == '\u{feff}' || is_control(c);
     let faults = [
         (empty, "http://, https:// or mailto: and something after it"),
         (url.contains(blank), "no white space or control characters"),

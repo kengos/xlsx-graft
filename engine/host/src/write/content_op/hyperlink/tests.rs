@@ -105,7 +105,9 @@ fn a_url_that_breaks_a_rule_is_refused_by_the_first_it_breaks() {
     ] {
         invalid(url, SCHEME);
     }
-    for white in [" ", "\t", "\n", "\u{1}", "\u{7f}", "\u{3000}", "\u{ffff}"] {
+    for white in [
+        " ", "\t", "\n", "\u{1}", "\u{7f}", "\u{3000}", "\u{feff}", "\u{ffff}",
+    ] {
         invalid(&format!("http://a/{white}"), WHITE);
     }
     invalid("http://a/#b# <", WHITE);
