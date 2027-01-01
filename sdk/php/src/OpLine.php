@@ -39,6 +39,7 @@ final class OpLine
      *
      * @param array<string, mixed> $required
      * @param array<string, mixed> $given
+     * @param string|null $list as that of {@see self::text()}
      *
      * @throws \InvalidArgumentException as {@see self::text()} does
      */
@@ -57,16 +58,16 @@ final class OpLine
     }
 
     /**
-     * The list array `$values` as a JSON array, its values unchanged.
+     * The list array `$values` as a JSON array.
      *
      * @param array<mixed> $values
      *
-     * @throws \InvalidArgumentException for an array that is not a list array, and as {@see OpJson::line()} does
+     * @throws \InvalidArgumentException for an array that is not a list array, and as {@see OpJson::named()} does
      */
     private static function list(array $values, string $pointer): string
     {
-        array_is_list($values) || throw OpJson::refused($pointer, OpJson::NOT_IN_ORDER.", but the columns of a table are a list array of names, such as ['Item', 'Amount']");
+        array_is_list($values) || throw OpJson::refused($pointer, OpJson::NOT_IN_ORDER.", but it has to be a list array, such as ['Item', 'Amount']");
 
-        return $values === [] ? '[]' : OpJson::line($values, $pointer);
+        return $values === [] ? '[]' : OpJson::named($values, $pointer);
     }
 }

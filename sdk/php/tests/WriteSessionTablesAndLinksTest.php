@@ -38,8 +38,8 @@ final class WriteSessionTablesAndLinksTest extends TestCase
         ];
         yield 'addTable with no column, which is sent' => [static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', []), '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":[]}'];
         yield 'addTable with a column that is no string, which is sent as it is' => [
-            static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', [null, 1, []]),
-            '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":[null,1,[]]}',
+            static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', [null, 1, true]),
+            '{"op":"addTable","sheet":"S","name":"T","at":"A1","columns":[null,1,true]}',
         ];
         yield 'hyperlink to a URL' => [
             static fn(WriteSession $book) => $book->hyperlink('S', 'A1', url: 'https://example.com/', tooltip: 't'),
@@ -80,7 +80,11 @@ final class WriteSessionTablesAndLinksTest extends TestCase
     {
         yield 'columns that are no list array' => [
             static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', [1 => 'a']),
-            'the value at "/columns" is an array whose keys are not 0, 1, 2 and so on in order, but the columns of a table are a list array of names, such as [\'Item\', \'Amount\']',
+            'the value at "/columns" is an array whose keys are not 0, 1, 2 and so on in order, but it has to be a list array, such as [\'Item\', \'Amount\']',
+        ];
+        yield 'a column that is an object' => [
+            static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', [(object) ['name' => 'Item']]),
+            'the value at "/columns/0" is of the type stdClass, which this package does not write as JSON',
         ];
         yield 'a column that is not UTF-8' => [static fn(WriteSession $book) => $book->addTable('S', 'T', 'A1', ['a', "\xff"]), 'the value at "/columns/1" is a string that is not UTF-8'];
     }
