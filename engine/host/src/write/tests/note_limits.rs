@@ -74,7 +74,27 @@ fn a_session_adds_65_536_notes_and_no_more() {
     ops.push(added("Sheet1", 1, "b"));
     let (_, bytes) = written(&session(&[CREATE, ADD], &ops), None);
     assert_eq!(part(&bytes, TEXTS).matches("<comment ").count(), MAX_NOTES);
-    assert_eq!(part(&bytes, FRAMES).matches("<v:shape ").count(), MAX_NOTES);
+    let frames = part(&bytes, FRAMES);
+    assert_eq!(frames.matches("<v:shape ").count(), MAX_NOTES);
+
+    // The parts are larger than one that is read whole, and a session adds to them.
+    assert!(frames.len() > 16 * 1024 * 1024, "{}", frames.len());
+    let (replacing, new) = (
+        added("Sheet1", 1, "c"),
+        note_on("Sheet1", "B1", r#""text":"d""#),
+    );
+    let (_, again) = written(&[OPEN, &replacing, &new, SAVE], Some(&bytes));
+    let texts = part(&again, TEXTS);
+    assert_eq!(texts.matches("<comment ").count(), MAX_NOTES + 1);
+    let old = frames.strip_suffix("</xml>").unwrap();
+    let after = part(&again, FRAMES);
+    // Not `assert_eq!`, which would print the whole part.
+    let last = after.strip_prefix(old).expect("the frames the part had");
+    assert!(
+        last.starts_with(r#"<v:shape id="_x0000_s66561" "#),
+        "{last}"
+    );
+    assert_eq!(last.matches("<v:shape ").count(), 1);
 
     ops.push(added("Sheet1", MAX_NOTES + 1, "a"));
     assert_eq!(
