@@ -104,6 +104,19 @@ func runningWith(t *testing.T, text string) int {
 	return n
 }
 
+// startedWith is [runningWith] once there is such a process, or 0 after 10
+// seconds: exec.Cmd.Start can return before Linux has filled in the new
+// process's cmdline, which is empty until then.
+func startedWith(t *testing.T, text string) int {
+	t.Helper()
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if n := runningWith(t, text); n > 0 {
+			return n
+		}
+	}
+	return 0
+}
+
 func TestABuildThatDoesNotEndWellSavesNothingAndLeavesNothing(t *testing.T) {
 	own := errors.New("the caller's own")
 	for name, tc := range map[string]struct {
@@ -137,7 +150,7 @@ func TestABuildThatDoesNotEndWellSavesNothingAndLeavesNothing(t *testing.T) {
 					if err := newSheet(session); err != nil {
 						t.Error(err)
 					}
-					if running, folders := runningWith(t, tmp), entries(t, tmp); running != 1 || len(folders) != 1 {
+					if running, folders := startedWith(t, tmp), entries(t, tmp); running != 1 || len(folders) != 1 {
 						t.Errorf("%s: %d processes and the folders %v in build", entry, running, folders)
 					}
 					return tc.leave(session)

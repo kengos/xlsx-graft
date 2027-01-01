@@ -106,11 +106,11 @@
 #                               BASE (default origin/main; git fetch it first),
 #                               the working tree included (git add -N a new
 #                               file); run it by hand once the review comments
-#                               are addressed (MUTANTS_JOBS mutants at a time,
-#                               default 2). The
-#                               `Error N` in the log says why it failed (1: a
-#                               check of the recipe; 2, 3, 4: cargo-mutants'
-#                               missed, timeout, baseline; see
+#                               on the code are addressed, before the tests
+#                               are reviewed (MUTANTS_JOBS mutants at a time,
+#                               default 2). The `Error N` in the log says why
+#                               it failed (1: a check of the recipe; 2, 3, 4:
+#                               cargo-mutants' missed, timeout, baseline; see
 #                               mk/engine/mutants.mk). Surviving mutants:
 #                               engine/target/mutants/mutants.out/missed.txt
 #
