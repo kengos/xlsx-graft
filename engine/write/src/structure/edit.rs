@@ -22,6 +22,8 @@
 //! - **`names.rs`**: set and remove a defined name.
 //! - **`filter_name.rs`**: `set_filter_name`, the defined name of the range
 //!   of a sheet's filter.
+//! - **`link_target.rs`**: what a link inside the workbook goes to, `sheet_key`
+//!   and `has_defined_name`.
 //! - **`table_names.rs`**: the names of the tables, which no defined name may
 //!   have, and `add_table_name`.
 //! - **`table_parts.rs`**: `table_parts`, what adds the parts of tables.
@@ -48,6 +50,7 @@ mod cleanup;
 mod filter_name;
 mod formula;
 pub(crate) mod free_part;
+mod link_target;
 mod names;
 mod new_sheet;
 pub(crate) mod ns;
@@ -66,6 +69,7 @@ mod visibility;
 #[cfg(test)]
 mod tests;
 
+pub use link_target::{SheetKey, link_location};
 pub use recalc::APPLICATION_NAME;
 
 use super::StructureError;
