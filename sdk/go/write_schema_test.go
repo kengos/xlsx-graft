@@ -268,7 +268,7 @@ func TestTheSheetStatesAreThoseOfTheSchema(t *testing.T) {
 // withoutMethod are the ops of the Schema that have no method yet: a caller
 // sends them with RawOp. An op here that is given a method fails
 // TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod until it is taken out.
-var withoutMethod = []string{"addTable", "autoFilter"}
+var withoutMethod = []string{"addTable", "autoFilter", "hyperlink"}
 
 func TestEachOpAndEachKeyOfTheSchemaHasAnOpMethod(t *testing.T) {
 	want, got := map[string][]string{}, map[string][]string{}

@@ -1964,8 +1964,8 @@ are sent in chunks.
   `float32` has the fewest digits that read back as that `float32` (`0.1`).
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself. The ops of
-  the page `write-ops-tables` (`addTable` and `autoFilter`) have no method yet: a
-  caller sends them with the raw op. The Schema tests of the JavaScript, PHP and
+  the pages `write-ops-tables` (`addTable` and `autoFilter`) and `write-ops-links`
+  (`hyperlink`) have no method yet: a caller sends them with the raw op. The Schema tests of the JavaScript, PHP and
   Go SDKs list the ops without a method, and fail when one that is listed has
   one.
   Every SDK follows these rules:

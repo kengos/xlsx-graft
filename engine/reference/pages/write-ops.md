@@ -45,6 +45,7 @@ An op that names a sheet gives its name as `sheet`. The name is compared as the 
 | `freezePanes` | either | `write-ops-content` |
 | `addTable` | either | `write-ops-tables` |
 | `autoFilter` | either | `write-ops-tables` |
+| `hyperlink` | either | `write-ops-links` |
 | `protectSheet` | either | `write-ops-content` |
 | `unprotectSheet` | open | `write-ops-content` |
 
@@ -59,7 +60,7 @@ The ops as a JSON Schema are the page `write-ops-schema`: `xlsx-graft reference 
 {"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}
 ```
 
-**How the pages are kept.** An op that has been described on a page is never moved to another page. A later group of ops gets a page of its own, named `write-ops-<noun>`. A name that ends with `-schema` is a JSON Schema page and nothing else. `write-ops-content` holds the ops that write the content of the one sheet that `sheet` names (values, merged cells, widths and heights, frozen panes, protection). `write-ops-tables` holds the ops for the tables and the filter of a sheet.
+**How the pages are kept.** An op that has been described on a page is never moved to another page. A later group of ops gets a page of its own, named `write-ops-<noun>`. A name that ends with `-schema` is a JSON Schema page and nothing else. `write-ops-content` holds the ops that write the content of the one sheet that `sheet` names (values, merged cells, widths and heights, frozen panes, protection). `write-ops-tables` holds the ops for the tables and the filter of a sheet. `write-ops-links` holds the op for its links.
 
 ## create
 

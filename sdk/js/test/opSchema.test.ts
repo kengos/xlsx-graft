@@ -40,7 +40,7 @@ type Union<T> = Record<Extract<T, string>, true>;
  * The ops of the Schema that have no method yet: a caller sends them with
  * `rawOp`. An op here that is given a method fails a test, so it is taken out.
  */
-const WITHOUT_METHOD = ['addTable', 'autoFilter'];
+const WITHOUT_METHOD = ['addTable', 'autoFilter', 'hyperlink'];
 
 const sorted = (values: readonly string[]): string[] => [...values].sort();
 const def = (name: string): Def => schema.$defs[name] as Def;

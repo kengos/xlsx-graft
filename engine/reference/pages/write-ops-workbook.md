@@ -6,7 +6,7 @@ tools: []
 
 # Write ops for the sheets, defined names and styles of a workbook
 
-These ops change the workbook as a whole and not the content of one sheet. Which ops there are, and the session they apply to, is in the table of `write-ops`; the ops that write the content of a sheet are in `write-ops-content`, and the ops for tables and filters in `write-ops-tables`. Positions are counted from 1. A sheet is named as the workbook names it, letter case aside. A sheet the session adds is written with the ops of `write-ops-content`, and the sheets of the result (`sheets`) list the sheets the workbook has.
+These ops change the workbook as a whole and not the content of one sheet. Which ops there are, and the session they apply to, is in the table of `write-ops`; the ops that write the content of a sheet are in `write-ops-content`, the ops for tables and filters in `write-ops-tables`, and the op for links in `write-ops-links`. Positions are counted from 1. A sheet is named as the workbook names it, letter case aside. A sheet the session adds is written with the ops of `write-ops-content`, and the sheets of the result (`sheets`) list the sheets the workbook has.
 
 In a created workbook, the first `addSheet` replaces the built-in sheet and may give no position but 1.
 

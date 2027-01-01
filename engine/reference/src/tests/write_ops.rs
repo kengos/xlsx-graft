@@ -1,7 +1,7 @@
 //! Tests for the pages that describe the ops of a write session
 //! (`write-ops`, `write-ops-workbook`, `write-ops-content`,
-//! `write-ops-tables` and `write-ops-schema`): the ops of the Schema, of the table of `write-ops`
-//! and of the `## <op>` sections are the same, the keys of each op in the
+//! `write-ops-tables`, `write-ops-links` and `write-ops-schema`): the ops of the
+//! Schema, of the table of `write-ops` and of the `## <op>` sections are the same, the keys of each op in the
 //! Schema are the keys of its section's table, and the Schema names its
 //! draft and its page.
 
@@ -12,15 +12,16 @@ use std::collections::BTreeSet;
 
 /// The pages with `## <op>` sections, in the order of the table's `Page`
 /// column.
-const SECTION_PAGES: [&str; 4] = [
+const SECTION_PAGES: [&str; 5] = [
     "write-ops",
     "write-ops-workbook",
     "write-ops-content",
     "write-ops-tables",
+    "write-ops-links",
 ];
 
 /// Every op a write session reads, in byte order.
-const OPS: [&str; 25] = [
+const OPS: [&str; 26] = [
     "activateSheet",
     "addSheet",
     "addTable",
@@ -31,6 +32,7 @@ const OPS: [&str; 25] = [
     "create",
     "deleteSheet",
     "freezePanes",
+    "hyperlink",
     "merge",
     "moveSheet",
     "open",

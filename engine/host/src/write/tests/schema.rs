@@ -429,7 +429,12 @@ fn examples(name: &str) -> Vec<String> {
 #[test]
 fn the_example_sessions_of_the_pages_are_ok() {
     let mut run = 0;
-    for name in ["write-ops", "write-ops-content", "write-ops-tables"] {
+    for name in [
+        "write-ops",
+        "write-ops-content",
+        "write-ops-tables",
+        "write-ops-links",
+    ] {
         let sessions = examples(name);
         assert_eq!(sessions.len(), 1, "{name}");
         for text in sessions {
@@ -440,5 +445,5 @@ fn the_example_sessions_of_the_pages_are_ok() {
             run += 1;
         }
     }
-    assert_eq!(run, 3);
+    assert_eq!(run, 4);
 }
