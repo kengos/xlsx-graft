@@ -75,7 +75,7 @@ impl TableParts {
         sheet: &PartName,
         table: NewTable,
     ) -> Result<String, WriteError> {
-        let (name, number) = free_part(&self.stem, self.next_part, &mut self.taken)?;
+        let (name, number) = free_part((&self.stem, "xml"), self.next_part, &mut self.taken)?;
         self.next_part = number.saturating_add(1);
         while self.ids.contains(&self.next_id) {
             self.next_id = self.next_id.saturating_add(1);

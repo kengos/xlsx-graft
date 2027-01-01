@@ -6,12 +6,12 @@ use crate::WriteError;
 use std::collections::BTreeSet;
 use xlsx_graft_package::PartName;
 
-/// The name `<stem><N>.xml` and `N`, `N` the least number from `first` on
-/// whose name is free: not in `taken` (as the key of a name), its
+/// The name `<stem><N>.<extension>` and `N`, `N` the least number from `first`
+/// on whose name is free: not in `taken` (as the key of a name), its
 /// Relationships part's name not in `taken`, and no name in `taken` below it
 /// as a folder (`sheet<N>.xml/...`). The name is added to `taken`.
 pub(crate) fn free_part(
-    stem: &str,
+    (stem, extension): (&str, &str),
     first: usize,
     taken: &mut BTreeSet<String>,
 ) -> Result<(PartName, usize), WriteError> {
@@ -20,7 +20,7 @@ pub(crate) fn free_part(
     let last = first.saturating_add(taken.len());
     let mut found = None;
     for number in first..=last {
-        let name = part_name(&format!("{stem}{number}.xml"))?;
+        let name = part_name(&format!("{stem}{number}.{extension}"))?;
         let key = name.key().to_owned();
         let folder_prefix = format!("{key}/");
         let in_folder = (taken.range(folder_prefix.clone()..).next())
