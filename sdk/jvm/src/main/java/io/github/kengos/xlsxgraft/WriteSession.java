@@ -880,8 +880,9 @@ public final class WriteSession {
    * Adds a table, whose header row the op writes ({@code addTable}).
    *
    * <p>On a sheet the session added, call this before the rows of the table: the rows written after
-   * it are below its header. The table ends at the last row of the sheet and has the style {@code
-   * TableStyleMedium2}.
+   * it are below its header. The table ends at the last row the sheet has when the workbook is
+   * saved, whatever its columns, and at least at the row below the header row. It has the style
+   * {@code TableStyleMedium2}.
    *
    * @param sheet the sheet
    * @param name the table's name, which formulas use
@@ -901,8 +902,9 @@ public final class WriteSession {
    *
    * <p>On a sheet the session added, call this before the rows of the table: the rows written after
    * it are below its header. Without {@link TableOptions#lastRow lastRow} the table ends at the
-   * last row of the sheet. The style {@code none} is no style; a style left out is {@code
-   * TableStyleMedium2}.
+   * last row the sheet has when the workbook is saved, whatever its columns, and at least at the
+   * row below the header row. A {@code lastRow} that is given is at least the row below the header
+   * row. The style {@code none} is no style; a style left out is {@code TableStyleMedium2}.
    *
    * @param sheet the sheet
    * @param name the table's name, which formulas use
@@ -945,10 +947,12 @@ public final class WriteSession {
   }
 
   /**
-   * Adds a link to a cell or a range ({@code hyperlink}).
+   * Adds a link to a cell or a range, or replaces the link of the same range ({@code hyperlink}).
    *
    * <p>The options give one of {@code url}, {@code target} and {@code definedName}. The op writes
-   * no text and no format: write the cell's text with {@link #cell(String, String, Object) cell}.
+   * no text and no format: write the cell's text with {@link #cell(String, String, Object) cell}. A
+   * link that shares a cell with another and has not the same range is refused when the workbook is
+   * saved ({@code hyperlink_overlap}).
    *
    * @param sheet the sheet
    * @param range the cell or the range that has the link, such as {@code A1}

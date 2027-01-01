@@ -31,7 +31,8 @@ public final class TableOptions {
   /**
    * The options with nothing given.
    *
-   * @return options of a table that ends at the last row of the sheet, has the style {@code
+   * @return options of a table that ends at the last row the sheet has when the workbook is saved,
+   *     whatever its columns, and at least at the row below the header row, has the style {@code
    *     TableStyleMedium2} and has filter buttons
    */
   public static TableOptions none() {
@@ -42,7 +43,8 @@ public final class TableOptions {
    * These options with the last row of the table.
    *
    * @param lastRow the row's number, at least the row below the header row; null to leave the key
-   *     out, and the table then ends at the last row of the sheet
+   *     out, and the table then ends at the last row the sheet has when the workbook is saved,
+   *     whatever its columns, and at least at the row below the header row
    * @return the new options
    */
   public TableOptions lastRow(Integer lastRow) {

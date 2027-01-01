@@ -414,12 +414,17 @@ Result<WriteOutput> linked =
 ```
 
 `addTable` writes the header cells, so on a sheet the session added, call it
-before the rows of the table. A `TableOptions`, given last, has `lastRow`
-(without it the table ends at the last row of the sheet), `tableStyle`
-(`"none"` is no style; left out, it is `TableStyleMedium2`) and
-`filterButtons`. `autoFilter(sheet, range)` gives a range filter buttons, and a
-`null` range removes the filter. `hyperlink` takes a `HyperlinkOptions` with
-one of `url`, `target(sheet)` or `target(sheet, range)`, and `definedName`, and
+before the rows of the table. A `TableOptions`, given last, has `lastRow`,
+`tableStyle` (`"none"` is no style; left out, it is `TableStyleMedium2`) and
+`filterButtons`. Without `lastRow` the table ends at the last row the sheet has
+when the workbook is saved, whatever its columns, and at least at the row below
+the header row; give it when something else is below the table. A `lastRow` you
+give is at least the row below the header row. `autoFilter(sheet, range)` gives
+a range filter buttons, and a `null` range removes the filter. `hyperlink` adds
+a link to a cell or a range, or replaces the link of the same range; a link
+that shares a cell with another and has not the same range is refused when the
+workbook is saved (`hyperlink_overlap`). It takes a `HyperlinkOptions` with one
+of `url`, `target(sheet)` or `target(sheet, range)`, and `definedName`, and
 optionally `tooltip`; it writes no text and no format. `note` replaces the note
 of the cell.
 
