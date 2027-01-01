@@ -1,6 +1,6 @@
-//! What links take of the bytes a session holds: counted before anything is
-//! written, and never less than what the Relationships part that holds them
-//! takes.
+//! What links take of the bytes a session holds, counted before anything is
+//! written. A Relationships part with a long prefix on its root, or with
+//! comments, can take more.
 
 use std::convert::Infallible;
 use std::io::{Read, Seek};

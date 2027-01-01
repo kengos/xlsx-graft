@@ -1,5 +1,5 @@
 //! [`IdPrefix`]: how the elements that name a relationship of the sheet (a
-//! `tablePart`) write their `r:id`.
+//! `tablePart`, a `hyperlink`) write their `r:id`.
 
 use super::write_attributes;
 use std::io::{self, Write};
