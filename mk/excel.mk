@@ -325,9 +325,12 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 # `lastRow`, a formula that names the first table, and `save`),
 # ops-links.xlsx (`create`, two sheets, `hyperlink` ops to URLs, to cells of the
 # second sheet, which is renamed after them, and to a defined name, and `save`),
+# ops-notes.xlsx (`create`, two sheets, `note` ops on each, the second of narrow
+# columns, and `save`),
 # <stem>-table.<ext> (`open`, an `addTable` in AA1000:AB1001 of its first
 # worksheet, the cells below its header and `save`), <stem>-links.<ext> (`open`,
-# two `hyperlink` ops on its first worksheet and `save`) and
+# two `hyperlink` ops on its first worksheet and `save`), <stem>-notes.<ext>
+# (`open`, two `note` ops on its first worksheet and `save`) and
 # ops-rows.xlsx (`create`, two sheets, three styles, and `rows`,
 # `cell`, `merge`, `columnWidth`, `freezePanes` and `protectSheet` ops on one
 # of them). Runs in the toolchain image like fixtures:blank, and is not a gate
@@ -337,7 +340,7 @@ fixtures\:blank: ## Write the built-in blank workbook and five workbooks made fr
 
 .PHONY: fixtures\:ops
 
-fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, one with rows, cells and a layout, and each workbook of fixtures/ opened and saved with a new modified date, opened with a sheet added, opened with a sheet of rows added, opened with the layout of its first worksheet changed, opened with cells and cell formats written on its first worksheet, opened with merged values cleared and rows appended to its first worksheet, opened with a table added to its first worksheet, opened with links added to its first worksheet, and chart.xlsx with the rows of its first worksheet replaced) into fixtures/generated/ops/ (gitignored), for make excel:check
+fixtures\:ops: ## Write the workbooks of the write sessions of engine/host (a created workbook, one with a font and a row height, one with sheets, one with rows, cells and a layout, and each workbook of fixtures/ opened and saved with a new modified date, opened with a sheet added, opened with a sheet of rows added, opened with the layout of its first worksheet changed, opened with cells and cell formats written on its first worksheet, opened with merged values cleared and rows appended to its first worksheet, opened with a table added to its first worksheet, opened with links added to its first worksheet, opened with notes added to its first worksheet, and chart.xlsx with the rows of its first worksheet replaced) into fixtures/generated/ops/ (gitignored), for make excel:check
 	$(CARGO_IN_DOCKER) 'cd /repo && cargo run --manifest-path engine/Cargo.toml -p xlsx-graft-fixtures-gen \
 		--release --locked $(CARGO_JOBS) -- ops fixtures fixtures/generated/ops'
 

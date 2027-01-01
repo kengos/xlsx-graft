@@ -293,7 +293,9 @@
 #                               formula that names it), ops-links.xlsx
 #                               (create, links to URLs, cells and a defined
 #                               name on one of two sheets, the other renamed
-#                               after them), and for each workbook of
+#                               after them), ops-notes.xlsx (create, notes on
+#                               two sheets, one of them of narrow columns),
+#                               and for each workbook of
 #                               fixtures/ <stem>-opened.<ext> (open and save
 #                               with a new modified date),
 #                               <stem>-sheets.<ext> (open, a sheet added at
@@ -315,7 +317,9 @@
 #                               its first worksheet, the cells below its
 #                               header, and save), <stem>-links.<ext> (open,
 #                               two hyperlink ops on its first worksheet, and
-#                               save), chart-replace.xlsx (chart.xlsx:
+#                               save), <stem>-notes.<ext> (open, two note ops
+#                               on its first worksheet, and save),
+#                               chart-replace.xlsx (chart.xlsx:
 #                               open, a replaceRows op on its first
 #                               worksheet, and save), pivot-ops.xlsx
 #                               (pivot.xlsx: open, cell ops of numbers in

@@ -1,0 +1,15 @@
+{"op":"create"}
+{"op":"addSheet","name":"Notes"}
+{"op":"addSheet","name":"Narrow"}
+{"op":"rows","sheet":"Notes","rows":[{"cells":["Item","Amount"]},{"cells":["Total",245]}]}
+{"op":"note","sheet":"Notes","at":"B2","text":"Check this\nbefore you send it","author":"Kim"}
+{"op":"note","sheet":"Notes","at":"A1","text":"Replaced by the next op","author":"Nobody"}
+{"op":"note","sheet":"Notes","at":"A1","text":"日本語のメモ & <b> _x0041_","author":"鈴木"}
+{"op":"note","sheet":"Notes","at":"D5","text":"No author"}
+{"op":"note","sheet":"Notes","at":"XFD1","text":"Left of the last column","author":"Kim"}
+{"op":"note","sheet":"Notes","at":"A1048576","text":"Above the last row","author":"Kim"}
+{"op":"columnWidth","sheet":"Narrow","columns":"A:Z","width":2}
+{"op":"note","sheet":"Narrow","at":"B2","text":"As wide as on the other sheet","author":"Kim"}
+{"op":"hyperlink","sheet":"Narrow","range":"B2","target":{"sheet":"Notes"}}
+{"op":"renameSheet","sheet":"Narrow","name":"Narrow columns"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}

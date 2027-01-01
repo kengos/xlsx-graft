@@ -116,7 +116,8 @@
 //! (`create`, a table whose rows are written after it, two tables side by side
 //! on a second sheet, a formula that names the first table, and `save`),
 //! `ops-links.xlsx` (`create`, two sheets, links to URLs, cells and a defined
-//! name, and `save`) and,
+//! name, and `save`), `ops-notes.xlsx` (`create`, two sheets, notes on each, and
+//! `save`) and,
 //! for each workbook of `<fixtures-dir>`, `<stem>-opened.<ext>` (`open` and
 //! `save` with the modified date), `<stem>-sheets.<ext>` (`open`, a sheet
 //! added first, a defined name set and the sheet made active, and `save`) and
@@ -129,7 +130,8 @@
 //! `AF2000` a value, a value with a style, two styles on one cell, a replaced
 //! format, `null` and a formula, and `save`) and `<stem>-table.<ext>` (`open`,
 //! an `addTable` in `AA1000:AB1001` of its first worksheet, the cells below its
-//! header and `save`) and `<stem>-links.<ext>` (`open`, two links on its first
+//! header and `save`) `<stem>-links.<ext>` (`open`, two links on its first
+//! worksheet and `save`) and `<stem>-notes.<ext>` (`open`, two notes on its first
 //! worksheet and `save`), to see whether Excel opens what
 //! the sessions write.
 //!
