@@ -44,9 +44,16 @@ pub struct Note {
     /// The text, whose lines end with a line feed. Excel takes at most 32,767
     /// UTF-16 code units, which is the caller's to check.
     pub text: String,
-    /// The author, which may be empty. One that starts with `tc=` marks the text
-    /// of a comment with replies, so the caller gives no such author.
+    /// The author, which may be empty. The caller gives none that
+    /// [`is_thread_author`] is true of.
     pub author: String,
+}
+
+/// Whether `author` marks the text that Excel keeps for a comment with replies,
+/// and so is none a [`Note`] may have.
+#[must_use]
+pub fn is_thread_author(author: &str) -> bool {
+    author.starts_with("tc=")
 }
 
 /// Why the notes of a sheet of the workbook cannot be read.

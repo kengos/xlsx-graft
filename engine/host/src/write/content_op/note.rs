@@ -6,6 +6,7 @@ use super::{ContentOp, cell_at, text};
 use crate::write::fields::{Object, OpFault};
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
+use xlsx_graft_write::notes::is_thread_author;
 use xlsx_graft_xml::is_xml_char;
 
 /// The most UTF-16 code units of the text of a note, as many as a cell holds.
@@ -13,9 +14,6 @@ const MAX_TEXT: usize = 32_767;
 
 /// The most UTF-16 code units of the author of a note.
 const MAX_AUTHOR: usize = 255;
-
-/// How Excel marks the author of the text it keeps for a comment with replies.
-const THREAD: &str = "tc=";
 
 /// A `note` op.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,7 +51,7 @@ fn author(root: &Object<'_>) -> Result<String, OpFault> {
     let author = root.string("author")?.unwrap_or_default();
     let pointer = root.child("author");
     check_plain(author, 0..=MAX_AUTHOR, &pointer)?;
-    if author.starts_with(THREAD) {
+    if is_thread_author(author) {
         let hint = "not starting with tc=";
         return Err(OpFault::at(OpReason::OutOfRange, &pointer, hint));
     }
