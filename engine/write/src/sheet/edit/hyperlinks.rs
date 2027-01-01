@@ -6,25 +6,15 @@
 mod stream;
 
 use super::SheetEdit;
+use super::relationship_numbers::Via;
 use crate::edit::{LinkSource, PackageEdit};
 use crate::error::WriteError;
 use crate::sheet::hyperlinks::write_hyperlinks;
 use crate::sheet::id_prefix::IdPrefix;
 use crate::sheet::{CellRange, Hyperlink};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::io::{self, Read, Seek, Write};
 use xlsx_graft_package::{Part, PartName, Relationship, Target};
-
-/// What the `r:id` of a `hyperlink` of the part names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Via {
-    /// It has no `r:id`.
-    Nothing,
-    /// The relationship of this number among those of the sheet.
-    Relationship(u32),
-    /// No relationship of the sheet that was read.
-    Unknown,
-}
 
 /// A `hyperlink` of the part.
 #[derive(Debug)]
@@ -52,25 +42,12 @@ pub(super) struct HyperlinksEdit {
 }
 
 impl HyperlinksEdit {
-    /// `held` is the `ref` and the `r:id` of each `hyperlink` of the part, whose
-    /// relationships are `relationships`.
-    pub(super) fn new(
-        held: Vec<(Option<CellRange>, Option<String>)>,
-        relationships: &[Relationship],
-    ) -> Self {
-        let mut numbers: HashMap<&str, u32> = HashMap::new();
-        if !held.is_empty() {
-            numbers.extend((0..).zip(relationships).map(|(at, held)| (held.id(), at)));
-        }
-        let via = |id: Option<String>| match id {
-            None => Via::Nothing,
-            Some(id) => {
-                (numbers.get(id.as_str())).map_or(Via::Unknown, |&at| Via::Relationship(at))
-            }
-        };
-        let entries = held.into_iter().map(|(range, id)| Entry {
+    /// `held` is the `ref` of each `hyperlink` of the part and what its `r:id`
+    /// names.
+    pub(super) fn new(held: Vec<(Option<CellRange>, Via)>) -> Self {
+        let entries = held.into_iter().map(|(range, via)| Entry {
             range,
-            via: via(id),
+            via,
             removed: false,
         });
         Self {

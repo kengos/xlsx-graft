@@ -2,8 +2,9 @@
 //! `mergeCell`s of each `mergeCells`, whether the first `sheetView` of
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
-//! `autoFilter`, how many `tablePart`s it has, the `ref` and `r:id` of each `hyperlink`, the kinds of child that an `mc:AlternateContent`
-//! veils, and the greatest row number of the `sheetData`'s rows.
+//! `autoFilter`, how many `tablePart`s it has, the `ref` of each
+//! `hyperlink` and the relationship its `r:id` names, the kinds of child that an
+//! `mc:AlternateContent` veils, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
@@ -12,6 +13,7 @@ use super::merges::{Entry, Merges};
 use super::name::{child_kind, is_main};
 use super::panes::PaneEdit;
 use super::protection::ProtectionEdit;
+use super::relationship_numbers::{RelationshipNumbers, Via};
 use super::table_parts::TablePartsEdit;
 use super::tables;
 use super::tag::attribute;
@@ -20,7 +22,6 @@ use super::{SheetEdit, columns::ColumnOps, rows::RowOps};
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::sheet::{CellRange, RowHeight, WorksheetChild};
-use crate::structure::is_relationship_id;
 use std::io::{BufReader, Read, Seek};
 use xlsx_graft_diagnostics::{Diagnostic, Diagnostics, Echo, Location, SchemaReason};
 use xlsx_graft_package::{Package, Part, PartName, Presence};
@@ -64,8 +65,8 @@ struct Scan {
     /// How many `cols` the part has.
     cols: usize,
     merges: Vec<Entry>,
-    /// The `ref` and the `r:id` of each `hyperlink`.
-    hyperlinks: Vec<(Option<CellRange>, Option<String>)>,
+    /// The `ref` of each `hyperlink`, and what its `r:id` names.
+    hyperlinks: Vec<(Option<CellRange>, Via)>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
@@ -76,12 +77,12 @@ struct Scan {
 
 impl Scan {
     /// The element `start` starts at the current depth; `opened` is whether
-    /// it has an end tag.
+    /// it has an end tag, and `numbers` the relationships of the sheet.
     fn enter<R: std::io::BufRead>(
         &mut self,
         reader: &XmlStreamReader<R>,
-        start: &BytesStart<'_>,
-        opened: bool,
+        (start, opened): (&BytesStart<'_>, bool),
+        numbers: &RelationshipNumbers,
     ) -> Result<(), XmlStreamError> {
         let name = reader.resolve_element(start.name());
         let is = |local| is_main(&name, local);
@@ -111,7 +112,7 @@ impl Scan {
                 self.merges.push(Entry::new(range_of(start)));
             }
             2 if self.section == Some(Section::Hyperlinks) && is("hyperlink") => {
-                (self.hyperlinks).push((range_of(start), relationship_id(reader, start)));
+                (self.hyperlinks).push((range_of(start), numbers.via(reader, start)));
             }
             2 if self.section == Some(Section::TableParts) && is("tablePart") => {
                 self.table_parts += 1;
@@ -158,18 +159,6 @@ fn range_of(start: &BytesStart<'_>) -> Option<CellRange> {
     attribute(start, "ref").and_then(|text| CellRange::parse(text.trim()).ok())
 }
 
-/// The `r:id` of `start`: its attribute `id` in a namespace of the
-/// relationships, Transitional or Strict.
-fn relationship_id<R: std::io::BufRead>(
-    reader: &XmlStreamReader<R>,
-    start: &BytesStart<'_>,
-) -> Option<String> {
-    (start.attributes().flatten()).find_map(|held| {
-        let found = is_relationship_id(&reader.resolve_attribute(held.key));
-        found.then(|| attribute(start, held.key.as_ref()))?
-    })
-}
-
 /// `xml_schema_invalid` for a root that is not a `worksheet` of the main
 /// namespace.
 fn not_a_worksheet<R: std::io::BufRead>(
@@ -184,17 +173,20 @@ fn not_a_worksheet<R: std::io::BufRead>(
     })
 }
 
-/// Reads the part to its end.
-fn scan<R: std::io::BufRead>(reader: &mut XmlStreamReader<R>) -> Result<Scan, XmlStreamError> {
+/// Reads the part to its end; `numbers` is the relationships of the sheet.
+fn scan<R: std::io::BufRead>(
+    reader: &mut XmlStreamReader<R>,
+    numbers: &RelationshipNumbers,
+) -> Result<Scan, XmlStreamError> {
     let mut scan = Scan::default();
     let mut buf = Vec::new();
     loop {
         match reader.read_event_into(&mut buf)? {
             Event::Start(start) => {
-                scan.enter(reader, &start, true)?;
+                scan.enter(reader, (&start, true), numbers)?;
                 scan.depth += 1;
             }
-            Event::Empty(start) => scan.enter(reader, &start, false)?,
+            Event::Empty(start) => scan.enter(reader, (&start, false), numbers)?,
             Event::End(_) => {
                 scan.depth = scan.depth.saturating_sub(1);
                 scan.leave();
@@ -223,12 +215,14 @@ impl SheetEdit {
                 name: part.to_string(),
             });
         };
+        let relationships = (package.parts().get(index)).map_or(&[][..], Part::relationships);
+        let numbers = RelationshipNumbers::new(relationships);
         let (scanned, stopped) = {
             let Some(entry) = package.open_part(index, diagnostics)? else {
                 return Ok(None);
             };
             let mut reader = XmlStreamReader::new(BufReader::new(entry), &limits.xml);
-            let scanned = scan(&mut reader);
+            let scanned = scan(&mut reader, &numbers);
             (scanned, reader.get_ref().get_ref().is_stopped())
         };
         let scan = match scanned {
@@ -241,8 +235,7 @@ impl SheetEdit {
             // diagnostic already; any other is one of the host.
             Err(error) => return if stopped { Ok(None) } else { Err(error.into()) },
         };
-        let relationships = (package.parts().get(index)).map_or(&[][..], Part::relationships);
-        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks, relationships);
+        let hyperlinks = HyperlinksEdit::new(scan.hyperlinks);
         let Some(tables) = tables::read(package, index, &limits.xml, diagnostics)? else {
             return Ok(None);
         };
