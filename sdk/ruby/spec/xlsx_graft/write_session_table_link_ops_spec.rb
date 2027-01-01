@@ -114,13 +114,41 @@ RSpec.describe XlsxGraft::WriteSession do
     end
   end
 
+  describe "a nil for every value the op needs" do
+    it "is sent as null" do
+      on_sheet do |book|
+        book.add_table(nil, nil, nil, nil)
+        book.hyperlink(nil, nil)
+        book.note(nil, nil, nil)
+      end
+      expect(lines_sent).to eq(
+        ['{"op":"addTable","sheet":null,"name":null,"at":null,"columns":null}',
+         '{"op":"hyperlink","sheet":null,"range":null}',
+         '{"op":"note","sheet":null,"at":null,"text":null}']
+      )
+    end
+  end
+
+  describe "a target with a key that is not known" do
+    it "sends the key in camelCase, and does not leave it out" do
+      on_sheet { |book| book.hyperlink("S", "A1", target: { sheet: "S", a_b: 1 }) }
+      expect(lines_sent).to eq(
+        ['{"op":"hyperlink","sheet":"S","range":"A1","target":{"sheet":"S","aB":1}}']
+      )
+    end
+  end
+
   describe "the workbook the engine saves" do
     let(:workbook) do
       create_book do |book|
         book.add_sheet("S")
+        book.add_sheet("My Data")
+        book.set_defined_name("Total", "'My Data'!$B$2")
         book.add_table("S", "Sales", "A1", %w[Item Amount])
         book.rows("S", [["a", 1]])
         book.hyperlink("S", "D1", url: "https://example.com/")
+        book.hyperlink("S", "D3:E3", target: { sheet: "My Data", range: "B2" })
+        book.hyperlink("S", "D4", defined_name: "Total")
         book.note("S", "D2", "Check this", author: "Kim")
         book.add_sheet("F")
         book.rows("F", [["h"], [1]])
@@ -129,19 +157,21 @@ RSpec.describe XlsxGraft::WriteSession do
     end
     let(:parts) { ZipParts.call(workbook) }
 
-    it "holds the table, the note, the filter, the link and the link's relationship" do
+    it "holds the table, the note, the filter, the links and the URL's relationship" do
       expect(parts["xl/tables/table1.xml"]).to include('name="Sales"', 'ref="A1:B2"')
       expect(parts.find { |name, _| name.match?(/comments\d*\.xml/) }&.last)
         .to include("Check this", "Kim")
-      expect(parts["xl/worksheets/sheet2.xml"]).to include("<hyperlink ")
-      expect(parts["xl/worksheets/sheet3.xml"]).to include('<autoFilter ref="A1:A2"')
+      expect(parts["xl/worksheets/sheet2.xml"])
+        .to include('<hyperlink ref="D1" r:id=', '<hyperlink ref="D3:E3" location="\'My Data\'!B2"',
+                    '<hyperlink ref="D4" location="Total"')
+      expect(parts["xl/worksheets/sheet4.xml"]).to include('<autoFilter ref="A1:A2"')
       expect(parts["xl/worksheets/_rels/sheet2.xml.rels"]).to include("https://example.com/")
     end
 
     it "has no filter once auto_filter with nil removed it from an opened workbook" do
       edited = writer.open_bytes(workbook) { |book| book.auto_filter("F", nil) }
       expect(edited).to be_success
-      expect(ZipParts.call(edited.value.workbook)["xl/worksheets/sheet3.xml"])
+      expect(ZipParts.call(edited.value.workbook)["xl/worksheets/sheet4.xml"])
         .not_to include("autoFilter")
     end
   end
@@ -151,6 +181,13 @@ RSpec.describe XlsxGraft::WriteSession do
       result = on_sheet { |book| book.hyperlink("S", "A1") }
       expect(result).to stopped_at(1, "the op has no `url`", args: %w[required hyperlink url],
                                                              line: 3)
+    end
+
+    it "stops at columns that are a String, which is sent as it is" do
+      result = on_sheet { |book| book.add_table("S", "T", "A1", "Item") }
+      expect(result).to stopped_at(1, a_kind_of(String),
+                                   args: ["wrong_type", "addTable", a_kind_of(String)],
+                                   line: 3, pointer: "/columns")
     end
 
     it "stops at a table with no column" do
@@ -175,6 +212,15 @@ RSpec.describe XlsxGraft::WriteSession do
         expect { book.add_table("S", "T", "A1", [Float::NAN]) }
           .to raise_error(ArgumentError, /as JSON/)
       end
+    end
+
+    it "counts a call of add_table whose columns JSON cannot write" do
+      result = create_book do |book|
+        expect { book.add_table("S", "T", "A1", [Float::NAN]) }
+          .to raise_error(ArgumentError, /as JSON/)
+        book.add_sheet("")
+      end
+      expect(result.value.stop.call).to eq(1)
     end
 
     it "raises ClosedError once the block has ended" do
