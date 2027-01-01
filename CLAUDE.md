@@ -144,7 +144,12 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   each other, one with a dark style, no filter buttons and a header that needs
   `_xHHHH_` escapes, one with a `lastRow` and no style, an `autoFilter` beside
   them, a `cell` op of a formula that names the table `Sales`, and `save` with
-  created and modified dates), and
+  created and modified dates), `ops-links.xlsx` (`create`, `addSheet` of `Links`
+  and `My Data`, a `setDefinedName`, a `style` of a blue underlined font, a `rows`
+  op in each sheet, in `Links` seven `hyperlink` ops: to a URL with a `tooltip`,
+  one with a `#`, one with `[ ]` and Japanese, a mail address, a cell and a range
+  of `My Data` and the defined name, a `renameSheet` of `My Data` after them, and
+  `save` with created and modified dates), and
   for each workbook of `fixtures/` `<stem>-opened.<ext>` (`open` and `save`
   with a new modified date), `<stem>-sheets.<ext>` (`open`, `addSheet` at
   position 1, `setDefinedName`, `activateSheet` and `save` with a new
@@ -170,7 +175,10 @@ Rust workspace lives in `engine/` (crates named `xlsx-graft-<dir>`).
   out `row`, and `save` with a new modified date) and `<stem>-table.<ext>`
   (`open`, then on its first worksheet an `addTable` of a table `Added_Table`
   at `AA1000` without a `lastRow`, `cell` ops in `AA1001` and `AB1001`, the row
-  below its header, and `save` with a new modified date) and `chart-replace.xlsx`
+  below its header, and `save` with a new modified date) and `<stem>-links.<ext>`
+  (`open`, then on its first worksheet a `hyperlink` op on `AA1000:AB1000` to a URL
+  and one on `AA1001` to its `A1`, a `cell` op of a text in each, and `save` with a
+  new modified date) and `chart-replace.xlsx`
   (`chart.xlsx`: `open`, a `replaceRows` op on its first worksheet and `save`
   with a new modified date) and `pivot-ops.xlsx` (`pivot.xlsx`: `open`, a
   `style` declaration, a `cell` op of a number in each of `B2` to `B5` of its

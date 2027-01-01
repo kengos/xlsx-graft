@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_chart_and_pivot_sessions_and_prints_each_path()
+fn run_writes_the_created_workbooks_nine_sessions_of_each_fixture_and_the_chart_and_pivot_sessions_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -75,7 +75,8 @@ fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_chart
     assert_eq!(lines[4], to.join("ops-formulas.xlsx").to_str().unwrap());
     assert_eq!(lines[5], to.join("ops-auto-filter.xlsx").to_str().unwrap());
     assert_eq!(lines[6], to.join("ops-add-table.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 7 + 8 * sources.len() + 4);
+    assert_eq!(lines[7], to.join("ops-links.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 8 + 9 * sources.len() + 4);
     let single = [
         "chart-replace",
         "pivot-ops",
@@ -103,6 +104,8 @@ fn run_writes_the_created_workbooks_eight_sessions_of_each_fixture_and_the_chart
     assert!(to.join("macro-append.xlsm").is_file());
     assert!(to.join("table-table.xlsx").is_file());
     assert!(to.join("macro-table.xlsm").is_file());
+    assert!(to.join("table-links.xlsx").is_file());
+    assert!(to.join("macro-links.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
     assert!(to.join("pivot-ops.xlsx").is_file());
 }
@@ -323,6 +326,45 @@ fn the_table_workbook_has_a_table_over_its_rows_and_two_side_by_side() {
     let parts =
         r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#;
     assert!(sheet.contains(parts), "{sheet}");
+}
+
+#[test]
+fn the_links_workbook_has_links_to_urls_cells_and_a_name_that_follow_the_sheet_renamed() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-links.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet2.xml").unwrap();
+    let links = concat!(
+        r#"<hyperlinks><hyperlink ref="A1" r:id="rId1" tooltip="Open &amp; read _x005F_x0041_"/>"#,
+        r#"<hyperlink ref="A2" r:id="rId2" location="top"/><hyperlink ref="A3" r:id="rId3"/>"#,
+        r#"<hyperlink ref="A4" r:id="rId4"/><hyperlink ref="A5:B5" location="'It''s &amp; 2026'!B2"/>"#,
+        r#"<hyperlink ref="A6" location="'It''s &amp; 2026'!A1:B2"/><hyperlink ref="A7" location="Total"/></hyperlinks>"#,
+    );
+    assert!(sheet.contains(links), "{sheet}");
+    let related = entry(&path, "xl/worksheets/_rels/sheet2.xml.rels").unwrap();
+    for target in [
+        "https://example.com/?a=1&amp;b=2",
+        "https://example.com/guide",
+        "https://example.com/?tag[]=1&amp;q=日本語",
+        "mailto:someone@example.com?subject=Report",
+    ] {
+        let target = format!(r#"Target="{target}" TargetMode="External""#);
+        assert!(related.contains(&target), "{related}");
+    }
+}
+
+#[test]
+fn an_opened_workbook_gets_two_links_on_its_first_worksheet() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-links.xlsx");
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    for link in [
+        r#"location="top" tooltip="Open the guide"/>"#,
+        r#"<hyperlink ref="AA1001" location="Data!A1"/></hyperlinks>"#,
+    ] {
+        assert!(sheet.contains(link), "{sheet}");
+    }
 }
 
 #[test]

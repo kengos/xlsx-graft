@@ -1,0 +1,6 @@
+{"op":"open"}
+{"op":"cell","sheet":"{{SHEET}}","at":"AA1000","value":"A page"}
+{"op":"hyperlink","sheet":"{{SHEET}}","range":"AA1000:AB1000","url":"https://example.com/guide#top","tooltip":"Open the guide"}
+{"op":"cell","sheet":"{{SHEET}}","at":"AA1001","value":"The first cell"}
+{"op":"hyperlink","sheet":"{{SHEET}}","range":"AA1001","target":{"sheet":"{{SHEET}}"}}
+{"op":"save","properties":{"modified":"2026-11-30T12:00:00Z"}}

@@ -1,0 +1,16 @@
+{"op":"create"}
+{"op":"addSheet","name":"Links"}
+{"op":"addSheet","name":"My Data"}
+{"op":"setDefinedName","name":"Total","formula":"'My Data'!$B$2"}
+{"op":"style","name":"Link","font":{"color":"#0563C1","underline":"single"}}
+{"op":"rows","sheet":"Links","columns":[{"type":"string","style":"Link"}],"rows":[{"cells":["A page, with a tooltip"]},{"cells":["A place in a page"]},{"cells":["A query with [ ] and Japanese"]},{"cells":["A mail address"]},{"cells":["A cell of the other sheet, from A5:B5"]},{"cells":["A range of the other sheet"]},{"cells":["A defined name"]}]}
+{"op":"rows","sheet":"My Data","rows":[{"cells":["Item","Amount"]},{"cells":["Total",245]}]}
+{"op":"hyperlink","sheet":"Links","range":"A1","url":"https://example.com/?a=1&b=2","tooltip":"Open & read _x0041_"}
+{"op":"hyperlink","sheet":"Links","range":"A2","url":"https://example.com/guide#top"}
+{"op":"hyperlink","sheet":"Links","range":"A3","url":"https://example.com/?tag[]=1&q=日本語"}
+{"op":"hyperlink","sheet":"Links","range":"A4","url":"mailto:someone@example.com?subject=Report"}
+{"op":"hyperlink","sheet":"Links","range":"A5:B5","target":{"sheet":"My Data","range":"B2"}}
+{"op":"hyperlink","sheet":"Links","range":"A6","target":{"sheet":"My Data","range":"A1:B2"}}
+{"op":"hyperlink","sheet":"Links","range":"A7","definedName":"Total"}
+{"op":"renameSheet","sheet":"My Data","name":"It's & 2026"}
+{"op":"save","properties":{"created":"2026-01-01T00:00:00Z","modified":"2026-11-30T12:00:00Z"}}
