@@ -3,7 +3,8 @@
 //! [`StructureEdit::add_sheet`](crate::structure::StructureEdit::add_sheet).
 
 use super::dimension::write_dimension;
-use super::table_parts::{IdPrefix, write_table_parts};
+use super::id_prefix::IdPrefix;
+use super::table_parts::write_table_parts;
 use super::{
     AutoFilter, ChildPlacer, Columns, Due, FrozenPanes, MergedCells, RootChild, SheetFormat,
     SheetProtection, WorksheetChild,

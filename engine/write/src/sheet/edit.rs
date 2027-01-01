@@ -41,6 +41,7 @@ mod cells;
 mod columns;
 mod dimension;
 mod formats;
+mod id_prefix;
 mod merges;
 pub(in crate::sheet) mod name;
 mod open;

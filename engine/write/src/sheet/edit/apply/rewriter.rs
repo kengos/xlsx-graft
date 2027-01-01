@@ -6,17 +6,17 @@
 use super::super::SheetEdit;
 use super::super::append::Appended;
 use super::super::dimension;
+use super::super::id_prefix::of_root;
 use super::super::pass::{copy, through};
 use super::super::refuse::refuse;
 use super::super::replace;
-use super::super::table_parts::id_prefix;
 use super::super::tag::{name_of, write_end};
 use super::super::wrapped::classify;
 use super::Rw;
 use crate::WriteLimits;
 use crate::error::WriteError;
 use crate::part::PartRewriter;
-use crate::sheet::table_parts::IdPrefix;
+use crate::sheet::id_prefix::IdPrefix;
 use crate::sheet::{ChildPlacer, Due, RootChild, Slot, WorksheetChild};
 use std::collections::BTreeSet;
 use std::io::{BufRead, Write};
@@ -29,7 +29,7 @@ pub(super) struct SheetRewriter {
     placer: ChildPlacer,
     /// The root's prefix and `:`, or `""`, for the elements written new.
     prefix: String,
-    /// How a `tablePart` written new names its relationship.
+    /// How an element written new names its relationship.
     id_prefix: IdPrefix,
     /// The kinds that do not repeat of which an element came so far.
     seen: BTreeSet<WorksheetChild>,
@@ -59,7 +59,7 @@ impl SheetRewriter {
 
     /// Notes the root's prefix, and the one it binds to the relationships.
     fn root(&mut self, rw: &Rw<'_>, root: &BytesStart<'_>) {
-        self.id_prefix = id_prefix(rw, root);
+        self.id_prefix = of_root(rw, root);
         let name = name_of(root);
         self.prefix =
             (name.split_once(':')).map_or(String::new(), |(prefix, _)| format!("{prefix}:"));

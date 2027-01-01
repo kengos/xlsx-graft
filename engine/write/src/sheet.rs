@@ -106,6 +106,7 @@ mod dimension;
 mod edit;
 mod error;
 mod format;
+mod id_prefix;
 mod merges;
 mod new;
 mod panes;

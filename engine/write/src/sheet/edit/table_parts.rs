@@ -4,12 +4,12 @@
 
 use super::SheetEdit;
 use super::apply::Rw;
-use super::name::is_strict;
+use super::id_prefix::inside;
 use super::pass::through;
-use super::tag::{attribute, name_of, retag, write_end};
+use super::tag::{name_of, retag, write_end};
 use crate::error::WriteError;
-use crate::sheet::table_parts::{IdPrefix, write_parts, write_table_parts};
-use crate::structure::{RELATIONSHIPS, flavor};
+use crate::sheet::id_prefix::IdPrefix;
+use crate::sheet::table_parts::{write_parts, write_table_parts};
 use std::io::{self, Write};
 use xlsx_graft_xml::events::{BytesStart, Event};
 
@@ -61,10 +61,7 @@ impl TablePartsEdit {
     ) -> Result<(), WriteError> {
         let name = name_of(&start);
         let prefix = name.strip_suffix("tableParts").unwrap_or_default();
-        // The start tag may give the prefix another namespace.
-        let rebound = attribute(&start, &format!("xmlns:{}", id.prefix)).is_some();
-        let own = IdPrefix::declaring(namespace(rw, &start));
-        let id = if rebound { &own } else { id };
+        let id = &inside(rw, &start, id);
         let count = self.held.saturating_add(self.added.len());
         rw.write(Event::Start(retag(
             &start,
@@ -91,31 +88,6 @@ impl TablePartsEdit {
         }
         Ok(())
     }
-}
-
-/// The namespace of the relationships of the flavor (Transitional or Strict)
-/// `element`, an element of the main namespace, is in.
-fn namespace(rw: &Rw<'_>, element: &BytesStart<'_>) -> &'static str {
-    let strict = is_strict(&rw.resolve_element(element.name()));
-    RELATIONSHIPS.get(flavor(strict)).copied().unwrap_or("")
-}
-
-/// The prefix `root`, the root of the part, binds to the namespace of the
-/// relationships of its flavor; `r`, which each `tablePart` declares, when it
-/// binds none.
-pub(super) fn id_prefix(rw: &Rw<'_>, root: &BytesStart<'_>) -> IdPrefix {
-    let namespace = namespace(rw, root);
-    let keys: Vec<String> = (root.attributes().flatten())
-        .map(|attribute| attribute.key.as_ref().to_owned())
-        .collect();
-    let bound = (keys.iter()).find_map(|key| {
-        let prefix = key.strip_prefix("xmlns:")?;
-        (attribute(root, key).as_deref() == Some(namespace)).then(|| prefix.to_owned())
-    });
-    bound.map_or(IdPrefix::declaring(namespace), |prefix| IdPrefix {
-        prefix,
-        declare: None,
-    })
 }
 
 impl SheetEdit {
