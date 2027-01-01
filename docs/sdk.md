@@ -2027,8 +2027,8 @@ are sent in chunks.
     an `IEnumerable<string>` in .NET and an `Iterable<String>` in Java, read once.
     On a sheet the session added, `addTable` is called before the rows of the
     table, which are written from the top down. The number of destinations of
-    `hyperlink` is not checked: with none the engine
-    stops at `required`, and with two at `destinations_too_many`.
+    `hyperlink` is not checked: with none the engine stops at `required`, and
+    with two at `destinations_too_many`.
   - `cell` may leave `value` out (Ruby and Python: leave the argument out) to
     write the style alone, keeping the cell's value. .NET's `Cell` always takes
     a value; `StyleCell(sheet, at, style, replaceFormat)` writes the style
