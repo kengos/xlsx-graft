@@ -49,6 +49,10 @@ final class WriteSessionTablesAndLinksTest extends TestCase
             static fn(WriteSession $book) => $book->hyperlink('S', 'A2:B2', target: ['sheet' => 'My Data', 'range' => 'B2']),
             '{"op":"hyperlink","sheet":"S","range":"A2:B2","target":{"sheet":"My Data","range":"B2"}}',
         ];
+        yield 'hyperlink to a target with a key that is not known, which is sent' => [
+            static fn(WriteSession $book) => $book->hyperlink('S', 'A2', target: ['sheet' => 'My Data', 'a_b' => 1]),
+            '{"op":"hyperlink","sheet":"S","range":"A2","target":{"sheet":"My Data","aB":1}}',
+        ];
         yield 'hyperlink to a defined name' => [
             static fn(WriteSession $book) => $book->hyperlink('S', 'A3', definedName: 'Total'),
             '{"op":"hyperlink","sheet":"S","range":"A3","definedName":"Total"}',
@@ -73,6 +77,59 @@ final class WriteSessionTablesAndLinksTest extends TestCase
     public function testAMethodSendsItsOpWithTheArgumentsGiven(callable $write, string $line): void
     {
         self::assertSame(['{"op":"create"}', $line, '{"op":"save"}'], WriteCli::sent($write));
+    }
+
+    public function testARequiredArgumentThatIsNullIsPhpsTypeErrorAndSendsNothing(): void
+    {
+        $thrown = [];
+        $lines = WriteCli::sent(static function (WriteSession $book) use (&$thrown): void {
+            $calls = [
+                static fn() => $book->addTable(null, 'T', 'A1', ['a']), // @phpstan-ignore argument.type
+                static fn() => $book->addTable('S', null, 'A1', ['a']), // @phpstan-ignore argument.type
+                static fn() => $book->addTable('S', 'T', null, ['a']), // @phpstan-ignore argument.type
+                static fn() => $book->addTable('S', 'T', 'A1', null), // @phpstan-ignore argument.type
+                static fn() => $book->hyperlink(null, 'A1'), // @phpstan-ignore argument.type
+                static fn() => $book->hyperlink('S', null), // @phpstan-ignore argument.type
+                static fn() => $book->note(null, 'A1', 'a'), // @phpstan-ignore argument.type
+                static fn() => $book->note('S', null, 'a'), // @phpstan-ignore argument.type
+                static fn() => $book->note('S', 'A1', null), // @phpstan-ignore argument.type
+            ];
+            foreach ($calls as $call) {
+                try {
+                    $call();
+                } catch (\TypeError $e) {
+                    $thrown[] = strstr($e->getMessage(), ', called in', true);
+                }
+            }
+        });
+
+        $of = static fn(string $method, int $number, string $name, string $type): string => "XlsxGraft\\WriteSession::{$method}(): Argument #{$number} (\${$name}) must be of type {$type}, null given";
+        self::assertSame([
+            $of('addTable', 1, 'sheet', 'string'),
+            $of('addTable', 2, 'name', 'string'),
+            $of('addTable', 3, 'at', 'string'),
+            $of('addTable', 4, 'columns', 'array'),
+            $of('hyperlink', 1, 'sheet', 'string'),
+            $of('hyperlink', 2, 'range', 'string'),
+            $of('note', 1, 'sheet', 'string'),
+            $of('note', 2, 'at', 'string'),
+            $of('note', 3, 'text', 'string'),
+        ], $thrown);
+        self::assertSame(['{"op":"create"}', '{"op":"save"}'], $lines);
+    }
+
+    public function testAnAddTableWhoseColumnsThrowIsCounted(): void
+    {
+        Engine::cli();
+        $result = (new Writer())->createBytes(static function (WriteSession $book): void {
+            self::assertRefused(
+                'the value at "/columns" is an array whose keys are not 0, 1, 2 and so on in order, but it has to be a list array, such as [\'Item\', \'Amount\']',
+                static fn() => $book->addTable('S', 'T', 'A1', [1 => 'a']),
+            );
+            $book->addSheet('');
+        });
+
+        self::assertSame([false, 1], [$result->success, $result->value?->stop?->call]);
     }
 
     /** @return iterable<string, array{callable(WriteSession): void, string}> */
