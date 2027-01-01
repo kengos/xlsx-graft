@@ -92,7 +92,7 @@ fn cells(target: &Object<'_>) -> Result<Destination, OpFault> {
 /// Checks that `url`, the value at `pointer`, is one a link can hold: its
 /// length, then the rules of `url_invalid` in their order.
 fn check_url(url: &str, pointer: &str) -> Result<(), OpFault> {
-    check_length(url, MAX_URL, pointer)?;
+    check_length(url, 1..=MAX_URL, pointer)?;
     let after = SCHEMES.iter().find_map(|scheme| {
         let head = url.get(..scheme.len())?;
         let after = url.get(scheme.len()..)?;
@@ -123,7 +123,7 @@ fn tooltip(root: &Object<'_>) -> Result<Option<String>, OpFault> {
         return Ok(None);
     };
     let pointer = root.child("tooltip");
-    check_plain(tooltip, MAX_TOOLTIP, &pointer)?;
+    check_plain(tooltip, 1..=MAX_TOOLTIP, &pointer)?;
     Ok(Some(tooltip.to_owned()))
 }
 

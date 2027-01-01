@@ -264,18 +264,29 @@ at most 1,025 nodes and the strings of a line of at most 1 MiB, and the
 `style` and `setDefinedName` lines measured above already build a `Value` of
 nearly 1 MiB of strings, so the 1,024 nodes more are not measured apart.
 
-A session holds the links of its `hyperlink` ops until it saves, and the
-verification of the workbook it writes reads the relationship of each, so the
-memory of a session grows with its links. That is measured apart, so that the
-limit above stays the one of reading lines: `ops-worst` also writes
-`links-worst.ndjson`, `create`, a sheet, 65,530 `hyperlink` ops (the most a
-session adds) to URLs of 80 bytes, which take nearly the 15 MiB the links of a
-session may take, and `save`. The CLI's `write` runs it in the same way, as
-`cli_links` (three runs). Measured on 2027-01-01 in the same container, on Linux
-with 4 CPUs: 47 MiB. The peak is at most **80 MiB**
-(`BENCH_MEMORY_LINKS_PEAK_MIB`): 47 MiB times 1.5 (70.5), rounded up to a
-multiple of 16 MiB. The same links added to the session of the worst ops made its
-peak 54 MiB.
+A session holds the links of its `hyperlink` ops and the notes of its `note` ops
+until it saves, and the verification of the workbook it writes reads the
+relationship of each link, so the memory of a session grows with them. That is
+measured apart, so that the limit above stays the one of reading lines:
+`ops-worst` also writes `links-worst.ndjson`, `create`, a sheet, 65,530
+`hyperlink` ops (the most a session adds) to URLs of 80 bytes, which take nearly
+the 15 MiB the links and notes of a session may take, and `save`. The CLI's
+`write` runs it in the same way, as `cli_links` (three runs). Measured on
+2027-01-01 in the same container, on Linux with 4 CPUs: 47 MiB. The peak is at
+most **80 MiB** (`BENCH_MEMORY_LINKS_PEAK_MIB`): 47 MiB times 1.5 (70.5),
+rounded up to a multiple of 16 MiB. The same links added to the session of the
+worst ops made its peak 54 MiB.
+
+`ops-worst` writes `notes-worst.ndjson` too: `create`, a sheet, 65,536 `note` ops
+(the most a session adds), each with a text and an author of 40 bytes that no
+other has, which take the 15 MiB, and `save`. The CLI's `write` runs it as
+`cli_notes` (three runs). Measured on 2027-01-01 on the same machine: 35 MiB. The
+peak is at most **64 MiB** (`BENCH_MEMORY_NOTES_PEAK_MIB`): 35 MiB times 1.5 (52.5),
+rounded up to a multiple of 16 MiB. The same notes added to the session of the
+worst ops made its peak 42 MiB. A session of the most links with as many notes as
+the 15 MiB then leave (23,000), and one of the most notes with as many links
+(23,000), peaked at 46 and 43 MiB, under the 47 MiB of the most links alone, so
+they are not measured apart.
 
 How the limits were chosen. The figures of the CLI's write, edit and write
 session of the worst ops were taken by `make bench:memory` on 2026-12-23,

@@ -1,7 +1,7 @@
 //! [`Content`]: the ops that write the content of a sheet, read from their
 //! JSON by [`read`]: `rows`, `appendRows`, `replaceRows`, `cell`, `merge`,
 //! `unmerge`, `columnWidth`, `rowHeight`, `freezePanes`, `autoFilter`,
-//! `addTable`, `hyperlink`, `protectSheet` and `unprotectSheet`. Each names its
+//! `addTable`, `hyperlink`, `note`, `protectSheet` and `unprotectSheet`. Each names its
 //! `sheet`.
 //!
 //! The ops other than `rows`, `appendRows`, `replaceRows` and `cell` are read
@@ -22,6 +22,7 @@
 mod cell;
 mod hyperlink;
 mod layout;
+mod note;
 mod plain_text;
 mod protect;
 mod table;
@@ -31,11 +32,13 @@ use super::op::Raw;
 use super::skeleton::Field;
 use serde_json::Value;
 use std::io;
+use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
 pub(super) use cell::CellOp;
 pub(super) use hyperlink::{Destination, HyperlinkOp};
+pub(super) use note::NoteOp;
 pub(super) use table::TableOp;
 // The keys of a `cell` op, of a `hyperlink` op's `target` and of a `protectSheet` op's `allow`, for the tests
 // that compare them with the JSON Schema of the ops.
@@ -86,6 +89,9 @@ pub(in crate::write) const HYPERLINK_KEYS: &[&str] = &[
     "definedName",
     "tooltip",
 ];
+
+/// The keys a `note` op takes.
+pub(in crate::write) const NOTE_KEYS: &[&str] = &["op", "sheet", "at", "text", "author"];
 
 /// The keys an `unprotectSheet` op takes.
 pub(in crate::write) const UNPROTECT_SHEET_KEYS: &[&str] = &["op", "sheet"];
@@ -153,6 +159,8 @@ pub(super) enum ContentOp {
     AddTable(TableOp),
     /// `hyperlink`.
     Hyperlink(HyperlinkOp),
+    /// `note`.
+    Note(NoteOp),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -179,6 +187,7 @@ pub(super) fn read(
         "autoFilter" => keyed(&raw.value, AUTO_FILTER_KEYS, layout::auto_filter)?,
         "addTable" => keyed(&raw.value, ADD_TABLE_KEYS, table::add)?,
         "hyperlink" => keyed(&raw.value, HYPERLINK_KEYS, hyperlink::read)?,
+        "note" => keyed(&raw.value, NOTE_KEYS, note::read)?,
         "unprotectSheet" => keyed(&raw.value, UNPROTECT_SHEET_KEYS, layout::unprotect)?,
         "protectSheet" => keyed(&raw.value, PROTECT_SHEET_KEYS, |root| {
             protect::read(root, salt)
@@ -191,6 +200,12 @@ pub(super) fn read(
 /// The string `key` holds, which the op needs.
 pub(super) fn text<'v>(root: &Object<'v>, key: &str) -> Result<&'v str, OpFault> {
     root.need(key, root.string(key)?)
+}
+
+/// The cell that `at` names, which the op needs.
+fn cell_at(root: &Object<'_>) -> Result<CellRef, OpFault> {
+    let fault = |_| OpFault::at(OpReason::NotCellReference, &root.child("at"), "");
+    CellRef::parse(text(root, "at")?).map_err(fault)
 }
 
 /// The op whose keys are `keys`, its `sheet` and what `read` makes of the rest.

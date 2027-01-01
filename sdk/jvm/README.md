@@ -444,8 +444,8 @@ It prints the diagnostic, `stopped at call 1` (calls are counted from 0, and
 ### The methods of a session
 
 - There is one method for each op except `create`, `open` and `save`, which the
-  package sends itself, and `addTable`, `autoFilter` and `hyperlink`, which have
-  none yet and are written with `rawOp`. An argument in brackets may be left out:
+  package sends itself, and `addTable`, `autoFilter`, `hyperlink` and `note`, which
+  have none yet and are written with `rawOp`. An argument in brackets may be left out:
 
   ```text
   addSheet(name, [position])                 cell(sheet, at, value, [style], [replaceFormat])

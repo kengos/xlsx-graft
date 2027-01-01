@@ -145,6 +145,15 @@ impl Stop {
         Self::Failed(Failure::io(message))
     }
 
+    /// The failure of a session that holds `what` to add to a sheet and has not
+    /// opened the structure of the workbook, which the op that gives it does: a
+    /// mistake of the engine.
+    pub(super) fn unopened(what: &str) -> Self {
+        Self::io(format!(
+            "{what} cannot be added: no op opened the structure of the workbook"
+        ))
+    }
+
     /// An `io` failure that says the sentence `say` makes of `error`, as
     /// [`Failure::io_error`] does.
     pub(super) fn io_error(error: &io::Error, say: impl Fn(io::Error) -> String) -> Self {

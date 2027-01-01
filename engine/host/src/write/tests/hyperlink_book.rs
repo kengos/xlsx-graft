@@ -34,6 +34,12 @@ pub(super) fn linked(links: &str, related: &str) -> Vec<u8> {
 
 /// As [`linked`], with the whole parts `data` and `data_rels`.
 pub(super) fn book(data: &str, data_rels: &str) -> Vec<u8> {
+    book_with(data, data_rels, &[])
+}
+
+/// As [`book`], with the parts `more` after the others: each its name, its content
+/// type (empty for that of its extension) and its text.
+pub(super) fn book_with(data: &str, data_rels: &str, more: &[(&str, &str, &str)]) -> Vec<u8> {
     let sheets = ["Data", "My Data", "Odd[1]", "Chart"];
     let entries: String = ((1..).zip(sheets))
         .map(|(n, name)| format!(r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>"#))
@@ -63,25 +69,31 @@ pub(super) fn book(data: &str, data_rels: &str) -> Vec<u8> {
     let parts: String = ((1..).zip(kinds))
         .map(|(n, kind): (u8, _)| part(&format!("{kind}s/sheet{n}"), kind))
         .collect();
+    let overrides: String = (more.iter().filter(|(_, kind, _)| !kind.is_empty()))
+        .map(|(name, kind, _)| format!(r#"<Override PartName="/{name}" ContentType="{kind}"/>"#))
+        .collect();
     let types = format!(
-        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{}{parts}</Types>"#,
+        r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>{}{parts}{overrides}</Types>"#,
         part("workbook", "sheet.main"),
     );
     let plain = format!(r#"<worksheet xmlns="{main}"><sheetData/></worksheet>"#);
     let chart = format!(
         r#"<chartsheet xmlns="{main}"><sheetViews><sheetView workbookViewId="0"/></sheetViews></chartsheet>"#
     );
-    zip(&[
-        ("[Content_Types].xml", &types),
-        ("_rels/.rels", &main_rels()),
+    let (main_rels, book_rels) = (main_rels(), rels(&book_rels));
+    let mut parts = vec![
+        ("[Content_Types].xml", types.as_str()),
+        ("_rels/.rels", main_rels.as_str()),
         ("xl/workbook.xml", &book),
-        ("xl/_rels/workbook.xml.rels", &rels(&book_rels)),
+        ("xl/_rels/workbook.xml.rels", &book_rels),
         (DATA, data),
         (DATA_RELS, data_rels),
         ("xl/worksheets/sheet2.xml", &plain),
         ("xl/worksheets/sheet3.xml", &plain),
         ("xl/chartsheets/sheet4.xml", &chart),
-    ])
+    ];
+    parts.extend(more.iter().map(|(name, _, text)| (*name, *text)));
+    zip(&parts)
 }
 
 /// The `hyperlink` op of the sheet `Data` on `range`, with the JSON `rest`.

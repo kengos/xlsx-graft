@@ -60,6 +60,12 @@ pub(super) struct Snapshot {
 }
 
 impl Snapshot {
+    /// The folder of the workbook part, which the parts added are put in.
+    pub(super) fn folder(&self) -> &str {
+        let name = self.workbook_name.as_str();
+        name.rsplit_once('/').map_or("", |(folder, _)| folder)
+    }
+
     /// Copies from `package` what `apply` needs, `workbook` being its
     /// workbook as the model read it.
     pub(super) fn read<R: Read + Seek>(

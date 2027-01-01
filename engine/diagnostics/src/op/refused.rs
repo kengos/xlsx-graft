@@ -1,9 +1,10 @@
 //! The message of `op_refused`, one for each reason of `reason/op/refusal.rs`.
 //! Those about a table are in `refused/table.rs`, those about a link in
-//! `refused/link.rs`, and those that give row numbers
-//! in `refused/rows.rs`.
+//! `refused/link.rs`, those about a note in `refused/note.rs`, and those that
+//! give row numbers in `refused/rows.rs`.
 
 mod link;
+mod note;
 mod rows;
 mod table;
 
@@ -151,7 +152,11 @@ pub(crate) fn refused_message(
         OpRefusal::HyperlinkOverlap => link::overlap(hint),
         OpRefusal::HyperlinkSheetDeleted => link::sheet_deleted(),
         OpRefusal::HyperlinksTooMany => link::too_many(max),
-        OpRefusal::HeldTextTooLarge => link::too_large(max),
+        OpRefusal::NoteThreaded => note::threaded(),
+        OpRefusal::NoteInStrict => note::in_strict(),
+        OpRefusal::NotesUnsupported => note::unsupported(hint),
+        OpRefusal::NotesTooMany => note::too_many(max),
+        OpRefusal::HeldTextTooLarge => note::too_large(max),
         OpRefusal::CellInFormula => format!(
             "the cell is in the range `{hint}` of a formula, which owns the value of its cells, so the op cannot write a value to it"
         ),

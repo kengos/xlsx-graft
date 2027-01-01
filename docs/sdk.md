@@ -1965,9 +1965,9 @@ are sent in chunks.
 - **The op methods.** The session object has one method for each op
   other than `create`, `open` and `save`, which the SDK sends itself. The ops of
   the pages `write-ops-tables` (`addTable` and `autoFilter`) and `write-ops-links`
-  (`hyperlink`) have no method yet: a caller sends them with the raw op. The Schema tests of the JavaScript, PHP and
-  Go SDKs list the ops without a method, and fail when one that is listed has
-  one.
+  (`hyperlink` and `note`) have no method yet: a caller sends them with the raw
+  op. The Schema tests of the JavaScript, PHP and Go SDKs list the ops without a
+  method, and fail when one that is listed has one.
   Every SDK follows these rules:
   - The method is named after the op in the language's style (Ruby and Python:
     snake_case, `set_sheet_state` for `setSheetState`; .NET and Go: PascalCase,

@@ -23,6 +23,7 @@
         "hyperlink",
         "merge",
         "moveSheet",
+        "note",
         "open",
         "protectSheet",
         "removeDefinedName",
@@ -398,6 +399,21 @@
       },
       "then": {
         "$ref": "#/$defs/hyperlinkOp"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "op"
+        ],
+        "properties": {
+          "op": {
+            "const": "note"
+          }
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/noteOp"
       }
     },
     {
@@ -1132,6 +1148,41 @@
           ]
         }
       ]
+    },
+    "noteOp": {
+      "description": "Adds a note to a cell, what the screen of Excel calls a note and not a comment with replies, or takes the place of the text and the author of the one that is there.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "sheet",
+        "at",
+        "text"
+      ],
+      "properties": {
+        "op": {
+          "const": "note"
+        },
+        "sheet": {
+          "description": "The name of a sheet of the workbook, letter case aside.",
+          "type": "string"
+        },
+        "at": {
+          "description": "The cell that has the note, such as B2.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The text of the note: 1 to 32,767 UTF-16 code units that XML can hold, with \\n for a line break.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32767
+        },
+        "author": {
+          "description": "Who wrote the note: at most 255 UTF-16 code units, without control characters and not starting with tc=; empty when left out.",
+          "type": "string",
+          "maxLength": 255
+        }
+      }
     },
     "protectSheetOp": {
       "type": "object",

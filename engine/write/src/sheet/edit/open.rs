@@ -3,12 +3,14 @@
 //! `workbookViewId` 0 has a `pane`, whether the part has a `sheetViews` at
 //! any depth, whether there is a `sheetProtection` and an
 //! `autoFilter`, how many `tablePart`s it has, the `ref` of each
-//! `hyperlink` and the relationship its `r:id` names, the kinds of child that an
+//! `hyperlink` and the relationship its `r:id` names, the relationship of the
+//! `legacyDrawing`, the kinds of child that an
 //! `mc:AlternateContent` veils, and the greatest row number of the `sheetData`'s rows.
 
 use super::auto_filter::FilterEdit;
 use super::cells::CellOps;
 use super::hyperlinks::HyperlinksEdit;
+use super::legacy_drawing::LegacyDrawingEdit;
 use super::merges::{Entry, Merges};
 use super::name::{child_kind, is_main};
 use super::panes::PaneEdit;
@@ -72,6 +74,8 @@ struct Scan {
     /// that an element other than a `hyperlink` names, by their numbers; an
     /// attribute of a `hyperlink` other than its `r:id` is not looked at.
     named_elsewhere: BTreeSet<u32>,
+    /// What the `legacyDrawing` names, when the root has one.
+    legacy_drawing: Option<Via>,
     /// How many `tablePart`s the `tableParts` children of the root have.
     table_parts: usize,
     /// The number of the last `row` read, 0 before the first.
@@ -117,6 +121,11 @@ impl Scan {
             1 if is("autoFilter") && !self.has_filter => {
                 self.has_filter = true;
                 self.filter_range = range_of(start);
+            }
+            1 if is("legacyDrawing") => {
+                let first = self.legacy_drawing.is_none();
+                let via = first.then(|| numbers.via(reader, start));
+                self.legacy_drawing = Some(via.unwrap_or(Via::Unknown));
             }
             1 if is("cols") => self.cols += 1,
             2 if self.section == Some(Section::MergeCells) && is("mergeCell") => {
@@ -261,6 +270,7 @@ impl SheetEdit {
             filter: FilterEdit::new((scan.has_filter, scan.filter_range), &scan.wrapped),
             protection: ProtectionEdit::new(scan.has_protection),
             hyperlinks,
+            legacy_drawing: LegacyDrawingEdit::new(scan.legacy_drawing),
             table_parts: TablePartsEdit::new(scan.table_parts),
             wrapped: scan.wrapped,
             appended: None,

@@ -7,7 +7,7 @@ mod order;
 pub use order::HeaderOrder;
 
 use super::child::{Purpose, TableChild};
-use crate::sheet::{CellRange, Resolved, WrappedChildren, attribute, is_main};
+use crate::sheet::{CellRange, Resolved, WrappedChildren, attribute, is_main, is_true};
 use xlsx_graft_cell::unescaped;
 use xlsx_graft_diagnostics::Diagnostic;
 use xlsx_graft_package::PartName;
@@ -117,7 +117,7 @@ fn of_root(part: &PartName, start: &BytesStart<'_>) -> Option<ExistingTable> {
         // A count that is not a number is taken for a totals row.
         has_totals: rows("totalsRowCount").is_some_and(|count| count != Some(0)),
         of_cells: value("tableType").is_none_or(|kind| kind == "worksheet"),
-        insert_row: value("insertRow").is_some_and(|flag| flag == "1" || flag == "true"),
+        insert_row: value("insertRow").is_some_and(|flag| is_true(&flag)),
         extendable: false,
         reorderable: false,
     })

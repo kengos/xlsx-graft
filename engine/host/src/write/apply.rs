@@ -16,7 +16,7 @@ use xlsx_graft_diagnostics::{Diagnostics, OpReason};
 use xlsx_graft_write::WriteLimits;
 
 /// The op names a line after the first may give.
-pub(in crate::write) const VALID: [&str; 24] = [
+pub(in crate::write) const VALID: [&str; 25] = [
     "addSheet",
     "renameSheet",
     "deleteSheet",
@@ -38,6 +38,7 @@ pub(in crate::write) const VALID: [&str; 24] = [
     "autoFilter",
     "addTable",
     "hyperlink",
+    "note",
     "protectSheet",
     "unprotectSheet",
     "save",

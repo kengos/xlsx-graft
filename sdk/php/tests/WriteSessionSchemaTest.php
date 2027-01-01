@@ -22,7 +22,7 @@ final class WriteSessionSchemaTest extends TestCase
      * The ops with no method yet, which a caller sends with `rawOp`. One that is
      * given a method fails a test here until it is taken out.
      */
-    private const WITHOUT_METHOD = ['addTable', 'autoFilter', 'hyperlink'];
+    private const WITHOUT_METHOD = ['addTable', 'autoFilter', 'hyperlink', 'note'];
 
     /** The public methods that are no op of the same name. */
     private const NO_OP = ['__construct', 'rawOp', 'stopped', 'styleCell'];

@@ -5,15 +5,15 @@
 
 use super::blank::Blank;
 use super::insert::Insert;
-use super::scan::{Found, Plan, scan};
+use super::scan::{Plan, scan};
 use super::{KINDS, MEDIA, NEW_PART, built};
+use crate::scanned::scanned;
 use crate::structure::model::Workbook;
 use crate::{Link, LinkSource, PackageEdit, WriteError, WriteLimits};
-use std::io::{BufReader, Read, Seek};
+use std::io::{Read, Seek};
 use std::num::NonZeroU32;
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{ContentType, Package, PartName, Relationship, Target};
-use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// What [`DynamicArray::apply`] writes into the edit.
 #[derive(Debug)]
@@ -142,7 +142,7 @@ fn rewrite<R: Read + Seek>(
     name: PartName,
     limits: &WriteLimits,
 ) -> Result<DynamicArray, WriteError> {
-    let found = read(package, index, limits)?;
+    let found = scanned(package, index, &limits.xml, scan)?;
     let found = found.ok_or_else(|| WriteError::MetadataUnreadable {
         name: name.to_string(),
     })?;
@@ -158,36 +158,6 @@ fn rewrite<R: Read + Seek>(
         number: found.number,
         step,
     })
-}
-
-/// What the part at `index` of `package` holds, read to its end as a stream.
-/// `None` when it cannot be read as a metadata part: its XML is refused, its
-/// root is not `metadata`, a number would pass 2147483647, or its zip entry
-/// is damaged (the diagnostic the zip reader pushes for that is not kept).
-///
-/// # Errors
-///
-/// [`WriteError::Io`] for a failure of the host.
-fn read<R: Read + Seek>(
-    package: &mut Package<R>,
-    index: usize,
-    limits: &WriteLimits,
-) -> Result<Option<Found>, WriteError> {
-    let mut diagnostics = Diagnostics::new();
-    let Some(entry) = package.open_part(index, &mut diagnostics)? else {
-        return Ok(None);
-    };
-    let mut reader = XmlStreamReader::new(BufReader::new(entry), &limits.xml);
-    let scanned = scan(&mut reader);
-    let stopped = reader.get_ref().get_ref().is_stopped();
-    let error = match scanned {
-        Ok(found) => return Ok(found),
-        Err(XmlStreamError::Invalid(_)) => return Ok(None),
-        Err(error) => error,
-    };
-    // The zip reader stopped the entry (`is_stopped`), so the error is the
-    // entry's, not the host's; any other error is the host's.
-    if stopped { Ok(None) } else { Err(error.into()) }
 }
 
 /// Plans to add `metadata.xml` in the folder of the workbook part. The number

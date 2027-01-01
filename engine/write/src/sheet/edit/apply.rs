@@ -1,7 +1,7 @@
 //! `SheetEdit::apply` and the rewriter it gives `PackageEdit::replace`
 //! (`apply/rewriter.rs`): the worksheet is read once, and written with each
 //! root child that a call changed written by its concern (`merges`,
-//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `hyperlinks`, `table_parts`, `dimension`), the kinds the part lacks
+//! `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`, `hyperlinks`, `legacy_drawing`, `table_parts`, `dimension`), the kinds the part lacks
 //! written where `ChildPlacer` says, and every other byte as it was.
 
 mod rewriter;
@@ -33,6 +33,7 @@ impl SheetEdit {
             || self.filter.changed()
             || self.protection.changed()
             || self.hyperlinks.changed()
+            || self.legacy_drawing.changed()
             || self.table_parts.changed()
     }
 
@@ -73,6 +74,7 @@ impl SheetEdit {
             (self.filter.changed(), WorksheetChild::SortState),
             (self.protection.changed(), WorksheetChild::SheetProtection),
             (self.hyperlinks.changed(), WorksheetChild::Hyperlinks),
+            (self.legacy_drawing.changed(), WorksheetChild::LegacyDrawing),
             (self.table_parts.changed(), WorksheetChild::TableParts),
         ];
         (kinds.into_iter())
@@ -84,12 +86,16 @@ impl SheetEdit {
     /// ([`veiled`](Self::veiled)), at the first one in the order of the part:
     /// the kinds of [`FILTER`] for a filter that changes, those of
     /// [`BESIDE_TABLE`] for a table added, the `hyperlinks` for a link added or
-    /// removed. The rewriter asks before it writes.
+    /// removed, the `legacyDrawing` for one added. The rewriter asks before it writes.
     fn refuse_veiled(&self) -> Result<(), WriteError> {
         let asked = [
             (self.filter.changed(), &FILTER[..]),
             (self.table_parts.changed(), &BESIDE_TABLE[..]),
             (self.hyperlinks.changed(), &[WorksheetChild::Hyperlinks][..]),
+            (
+                self.legacy_drawing.changed(),
+                &[WorksheetChild::LegacyDrawing][..],
+            ),
         ];
         let kinds: Vec<WorksheetChild> = (asked.into_iter().filter(|(asks, _)| *asks))
             .flat_map(|(_, kinds)| kinds.iter().copied())

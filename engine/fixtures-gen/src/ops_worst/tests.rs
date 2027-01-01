@@ -3,7 +3,8 @@
 
 use super::{
     COLUMNS, LINE_BYTES, columns_line, defined_name_line, empty_rows_line, escaped_cells_line,
-    generate, links_session, long_strings_line, style_line, wide_rows_line, worst_session,
+    generate, links_session, long_strings_line, notes_session, style_line, wide_rows_line,
+    worst_session,
 };
 use crate::FixturesGenError;
 use std::ffi::OsString;
@@ -67,6 +68,25 @@ fn the_links_are_the_most_a_session_adds_and_take_nearly_the_most_bytes() {
 }
 
 #[test]
+fn the_notes_are_the_most_a_session_adds_and_take_the_most_bytes() {
+    let session = notes_session();
+    let notes: Vec<Vec<&str>> = (session.lines())
+        .filter(|line| line.contains(r#""op":"note""#))
+        .map(|line| line.split('"').collect())
+        .collect();
+    assert_eq!(notes.len(), 65_536);
+    // The values of `text` and `author`, the two last of the line.
+    let last = |note: &Vec<&str>, n: usize| note[note.len() - n].len();
+    let bytes: usize = (notes.iter())
+        .map(|note| 160 + last(note, 2) + last(note, 6))
+        .sum();
+    assert_eq!(bytes, 15_728_640);
+    let dir = tempfile::tempdir().unwrap();
+    let report = run_session(&session, &Policy::default(), dir.path());
+    assert!(report.ok, "{}", report.to_json().unwrap());
+}
+
+#[test]
 fn the_policy_ops_worst_writes_lets_the_session_end_ok_where_the_default_policy_refuses_it() {
     let dir = tempfile::tempdir().unwrap();
     let mut out = Vec::new();
@@ -93,15 +113,9 @@ fn the_files_of_the_sessions_and_of_the_policy_are_written_for_the_8_sheets_a_se
     let path = target.join("ops-worst.ndjson");
     let policy = target.join("ops-worst-policy.json");
     let links = target.join("links-worst.ndjson");
-    assert_eq!(
-        String::from_utf8(out).unwrap(),
-        format!(
-            "{}\n{}\n{}\n",
-            path.display(),
-            policy.display(),
-            links.display()
-        )
-    );
+    let notes = target.join("notes-worst.ndjson");
+    let printed = [&path, &policy, &links, &notes].map(|path| format!("{}\n", path.display()));
+    assert_eq!(String::from_utf8(out).unwrap(), printed.concat());
     assert_eq!(
         fs::read_to_string(&policy).unwrap(),
         "{\"maxFormulaBytes\":1048576}\n"
@@ -110,6 +124,7 @@ fn the_files_of_the_sessions_and_of_the_policy_are_written_for_the_8_sheets_a_se
     assert_eq!(session.matches("\"op\":\"addSheet\"").count(), 8);
     assert_eq!(session, worst_session(8, 2));
     assert_eq!(fs::read_to_string(&links).unwrap(), links_session());
+    assert_eq!(fs::read_to_string(&notes).unwrap(), notes_session());
 }
 
 #[test]

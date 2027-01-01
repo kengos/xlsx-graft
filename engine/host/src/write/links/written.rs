@@ -22,10 +22,9 @@ pub(in super::super) fn written(
     structure: Option<&StructureEdit<'_>>,
 ) -> Result<Vec<(SheetPlace, Vec<WrittenLink>)>, Stop> {
     let Some(structure) = structure else {
-        let missing = "a link cannot be added: no op opened the structure of the workbook";
         let held = links.iter().any(|(_, links)| !links.is_empty());
         return if held {
-            Err(Stop::io(missing.to_owned()))
+            Err(Stop::unopened("a link"))
         } else {
             Ok(Vec::new())
         };

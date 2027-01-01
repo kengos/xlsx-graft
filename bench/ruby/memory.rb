@@ -3,8 +3,8 @@
 # The check of `make bench:memory`: reads the JSON compare.rb wrote (the shape
 # is in report.rb's header) and checks the peak memory of the CLI against two
 # promises, for each of cli_read, cli_verify, cli_write and cli_edit, and checks
-# the peak of the CLI's write sessions (cli_ops on ops-worst and cli_links on
-# links-worst) against a third:
+# the peak of the CLI's write sessions (cli_ops on ops-worst, cli_links on
+# links-worst and cli_notes on notes-worst) against a third:
 #
 # 1. the peak on shared-1000000 is at most --peak-mib MiB (cli_read and
 #    cli_verify), --write-peak-mib MiB (cli_write) or --edit-peak-mib MiB
@@ -12,11 +12,12 @@
 # 2. the peak on shared-1000000 is at most the peak on shared-100000 plus
 #    --growth-mib MiB.
 # 3. the peak of cli_ops on ops-worst, a session of lines of nearly the most
-#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB, and
+#    bytes a line may take (1 MiB), is at most --ops-peak-mib MiB,
 #    that of cli_links on links-worst, a session of the most links a session
-#    holds until it saves, at most --links-peak-mib MiB.
+#    holds until it saves, at most --links-peak-mib MiB, and that of cli_notes
+#    on notes-worst, one of the most notes, at most --notes-peak-mib MiB.
 #
-#   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L
+#   ruby memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L --notes-peak-mib T
 #
 # A reading that is missing, whose status is not "ok" or that has no
 # rss_max_kib fails the check, naming the book, the reader and the status.
@@ -34,12 +35,13 @@ module Bench
     }.freeze
     # reader => [the book it runs on, the option that names its limit]
     SESSIONS = {
-      "cli_ops" => ["ops-worst", "--ops-peak-mib"], "cli_links" => ["links-worst", "--links-peak-mib"]
+      "cli_ops" => ["ops-worst", "--ops-peak-mib"], "cli_links" => ["links-worst", "--links-peak-mib"],
+      "cli_notes" => ["notes-worst", "--notes-peak-mib"]
     }.freeze
     SMALL = "shared-100000"
     LARGE = "shared-1000000"
-    USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L"
-    OPTIONS = %w[--edit-peak-mib --growth-mib --links-peak-mib --ops-peak-mib --peak-mib --write-peak-mib].freeze
+    USAGE = "usage: memory.rb <compare.json> --peak-mib N --write-peak-mib W --edit-peak-mib E --growth-mib M --ops-peak-mib O --links-peak-mib L --notes-peak-mib T"
+    OPTIONS = %w[--edit-peak-mib --growth-mib --links-peak-mib --notes-peak-mib --ops-peak-mib --peak-mib --write-peak-mib].freeze
 
     module_function
 

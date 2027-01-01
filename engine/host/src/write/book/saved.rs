@@ -19,13 +19,14 @@ use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName};
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
+use xlsx_graft_write::notes::{Note, SheetNotes};
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::structure::model::SheetKind;
 use xlsx_graft_write::table::{NewTable, TableEdit};
 
 /// The package of a [`Book`] and the edits to apply to it: the sheet ops (none
-/// when no sheet op ran), then the tables and the links added to its sheets, then the edits
+/// when no sheet op ran), then the tables, the links and the notes added to its sheets, then the edits
 /// of the worksheets the workbook had,
 /// in the order of their parts, then those of the parts of their tables, then the
 /// removal of the cached values of the
@@ -40,6 +41,9 @@ pub(in super::super) struct Edits<R> {
     /// The links to add to each sheet that is given one, after the tables and
     /// before the edits of the worksheets.
     pub(in super::super) links: Vec<(SheetPlace, Vec<WrittenLink>)>,
+    /// The notes to add to each sheet that is given one, after the links and
+    /// before the edits of the worksheets.
+    pub(in super::super) notes: Vec<SheetWithNotes>,
     pub(in super::super) sheet_edits: Vec<SheetEdit>,
     /// The changes to the parts of the tables the workbook had, by the order of
     /// the worksheets; a part that two of them share has none.
@@ -68,6 +72,15 @@ pub(in super::super) struct SheetTable {
     pub(in super::super) table: NewTable,
 }
 
+/// The notes to add to a sheet of the workbook.
+pub(in super::super) struct SheetWithNotes {
+    pub(in super::super) place: SheetPlace,
+    /// Those the sheet has.
+    pub(in super::super) had: SheetNotes,
+    /// Those to add, in the order of their ops. There is one.
+    pub(in super::super) notes: Vec<Note>,
+}
+
 /// The sheet something is added to when the workbook is saved.
 #[derive(Clone)]
 pub(in super::super) enum SheetPlace {
@@ -84,6 +97,12 @@ fn placed(tables: Vec<PlacedTable>, place: &SheetPlace) -> impl Iterator<Item = 
         place: place.clone(),
         table: placed.table,
     })
+}
+
+/// The notes `notes` of the sheet `place`, which has `had`; `None` for none.
+fn noted(place: &SheetPlace, had: SheetNotes, notes: Vec<Note>) -> Option<SheetWithNotes> {
+    let place = place.clone();
+    (!notes.is_empty()).then_some(SheetWithNotes { place, had, notes })
 }
 
 /// What the ops wrote to a worksheet the workbook had, to find the line and
@@ -133,12 +152,14 @@ impl<'s, R: Read + Seek> Book<'s, R> {
         let cached = self.cached();
         let mut tables = Vec::new();
         let mut links = Vec::new();
+        let mut notes = Vec::new();
         // The first and last row written to each sheet added.
         let mut rows = BTreeMap::new();
         for sheet in self.added.finish()? {
             rows.insert(key(&sheet.name), sheet.rows);
             let place = SheetPlace::Added(sheet.name, sheet.shared);
             tables.extend(placed(sheet.tables, &place));
+            notes.extend(noted(&place, SheetNotes::default(), sheet.notes));
             links.push((place, sheet.links));
         }
         let strict = self.structure.as_ref().is_some_and(StructureEdit::strict);
@@ -163,6 +184,8 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             }
             let place = SheetPlace::Existing(sheet_edits.len(), finished.part.clone());
             tables.extend(placed(finished.tables, &place));
+            let given = finished.notes;
+            notes.extend(given.and_then(|(had, notes)| noted(&place, had, notes)));
             links.push((place, finished.links));
             let (cells, clears) = (finished.writers, finished.clears);
             cell_lines.insert(finished.part, Written { cells, clears });
@@ -198,6 +221,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
                 structure: self.structure,
                 tables,
                 links,
+                notes,
                 sheet_edits,
                 table_edits,
                 cached,

@@ -13,7 +13,3 @@ pub(super) fn sheet_deleted() -> String {
 pub(super) fn too_many(max: OptionalNumber) -> String {
     format!("the sheet or the session would have more than {max} links")
 }
-
-pub(super) fn too_large(max: OptionalNumber) -> String {
-    format!("the links of the session would take more than {max} bytes")
-}

@@ -22,17 +22,17 @@ mod sources;
 #[cfg(test)]
 mod tests;
 
+use crate::scanned::scanned;
 use crate::structure::PIVOT_CACHE;
 use crate::structure::model::Workbook;
 use crate::{PackageEdit, WriteError, WriteLimits};
 use retag::Retag;
-use scan::{Scanned, scan};
+use scan::scan;
 use sources::Sources;
 use std::collections::BTreeSet;
-use std::io::{BufReader, Read, Seek};
+use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
 use xlsx_graft_package::{Package, PartName, Presence};
-use xlsx_graft_xml::{XmlStreamError, XmlStreamReader};
 
 /// Sets `refreshOnLoad="1"` on the pivot cache definitions whose data is on
 /// worksheets that changed.
@@ -151,7 +151,8 @@ impl PivotRefresh {
             .collect();
         let mut marked = Vec::new();
         for (index, name) in caches {
-            let Some(scanned) = read(edit, index, &self.limits)? else {
+            let found = scanned(edit.package_mut(), index, &self.limits.xml, scan)?;
+            let Some(scanned) = found else {
                 continue;
             };
             let based = (scanned.source.as_ref())
@@ -173,34 +174,4 @@ impl PivotRefresh {
         }
         Ok(marked)
     }
-}
-
-/// What the pivot cache definition at `index` of the package of `edit` holds,
-/// read to its end as a stream. `None` when it cannot be read as a cache
-/// definition: it is not one, its XML is refused, or its zip entry is damaged
-/// (the diagnostic the zip reader pushes for that is not kept).
-///
-/// # Errors
-///
-/// [`WriteError::Io`] for a failure of the host.
-fn read<R: Read + Seek>(
-    edit: &mut PackageEdit<'_, R>,
-    index: usize,
-    limits: &WriteLimits,
-) -> Result<Option<Scanned>, WriteError> {
-    let mut diagnostics = Diagnostics::new();
-    let Some(entry) = edit.package_mut().open_part(index, &mut diagnostics)? else {
-        return Ok(None);
-    };
-    let mut reader = XmlStreamReader::new(BufReader::new(entry), &limits.xml);
-    let scanned = scan(&mut reader);
-    let stopped = reader.get_ref().get_ref().is_stopped();
-    let error = match scanned {
-        Ok(scanned) => return Ok(scanned),
-        Err(XmlStreamError::Invalid(_)) => return Ok(None),
-        Err(error) => error,
-    };
-    // A failure of the zip reader that refused the entry has its diagnostic
-    // already; any other is one of the host.
-    if stopped { Ok(None) } else { Err(error.into()) }
 }

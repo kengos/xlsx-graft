@@ -1,8 +1,9 @@
 //! [`ExistingOp`]: the content ops a sheet the workbook had takes, and
 //! [`accepted`], which refuses the ones it cannot take.
 
-use crate::write::content_op::{CellOp, ContentOp, HyperlinkOp, TableOp};
+use crate::write::content_op::{CellOp, ContentOp, HyperlinkOp, NoteOp, TableOp};
 use crate::write::links::{Link, Refused};
+use crate::write::notes::accepted_note;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::{CellRange, FrozenPanes, SheetProtection};
 
@@ -38,6 +39,8 @@ pub(in super::super) enum ExistingOp {
     AddTable(TableOp),
     /// `hyperlink`.
     Hyperlink(Link),
+    /// `note`.
+    Note(NoteOp),
     /// `protectSheet`.
     Protect(SheetProtection),
     /// `unprotectSheet`.
@@ -47,11 +50,12 @@ pub(in super::super) enum ExistingOp {
 /// The op `op` as an [`ExistingOp`], or, for an op a sheet the workbook had
 /// refuses before the session reads its part, the place in the op, the
 /// reason and the hint: `rows` writes only to a sheet the session added, and a sheet that
-/// is not a worksheet has no cells, rows or layout (`worksheet` is `false`). `link`
+/// is not a worksheet has no cells, rows or layout (`worksheet` is `false`). `strict`
+/// is whether the workbook is Strict, which takes no note. `link`
 /// looks up where a link goes in the workbook, for a worksheet.
 pub(in super::super) fn accepted(
     op: ContentOp,
-    worksheet: bool,
+    (worksheet, strict): (bool, bool),
     link: impl FnOnce(HyperlinkOp) -> Result<Link, Refused>,
 ) -> Result<ExistingOp, Refused> {
     match op {
@@ -74,6 +78,7 @@ pub(in super::super) fn accepted(
         ContentOp::AutoFilter(range) => Ok(ExistingOp::AutoFilter(range)),
         ContentOp::AddTable(table) => Ok(ExistingOp::AddTable(table)),
         ContentOp::Hyperlink(given) => link(given).map(ExistingOp::Hyperlink),
+        ContentOp::Note(given) => accepted_note(given, strict).map(ExistingOp::Note),
         ContentOp::Protect(protection) => Ok(ExistingOp::Protect(protection)),
         ContentOp::Unprotect => Ok(ExistingOp::Unprotect),
     }

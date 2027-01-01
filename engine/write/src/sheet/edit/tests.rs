@@ -4,7 +4,9 @@
 //! `columns`, `rows`, `panes`, `protection`, `auto_filter` (with
 //! `auto_filter_wrapped` for a filter in an `mc:AlternateContent` and
 //! `auto_filter_properties` for worksheets of any shape), `table_parts` (with
-//! `table_parts_properties` for worksheets of any shape), `cells` (with `cells_rows` for the
+//! `table_parts_properties` for worksheets of any shape), `legacy_drawing`,
+//! `column_spans` (how wide each column is shown), `notes` (with
+//! `notes_properties` for parts of any shape), `cells` (with `cells_rows` for the
 //! rows they are in, `cells_formula` for the cells a formula owns), `append`
 //! (the rows added at the end and `last_row`), `append_heights` (the rows
 //! appended that have a height), `replace` (the rows of `sheetData` replaced),
@@ -27,6 +29,7 @@ mod cells_formula;
 mod cells_rows;
 mod chain;
 mod clear;
+mod column_spans;
 mod columns;
 mod dimension;
 mod edges;
@@ -34,8 +37,12 @@ mod formats;
 mod headers;
 mod hyperlinks;
 mod hyperlinks_properties;
+mod legacy_drawing;
 mod merge_all;
 mod merges;
+mod notes;
+mod notes_failures;
+mod notes_properties;
 mod open;
 mod order;
 mod panes;

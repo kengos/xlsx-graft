@@ -3,7 +3,7 @@
 //! its `tableStyle` and its `filterButtons`, checked in that order.
 
 use super::plain_text::check_plain;
-use super::{ContentOp, text};
+use super::{ContentOp, cell_at, text};
 use crate::write::fields::{Object, OpFault};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -80,12 +80,10 @@ pub(super) fn add(root: &Object<'_>) -> Result<ContentOp, OpFault> {
 
 /// The cell `at`, with a row below it.
 fn at(root: &Object<'_>) -> Result<CellRef, OpFault> {
-    let pointer = root.child("at");
-    let at = CellRef::parse(text(root, "at")?)
-        .map_err(|_| OpFault::at(OpReason::NotCellReference, &pointer, ""))?;
+    let at = cell_at(root)?;
     if at.row() == CellRef::MAX_ROW {
         let hint = format!("1 to {}", CellRef::MAX_ROW - 1);
-        return Err(OpFault::at(OpReason::OutOfRange, &pointer, &hint));
+        return Err(OpFault::at(OpReason::OutOfRange, &root.child("at"), &hint));
     }
     Ok(at)
 }
@@ -123,7 +121,7 @@ fn column<'v>(
     let Some(name) = value.as_str() else {
         return fault(OpReason::WrongType, "a string");
     };
-    check_plain(name, MAX_COLUMN_NAME, pointer)?;
+    check_plain(name, 1..=MAX_COLUMN_NAME, pointer)?;
     match taken.insert(name.to_lowercase(), name) {
         Some(earlier) => fault(OpReason::ColumnNameTaken, earlier),
         None => Ok(name),

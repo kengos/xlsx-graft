@@ -117,6 +117,7 @@ module Bench
       note += " The CLI's write reads and parses the NDJSON of the rows and verifies the workbook it wrote before it keeps it, both inside its time." if readers.include?("cli_write")
       note += " The CLI's write session of the worst ops runs the NDJSON of ops-worst (lines of nearly 1 MiB that would take the most memory for a parser that builds a tree of JSON values of each line) with a policy that raises maxFormulaBytes to 1 MiB." if readers.include?("cli_ops")
       note += " The CLI's write session of the most links runs the NDJSON of links-worst (65,530 hyperlink ops whose links take nearly 15 MiB)." if readers.include?("cli_links")
+      note += " The CLI's write session of the most notes runs the NDJSON of notes-worst (65,536 note ops whose notes take 15 MiB)." if readers.include?("cli_notes")
       note
     end
 

@@ -41,11 +41,14 @@
 # BENCH_MEMORY_OPS_PEAK_MIB. A tree of JSON values (dozens of times the line)
 # would take more than BENCH_MEMORY_OPS_PEAK_MIB.
 #
-# A session holds its links until it saves, so those are measured apart:
+# A session holds its links and notes until it saves, so those are measured apart:
 # `ops-worst` also writes `links-worst.ndjson` (create, a sheet, 65,530
 # `hyperlink` ops, the most a session takes, whose texts take nearly the 15 MiB
 # they may, and save), the reader cli_links runs it the same way, and its peak is
-# at most BENCH_MEMORY_LINKS_PEAK_MIB.
+# at most BENCH_MEMORY_LINKS_PEAK_MIB. It writes `notes-worst.ndjson` too (create,
+# a sheet, 65,536 `note` ops, the most a session takes, each with an author of its
+# own, which take the 15 MiB, and save), for the reader cli_notes, whose peak is at
+# most BENCH_MEMORY_NOTES_PEAK_MIB.
 #
 # The limits are described in docs/benchmarks.md. Changing one needs the table
 # there measured again, and a reason in the pull request. They are set with `:=`
@@ -57,14 +60,15 @@ BENCH_MEMORY_EDIT_PEAK_MIB := 32
 BENCH_MEMORY_GROWTH_MIB := 32
 BENCH_MEMORY_OPS_PEAK_MIB := 32
 BENCH_MEMORY_LINKS_PEAK_MIB := 80
+BENCH_MEMORY_NOTES_PEAK_MIB := 64
 
 .PHONY: bench\:memory _bench-memory
 
-bench\:memory: ## Gate: the CLI's read and verify peak RSS on 1,000,000 shared-string rows stays under BENCH_MEMORY_PEAK_MIB, its write under BENCH_MEMORY_WRITE_PEAK_MIB, its edit under BENCH_MEMORY_EDIT_PEAK_MIB, their growth from 100,000 rows under BENCH_MEMORY_GROWTH_MIB, its write session of the worst ops under BENCH_MEMORY_OPS_PEAK_MIB, and its write session of the most links under BENCH_MEMORY_LINKS_PEAK_MIB (a member of verify)
+bench\:memory: ## Gate: the CLI's read and verify peak RSS on 1,000,000 shared-string rows stays under BENCH_MEMORY_PEAK_MIB, its write under BENCH_MEMORY_WRITE_PEAK_MIB, its edit under BENCH_MEMORY_EDIT_PEAK_MIB, their growth from 100,000 rows under BENCH_MEMORY_GROWTH_MIB, its write session of the worst ops under BENCH_MEMORY_OPS_PEAK_MIB, its write session of the most links under BENCH_MEMORY_LINKS_PEAK_MIB, and that of the most notes under BENCH_MEMORY_NOTES_PEAK_MIB (a member of verify)
 	@$(call gate,_bench-memory,bench:memory)
 
 _bench-memory: fixtures\:generate _engine-cli-bin _engine-fixtures-gen-bin _bench-image
 	@echo "== bench:memory: measure =="
-	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --books shared-100000,shared-1000000,ops-worst,links-worst --out dist/bench/memory
+	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/compare.rb --only cli --books shared-100000,shared-1000000,ops-worst,links-worst,notes-worst --out dist/bench/memory
 	@echo "== bench:memory: check =="
-	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/memory.rb dist/bench/memory.json --peak-mib $(BENCH_MEMORY_PEAK_MIB) --write-peak-mib $(BENCH_MEMORY_WRITE_PEAK_MIB) --edit-peak-mib $(BENCH_MEMORY_EDIT_PEAK_MIB) --growth-mib $(BENCH_MEMORY_GROWTH_MIB) --ops-peak-mib $(BENCH_MEMORY_OPS_PEAK_MIB) --links-peak-mib $(BENCH_MEMORY_LINKS_PEAK_MIB)
+	$(BENCH_IN_DOCKER) bundle exec ruby bench/ruby/memory.rb dist/bench/memory.json --peak-mib $(BENCH_MEMORY_PEAK_MIB) --write-peak-mib $(BENCH_MEMORY_WRITE_PEAK_MIB) --edit-peak-mib $(BENCH_MEMORY_EDIT_PEAK_MIB) --growth-mib $(BENCH_MEMORY_GROWTH_MIB) --ops-peak-mib $(BENCH_MEMORY_OPS_PEAK_MIB) --links-peak-mib $(BENCH_MEMORY_LINKS_PEAK_MIB) --notes-peak-mib $(BENCH_MEMORY_NOTES_PEAK_MIB)

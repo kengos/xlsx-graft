@@ -3,6 +3,7 @@
 
 use super::{Change, Found, Info, Plan, number_and_change};
 use crate::metadata::{TYPE_NAME, XDA};
+use crate::sheet::is_true;
 use crate::structure::MAIN;
 use std::io::BufRead;
 use std::num::NonZeroU32;
@@ -163,7 +164,7 @@ impl Walk {
             Bk::Future { dynamic } if namespace == XDA && local == "dynamicArrayProperties" => {
                 let set = |key: &str| {
                     let value = attribute(start, key);
-                    value.is_some_and(|value| matches!(value.trim(), "1" | "true"))
+                    value.is_some_and(|value| is_true(&value))
                 };
                 *dynamic |= set("fDynamic") && !set("fCollapsed");
             }

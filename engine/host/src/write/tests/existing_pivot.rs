@@ -118,7 +118,7 @@ fn every_kind_of_op_that_writes_a_value_sets_the_cache() {
 }
 
 #[test]
-fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_links_or_protections_sets_no_cache()
+fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_links_notes_or_protections_sets_no_cache()
  {
     let ops = [
         cell("B2", r#","style":"Bold""#),
@@ -135,6 +135,7 @@ fn a_session_that_only_changes_formats_heights_merged_ranges_widths_panes_links_
             "Ledger",
             r#","range":"B2","target":{"sheet":"Notes"}"#,
         ),
+        op("note", "Ledger", r#","at":"B2","text":"a""#),
         op("protectSheet", "Ledger", ""),
         op("unprotectSheet", "Ledger", ""),
     ];

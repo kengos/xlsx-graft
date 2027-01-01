@@ -6,6 +6,8 @@
 //! under a child `cacheSource` of the root (the schema allows one
 //! `cacheSource`), so the memory does not depend on the size of the part.
 
+use crate::scanned::PartReader;
+use crate::sheet::is_true;
 use crate::structure::{MAIN, is_relationship_id};
 use xlsx_graft_xml::events::{BytesStart, Event};
 use xlsx_graft_xml::name::{Namespace, ResolveResult};
@@ -51,9 +53,7 @@ struct Walk {
 /// # Errors
 ///
 /// The error of the reader: the XML is not well formed, or `R` fails.
-pub(super) fn scan<R: std::io::BufRead>(
-    reader: &mut XmlStreamReader<R>,
-) -> Result<Option<Scanned>, XmlStreamError> {
+pub(super) fn scan(reader: &mut PartReader<'_>) -> Result<Option<Scanned>, XmlStreamError> {
     let mut walk = Walk::default();
     let mut buf = Vec::new();
     loop {
@@ -87,8 +87,7 @@ impl Walk {
             0 if !is("pivotCacheDefinition") => return false,
             0 => {
                 let value = attribute(start, "refreshOnLoad");
-                self.scanned.already =
-                    value.is_some_and(|value| matches!(value.trim(), "1" | "true"));
+                self.scanned.already = value.is_some_and(|value| is_true(&value));
             }
             1 => self.in_source = is("cacheSource"),
             2 if self.in_source && !self.seen && is("worksheetSource") => {

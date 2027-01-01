@@ -155,8 +155,8 @@ fn expected_write_ops_pages() -> Value {
         },
         {
             "uri": "xlsx-graft://reference/write-ops-links",
-            "title": r#"Write ops for links"#,
-            "summary": r#"The write op for a link - hyperlink, which adds a link to a URL, to cells of the workbook or to a defined name to a cell or a range of the sheet its `sheet` names, or replaces the link that is there."#,
+            "title": r#"Write ops for links and notes"#,
+            "summary": r#"The write ops for links and notes - hyperlink, which adds a link to a URL, to cells of the workbook or to a defined name to a cell or a range of the sheet its `sheet` names, or replaces the link that is there, and note, which adds a note to a cell or replaces the text of the one that is there."#,
             "tools": [],
             "mimeType": "text/markdown"
         },
@@ -222,8 +222,8 @@ write-ops             The ops of a write session
     The ops a write session reads as NDJSON to make or edit a workbook: a table of every op and the page that describes it, the session ops create, open and save, and an example session.
 write-ops-content     Write ops for the content of a sheet
     The write ops that write the content of the one sheet their `sheet` names - rows, appendRows, replaceRows, cell, merge, unmerge, columnWidth, rowHeight, freezePanes, protectSheet and unprotectSheet.
-write-ops-links       Write ops for links
-    The write op for a link - hyperlink, which adds a link to a URL, to cells of the workbook or to a defined name to a cell or a range of the sheet its `sheet` names, or replaces the link that is there.
+write-ops-links       Write ops for links and notes
+    The write ops for links and notes - hyperlink, which adds a link to a URL, to cells of the workbook or to a defined name to a cell or a range of the sheet its `sheet` names, or replaces the link that is there, and note, which adds a note to a cell or replaces the text of the one that is there.
 write-ops-schema      JSON Schema of the ops of a write session
     The JSON Schema of one line of the NDJSON ops of a write session: validate each line against the top level of this Schema. The standard output of `xlsx-graft reference write-ops-schema` is this Schema as it is. The names under $defs are not part of the contract; the contract is the result of validating one line against the top level. Each op is described in the pages write-ops, write-ops-workbook, write-ops-content, write-ops-tables and write-ops-links, and the cells of rows in rows-json.
 write-ops-tables      Write ops for tables and filters

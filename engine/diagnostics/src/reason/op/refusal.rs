@@ -234,7 +234,19 @@ reasons! {
         /// sheets that are not deleted, or the sheet would have more, those it
         /// had included; `max` is the most.
         HyperlinksTooMany => "hyperlinks_too_many",
-        /// The links the session adds to the sheets that are not deleted would
+        /// The cell of a `note` op has a threaded comment, one with replies, which a
+        /// note in its place would hide.
+        NoteThreaded => "note_threaded",
+        /// The workbook is a Strict one, which holds no VML, and the frame of a note
+        /// is VML.
+        NoteInStrict => "note_in_strict",
+        /// A note cannot be added to the notes the sheet has; `hint` is the part
+        /// that says so. Found at the first `note` op for the sheet.
+        NotesUnsupported => "notes_unsupported",
+        /// The session would add more notes than it may to the sheets that are not
+        /// deleted; `max` is the most.
+        NotesTooMany => "notes_too_many",
+        /// The links and the notes the session adds to the sheets that are not deleted would
         /// take more bytes than the session holds for them, or, for a link to a
         /// URL on a sheet the workbook had, with the relationships the sheet
         /// had; `max` is the most.

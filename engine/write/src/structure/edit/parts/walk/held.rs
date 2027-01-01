@@ -8,8 +8,9 @@
 //! and a part's nesting depth (256 by default) limits their number: about
 //! 256 * 64 KiB = 16 MiB, plus the events of the innermost one.
 
-use super::super::text::{MAX_FORMULA_BYTES, resolve};
+use super::super::text::MAX_FORMULA_BYTES;
 use super::{Walk, put};
+use crate::entity::resolve;
 use std::io::{BufRead, Write};
 use std::sync::Arc;
 use xlsx_graft_formula::places::FormulaElement;

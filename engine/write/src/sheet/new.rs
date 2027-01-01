@@ -5,6 +5,7 @@
 use super::dimension::write_dimension;
 use super::hyperlinks::write_hyperlinks;
 use super::id_prefix::IdPrefix;
+use super::legacy_drawing::write_legacy_drawing;
 use super::table_parts::write_table_parts;
 use super::{
     AutoFilter, ChildPlacer, Columns, Due, FrozenPanes, Hyperlink, MergedCells, RootChild,
@@ -82,6 +83,10 @@ pub struct NewWorksheet {
     /// The `hyperlink`s of the `hyperlinks`, in this order. None are written for
     /// an empty list.
     pub hyperlinks: Vec<Hyperlink>,
+    /// The relationship of the sheet to the VML part that draws its notes, by the
+    /// `Id` that [`NoteParts::add`](crate::notes::NoteParts::add) returned: the
+    /// `legacyDrawing`.
+    pub legacy_drawing: Option<String>,
     /// The relationships of the sheet to the parts of its tables, by their
     /// `Id`s, which [`TableParts::add`](crate::table::TableParts::add)
     /// returned: the `tablePart`s of the `tableParts`. None are written for
@@ -104,6 +109,7 @@ impl NewWorksheet {
             auto_filter: None,
             protection: None,
             hyperlinks: Vec::new(),
+            legacy_drawing: None,
             table_parts: Vec::new(),
         }
     }
@@ -124,6 +130,7 @@ impl NewWorksheet {
                 .as_ref()
                 .map(|_| WorksheetChild::SheetProtection),
             (self.hyperlinks.first()).map(|_| WorksheetChild::Hyperlinks),
+            (self.legacy_drawing.as_ref()).map(|_| WorksheetChild::LegacyDrawing),
             (self.table_parts.first()).map(|_| WorksheetChild::TableParts),
         ]
         .into_iter()
@@ -154,6 +161,10 @@ impl NewWorksheet {
             }
             WorksheetChild::Hyperlinks => {
                 write_hyperlinks(out, "", &IdPrefix::r(), &self.hyperlinks)?;
+            }
+            WorksheetChild::LegacyDrawing => {
+                (self.legacy_drawing.iter())
+                    .try_for_each(|id| write_legacy_drawing(out, "", &IdPrefix::r(), id))?;
             }
             WorksheetChild::TableParts => {
                 write_table_parts(out, "", &IdPrefix::r(), &self.table_parts)?;

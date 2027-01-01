@@ -2,8 +2,8 @@
 //! the workbook had, the workbook is read for the pivot cache definitions (before the
 //! package is given to the edit), the sheet ops are applied, the parts of the
 //! tables that `addTable` ops added are added, then the relationships of the
-//! links that `hyperlink` ops added, then the edits of
-//! the worksheets the workbook had (the sheet ops first, as the engine's
+//! links that `hyperlink` ops added, then the parts of the notes that `note` ops
+//! added, then the edits of the worksheets the workbook had (the sheet ops first, as the engine's
 //! `SheetEdit::apply` asks), then the changes to the parts of the tables the
 //! workbook had, the cached values of the formulas of the
 //! worksheets that are to have them removed are removed (after the worksheet
@@ -20,6 +20,7 @@ use super::super::stop::Stop;
 use super::super::styles::Styles;
 use super::dates::{refusal, set_dates};
 use super::links::add_links;
+use super::notes::add_notes;
 use super::tables::{AddedParts, add_tables};
 use std::io::{Read, Seek};
 use xlsx_graft_diagnostics::Diagnostics;
@@ -38,13 +39,13 @@ use xlsx_graft_write::{PackageEdit, WriteError, WriteLimits};
 ///
 /// `Stop::Refused` at the line `line` when the workbook refuses the dates of
 /// `properties`; `Stop::Failed` for an error of the reading of the workbook
-/// for its pivot cache definitions, the sheet ops, the parts of the tables
-/// and the relationships of the links added, the worksheet edits, the changes to the parts of the tables the
-/// workbook had, the removal of the cached values, the styles
-/// part, the pivot cache definitions or the metadata part. When more than one step fails, the error returned is
+/// for its pivot cache definitions, the sheet ops, the parts of the tables, the
+/// relationships of the links and the parts of the notes added, the worksheet
+/// edits, the changes to the parts of the tables the workbook had, the removal of
+/// the cached values, the styles part, the pivot cache definitions or the metadata part. When more than one step fails, the error returned is
 /// that of the first in this order: the reading of the workbook, the sheet
 /// ops, the parts of the tables added, the relationships of the links added,
-/// the worksheet edits, the parts of the
+/// the parts of the notes added, the worksheet edits, the parts of the
 /// tables the workbook had, the cached values,
 /// the styles part, the pivot cache definitions, the metadata, the dates. A workbook that
 /// `PivotRefresh::open` cannot read whole is not an error: no cache is set and
@@ -63,6 +64,7 @@ pub(super) fn edited<R: Read + Seek>(
         structure,
         tables,
         links,
+        notes,
         mut sheet_edits,
         table_edits,
         cached,
@@ -72,13 +74,14 @@ pub(super) fn edited<R: Read + Seek>(
     let pivots = open_pivots(&mut package, &refreshed, limits).map_err(Stop::from)?;
     let mut edit = PackageEdit::new(package);
     let parts = structure.as_ref().map(StructureEdit::table_parts);
+    let note_parts = structure.as_ref().map(StructureEdit::note_parts);
     let strict = structure.as_ref().is_some_and(StructureEdit::strict);
     let failed = apply_structure(structure, &mut edit)
         .map_err(Stop::from)
         .and_then(|added| {
             add_tables(parts, tables, &added, &mut sheet_edits, &mut edit)?;
-            let links = add_links(links, strict, &added, &mut sheet_edits, &mut edit);
-            links.map_err(Stop::from)
+            add_links(links, strict, &added, &mut sheet_edits, &mut edit).map_err(Stop::from)?;
+            add_notes(note_parts, notes, &added, &mut sheet_edits, &mut edit)
         })
         .err()
         .or_else(|| {

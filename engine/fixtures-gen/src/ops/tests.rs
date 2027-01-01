@@ -51,7 +51,7 @@ fn entry(path: &Path, name: &str) -> Option<String> {
 }
 
 #[test]
-fn run_writes_the_created_workbooks_nine_sessions_of_each_fixture_and_the_chart_and_pivot_sessions_and_prints_each_path()
+fn run_writes_the_created_workbooks_ten_sessions_of_each_fixture_and_the_chart_and_pivot_sessions_and_prints_each_path()
  {
     let dir = tempfile::tempdir().unwrap();
     let to = dir.path().join("made").join("ops");
@@ -76,7 +76,8 @@ fn run_writes_the_created_workbooks_nine_sessions_of_each_fixture_and_the_chart_
     assert_eq!(lines[5], to.join("ops-auto-filter.xlsx").to_str().unwrap());
     assert_eq!(lines[6], to.join("ops-add-table.xlsx").to_str().unwrap());
     assert_eq!(lines[7], to.join("ops-links.xlsx").to_str().unwrap());
-    assert_eq!(lines.len(), 8 + 9 * sources.len() + 4);
+    assert_eq!(lines[8], to.join("ops-notes.xlsx").to_str().unwrap());
+    assert_eq!(lines.len(), 9 + 10 * sources.len() + 4);
     let single = [
         "chart-replace",
         "pivot-ops",
@@ -106,6 +107,8 @@ fn run_writes_the_created_workbooks_nine_sessions_of_each_fixture_and_the_chart_
     assert!(to.join("macro-table.xlsm").is_file());
     assert!(to.join("table-links.xlsx").is_file());
     assert!(to.join("macro-links.xlsm").is_file());
+    assert!(to.join("table-notes.xlsx").is_file());
+    assert!(to.join("macro-notes.xlsm").is_file());
     assert!(to.join("chart-replace.xlsx").is_file());
     assert!(to.join("pivot-ops.xlsx").is_file());
 }
@@ -351,6 +354,40 @@ fn the_links_workbook_has_links_to_urls_cells_and_a_name_that_follow_the_sheet_r
         let target = format!(r#"Target="{target}" TargetMode="External""#);
         assert!(related.contains(&target), "{related}");
     }
+}
+
+#[test]
+fn the_notes_workbook_has_notes_on_two_sheets_with_a_frame_each() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("ops-notes.xlsx");
+    let texts = entry(&path, "xl/comments2.xml").unwrap();
+    let replaced = "日本語のメモ &amp; &lt;b&gt; _x005F_x0041_</t>";
+    assert!(texts.contains(replaced), "{texts}");
+    assert!(!texts.contains("Nobody"), "{texts}");
+    assert_eq!(texts.matches("<comment ").count(), 5);
+    let frames = entry(&path, "xl/drawings/vmlDrawing2.vml").unwrap();
+    assert_eq!(frames.matches("<v:shape ").count(), 5);
+    let narrow = entry(&path, "xl/drawings/vmlDrawing1.vml").unwrap();
+    assert!(
+        narrow.contains("<x:Anchor>3, 1, 0, 10, 12, 3, 4, 4</x:Anchor>"),
+        "{narrow}"
+    );
+    let sheet = entry(&path, "xl/worksheets/sheet3.xml").unwrap();
+    assert!(sheet.contains("<legacyDrawing "), "{sheet}");
+}
+
+#[test]
+fn an_opened_workbook_gets_two_notes_on_its_first_worksheet() {
+    let dir = tempfile::tempdir().unwrap();
+    ops(&fixtures(), dir.path()).unwrap();
+    let path = dir.path().join("table-notes.xlsx");
+    let texts = entry(&path, "xl/comments1.xml").unwrap();
+    for cell in ["A1", "AA1000"] {
+        assert!(texts.contains(&format!(r#"ref="{cell}""#)), "{texts}");
+    }
+    let sheet = entry(&path, "xl/worksheets/sheet1.xml").unwrap();
+    assert!(sheet.contains("<legacyDrawing "), "{sheet}");
 }
 
 #[test]

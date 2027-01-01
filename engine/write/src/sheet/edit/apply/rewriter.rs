@@ -94,6 +94,9 @@ impl SheetRewriter {
             WorksheetChild::Hyperlinks if !due.found => {
                 edit.hyperlinks.write_new(out, prefix, &self.id_prefix)?;
             }
+            WorksheetChild::LegacyDrawing => {
+                (edit.legacy_drawing).write_new(out, prefix, &self.id_prefix)?;
+            }
             WorksheetChild::TableParts if !due.found => {
                 edit.table_parts.write_new(out, prefix, &self.id_prefix)?;
             }
@@ -168,8 +171,8 @@ impl SheetRewriter {
             WorksheetChild::TableParts => {
                 (edit.table_parts).stream(rw, &self.id_prefix, (start, opened))
             }
-            // The filter and the protection are written at their `Due`, and a
-            // `sortState` is left out.
+            // The filter, the protection and the `legacyDrawing` are written at
+            // their `Due`, and a `sortState` is left out.
             _ => through(rw, usize::from(opened), false),
         }
     }

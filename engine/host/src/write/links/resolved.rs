@@ -1,9 +1,9 @@
 //! [`resolved`]: a `hyperlink` op whose destination is looked up in the
 //! workbook as it is when the op is applied, or the refusal of it.
 
-use super::size::of_link;
 use super::{Goes, Link, parts};
 use crate::write::content_op::{Destination, HyperlinkOp};
+use crate::write::held_size::of_link;
 use xlsx_graft_diagnostics::OpRefusal;
 use xlsx_graft_write::sheet::CellRange;
 use xlsx_graft_write::structure::model::SheetKind;

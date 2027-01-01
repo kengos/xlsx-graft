@@ -51,7 +51,8 @@
 //!   It writes the rows of a [`RowsWriter`](crate::RowsWriter), a
 //!   `dimension` made from the extent of their cells, and the values of
 //!   `SheetFormat`, `Columns`, `FrozenPanes`, `MergedCells`, `AutoFilter` and
-//!   `SheetProtection`, the `hyperlinks` and the `tableParts` (`table_parts.rs`), each at the place [`ChildPlacer`] gives it.
+//!   `SheetProtection`, the `hyperlinks`, the `legacyDrawing` (`legacy_drawing.rs`) and the `tableParts` (`table_parts.rs`), each at the place
+//!   [`ChildPlacer`] gives it.
 //!
 //! # Examples
 //!
@@ -102,6 +103,7 @@ mod auto_filter;
 mod base64;
 mod cached;
 mod child;
+mod column_spans;
 mod columns;
 mod dimension;
 mod edit;
@@ -109,6 +111,7 @@ mod error;
 mod format;
 mod hyperlinks;
 mod id_prefix;
+mod legacy_drawing;
 mod merges;
 mod new;
 mod panes;
@@ -125,9 +128,12 @@ use xlsx_graft_cell::xml_attribute;
 pub use auto_filter::AutoFilter;
 pub use cached::CachedValues;
 pub use child::WorksheetChild;
+pub use column_spans::ColumnSpans;
 pub use columns::{ColumnWidth, Columns};
 pub use edit::{MergeAllError, SheetEdit, TableHeader, Veiled};
-pub(crate) use edit::{Reach, Resolved, WrappedChildren, attribute, is_main, retag, through};
+pub(crate) use edit::{
+    Reach, Resolved, WrappedChildren, attribute, is_main, is_true, retag, through,
+};
 pub use error::{CellValueReason, SheetError};
 pub use format::SheetFormat;
 pub use hyperlinks::Hyperlink;

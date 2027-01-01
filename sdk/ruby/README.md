@@ -231,7 +231,7 @@ and keeps the cell's value, in this example the formula in B4.
   block ended raises `XlsxGraft::ClosedError`.
 - There is one method on the book for each op except `create`, `open` and
   `save`, and `addTable` and `autoFilter` (reference page `write-ops-tables`) and
-  `hyperlink` (`write-ops-links`), which have none yet and are written with
+  `hyperlink` and `note` (`write-ops-links`), which have none yet and are written with
   `raw_op`: `add_sheet`, `rename_sheet`, `delete_sheet`,
   `move_sheet`, `set_sheet_state`, `activate_sheet`, `set_defined_name`,
   `remove_defined_name`, `style`, `rows`, `append_rows`, `replace_rows`,

@@ -35,7 +35,7 @@ use super::stop::Stop;
 use super::totals::Totals;
 use added_sheets::AddedSheets;
 use refusal::Refusal;
-pub(super) use saved::{CellLines, Edits, Saved, SheetPlace, SheetTable, Written};
+pub(super) use saved::{CellLines, Edits, Saved, SheetPlace, SheetTable, SheetWithNotes, Written};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek};
 use std::rc::Rc;

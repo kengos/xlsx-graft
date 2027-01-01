@@ -5,6 +5,7 @@
 use super::op_run::Run;
 use super::stop::{Extra, Stop};
 use xlsx_graft_diagnostics::OpRefusal;
+use xlsx_graft_write::notes::MAX_ADDED;
 
 /// The most merged ranges the sheets of a session hold in all: the most one
 /// sheet may hold in Excel, which `MergedCells::new` also refuses.
@@ -31,10 +32,14 @@ pub(super) const MAX_TABLE_COLUMNS: usize = 16_384;
 /// and that one sheet they add one to holds: the most a sheet may hold in Excel.
 pub(super) const MAX_LINKS: usize = 65_530;
 
-/// The most bytes the links that `hyperlink` ops add to the sheets of a session
-/// take in all, each [`Link::bytes`](super::links::Link::bytes), and with them
-/// the relationships an existing sheet has when a link adds one to it: the
-/// session keeps each link until it saves, and its own verification reads no
+/// The most notes that `note` ops add to the sheets of a session in all: the
+/// session keeps each until it saves. One sheet may get all of them.
+const MAX_NOTES: usize = MAX_ADDED as usize;
+
+/// The most bytes the links that `hyperlink` ops and the notes that `note` ops add
+/// to the sheets of a session take in all, each as `held_size.rs` counts it, and
+/// with them the relationships an existing sheet has when a link adds one to it:
+/// the session keeps each until it saves, and its own verification reads no
 /// Relationships part past 16 MiB.
 pub(super) const MAX_HELD_TEXT: usize = 15 * 1024 * 1024;
 
@@ -61,7 +66,9 @@ pub(super) struct Totals {
     pub(super) table_columns: usize,
     /// The links that `hyperlink` ops added.
     pub(super) links: usize,
-    /// The bytes those links take.
+    /// The notes that `note` ops added.
+    pub(super) notes: usize,
+    /// The bytes those links and notes take.
     pub(super) held_text: usize,
 }
 
@@ -92,7 +99,9 @@ pub(super) struct Held {
     pub(super) table_columns: usize,
     /// The links that `hyperlink` ops added.
     pub(super) links: usize,
-    /// The bytes those links take.
+    /// The notes that `note` ops added.
+    pub(super) notes: usize,
+    /// The bytes those links and notes take.
     pub(super) held_text: usize,
 }
 
@@ -107,6 +116,7 @@ impl Totals {
         self.tables -= held.tables;
         self.table_columns -= held.table_columns;
         self.links -= held.links;
+        self.notes -= held.notes;
         self.held_text -= held.held_text;
     }
 
@@ -192,12 +202,53 @@ impl Totals {
             let reason = OpRefusal::HyperlinksTooMany;
             return Err(too_many(run, "/op", reason, MAX_LINKS));
         }
+        self.hold_text(bytes, replaced, sheet.relationships, run)?;
+        self.links = links;
+        Ok(())
+    }
+
+    /// Counts a note of `bytes` bytes, for the op `run`, in place of one of
+    /// `replaced` bytes that an earlier op added.
+    ///
+    /// # Errors
+    ///
+    /// `notes_too_many` when the notes the session adds are more than the most; then
+    /// the refusal of [`hold_text`](Self::hold_text). Nothing is counted then.
+    pub(super) fn add_note(
+        &mut self,
+        bytes: usize,
+        replaced: Option<usize>,
+        run: &Run<'_>,
+    ) -> Result<(), Stop> {
+        let notes = self.notes + 1 - usize::from(replaced.is_some());
+        if notes > MAX_NOTES {
+            let reason = OpRefusal::NotesTooMany;
+            return Err(too_many(run, "/op", reason, MAX_NOTES));
+        }
+        self.hold_text(bytes, replaced, 0, run)?;
+        self.notes = notes;
+        Ok(())
+    }
+
+    /// Counts `bytes` bytes more, for the op `run`, in place of `replaced` ones,
+    /// beside `besides` ones that are not counted.
+    ///
+    /// # Errors
+    ///
+    /// `held_text_too_large` when they are more than the most in all. Nothing is
+    /// counted then.
+    fn hold_text(
+        &mut self,
+        bytes: usize,
+        replaced: Option<usize>,
+        besides: usize,
+        run: &Run<'_>,
+    ) -> Result<(), Stop> {
         let held_text = self.held_text + bytes - replaced.unwrap_or(0);
-        if held_text + sheet.relationships > MAX_HELD_TEXT {
+        if held_text + besides > MAX_HELD_TEXT {
             let reason = OpRefusal::HeldTextTooLarge;
             return Err(too_many(run, "/op", reason, MAX_HELD_TEXT));
         }
-        self.links = links;
         self.held_text = held_text;
         Ok(())
     }

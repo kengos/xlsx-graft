@@ -1,14 +1,19 @@
-//! What links take of the bytes a session holds, counted before anything is
-//! written. A Relationships part with a long prefix on its root, or with
+//! What links and notes take of the bytes a session holds for its texts, counted
+//! before anything is written. A Relationships part with a long prefix on its root, or with
 //! comments, can take more.
 
+use super::content_op::NoteOp;
 use std::convert::Infallible;
 use std::io::{Read, Seek};
-use xlsx_graft_cell::{escape, xml_attribute};
+use xlsx_graft_cell::{escape, xml_attribute, xml_text};
 use xlsx_graft_package::{Package, Relationship, Target};
 
 /// What a link takes besides its texts: its relationship takes no more.
 const LINK: usize = 160;
+
+/// What a note takes besides its texts. Its frame, which is the same for every
+/// note but for a few numbers, is not counted.
+const NOTE: usize = 160;
 
 /// What the element of a relationship takes besides the values of its `Id`,
 /// `Type` and `Target`, at most.
@@ -16,13 +21,21 @@ const RELATIONSHIP: usize = 64;
 
 /// What a link takes whose URL is written in a relationship as `target`, and
 /// whose element holds `texts`.
-pub(super) fn of_link<'t>(target: &str, texts: impl Iterator<Item = &'t String>) -> usize {
-    LINK + attribute(target) + texts.map(|text| xstring(text)).sum::<usize>()
+pub(in crate::write) fn of_link<'t>(
+    target: &str,
+    texts: impl Iterator<Item = &'t String>,
+) -> usize {
+    LINK + attribute(target) + texts.map(|text| xstring(text, attribute)).sum::<usize>()
+}
+
+/// What the note of `op` takes.
+pub(in crate::write) fn of_note(op: &NoteOp) -> usize {
+    NOTE + xstring(&op.text, element) + xstring(&op.author, element)
 }
 
 /// What the relationships of the part `index` of `package` take, counted as
 /// those of links are.
-pub(in super::super) fn of_relationships<R: Read + Seek>(
+pub(in crate::write) fn of_relationships<R: Read + Seek>(
     package: &Package<R>,
     index: usize,
 ) -> usize {
@@ -52,11 +65,23 @@ fn attribute(text: &str) -> usize {
     bytes
 }
 
-/// The bytes `text` takes as an `ST_Xstring` value of an XML attribute.
-fn xstring(text: &str) -> usize {
+/// The bytes `text` takes in UTF-8 as the text of an XML element.
+fn element(text: &str) -> usize {
+    let mut bytes = 0;
+    xml_text::<Infallible>(text, |piece| {
+        bytes += piece.len();
+        Ok(())
+    })
+    .unwrap_or_default();
+    bytes
+}
+
+/// The bytes `text` takes as an `ST_Xstring` value that is written as `of`
+/// counts.
+fn xstring(text: &str, of: fn(&str) -> usize) -> usize {
     let mut bytes = 0;
     escape::<Infallible>(text, |piece| {
-        bytes += attribute(piece);
+        bytes += of(piece);
         Ok(())
     })
     .unwrap_or_default();

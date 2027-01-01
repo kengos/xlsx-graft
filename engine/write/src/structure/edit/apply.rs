@@ -118,7 +118,7 @@ impl<'r> StructureEdit<'r> {
             return Err(WriteError::GraphIncomplete);
         }
         let strict = snapshot.workbook.strict();
-        let folder = (snapshot.workbook_name.as_str().rsplit_once('/')).map_or("", |(dir, _)| dir);
+        let folder = snapshot.folder();
         let rel_type = format!(
             "{}/worksheet",
             RELATIONSHIPS.get(flavor(strict)).unwrap_or(&"")
@@ -134,7 +134,7 @@ impl<'r> StructureEdit<'r> {
             };
             let content = state.added.get_mut(index).and_then(Option::take);
             let writer: Box<dyn PartWriter + 'r> = content.unwrap_or(Box::new(NewSheet { strict }));
-            let (name, _) = free_part(&stem, 1, &mut taken)?;
+            let (name, _) = free_part((&stem, "xml"), 1, &mut taken)?;
             added_sheets.push(AddedSheet::new(entry.name.clone(), name.clone()));
             let link = Link {
                 source: LinkSource::Part(snapshot.workbook_name.clone()),

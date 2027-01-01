@@ -1,6 +1,6 @@
 //! [`Context`]: what a rename or a delete does to the text of one formula
-//! of a part other than the workbook part, and the functions the walk uses
-//! to read an attribute and resolve a reference.
+//! of a part other than the workbook part, and the function the walk uses
+//! to read an attribute.
 //!
 //! The changes are those the edit's calls made, applied in their order to
 //! the formula as `formula.rs` applies them to a defined name's: a formula
@@ -22,7 +22,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use xlsx_graft_formula::{Formula, ReferenceKind, analyze};
 use xlsx_graft_xml::XmlVersion;
-use xlsx_graft_xml::events::{BytesRef, BytesStart};
+use xlsx_graft_xml::events::BytesStart;
 
 /// At most this many bytes of a formula are read: the bytes of its text, of
 /// the comments and of the processing instructions inside it, added up. A
@@ -220,24 +220,6 @@ pub(super) fn attribute(start: &BytesStart<'_>, name: &str) -> Option<String> {
             let value = attribute.normalized_value(XmlVersion::Implicit1_0);
             value.ok().map(|value| value.into_owned())
         })
-}
-
-/// What the reference `reference` stands for: one of the five predefined
-/// entities or a character reference; nothing for another, which
-/// `XmlRewriter` refuses.
-pub(super) fn resolve(reference: &BytesRef<'_>) -> String {
-    const ENTITIES: [(&str, char); 5] = [
-        ("lt", '<'),
-        ("gt", '>'),
-        ("amp", '&'),
-        ("apos", '\''),
-        ("quot", '"'),
-    ];
-    let named = ENTITIES.iter().find(|(name, _)| *name == &**reference);
-    let c = reference.resolve_char_ref().ok().flatten();
-    c.or(named.map(|&(_, c)| c))
-        .map(String::from)
-        .unwrap_or_default()
 }
 
 /// `text` cut at `most` bytes, at a character boundary.

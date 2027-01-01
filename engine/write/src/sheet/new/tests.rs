@@ -70,6 +70,7 @@ fn full(strict: bool, rows: SpooledRows) -> NewWorksheet {
         location: None,
         tooltip: Some("a\"b".to_owned()),
     }];
+    sheet.legacy_drawing = Some("rId4".to_owned());
     sheet.table_parts = vec!["rId1".to_owned(), "rId2".to_owned()];
     sheet
 }
@@ -103,6 +104,7 @@ fn every_field_is_written_in_the_order_of_the_schema() {
         written(|out| sheet.merges.as_ref().unwrap().write(out, "")),
         r#"<hyperlinks><hyperlink ref="B2" r:id="rId3" tooltip="a&quot;b"/></hyperlinks>"#
             .to_owned(),
+        r#"<legacyDrawing r:id="rId4"/>"#.to_owned(),
         r#"<tableParts count="2"><tablePart r:id="rId1"/><tablePart r:id="rId2"/></tableParts>"#
             .to_owned(),
         "</worksheet>".to_owned(),

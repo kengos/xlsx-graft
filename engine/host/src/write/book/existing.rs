@@ -32,13 +32,13 @@ impl<'s, R: Read + Seek> Book<'s, R> {
     ///
     /// `sheet_missing` for a name that is no sheet of the workbook;
     /// `rows_on_existing_sheet` and `not_worksheet` for the ops the sheet
-    /// refuses (checked in that order), the refusals of [`resolved`] for
-    /// a `hyperlink` op, `relationships_unknown` for an `addTable` op, and for a
+    /// refuses (checked in that order), `note_in_strict` for a `note` op of a
+    /// Strict workbook, the refusals of [`resolved`] for a `hyperlink` op,
+    /// `relationships_unknown` for an `addTable` or a `note` op, and for a
     /// `hyperlink` op that adds or may leave out a relationship, on a sheet whose
-    /// relationships are not all known, the
-    /// refusals of the ops that
-    /// change the layout, write a cell or write rows, and the failure to read
-    /// the part.
+    /// relationships are not all known, `notes_unsupported` for a `note` op of a
+    /// sheet whose notes do not take one, the refusals of the ops that change the
+    /// layout, write a cell or write rows, and the failure to read the part.
     pub(super) fn existing_content(
         &mut self,
         run: &mut Run<'_>,
@@ -56,7 +56,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             let missing = OpRefusal::SheetMissing;
             return Err(Stop::refused(run.line, run.op, "/sheet", missing, ""));
         };
-        let op = match accepted(op, kind == SheetKind::Worksheet, |link| {
+        let op = match accepted(op, (kind == SheetKind::Worksheet, strict), |link| {
             resolved(link, sheet, structure)
         }) {
             Ok(op) => op,
@@ -65,7 +65,7 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             }
         };
         let adds = match &op {
-            ExistingOp::AddTable(_) => true,
+            ExistingOp::AddTable(_) | ExistingOp::Note(_) => true,
             ExistingOp::Hyperlink(link) => link.is_external(),
             _ => false,
         };
@@ -86,6 +86,9 @@ impl<'s, R: Read + Seek> Book<'s, R> {
             && existing.replaces_relationship(link.range)
         {
             relationships_known(&self.package, index, run)?;
+        }
+        if matches!(op, ExistingOp::Note(_)) {
+            existing.read_notes(run, &mut self.package)?;
         }
         let overlay = overlay_of(&op, styles);
         let open = Open {

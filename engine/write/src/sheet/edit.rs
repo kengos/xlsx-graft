@@ -10,7 +10,7 @@
 //! passes to `PackageEdit::replace` one rewriter (`edit/apply.rs`) that
 //! streams the part and writes what the calls changed, each kind of element by its
 //! concern (`merges`, `columns`, `rows`, `cells`, `panes`, `auto_filter`, `protection`,
-//! `hyperlinks`, `table_parts`, and
+//! `hyperlinks`, `legacy_drawing`, `table_parts`, and
 //! `dimension`, widened to hold the cells written), and every other byte as
 //! it was. An `mc:AlternateContent` is looked ahead to know
 //! the kind it wraps, and the kinds that one hides are kept
@@ -22,7 +22,9 @@
 //! in `edit/rows.rs`, `freeze_panes` in `edit/panes.rs`, `set_auto_filter` and
 //! `remove_auto_filter` in `edit/auto_filter.rs`, `protect` and
 //! `unprotect` in `edit/protection.rs`, `add_hyperlink` and
-//! `remove_hyperlinks` in `edit/hyperlinks.rs`, `add_table_part` in
+//! `remove_hyperlinks` in `edit/hyperlinks.rs`, `notes` (which reads the notes of
+//! the sheet) in `edit/notes.rs`, `set_legacy_drawing` in
+//! `edit/legacy_drawing.rs`, `add_table_part` in
 //! `edit/table_parts.rs`, `set_cell` and `set_cell_style` in
 //! `edit/cells.rs`, `clear_merged_values` in `edit/cells/clear.rs`,
 //! `append_rows` and `last_row` in `edit/append.rs`, `replace_rows` in
@@ -44,8 +46,10 @@ mod dimension;
 mod formats;
 mod hyperlinks;
 mod id_prefix;
+mod legacy_drawing;
 mod merges;
 pub(in crate::sheet) mod name;
+mod notes;
 mod open;
 mod panes;
 mod pass;
@@ -69,6 +73,7 @@ use auto_filter::FilterEdit;
 use cells::CellOps;
 use columns::ColumnOps;
 use hyperlinks::HyperlinksEdit;
+use legacy_drawing::LegacyDrawingEdit;
 pub use merges::MergeAllError;
 use merges::Merges;
 pub(crate) use name::{Resolved, is_main};
@@ -79,7 +84,7 @@ use rows::RowOps;
 use std::io::{Read, Seek};
 use table_parts::TablePartsEdit;
 pub use tables::TableHeader;
-pub(crate) use tag::{attribute, retag};
+pub(crate) use tag::{attribute, is_true, retag};
 pub use wrapped::Veiled;
 pub(crate) use wrapped::{Reach, WrappedChildren};
 use xlsx_graft_diagnostics::Diagnostics;
@@ -143,6 +148,7 @@ pub struct SheetEdit {
     filter: FilterEdit,
     protection: ProtectionEdit,
     hyperlinks: HyperlinksEdit,
+    legacy_drawing: LegacyDrawingEdit,
     table_parts: TablePartsEdit,
     /// The kinds of child that an `mc:AlternateContent` of the part veils.
     wrapped: WrappedChildren<WorksheetChild>,

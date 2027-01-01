@@ -2,7 +2,7 @@
 
 use super::edited;
 use crate::failure::Failure;
-use crate::write::book::{Edits, SheetPlace, SheetTable};
+use crate::write::book::{Edits, SheetPlace, SheetTable, SheetWithNotes};
 use crate::write::op::Properties;
 use crate::write::stop::{Extra, Stop};
 use crate::write::styles::Styles;
@@ -10,12 +10,13 @@ use crate::write::styles_part::Open;
 use std::cell::Cell;
 use std::io::{self, Cursor, Read, Seek, SeekFrom};
 use std::rc::Rc;
-use xlsx_graft_cell::DateTime;
+use xlsx_graft_cell::{CellRef, DateTime};
 use xlsx_graft_diagnostics::{Diagnostics, OpRefusal};
 use xlsx_graft_package::{Limits, Package, PartName};
 use xlsx_graft_style::Style;
 use xlsx_graft_write::WriteLimits;
 use xlsx_graft_write::metadata::DynamicArray;
+use xlsx_graft_write::notes::{Note, SheetNotes};
 use xlsx_graft_write::sheet::{CellRange, SheetEdit};
 use xlsx_graft_write::structure::StructureEdit;
 use xlsx_graft_write::table::{NewTable, TableChange, TableEdit};
@@ -111,6 +112,7 @@ fn edits(deleted: bool) -> Edits<Cursor<Vec<u8>>> {
         structure: Some(structure),
         tables: Vec::new(),
         links: Vec::new(),
+        notes: Vec::new(),
         sheet_edits: vec![sheet],
         table_edits: Vec::new(),
         cached: Vec::new(),
@@ -250,6 +252,29 @@ fn a_table_to_add_with_no_structure_edit_is_a_failure_before_that_of_a_worksheet
             failure_of(edits),
             Failure::io(
                 "a table cannot be added: no op opened the structure of the workbook".to_owned()
+            )
+        );
+    }
+}
+
+#[test]
+fn a_note_to_add_with_no_structure_edit_is_a_failure_before_that_of_a_worksheet() {
+    for deleted in [false, true] {
+        let mut edits = edits(deleted);
+        edits.notes = vec![SheetWithNotes {
+            place: SheetPlace::Existing(0, PartName::parse(PART).unwrap()),
+            had: SheetNotes::default(),
+            notes: vec![Note {
+                cell: CellRef::parse("B2").unwrap(),
+                text: "a".to_owned(),
+                author: String::new(),
+            }],
+        }];
+        edits.structure = None;
+        assert_eq!(
+            failure_of(edits),
+            Failure::io(
+                "a note cannot be added: no op opened the structure of the workbook".to_owned()
             )
         );
     }
@@ -409,6 +434,7 @@ fn poisoned_edits(written: bool, poison: impl FnOnce(&[u8]) -> (u64, u64)) -> Ed
         structure: None,
         tables: Vec::new(),
         links: Vec::new(),
+        notes: Vec::new(),
         sheet_edits: Vec::new(),
         table_edits: Vec::new(),
         cached: Vec::new(),

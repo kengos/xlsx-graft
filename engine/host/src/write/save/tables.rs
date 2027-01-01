@@ -33,8 +33,7 @@ pub(super) fn add_tables<R: Read + Seek>(
     edit: &mut PackageEdit<'static, R>,
 ) -> Result<(), Stop> {
     let Some(mut parts) = parts else {
-        let missing = "a table cannot be added: no op opened the structure of the workbook";
-        let table = tables.first().map(|_| Stop::io(missing.to_owned()));
+        let table = tables.first().map(|_| Stop::unopened("a table"));
         return table.map_or(Ok(()), Err);
     };
     for SheetTable { place, table, .. } in tables {

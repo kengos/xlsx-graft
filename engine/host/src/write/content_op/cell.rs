@@ -3,7 +3,7 @@
 //! had, as `existing/cells.rs` says.
 
 use super::super::fields::{Object, OpFault};
-use super::{Content, ContentOp, text};
+use super::{Content, ContentOp, cell_at, text};
 use serde_json::Value;
 use xlsx_graft_cell::CellRef;
 use xlsx_graft_diagnostics::OpReason;
@@ -27,9 +27,7 @@ pub(in super::super) struct CellOp {
 pub(super) fn read(value: &mut Value) -> Result<Content, OpFault> {
     let root = Object::root(value)?;
     let sheet = text(&root, "sheet")?.to_owned();
-    let at = text(&root, "at")?;
-    let at = CellRef::parse(at)
-        .map_err(|_| OpFault::at(OpReason::NotCellReference, &root.child("at"), ""))?;
+    let at = cell_at(&root)?;
     let replace_format = root.boolean("replaceFormat")?.unwrap_or(false);
     value.as_object_mut().into_iter().for_each(|map| {
         for key in CELL_KEYS.iter().copied() {

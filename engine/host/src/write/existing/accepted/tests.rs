@@ -23,7 +23,9 @@ fn cell() -> ContentOp {
 
 /// The op taken, no link of which is looked up.
 fn accepted(op: ContentOp, worksheet: bool) -> Result<ExistingOp, Refused> {
-    super::accepted(op, worksheet, |_| unreachable!("a link was looked up"))
+    super::accepted(op, (worksheet, false), |_| {
+        unreachable!("a link was looked up")
+    })
 }
 
 fn refusal(op: ContentOp, worksheet: bool) -> Option<Refused> {
