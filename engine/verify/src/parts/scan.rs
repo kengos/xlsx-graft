@@ -23,8 +23,8 @@
 //!
 //! It also tells which of the part's hyperlinks to a Web page or a mail
 //! address are used as hyperlinks: named by the `id` of a `hyperlink`,
-//! `hlinkClick` or `hlinkHover` element, by no other attribute, and in a
-//! part read to its end.
+//! `hlinkClick` or `hlinkHover` element, by no other attribute than one
+//! of its texts, and in a part read to its end.
 
 use super::{features, kinds};
 use crate::collect::Collector;
@@ -161,15 +161,20 @@ struct Walked {
 impl Walked {
     /// Notes the hyperlinks among `links` that an attribute of `start`
     /// names: as used as a hyperlink by the `id` of a `hyperlink` element,
-    /// and as used for something else by any other attribute.
+    /// and as used for something else by any other attribute. An attribute
+    /// of such an element with no prefix, a `tooltip` or a `location`, is a
+    /// text and names no relationship, whatever it says.
     fn note(&mut self, start: &BytesStart<'_>, hyperlink: bool, links: &BTreeSet<String>) {
         for attribute in start.attributes().flatten() {
             let value = attribute.normalized_value(XmlVersion::Implicit1_0);
             let Some(id) = value.ok().and_then(|value| links.get(value.as_ref())) else {
                 continue;
             };
+            let text = attribute.key.prefix().is_none();
             let set = if hyperlink && attribute.key.local_name().as_ref() == "id" {
                 &mut self.linked
+            } else if hyperlink && text {
+                continue;
             } else {
                 &mut self.misused
             };

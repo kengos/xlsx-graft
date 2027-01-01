@@ -313,3 +313,16 @@ fn a_link_to_cells_that_replaces_the_only_link_to_a_url_leaves_no_relationship()
     );
     assert_eq!(relationships_of(&bytes), "");
 }
+
+#[test]
+fn a_tooltip_and_a_fragment_that_read_as_the_id_of_the_link_pass_the_verification() {
+    let op = link(
+        "A1",
+        r#""url":"https://example.com/#rId1","tooltip":"rId1""#,
+    );
+    let (_, bytes) = written(&[OPEN, &op, SAVE], Some(&linked("", "")));
+    assert_eq!(
+        links_of(&bytes),
+        r#"<hyperlinks><hyperlink ref="A1" r:id="rId1" location="rId1" tooltip="rId1"/></hyperlinks>"#
+    );
+}

@@ -161,6 +161,25 @@ fn a_hyperlink_no_hyperlink_element_uses_is_an_external_link() {
 }
 
 #[test]
+fn a_text_of_a_hyperlink_that_reads_as_its_id_is_no_other_use_of_it() {
+    let links = |more: &str| {
+        let body =
+            format!(r#"<hyperlinks><hyperlink ref="A1" r:id="rId1" {more}="rId1"/></hyperlinks>"#);
+        check(sheet_with(&["https://example.com/"], &body))
+    };
+    for text in ["tooltip", "location", "display"] {
+        assert_eq!(links(text), vec![], "{text}");
+    }
+    assert_eq!(
+        links("r:link"),
+        vec![denied(
+            PartKind::ExternalLink,
+            &format!("{SHEET_RELS}#rId1")
+        )]
+    );
+}
+
+#[test]
 fn an_ole_link_cannot_borrow_a_hyperlink() {
     let book = sheet_with(
         &["https://example.com/x.doc"],
